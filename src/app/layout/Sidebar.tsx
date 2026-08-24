@@ -1,0 +1,221 @@
+import {
+  Bell,
+  Building2,
+  ClipboardCheck,
+  ClipboardList,
+  CreditCard,
+  DollarSign,
+  FileStack,
+  FormInput,
+  Gauge,
+  LayoutDashboard,
+  LayoutGrid,
+  Package as PackageIcon,
+  RefreshCcw,
+  Settings as SettingsIcon,
+  Shield,
+  ShieldCheck,
+  Users,
+  UsersRound,
+} from 'lucide-react';
+import type { ComponentType, SVGProps } from 'react';
+import { NavLink } from 'react-router-dom';
+
+import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { UserMenu } from '@/app/layout/UserMenu';
+import {
+  mobileSidebarClosed,
+  selectMobileSidebarOpen,
+  selectSidebarCollapsed,
+} from '@/features/ui/uiSlice';
+import { cn } from '@/lib/utils';
+
+type IconType = ComponentType<SVGProps<SVGSVGElement>>;
+
+interface NavItem {
+  to: string;
+  label: string;
+  icon: IconType;
+  disabled?: boolean;
+}
+
+interface NavGroup {
+  heading: string;
+  items: NavItem[];
+}
+
+/**
+ * Section structure mirrors V2 prototype: Overview / Clients / Commercial /
+ * Operations / Administration. `disabled` items remain in-tree so it's obvious
+ * what's next up in the deferred queue.
+ */
+const navGroups: NavGroup[] = [
+  {
+    heading: 'Overview',
+    items: [{ to: '/', label: 'Dashboard', icon: LayoutDashboard }],
+  },
+  {
+    heading: 'Clients',
+    items: [
+      { to: '/clients', label: 'Customers', icon: Building2 },
+      {
+        to: '/registrations',
+        label: 'Registration Requests',
+        icon: ClipboardList,
+      },
+      { to: '/onboarding', label: 'Onboard Client', icon: ClipboardCheck },
+      { to: '/client-users', label: 'Client Users', icon: Users },
+    ],
+  },
+  {
+    heading: 'Commercial',
+    items: [
+      { to: '/products', label: 'Products', icon: PackageIcon },
+      { to: '/plans', label: 'Plans & Pricing', icon: DollarSign },
+      { to: '/packages', label: 'Packages', icon: LayoutGrid },
+      { to: '/subscriptions', label: 'Subscriptions', icon: RefreshCcw },
+      { to: '/billing', label: 'Billing & Stripe', icon: CreditCard },
+    ],
+  },
+  {
+    heading: 'Operations',
+    items: [
+      { to: '/usage', label: 'Usage & Entitlements', icon: Gauge },
+      { to: '/notifications', label: 'Notifications', icon: Bell },
+      { to: '/form-builder', label: 'Form Builder', icon: FormInput },
+    ],
+  },
+  {
+    heading: 'Administration',
+    items: [
+      { to: '/staff', label: 'Internal Staff', icon: UsersRound },
+      { to: '/roles', label: 'Roles & Permissions', icon: Shield },
+      { to: '/audit', label: 'Audit Log', icon: FileStack },
+      { to: '/settings', label: 'Settings', icon: SettingsIcon },
+    ],
+  },
+];
+
+export function Sidebar() {
+  const mobileOpen = useAppSelector(selectMobileSidebarOpen);
+  const collapsed = useAppSelector(selectSidebarCollapsed);
+  const dispatch = useAppDispatch();
+
+  return (
+    <>
+      {/* Mobile backdrop */}
+      {mobileOpen ? (
+        <button
+          type="button"
+          aria-label="Close navigation"
+          className="fixed inset-0 z-30 bg-slate-900/60 md:hidden"
+          onClick={() => dispatch(mobileSidebarClosed())}
+        />
+      ) : null}
+
+      <aside
+        className={cn(
+          'fixed inset-y-0 left-0 z-40 flex flex-col bg-sidebar text-sidebar-foreground shadow-xl transition-[width,transform] duration-200',
+          // Mobile: full-width drawer that slides in/out; ignores `collapsed`.
+          'w-64',
+          mobileOpen ? 'translate-x-0' : '-translate-x-full',
+          // Desktop: always visible; width shrinks to an icon rail when collapsed.
+          'md:translate-x-0',
+          collapsed ? 'md:w-16' : 'md:w-64',
+        )}
+        aria-label="Primary"
+      >
+        <div
+          className={cn(
+            'flex items-center border-b border-sidebar-accent py-5',
+            collapsed ? 'md:justify-center md:px-2 px-5' : 'px-5',
+          )}
+        >
+          <div className="flex items-center gap-2">
+            <div className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground">
+              <ShieldCheck className="h-5 w-5" aria-hidden />
+            </div>
+            <div className={cn(collapsed && 'md:hidden')}>
+              <div className="text-base font-bold tracking-wide">ANCILE</div>
+              <div className="text-[11px] text-sidebar-muted">Business Manager</div>
+            </div>
+          </div>
+        </div>
+
+        <nav className={cn('flex-1 overflow-y-auto scrollbar-thin space-y-6', collapsed ? 'md:p-2 p-3' : 'p-3')}>
+          {navGroups.map((group) => (
+            <div key={group.heading}>
+              <div
+                className={cn(
+                  'px-3 pb-2 text-[10px] font-semibold uppercase tracking-widest text-sidebar-muted',
+                  collapsed && 'md:hidden',
+                )}
+              >
+                {group.heading}
+              </div>
+              <ul className="space-y-0.5">
+                {group.items.map((item) => (
+                  <li key={item.to}>
+                    {item.disabled ? (
+                      <div
+                        className={cn(
+                          'flex items-center gap-3 rounded-md py-2 text-sm text-sidebar-muted/60',
+                          collapsed ? 'md:justify-center md:px-2 px-3' : 'px-3',
+                        )}
+                        title={collapsed ? item.label : 'Available in a future spec'}
+                        aria-disabled
+                      >
+                        <item.icon className="h-4 w-4 shrink-0" aria-hidden />
+                        <span className={cn('flex-1 truncate', collapsed && 'md:hidden')}>
+                          {item.label}
+                        </span>
+                        <span
+                          className={cn(
+                            'rounded bg-sidebar-accent px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider',
+                            collapsed && 'md:hidden',
+                          )}
+                        >
+                          Soon
+                        </span>
+                      </div>
+                    ) : (
+                      <NavLink
+                        to={item.to}
+                        end={item.to === '/'}
+                        onClick={() => dispatch(mobileSidebarClosed())}
+                        title={collapsed ? item.label : undefined}
+                        className={({ isActive }) =>
+                          cn(
+                            'flex items-center gap-3 rounded-md py-2 text-sm transition-colors',
+                            collapsed ? 'md:justify-center md:px-2 px-3' : 'px-3',
+                            isActive
+                              ? 'bg-sidebar-accent text-white'
+                              : 'text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-white',
+                          )
+                        }
+                      >
+                        <item.icon className="h-4 w-4 shrink-0" aria-hidden />
+                        <span className={cn('truncate', collapsed && 'md:hidden')}>
+                          {item.label}
+                        </span>
+                      </NavLink>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </nav>
+
+        <div
+          className={cn(
+            'border-t border-sidebar-accent',
+            collapsed ? 'md:p-1.5 p-2' : 'p-2',
+          )}
+        >
+          <UserMenu collapsed={collapsed} />
+        </div>
+      </aside>
+    </>
+  );
+}

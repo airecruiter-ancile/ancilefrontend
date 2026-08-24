@@ -1,0 +1,36 @@
+# Files and folders excluded from agent context by default.
+# Keep this list aggressive — every excluded byte is context-window and
+# hallucination-surface saved (INT SDD §15, §17).
+
+# Build artefacts
+node_modules/
+dist/
+dist-ssr/
+build/
+coverage/
+.vite/
+.turbo/
+
+# Package manager noise
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Env & secrets — never let these enter agent context
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+logs/
+
+# Testing output
+test-results/
+playwright-report/

@@ -1,0 +1,588 @@
+/**
+ * Shared domain types across BM features.
+ * Mirrors BRD terminology (Customer/Tenant/Subscription/Entitlement).
+ * When adding a new type: prefer discriminated unions over optional flags.
+ */
+
+// ------------------------------------------------------------ Client / Customer
+
+export type ClientStatus =
+  | 'active'
+  | 'paused'
+  | 'payment_failed'
+  | 'pending_activation'
+  | 'suspended'
+  | 'draft';
+
+export type Industry =
+  | 'Logistics'
+  | 'Retail'
+  | 'Manufacturing'
+  | 'Healthcare'
+  | 'Services'
+  | 'Technology';
+
+export type CompanySize =
+  | '1-10'
+  | '11-50'
+  | '51-200'
+  | '201-500'
+  | '501-1000'
+  | '1000+';
+
+export interface Client {
+  id: string;
+  name: string;
+  industry: Industry;
+  contactName: string;
+  contactEmail: string;
+  contactPhone?: string;
+  contactJobTitle?: string;
+  status: ClientStatus;
+  productIds: ProductId[];
+  mrr: number;
+  clientUserCount: number;
+  usagePct: number;
+  nextBillingDate: string | null;
+  createdAt: string;
+  companyLegalName?: string;
+  registrationNo?: string;
+  companySize?: CompanySize;
+  address?: string;
+  tenantId?: string;
+  tenantName?: string;
+  tenantStatus?: 'active' | 'inactive';
+  stripeCustomerId?: string;
+  totalPaidLifetime?: number;
+  funnelWebEnabled?: boolean;
+  funnelMobileEnabled?: boolean;
+  activeFunnelUsers?: number;
+  subscriptionSummary?: string;
+}
+
+// ------------------------------------------------------------ Product / Plan / Package
+
+export type ProductId = 'manual-recruitment' | 'ai-recruitment' | 'video-interview';
+
+export type UsageMetric = 'unlimited' | 'ai_credits' | 'video_sessions';
+
+export interface Product {
+  id: ProductId;
+  name: string;
+  description: string;
+  usageMetric: UsageMetric;
+  executionSystem: 'ATS' | 'Future';
+  status: 'active' | 'inactive' | 'archived';
+}
+
+export interface Plan {
+  id: string;
+  productId: ProductId;
+  name: string;
+  monthlyPrice: number;
+  annualPrice: number;
+  usageLimit: number | 'unlimited';
+  status: 'active' | 'inactive' | 'archived';
+}
+
+export interface Package {
+  id: string;
+  name: string;
+  productIds: ProductId[];
+  monthlyPrice: number;
+}
+
+// ------------------------------------------------------------ Subscription
+
+export type SubscriptionStatus =
+  | 'pending'
+  | 'active'
+  | 'paused'
+  | 'suspended'
+  | 'payment_failed'
+  | 'cancelled'
+  | 'expired';
+
+export type BillingCycle = 'monthly' | 'annual';
+
+export const CANCEL_REASONS = [
+  'client_request',
+  'non_payment',
+  'breach_of_terms',
+  'other',
+] as const;
+export type CancelReason = (typeof CANCEL_REASONS)[number];
+
+export const CANCEL_REASON_LABEL: Record<CancelReason, string> = {
+  client_request: 'Client request',
+  non_payment: 'Non-payment',
+  breach_of_terms: 'Breach of terms',
+  other: 'Other',
+};
+
+export interface SubscriptionLifecycleEntry {
+  at: string;
+  actor: string;
+  action: 'paused' | 'resumed' | 'cancelled';
+  reason?: string;
+  cancelReason?: CancelReason;
+}
+
+export interface Subscription {
+  id: string;
+  clientId: string;
+  clientName: string;
+  productOrPackage: string;
+  planName: string;
+  amount: number;
+  billingCycle: BillingCycle;
+  status: SubscriptionStatus;
+  nextBillingDate: string | null;
+  stripeSubscriptionId?: string;
+  pauseReason?: string;
+  cancellation?: {
+    reason: CancelReason;
+    notes?: string;
+    at: string;
+  };
+  lifecycle?: SubscriptionLifecycleEntry[];
+}
+
+// ------------------------------------------------------------ Usage
+
+export interface UsageRow {
+  clientId: string;
+  clientName: string;
+  productId: ProductId;
+  productName: string;
+  used: number | null;
+  limit: number | 'unlimited';
+  metric: UsageMetric;
+}
+
+// ------------------------------------------------------------ Billing (invoices + Stripe webhook events)
+
+export type InvoiceStatus = 'paid' | 'open' | 'failed' | 'refunded' | 'void';
+
+export const REFUND_REASONS = [
+  'duplicate',
+  'service_not_delivered',
+  'client_request',
+  'error',
+] as const;
+export type RefundReason = (typeof REFUND_REASONS)[number];
+
+export const REFUND_REASON_LABEL: Record<RefundReason, string> = {
+  duplicate: 'Duplicate charge',
+  service_not_delivered: 'Service not delivered',
+  client_request: 'Client request',
+  error: 'Error / correction',
+};
+
+export interface InvoiceRefund {
+  amount: number;
+  reason: RefundReason;
+  notes?: string;
+  at: string;
+  actor: string;
+}
+
+export interface Invoice {
+  id: string;
+  clientId: string;
+  clientName: string;
+  amount: number;
+  currency: 'USD';
+  period: string;
+  issuedAt: string;
+  status: InvoiceStatus;
+  stripePaymentIntentId?: string;
+  refund?: InvoiceRefund;
+}
+
+export type WebhookEventType =
+  | 'invoice.payment_succeeded'
+  | 'invoice.payment_failed'
+  | 'customer.subscription.deleted'
+  | 'customer.subscription.updated';
+
+export type WebhookDeliveryStatus = 'delivered' | 'failed' | 'retrying';
+
+export interface WebhookEvent {
+  id: string;
+  type: WebhookEventType;
+  receivedAt: string;
+  status: WebhookDeliveryStatus;
+  attemptCount: number;
+  relatedInvoiceId?: string;
+  relatedClientName?: string;
+  message?: string;
+}
+
+export interface BillingKpis {
+  mrr: number;
+  mrrDelta: number;
+  paymentSuccessRate: number;
+  failedPaymentsCount: number;
+  upcomingRenewalsCount: number;
+  upcomingRenewalsAmount: number;
+}
+
+// ------------------------------------------------------------ Activity / Audit (light — for dashboard)
+
+export type ActivityKind =
+  | 'subscription.paused'
+  | 'subscription.resumed'
+  | 'subscription.cancelled'
+  | 'client.user.created'
+  | 'client.user.invited'
+  | 'client.user.deactivated'
+  | 'payment.failed'
+  | 'payment.succeeded'
+  | 'payment.refunded'
+  | 'plan.updated'
+  | 'role.created'
+  | 'onboarding.completed';
+
+// ------------------------------------------------------------ Client Users (Funnel access)
+
+export type ClientUserStatus = 'active' | 'invited' | 'inactive' | 'expired';
+
+export type FunnelChannel = 'web' | 'mobile' | 'both' | 'pending' | 'none';
+
+export interface ClientUser {
+  id: string;
+  fullName: string;
+  email: string;
+  clientId: string;
+  clientName: string;
+  status: ClientUserStatus;
+  invitedAt: string;
+  activatedAt?: string;
+  createdBy: string;
+  funnelAccess: FunnelChannel;
+}
+
+// ------------------------------------------------------------ Notifications (in-app log + trigger config)
+
+export type NotificationCategory =
+  | 'payment'
+  | 'usage'
+  | 'onboarding'
+  | 'user'
+  | 'subscription'
+  | 'renewal';
+
+export type NotificationSeverity = 'info' | 'success' | 'warning' | 'danger';
+
+export interface NotificationEntry {
+  id: string;
+  title: string;
+  detail: string;
+  category: NotificationCategory;
+  severity: NotificationSeverity;
+  occurredAt: string;
+  clientId?: string;
+  clientName?: string;
+}
+
+export type NotificationChannel = 'email' | 'inapp' | 'both';
+
+export interface NotificationTrigger {
+  id: string;
+  event: string;
+  description: string;
+  recipients: string;
+  channel: NotificationChannel;
+  enabled: boolean;
+}
+
+// ------------------------------------------------------------ Audit Log
+
+export type AuditActionCode =
+  | 'subscription.paused'
+  | 'subscription.resumed'
+  | 'subscription.cancelled'
+  | 'customer.created'
+  | 'customer.updated'
+  | 'customer.suspended'
+  | 'role.created'
+  | 'role.permission_changed'
+  | 'staff.suspended'
+  | 'staff.created'
+  | 'user.created'
+  | 'user.invited'
+  | 'payment.received'
+  | 'payment.failed'
+  | 'payment.refunded'
+  | 'login.success'
+  | 'login.failure'
+  | 'webhook.retried';
+
+export type AuditActorKind = 'staff' | 'system' | 'automated';
+
+export interface AuditLogEntry {
+  id: string;
+  action: AuditActionCode;
+  entity: string;
+  summary: string;
+  actor: string;
+  actorKind: AuditActorKind;
+  ip?: string;
+  clientId?: string;
+  clientName?: string;
+  before?: string;
+  after?: string;
+  occurredAt: string;
+}
+
+export interface ActivityEntry {
+  id: string;
+  timestamp: string;
+  actor: string;
+  kind: ActivityKind;
+  targetClientId?: string;
+  targetClientName?: string;
+  note: string;
+}
+
+// ------------------------------------------------------------ Dashboard
+
+export interface DashboardKpis {
+  activeClients: number;
+  activeClientsDelta: number;
+  activeSubscriptions: number;
+  activeSubscriptionsPaused: number;
+  activeSubscriptionsPaymentFailed: number;
+  mrr: number;
+  mrrDelta: number;
+  pendingActions: number;
+  pendingRegistrations: number;
+  pendingAccessRequests: number;
+}
+
+export type ActionItemTone = 'primary' | 'destructive' | 'warning' | 'neutral';
+
+export interface ActionItem {
+  id: string;
+  title: string;
+  tone: ActionItemTone;
+  actionLabel: string;
+  actionHref: string;
+}
+
+export type SystemHealthStatus = 'healthy' | 'degraded' | 'failed' | 'disconnected';
+
+export interface SystemHealthEntry {
+  id: string;
+  name: string;
+  status: SystemHealthStatus;
+  note?: string;
+}
+
+export interface UsageHighlight {
+  id: string;
+  clientName: string;
+  productName: string;
+  used: number;
+  limit: number | null;
+  paused?: boolean;
+}
+
+// ------------------------------------------------------------ Registration Requests (self-service)
+
+export type RegistrationStatus = 'pending' | 'approved' | 'rejected';
+
+export type RegistrationPaymentStatus = 'paid' | 'pending' | 'failed';
+
+export interface RegistrationRequest {
+  id: string;
+  companyName: string;
+  contactName: string;
+  contactEmail: string;
+  contactPhone?: string;
+  address?: string;
+  productSelected: string;
+  planName?: string;
+  billingCycle: BillingCycle;
+  amount: number;
+  paymentStatus: RegistrationPaymentStatus;
+  submittedAt: string;
+  status: RegistrationStatus;
+  formResponses: { label: string; value: string }[];
+  rejectionReason?: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+}
+
+// ------------------------------------------------------------ Internal Staff (BM users)
+
+export type StaffStatus = 'active' | 'suspended' | 'pending';
+
+export type StaffDepartment =
+  | 'Sales'
+  | 'Finance'
+  | 'Operations'
+  | 'Product'
+  | 'IT'
+  | 'HR';
+
+export type AzureAdVerification = 'verified' | 'pending' | 'not_linked';
+
+export interface StaffUser {
+  id: string;
+  fullName: string;
+  email: string;
+  department: StaffDepartment;
+  roles: string[];
+  azureAd: AzureAdVerification;
+  status: StaffStatus;
+  lastLoginAt?: string;
+}
+
+// ------------------------------------------------------------ Roles & Permissions
+
+export type RoleType = 'system' | 'standard' | 'custom';
+
+export const PERMISSION_MODULE_KEYS = [
+  'customer_management',
+  'registration_requests',
+  'onboarding_wizard',
+  'products_plans',
+  'packages',
+  'subscriptions',
+  'billing_payments',
+  'usage_entitlements',
+  'client_user_management',
+  'form_builder',
+  'internal_staff',
+  'roles_permissions',
+  'notifications',
+  'audit_log',
+  'settings',
+] as const;
+
+export type PermissionModuleKey = (typeof PERMISSION_MODULE_KEYS)[number];
+
+export const PERMISSION_MODULE_LABEL: Record<PermissionModuleKey, string> = {
+  customer_management: 'Customer Management',
+  registration_requests: 'Registration Requests',
+  onboarding_wizard: 'Onboarding Wizard',
+  products_plans: 'Products & Plans',
+  packages: 'Packages',
+  subscriptions: 'Subscriptions',
+  billing_payments: 'Billing & Stripe',
+  usage_entitlements: 'Usage & Entitlements',
+  client_user_management: 'Client Users',
+  form_builder: 'Form Builder',
+  internal_staff: 'Internal Staff',
+  roles_permissions: 'Roles & Permissions',
+  notifications: 'Notifications',
+  audit_log: 'Audit Log',
+  settings: 'Settings',
+};
+
+export type RoleActionKey = 'view' | 'add' | 'edit' | 'delete';
+
+export type RolePermissionMatrix = Record<
+  PermissionModuleKey,
+  Record<RoleActionKey, boolean>
+>;
+
+export interface Role {
+  id: string;
+  name: string;
+  description: string;
+  type: RoleType;
+  userCount: number;
+  status: 'active' | 'inactive';
+  permissions: RolePermissionMatrix;
+}
+
+// ------------------------------------------------------------ Form Builder
+
+export type FormFieldType =
+  | 'text'
+  | 'number'
+  | 'email'
+  | 'phone'
+  | 'date'
+  | 'dropdown'
+  | 'multiselect'
+  | 'checkbox'
+  | 'textarea'
+  | 'file';
+
+export interface FormField {
+  id: string;
+  type: FormFieldType;
+  label: string;
+  placeholder?: string;
+  helpText?: string;
+  required: boolean;
+  options?: string[];
+}
+
+export type FormTemplateStatus = 'published' | 'draft' | 'archived';
+
+export interface FormTemplate {
+  id: string;
+  name: string;
+  productId: ProductId;
+  productName: string;
+  version: string;
+  status: FormTemplateStatus;
+  fields: FormField[];
+  submissionCount: number;
+  updatedAt: string;
+}
+
+// ------------------------------------------------------------ System Settings
+
+export interface AzureAdTenant {
+  id: string;
+  name: string;
+  tenantId: string;
+  domain: string;
+  status: 'active' | 'inactive';
+}
+
+export interface StripeConfig {
+  mode: 'live' | 'test';
+  publishableKeyMasked: string;
+  secretKeyMasked: string;
+  webhookEndpoint: string;
+  lastWebhookStatus: 'succeeded' | 'failed';
+  lastWebhookAt: string;
+}
+
+export interface EmailConfig {
+  provider: string;
+  fromAddress: string;
+  fromName: string;
+  apiKeyMasked: string;
+}
+
+export type IntegrationSystem = 'ATS' | 'Funnel';
+
+export interface IntegrationHealth {
+  system: IntegrationSystem;
+  endpoint: string;
+  lastSyncAt: string;
+  status: 'healthy' | 'degraded' | 'down';
+}
+
+export interface GeneralSettings {
+  defaultCurrency: 'USD';
+  abandonedOnboardingAlertHours: number;
+  auditLogRetentionYears: number;
+  usageAlertThresholdPct: number;
+}
+
+export interface SystemSettings {
+  azureAdTenants: AzureAdTenant[];
+  stripe: StripeConfig;
+  email: EmailConfig;
+  integrations: IntegrationHealth[];
+  general: GeneralSettings;
+}

@@ -1,0 +1,835 @@
+import { FileText, Plus, RotateCcw } from 'lucide-react';
+import { useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+
+import { EmptyState } from '@/components/EmptyState';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Progress } from '@/components/ui/progress';
+import { Separator } from '@/components/ui/separator';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { AddClientUserDialog } from '@/features/clients/AddClientUserDialog';
+import { AddSubscriptionDialog } from '@/features/clients/AddSubscriptionDialog';
+import { useGetClientByIdQuery } from '@/features/clients/api';
+import { useAppDispatch } from '@/app/hooks';
+import { toastPushed } from '@/features/ui/toastSlice';
+import { formatCurrency, formatDate } from '@/lib/format';
+import type {
+  AuditActionCode,
+  ClientStatus,
+  ClientUserStatus,
+  InvoiceStatus,
+  SubscriptionStatus,
+} from '@/types/domain';
+
+// ---- Status helpers -----------------------------------------------
+
+type BadgeVariant = 'success' | 'destructive' | 'warning' | 'purple' | 'muted' | 'info' | 'default' | 'secondary' | 'outline';
+
+const STATUS_VARIANT: Record<ClientStatus, BadgeVariant> = {
+  active: 'success',
+  payment_failed: 'destructive',
+  paused: 'warning',
+  pending_activation: 'warning',
+  suspended: 'destructive',
+  draft: 'muted',
+};
+
+const STATUS_LABEL: Record<ClientStatus, string> = {
+  active: 'Active',
+  paused: 'Paused',
+  payment_failed: 'Payment Failed',
+  pending_activation: 'Pending',
+  suspended: 'Suspended',
+  draft: 'Draft',
+};
+
+const SUB_STATUS_VARIANT: Record<SubscriptionStatus, BadgeVariant> = {
+  active: 'success',
+  paused: 'warning',
+  payment_failed: 'destructive',
+  cancelled: 'muted',
+  expired: 'muted',
+  suspended: 'destructive',
+  pending: 'warning',
+};
+
+const SUB_STATUS_LABEL: Record<SubscriptionStatus, string> = {
+  active: 'Active',
+  paused: 'Paused',
+  payment_failed: 'Payment Failed',
+  cancelled: 'Cancelled',
+  expired: 'Expired',
+  suspended: 'Suspended',
+  pending: 'Pending',
+};
+
+const USER_STATUS_VARIANT: Record<ClientUserStatus, BadgeVariant> = {
+  active: 'success',
+  invited: 'info',
+  inactive: 'muted',
+  expired: 'muted',
+};
+
+const USER_STATUS_LABEL: Record<ClientUserStatus, string> = {
+  active: 'Active',
+  invited: 'Invited',
+  inactive: 'Inactive',
+  expired: 'Expired',
+};
+
+const INVOICE_STATUS_VARIANT: Record<InvoiceStatus, BadgeVariant> = {
+  paid: 'success',
+  open: 'info',
+  failed: 'destructive',
+  refunded: 'muted',
+  void: 'muted',
+};
+
+const INVOICE_STATUS_LABEL: Record<InvoiceStatus, string> = {
+  paid: 'Paid',
+  open: 'Open',
+  failed: 'Failed',
+  refunded: 'Refunded',
+  void: 'Void',
+};
+
+const AUDIT_ACTION_LABEL: Partial<Record<AuditActionCode, string>> = {
+  'subscription.paused': 'Subscription Paused',
+  'subscription.resumed': 'Subscription Resumed',
+  'subscription.cancelled': 'Subscription Cancelled',
+  'customer.created': 'Customer Created',
+  'customer.updated': 'Customer Updated',
+  'customer.suspended': 'Customer Suspended',
+  'user.created': 'User Created',
+  'user.invited': 'User Invited',
+  'payment.received': 'Payment Received',
+  'payment.failed': 'Payment Failed',
+  'payment.refunded': 'Payment Refunded',
+  'login.success': 'Login — Success',
+  'login.failure': 'Login — Failed',
+  'webhook.retried': 'Webhook Retried',
+  'role.created': 'Role Created',
+  'role.permission_changed': 'Role Permissions Changed',
+  'staff.suspended': 'Staff Suspended',
+  'staff.created': 'Staff Created',
+};
+
+// ---- Definition row helper ---------------------------------------------
+
+function DefRow({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between py-2.5 border-b last:border-0">
+      <span className="detail-label">{label}</span>
+      <span className="detail-value text-right">{value}</span>
+    </div>
+  );
+}
+
+// ---- Main component -----------------------------------------------------
+
+export default function ClientDetailPage() {
+  const { clientId = '' } = useParams<{ clientId: string }>();
+  const { data, isLoading, isError } = useGetClientByIdQuery(clientId);
+  const dispatch = useAppDispatch();
+  const [addUserOpen, setAddUserOpen] = useState(false);
+  const [addSubOpen, setAddSubOpen] = useState(false);
+
+  // --- Loading skeleton ---
+  if (isLoading) {
+    return (
+      <div className="space-y-4">
+        <Skeleton className="h-5 w-48" />
+        <Skeleton className="h-9 w-72" />
+        <Skeleton className="h-5 w-96" />
+        <Skeleton className="h-5 w-64" />
+        <div className="flex gap-2 pt-2">
+          <Skeleton className="h-9 w-20" />
+          <Skeleton className="h-9 w-24" />
+          <Skeleton className="h-9 w-28" />
+        </div>
+        <Skeleton className="h-10 w-full mt-6" />
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 mt-4">
+          <div className="lg:col-span-7 space-y-4">
+            <Skeleton className="h-64" />
+            <Skeleton className="h-36" />
+          </div>
+          <div className="lg:col-span-5 space-y-4">
+            <Skeleton className="h-52" />
+            <Skeleton className="h-36" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // --- Error / not found ---
+  if (isError || !data) {
+    return (
+      <EmptyState
+        title="Client not found"
+        description={`No client with ID ${clientId} exists or it could not be loaded.`}
+        action={
+          <Button asChild>
+            <Link to="/clients">View all customers</Link>
+          </Button>
+        }
+      />
+    );
+  }
+
+  const { client, subscriptions, usageRows, clientUsers, invoices, auditLog, formResponses } = data;
+
+  // Build subtitle
+  const firstSub = subscriptions[0];
+  const productLabel = firstSub?.productOrPackage ?? (client.productIds[0] ?? '');
+  const billingCycle = firstSub
+    ? firstSub.billingCycle.charAt(0).toUpperCase() + firstSub.billingCycle.slice(1)
+    : '';
+  const onboardedAt = formatDate(client.createdAt, 'dd MMM yyyy');
+  const subtitle = [
+    client.id,
+    productLabel,
+    billingCycle,
+    `Onboarded ${onboardedAt}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  // AI Recruitment usage
+  const aiUsage = usageRows.find((u) => u.productId === 'ai-recruitment');
+  const aiUsed = typeof aiUsage?.used === 'number' ? aiUsage.used : 0;
+  const aiLimit = typeof aiUsage?.limit === 'number' ? aiUsage.limit : 0;
+  const aiUsagePct = aiLimit > 0 ? Math.round((aiUsed / aiLimit) * 100) : 0;
+
+  // Next billing
+  const nextBilling = client.nextBillingDate
+    ? formatDate(client.nextBillingDate)
+    : '—';
+
+  // Active subscriptions count
+  const activeSubCount = subscriptions.filter((s) => s.status === 'active').length;
+
+  function handleStub(label: string) {
+    dispatch(toastPushed({ message: `${label} — coming soon`, variant: 'info' }));
+  }
+
+  return (
+    <>
+    <AddClientUserDialog defaultClientId={client.id} open={addUserOpen} onOpenChange={setAddUserOpen} />
+    <AddSubscriptionDialog clientId={client.id} open={addSubOpen} onOpenChange={setAddSubOpen} />
+    <div className="space-y-5">
+      {/* ---- Breadcrumb ---- */}
+      <nav className="flex items-center gap-1.5 breadcrumb-text">
+        <Link to="/clients" className="hover:text-foreground transition-colors">
+          Customers
+        </Link>
+        <span aria-hidden>›</span>
+        <span className="text-foreground font-medium">{client.name}</span>
+      </nav>
+
+      {/* ---- Title row: name + meta (left) | action buttons (right) ---- */}
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="page-title">{client.name}</h1>
+          <p className="mt-1 page-desc">{subtitle}</p>
+        </div>
+
+      </div>
+
+      {/* ---- Status badge pills row ---- */}
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge variant={STATUS_VARIANT[client.status]}>
+          ● {STATUS_LABEL[client.status]}
+        </Badge>
+        <Badge variant="info">
+          Tenant: {client.tenantId ?? '—'}
+        </Badge>
+        <Badge variant="muted">
+          Stripe: {client.stripeCustomerId ?? '—'}
+        </Badge>
+        <Badge variant="muted">
+          {client.clientUserCount} Users
+        </Badge>
+      </div>
+
+      {/* ---- Underline Tabs ---- */}
+      <Tabs defaultValue="overview">
+        <TabsList className="bg-transparent border-b rounded-none w-full justify-start gap-0 h-auto p-0">
+          {[
+            { value: 'overview', label: 'Overview' },
+            { value: 'subscriptions', label: 'Subscriptions' },
+            { value: 'users', label: 'Users' },
+            { value: 'entitlements', label: 'Entitlements' },
+            { value: 'formdata', label: 'Form Data' },
+            { value: 'payments', label: 'Payments' },
+            { value: 'auditlog', label: 'Audit Log' },
+          ].map((tab) => (
+            <TabsTrigger
+              key={tab.value}
+              value={tab.value}
+              className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent px-4 py-2 text-sm"
+            >
+              {tab.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+
+        {/* OVERVIEW TAB */}
+        <TabsContent value="overview" className="mt-4">
+          {/*
+           * Cards sit directly in the 12-col grid — no column wrapper divs.
+           * CSS grid auto-row stretches paired cards to the same height.
+           * AI Recruitment Usage spans col-span-12 as a full-width bottom row.
+           */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+            {/* ── Row 1 ─────────────────────────────────────────────── */}
+
+            {/* Company Details — left 7 cols */}
+            <Card className="lg:col-span-7 h-full">
+              <CardHeader>
+                <CardTitle>Company Details</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <DefRow label="Company Name" value={client.companyLegalName ?? client.name} />
+                <DefRow label="Registration No." value={client.registrationNo ?? '—'} />
+                <DefRow label="Primary Contact" value={client.contactName} />
+                <DefRow label="Email" value={client.contactEmail} />
+                <DefRow label="Phone" value={client.contactPhone ?? '—'} />
+                <DefRow label="Address" value={client.address ?? '—'} />
+                <DefRow label="Customer Since" value={formatDate(client.createdAt)} />
+              </CardContent>
+            </Card>
+
+            {/* Account Summary — right 5 cols */}
+            <Card className="lg:col-span-5 h-full">
+              <CardHeader>
+                <CardTitle>Account Summary</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <DefRow
+                  label="Products"
+                  value={
+                    client.productIds
+                      .map((pid) =>
+                        pid === 'manual-recruitment'
+                          ? 'Manual'
+                          : pid === 'ai-recruitment'
+                          ? 'AI Recruitment'
+                          : 'Video Interview',
+                      )
+                      .join(', ') || '—'
+                  }
+                />
+                <DefRow label="Active Subscriptions" value={activeSubCount.toString()} />
+                <DefRow label="Monthly Spend" value={formatCurrency(client.mrr)} />
+                <DefRow label="Next Billing" value={nextBilling} />
+                <DefRow
+                  label="Stripe Customer ID"
+                  value={<span className="font-mono text-xs">{client.stripeCustomerId ?? '—'}</span>}
+                />
+                <DefRow
+                  label="Total Paid (Lifetime)"
+                  value={client.totalPaidLifetime !== undefined ? formatCurrency(client.totalPaidLifetime) : '—'}
+                />
+              </CardContent>
+            </Card>
+
+            {/* ── Row 2 ─────────────────────────────────────────────── */}
+
+            {/* Tenant — left 7 cols */}
+            <Card className="lg:col-span-7 h-full">
+              <CardHeader>
+                <CardTitle>Tenant</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <DefRow label="Tenant ID" value={client.tenantId ?? '—'} />
+                <DefRow label="Tenant Name" value={client.tenantName ?? '—'} />
+                <DefRow
+                  label="Status"
+                  value={
+                    <Badge variant="success">
+                      {client.tenantStatus === 'active' ? 'Active' : (client.tenantStatus ?? '—')}
+                    </Badge>
+                  }
+                />
+              </CardContent>
+            </Card>
+
+            {/* Funnel Access — right 5 cols */}
+            <Card className="lg:col-span-5 h-full">
+              <CardHeader>
+                <CardTitle>Funnel Access</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <DefRow
+                  label="Funnel Web"
+                  value={
+                    <Badge variant={client.funnelWebEnabled ? 'success' : 'muted'}>
+                      {client.funnelWebEnabled ? 'Enabled' : 'Disabled'}
+                    </Badge>
+                  }
+                />
+                <DefRow
+                  label="Funnel Mobile"
+                  value={
+                    <Badge variant={client.funnelMobileEnabled ? 'success' : 'muted'}>
+                      {client.funnelMobileEnabled ? 'Enabled' : 'Disabled'}
+                    </Badge>
+                  }
+                />
+                <DefRow
+                  label="Active Funnel Users"
+                  value={(client.activeFunnelUsers ?? 0).toString()}
+                />
+              </CardContent>
+            </Card>
+
+            {/* ── Row 3 — full-width ─────────────────────────────────── */}
+
+            {/* AI Recruitment Usage — spans all 12 cols */}
+            {client.productIds.includes('ai-recruitment') && aiUsage && (
+              <Card className="lg:col-span-12">
+                <CardHeader>
+                  <CardTitle>AI Recruitment Usage</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="detail-label">This month</span>
+                      <Badge variant={aiUsagePct >= 80 ? 'warning' : 'info'}>
+                        {aiUsagePct}%
+                      </Badge>
+                    </div>
+                    <Progress
+                      value={aiUsagePct}
+                      className={`h-2 ${aiUsagePct >= 80 ? '[&>div]:bg-amber-500' : ''}`}
+                    />
+                    <p className="detail-label">
+                      {aiUsed.toLocaleString()} /{' '}
+                      {typeof aiUsage.limit === 'number'
+                        ? aiUsage.limit.toLocaleString()
+                        : 'Unlimited'}{' '}
+                      credits used
+                    </p>
+                  </div>
+
+                  {aiUsagePct >= 80 && (
+                    <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-800">
+                      Usage above 80% threshold. Operations team has been notified.
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            )}
+          </div>
+        </TabsContent>
+
+        {/* SUBSCRIPTIONS TAB */}
+        <TabsContent value="subscriptions" className="mt-4">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-0">
+              <CardTitle>Subscriptions</CardTitle>
+              <Button size="sm" onClick={() => setAddSubOpen(true)}>
+                <Plus className="h-4 w-4" />
+                Add Subscription
+              </Button>
+            </CardHeader>
+            <CardContent className="p-0 mt-4">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Plan</TableHead>
+                    <TableHead>Product</TableHead>
+                    <TableHead>Cycle</TableHead>
+                    <TableHead>Price</TableHead>
+                    <TableHead>Next Billing</TableHead>
+                    <TableHead>Stripe Sub ID</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead />
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {subscriptions.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={8} className="text-center text-muted-foreground py-8">
+                        No subscriptions found.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    subscriptions.map((sub) => (
+                      <TableRow key={sub.id}>
+                        <TableCell className="font-semibold">{sub.planName}</TableCell>
+                        <TableCell>{sub.productOrPackage}</TableCell>
+                        <TableCell className="capitalize">{sub.billingCycle}</TableCell>
+                        <TableCell>{formatCurrency(sub.amount)}/mo</TableCell>
+                        <TableCell>
+                          {sub.nextBillingDate ? formatDate(sub.nextBillingDate) : '—'}
+                        </TableCell>
+                        <TableCell>
+                          <span className="font-mono text-xs">
+                            {sub.stripeSubscriptionId ?? '—'}
+                          </span>
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={SUB_STATUS_VARIANT[sub.status]}>
+                            {SUB_STATUS_LABEL[sub.status]}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-1.5 justify-end">
+                            {sub.status === 'active' && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleStub('Pause subscription')}
+                              >
+                                Pause
+                              </Button>
+                            )}
+                            {sub.status !== 'cancelled' && sub.status !== 'expired' && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
+                                onClick={() => handleStub('Cancel subscription')}
+                              >
+                                Cancel
+                              </Button>
+                            )}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* USERS TAB */}
+        <TabsContent value="users" className="mt-4">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-0">
+              <CardTitle>Users</CardTitle>
+              <Button size="sm" onClick={() => setAddUserOpen(true)}>
+                <Plus className="h-4 w-4" />
+                Add User
+              </Button>
+            </CardHeader>
+            <CardContent className="p-0 mt-4">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Name</TableHead>
+                    <TableHead>Email</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Invited</TableHead>
+                    <TableHead>Activated</TableHead>
+                    <TableHead>Created By</TableHead>
+                    <TableHead />
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {clientUsers.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={7} className="text-center text-muted-foreground py-8">
+                        No users found.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    clientUsers.map((user) => (
+                      <TableRow key={user.id}>
+                        <TableCell className="font-semibold">{user.fullName}</TableCell>
+                        <TableCell>{user.email}</TableCell>
+                        <TableCell>
+                          <Badge variant={USER_STATUS_VARIANT[user.status]}>
+                            {USER_STATUS_LABEL[user.status]}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>{formatDate(user.invitedAt)}</TableCell>
+                        <TableCell>
+                          {user.activatedAt ? formatDate(user.activatedAt) : '—'}
+                        </TableCell>
+                        <TableCell>{user.createdBy}</TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-1.5 justify-end">
+                            {user.status === 'invited' && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleStub('Resend invitation')}
+                              >
+                                <RotateCcw className="h-3.5 w-3.5" />
+                                Resend
+                              </Button>
+                            )}
+                            {user.status === 'active' && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
+                                onClick={() => handleStub('Deactivate user')}
+                              >
+                                Deactivate
+                              </Button>
+                            )}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* ENTITLEMENTS TAB */}
+        <TabsContent value="entitlements" className="mt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Entitlements</CardTitle>
+            </CardHeader>
+            <CardContent className="p-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Product</TableHead>
+                    <TableHead>Metric</TableHead>
+                    <TableHead>Limit</TableHead>
+                    <TableHead>Used</TableHead>
+                    <TableHead>Usage</TableHead>
+                    <TableHead>Reset Date</TableHead>
+                    <TableHead>Overage Policy</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {usageRows.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={7} className="text-center text-muted-foreground py-8">
+                        No entitlements configured.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    usageRows.map((row) => {
+                      const limit = row.limit === 'unlimited' ? null : row.limit;
+                      const used = typeof row.used === 'number' ? row.used : null;
+                      const pct =
+                        limit !== null && used !== null && limit > 0
+                          ? Math.round((used / limit) * 100)
+                          : null;
+
+                      const overagePolicy =
+                        row.metric === 'ai_credits'
+                          ? 'Notify at 80% · Block at 100%'
+                          : row.metric === 'video_sessions'
+                          ? 'Notify at 80%'
+                          : '—';
+
+                      const resetDate = firstSub?.nextBillingDate
+                        ? formatDate(firstSub.nextBillingDate)
+                        : '—';
+
+                      const metricLabel =
+                        row.metric === 'ai_credits'
+                          ? 'ai_recruitment_credits'
+                          : row.metric === 'unlimited'
+                          ? 'unlimited'
+                          : row.metric;
+
+                      return (
+                        <TableRow key={row.productId}>
+                          <TableCell className="font-semibold">{row.productName}</TableCell>
+                          <TableCell>
+                            <span className="font-mono text-xs">{metricLabel}</span>
+                          </TableCell>
+                          <TableCell>
+                            {limit !== null ? limit.toLocaleString() : 'Unlimited'}
+                          </TableCell>
+                          <TableCell>{used !== null ? used.toLocaleString() : '—'}</TableCell>
+                          <TableCell>
+                            {pct !== null ? (
+                              <div className="flex items-center gap-2 min-w-[120px]">
+                                <Progress
+                                  value={pct}
+                                  className={`h-1.5 flex-1 ${pct >= 80 ? '[&>div]:bg-amber-500' : ''}`}
+                                />
+                                <span className="text-xs tabular-nums w-8 text-right">{pct}%</span>
+                              </div>
+                            ) : (
+                              '—'
+                            )}
+                          </TableCell>
+                          <TableCell>{resetDate}</TableCell>
+                          <TableCell className="text-muted-foreground">{overagePolicy}</TableCell>
+                        </TableRow>
+                      );
+                    })
+                  )}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* FORM DATA TAB */}
+        <TabsContent value="formdata" className="mt-4">
+          {formResponses.length === 0 ? (
+            <Card>
+              <CardContent className="py-12 text-center text-sm text-muted-foreground">
+                No form data on record for this customer.
+              </CardContent>
+            </Card>
+          ) : (
+            <Card>
+              <CardHeader>
+                <CardTitle>Onboarding Form — AI Recruitment (v1.2)</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {formResponses.map((row) => (
+                  <DefRow key={row.label} label={row.label} value={row.value} />
+                ))}
+                <Separator className="mt-4 mb-3" />
+                <p className="detail-label">
+                  Submitted {formatDate(client.createdAt)} via self-service portal ·{' '}
+                  Form version 1.2 · Stored against Customer {client.id}
+                </p>
+              </CardContent>
+            </Card>
+          )}
+        </TabsContent>
+
+        {/* PAYMENTS TAB */}
+        <TabsContent value="payments" className="mt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Payments</CardTitle>
+            </CardHeader>
+            <CardContent className="p-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Invoice</TableHead>
+                    <TableHead>Amount</TableHead>
+                    <TableHead>Period</TableHead>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead />
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {invoices.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
+                        No invoices found.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    invoices.map((inv) => (
+                      <TableRow key={inv.id}>
+                        <TableCell>
+                          <span className="font-mono text-xs font-semibold">{inv.id}</span>
+                        </TableCell>
+                        <TableCell className="font-semibold">
+                          {formatCurrency(inv.amount)}
+                        </TableCell>
+                        <TableCell>{inv.period}</TableCell>
+                        <TableCell>{formatDate(inv.issuedAt)}</TableCell>
+                        <TableCell>
+                          <Badge variant={INVOICE_STATUS_VARIANT[inv.status]}>
+                            {INVOICE_STATUS_LABEL[inv.status]}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-1.5 justify-end">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleStub('Download PDF')}
+                            >
+                              <FileText className="h-3.5 w-3.5" />
+                              PDF
+                            </Button>
+                            {inv.status === 'paid' && !inv.refund && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleStub('Refund invoice')}
+                              >
+                                Refund
+                              </Button>
+                            )}
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* AUDIT LOG TAB */}
+        <TabsContent value="auditlog" className="mt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>Audit Log</CardTitle>
+            </CardHeader>
+            <CardContent className="p-0">
+              {auditLog.length === 0 ? (
+                <div className="py-8 text-center text-sm text-muted-foreground">
+                  No audit entries for this customer.
+                </div>
+              ) : (
+                <ul>
+                  {auditLog.map((entry, idx) => (
+                    <li
+                      key={entry.id}
+                      className={`flex items-start justify-between gap-4 px-6 py-4 ${
+                        idx < auditLog.length - 1 ? 'border-b' : ''
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <p className="text-[13px] font-semibold text-foreground">
+                          {AUDIT_ACTION_LABEL[entry.action] ?? entry.action}
+                        </p>
+                        <p className="detail-label truncate">{entry.summary}</p>
+                        <p className="detail-label">
+                          {entry.actor}
+                          {entry.ip ? ` · ${entry.ip}` : ''}
+                        </p>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="text-[13px] font-semibold text-foreground">
+                          {formatDate(entry.occurredAt, 'dd MMM yyyy')}
+                        </p>
+                        <p className="detail-label">
+                          {formatDate(entry.occurredAt, 'h:mm a')}
+                        </p>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+    </div>
+    </>
+  );
+}

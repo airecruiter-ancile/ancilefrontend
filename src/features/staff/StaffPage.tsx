@@ -1,0 +1,295 @@
+import { Plus } from 'lucide-react';
+import { useMemo, useState } from 'react';
+
+import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { PageHeader } from '@/components/PageHeader';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import { selectSession } from '@/features/auth/authSlice';
+import {
+  useGetStaffQuery,
+  useSetStaffStatusMutation,
+} from '@/features/staff/api';
+import { StaffFormDialog } from '@/features/staff/StaffFormDialog';
+import { toastPushed } from '@/features/ui/toastSlice';
+import { formatDate } from '@/lib/format';
+import type { StaffDepartment, StaffStatus, StaffUser } from '@/types/domain';
+
+type StatusFilter = StaffStatus | 'all';
+type DeptFilter = StaffDepartment | 'all';
+
+const DEPARTMENTS: StaffDepartment[] = [
+  'Sales',
+  'Finance',
+  'Operations',
+  'Product',
+  'IT',
+  'HR',
+];
+
+export default function StaffPage() {
+  const dispatch = useAppDispatch();
+  const session = useAppSelector(selectSession);
+  const [status, setStatus] = useState<StatusFilter>('all');
+  const [department, setDepartment] = useState<DeptFilter>('all');
+  const [search, setSearch] = useState('');
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editing, setEditing] = useState<StaffUser | null>(null);
+
+  const staffQ = useGetStaffQuery({ status, department, search });
+  const [setStatusMutation] = useSetStaffStatusMutation();
+
+  const rows = useMemo(() => staffQ.data ?? [], [staffQ.data]);
+
+  const handleAdd = () => {
+    setEditing(null);
+    setDialogOpen(true);
+  };
+
+  const handleEdit = (staff: StaffUser) => {
+    setEditing(staff);
+    setDialogOpen(true);
+  };
+
+  const handleSuspend = async (staff: StaffUser) => {
+    try {
+      await setStatusMutation({
+        id: staff.id,
+        status: 'suspended',
+        actor: session?.displayName ?? 'Unknown user',
+      }).unwrap();
+      dispatch(
+        toastPushed({
+          variant: 'success',
+          message: `${staff.fullName} suspended — SSO sign-in disabled.`,
+        }),
+      );
+    } catch {
+      dispatch(
+        toastPushed({
+          variant: 'destructive',
+          message: 'Could not suspend staff member.',
+        }),
+      );
+    }
+  };
+
+  const handleReactivate = async (staff: StaffUser) => {
+    try {
+      await setStatusMutation({
+        id: staff.id,
+        status: 'active',
+        actor: session?.displayName ?? 'Unknown user',
+      }).unwrap();
+      dispatch(
+        toastPushed({
+          variant: 'success',
+          message: `${staff.fullName} reactivated.`,
+        }),
+      );
+    } catch {
+      dispatch(
+        toastPushed({
+          variant: 'destructive',
+          message: 'Could not reactivate staff member.',
+        }),
+      );
+    }
+  };
+
+  return (
+    <>
+      <PageHeader
+        title="Internal Staff"
+        description="Manage Ancile BM users and their access. Sign-in is delegated to Microsoft Entra ID via SSO."
+        actions={
+          <Button onClick={handleAdd}>
+            <Plus className="mr-2 h-4 w-4" aria-hidden />
+            Add staff member
+          </Button>
+        }
+      />
+
+      <Card>
+        <CardContent className="space-y-4 p-4">
+          <div className="flex flex-wrap gap-3">
+            <Input
+              placeholder="Search by name, email or department…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="w-64"
+            />
+            <div className="w-40">
+              <Select
+                value={status}
+                onValueChange={(v) => setStatus(v as StatusFilter)}
+              >
+                <SelectTrigger aria-label="Filter by status">
+                  <SelectValue placeholder="All status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All status</SelectItem>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="suspended">Suspended</SelectItem>
+                  <SelectItem value="pending">Pending</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="w-48">
+              <Select
+                value={department}
+                onValueChange={(v) => setDepartment(v as DeptFilter)}
+              >
+                <SelectTrigger aria-label="Filter by department">
+                  <SelectValue placeholder="All departments" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All departments</SelectItem>
+                  {DEPARTMENTS.map((d) => (
+                    <SelectItem key={d} value={d}>
+                      {d}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="ml-auto self-center text-xs text-muted-foreground">
+              {rows.length} staff member{rows.length === 1 ? '' : 's'}
+            </div>
+          </div>
+
+          {staffQ.isLoading ? (
+            <div className="space-y-2">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <Skeleton key={i} className="h-12" />
+              ))}
+            </div>
+          ) : (
+            <div className="rounded-md border">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Staff member</TableHead>
+                    <TableHead>Department</TableHead>
+                    <TableHead>Roles</TableHead>
+                    <TableHead>Azure AD</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Last login</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows.map((s) => (
+                    <TableRow key={s.id}>
+                      <TableCell>
+                        <div className="font-medium">{s.fullName}</div>
+                        <div className="text-xs text-muted-foreground">
+                          {s.email}
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-sm">{s.department}</TableCell>
+                      <TableCell>
+                        <div className="flex flex-wrap gap-1">
+                          {s.roles.map((role) => (
+                            <Badge key={role} variant="info">
+                              {role}
+                            </Badge>
+                          ))}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <Badge
+                          variant={
+                            s.azureAd === 'verified'
+                              ? 'success'
+                              : s.azureAd === 'pending'
+                                ? 'warning'
+                                : 'muted'
+                          }
+                        >
+                          {s.azureAd === 'not_linked'
+                            ? 'Not linked'
+                            : s.azureAd}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <Badge
+                          variant={
+                            s.status === 'active'
+                              ? 'success'
+                              : s.status === 'suspended'
+                                ? 'warning'
+                                : 'muted'
+                          }
+                        >
+                          {s.status}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-xs text-muted-foreground">
+                        {s.lastLoginAt
+                          ? formatDate(s.lastLoginAt, 'dd MMM · HH:mm')
+                          : '—'}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex justify-end gap-2">
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => handleEdit(s)}
+                          >
+                            Edit
+                          </Button>
+                          {s.status === 'suspended' ? (
+                            <Button
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => handleReactivate(s)}
+                            >
+                              Reactivate
+                            </Button>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              onClick={() => handleSuspend(s)}
+                            >
+                              Suspend
+                            </Button>
+                          )}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <StaffFormDialog
+        staff={editing}
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
+      />
+    </>
+  );
+}
