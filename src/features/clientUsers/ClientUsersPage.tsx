@@ -1,12 +1,13 @@
-import { Plus, Search, UserRound } from 'lucide-react';
+import { Plus, UserRound } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { DataTable } from '@/components/DataTable';
 import { EmptyState } from '@/components/EmptyState';
+import { FilterBar } from '@/components/FilterBar';
 import { Badge, type BadgeProps } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import {
   Select,
   SelectContent,
@@ -14,13 +15,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Skeleton } from '@/components/ui/skeleton';
 import {
-  Table,
-  TableBody,
   TableCell,
   TableHead,
-  TableHeader,
   TableRow,
 } from '@/components/ui/table';
 import { selectSession } from '@/features/auth/authSlice';
@@ -100,11 +97,40 @@ export default function ClientUsersPage() {
     }
   };
 
+  const tableHeader = (
+    <TableRow>
+      <TableHead>User</TableHead>
+      <TableHead>Customer</TableHead>
+      <TableHead className="text-center">Status</TableHead>
+      <TableHead>Invited</TableHead>
+      <TableHead>Created By</TableHead>
+      <TableHead className="text-center">Funnel Access</TableHead>
+      <TableHead className="text-right">Actions</TableHead>
+    </TableRow>
+  );
+
+  const emptyState = usersQ.isError ? (
+    <EmptyState
+      title="Couldn't load users"
+      action={
+        <Button variant="outline" onClick={() => usersQ.refetch()}>
+          Retry
+        </Button>
+      }
+    />
+  ) : (
+    <EmptyState
+      icon={<UserRound className="h-6 w-6" />}
+      title="No users match those filters"
+      description="Try a different combination of status and customer."
+    />
+  );
+
   return (
     <>
       <AddClientUserDialog defaultClientId="" open={addUserOpen} onOpenChange={setAddUserOpen} />
 
-      {/* ── Page header ── */}
+      {/* Page header */}
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="page-title">Client Users</h1>
@@ -116,166 +142,129 @@ export default function ClientUsersPage() {
         </Button>
       </div>
 
-      {/* ── Search + filter toolbar ── */}
+      {/* Filter card */}
       <Card className="mb-4">
-        <CardContent className="flex flex-wrap items-center gap-3 p-4">
-          <div className="relative">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-              aria-hidden
-            />
-            <Input
-              type="search"
-              placeholder="Search by name, email or customer"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="h-9 w-[280px] pl-8"
-              aria-label="Search client users"
-            />
-          </div>
+        <CardContent className="p-4">
+          <FilterBar
+            search={{
+              value: search,
+              onChange: setSearch,
+              placeholder: 'Search by name, email or customer',
+              width: 'w-[280px]',
+            }}
+            filters={
+              <>
+                <Select value={status} onValueChange={(v) => setStatus(v as ClientUserStatus | 'all')}>
+                  <SelectTrigger className="w-[150px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Status</SelectItem>
+                    <SelectItem value="active">Active</SelectItem>
+                    <SelectItem value="invited">Invited</SelectItem>
+                    <SelectItem value="inactive">Inactive</SelectItem>
+                  </SelectContent>
+                </Select>
 
-          <Select value={status} onValueChange={(v) => setStatus(v as ClientUserStatus | 'all')}>
-            <SelectTrigger className="w-[150px]">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Status</SelectItem>
-              <SelectItem value="active">Active</SelectItem>
-              <SelectItem value="invited">Invited</SelectItem>
-              <SelectItem value="inactive">Inactive</SelectItem>
-            </SelectContent>
-          </Select>
-
-          <Select value={clientId} onValueChange={setClientId}>
-            <SelectTrigger className="w-[220px]">
-              <SelectValue placeholder="All Customers" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Customers</SelectItem>
-              {(clientsQ.data ?? []).map((c) => (
-                <SelectItem key={c.id} value={c.id}>
-                  {c.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          <span className="ml-auto detail-label">
-            {rows.length} {rows.length === 1 ? 'user' : 'users'}
-          </span>
+                <Select value={clientId} onValueChange={setClientId}>
+                  <SelectTrigger className="w-[220px]">
+                    <SelectValue placeholder="All Customers" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Customers</SelectItem>
+                    {(clientsQ.data ?? []).map((c) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </>
+            }
+            count={`${rows.length} ${rows.length === 1 ? 'user' : 'users'}`}
+          />
         </CardContent>
       </Card>
 
-      {/* ── Table ── */}
-      <Card>
-        <CardContent className="p-0 overflow-y-auto max-h-[calc(100vh-18rem)]">
-          {usersQ.isLoading ? (
-            <div className="space-y-3 p-4">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <Skeleton key={i} className="h-12" />
-              ))}
-            </div>
-          ) : usersQ.isError ? (
-            <EmptyState
-              title="Couldn't load users"
-              action={
-                <Button variant="outline" onClick={() => usersQ.refetch()}>
-                  Retry
-                </Button>
-              }
-            />
-          ) : rows.length === 0 ? (
-            <EmptyState
-              icon={<UserRound className="h-6 w-6" />}
-              title="No users match those filters"
-              description="Try a different combination of status and customer."
-            />
-          ) : (
-            <Table>
-              <TableHeader className="sticky top-0 z-10 bg-card">
-                <TableRow>
-                  <TableHead>User</TableHead>
-                  <TableHead>Customer</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Invited</TableHead>
-                  <TableHead>Created By</TableHead>
-                  <TableHead>Funnel Access</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
+      {/* Table card */}
+      <Card className="flex h-[calc(100vh-20rem)] flex-col">
+        <CardContent className="flex-1 overflow-hidden p-0">
+          <DataTable
+            header={tableHeader}
+            isLoading={usersQ.isLoading}
+            isEmpty={usersQ.isError || rows.length === 0}
+            emptyState={emptyState}
+          >
+            {rows.map((u) => {
+              const s = STATUS_LABEL[u.status];
+              const f = FUNNEL_LABEL[u.funnelAccess];
+              return (
+                <TableRow key={u.id}>
+                  {/* User */}
+                  <TableCell>
+                    <div className="font-semibold text-foreground">{u.fullName}</div>
+                    <div className="text-xs text-muted-foreground">{u.email}</div>
+                  </TableCell>
+
+                  {/* Customer */}
+                  <TableCell className="text-[13px]">{u.clientName}</TableCell>
+
+                  {/* Status */}
+                  <TableCell className="text-center">
+                    <Badge variant={s.variant}>{s.label}</Badge>
+                  </TableCell>
+
+                  {/* Invited */}
+                  <TableCell>{formatDate(u.invitedAt)}</TableCell>
+
+                  {/* Created By */}
+                  <TableCell className="text-muted-foreground">{u.createdBy}</TableCell>
+
+                  {/* Funnel Access */}
+                  <TableCell className="text-center">
+                    <Badge variant={f.variant}>{f.label}</Badge>
+                  </TableCell>
+
+                  {/* Actions */}
+                  <TableCell className="text-right">
+                    <div className="flex items-center justify-end gap-1.5">
+                      {u.status === 'invited' && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={resending}
+                          onClick={() => handleResend(u)}
+                        >
+                          Resend
+                        </Button>
+                      )}
+                      {(u.status === 'active' || u.status === 'invited') && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={deactivating}
+                          className="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
+                          onClick={() => handleDeactivate(u)}
+                        >
+                          Deactivate
+                        </Button>
+                      )}
+                      {u.status === 'inactive' && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={reactivating}
+                          onClick={() => handleReactivate(u)}
+                        >
+                          Reactivate
+                        </Button>
+                      )}
+                    </div>
+                  </TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((u) => {
-                  const s = STATUS_LABEL[u.status];
-                  const f = FUNNEL_LABEL[u.funnelAccess];
-                  return (
-                    <TableRow key={u.id}>
-                      {/* User */}
-                      <TableCell>
-                        <div className="font-semibold text-foreground">{u.fullName}</div>
-                        <div className="text-xs text-muted-foreground">{u.email}</div>
-                      </TableCell>
-
-                      {/* Customer */}
-                      <TableCell className="text-[13px]">{u.clientName}</TableCell>
-
-                      {/* Status */}
-                      <TableCell>
-                        <Badge variant={s.variant}>{s.label}</Badge>
-                      </TableCell>
-
-                      {/* Invited */}
-                      <TableCell>{formatDate(u.invitedAt)}</TableCell>
-
-                      {/* Created By */}
-                      <TableCell className="text-muted-foreground">{u.createdBy}</TableCell>
-
-                      {/* Funnel Access */}
-                      <TableCell>
-                        <Badge variant={f.variant}>{f.label}</Badge>
-                      </TableCell>
-
-                      {/* Actions */}
-                      <TableCell className="text-right">
-                        <div className="flex items-center justify-end gap-1.5">
-                          {u.status === 'invited' && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={resending}
-                              onClick={() => handleResend(u)}
-                            >
-                              Resend
-                            </Button>
-                          )}
-                          {(u.status === 'active' || u.status === 'invited') && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={deactivating}
-                              className="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
-                              onClick={() => handleDeactivate(u)}
-                            >
-                              Deactivate
-                            </Button>
-                          )}
-                          {u.status === 'inactive' && (
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              disabled={reactivating}
-                              onClick={() => handleReactivate(u)}
-                            >
-                              Reactivate
-                            </Button>
-                          )}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          )}
+              );
+            })}
+          </DataTable>
         </CardContent>
       </Card>
     </>

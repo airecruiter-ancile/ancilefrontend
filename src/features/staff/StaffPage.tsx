@@ -1,12 +1,13 @@
-import { Plus } from 'lucide-react';
+import { Pencil, Plus, UserCheck, UserX } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { DataTable } from '@/components/DataTable';
+import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import {
   Select,
   SelectContent,
@@ -14,15 +15,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Skeleton } from '@/components/ui/skeleton';
 import {
-  Table,
-  TableBody,
   TableCell,
   TableHead,
-  TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { selectSession } from '@/features/auth/authSlice';
 import {
   useGetStaffQuery,
@@ -128,160 +131,180 @@ export default function StaffPage() {
         }
       />
 
-      <Card>
-        <CardContent className="space-y-4 p-4">
-          <div className="flex flex-wrap gap-3">
-            <Input
-              placeholder="Search by name, email or department…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-64"
-            />
-            <div className="w-40">
-              <Select
-                value={status}
-                onValueChange={(v) => setStatus(v as StatusFilter)}
-              >
-                <SelectTrigger aria-label="Filter by status">
-                  <SelectValue placeholder="All status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All status</SelectItem>
-                  <SelectItem value="active">Active</SelectItem>
-                  <SelectItem value="suspended">Suspended</SelectItem>
-                  <SelectItem value="pending">Pending</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="w-48">
-              <Select
-                value={department}
-                onValueChange={(v) => setDepartment(v as DeptFilter)}
-              >
-                <SelectTrigger aria-label="Filter by department">
-                  <SelectValue placeholder="All departments" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All departments</SelectItem>
-                  {DEPARTMENTS.map((d) => (
-                    <SelectItem key={d} value={d}>
-                      {d}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="ml-auto self-center text-xs text-muted-foreground">
-              {rows.length} staff member{rows.length === 1 ? '' : 's'}
-            </div>
-          </div>
+      <Card className="mb-4">
+        <CardContent className="p-4">
+          <FilterBar
+            search={{
+              value: search,
+              onChange: setSearch,
+              placeholder: 'Search by name, email or department…',
+              width: 'w-[260px]',
+            }}
+            filters={
+              <>
+                <div className="w-40">
+                  <Select
+                    value={status}
+                    onValueChange={(v) => setStatus(v as StatusFilter)}
+                  >
+                    <SelectTrigger aria-label="Filter by status">
+                      <SelectValue placeholder="All status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All status</SelectItem>
+                      <SelectItem value="active">Active</SelectItem>
+                      <SelectItem value="suspended">Suspended</SelectItem>
+                      <SelectItem value="pending">Pending</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="w-48">
+                  <Select
+                    value={department}
+                    onValueChange={(v) => setDepartment(v as DeptFilter)}
+                  >
+                    <SelectTrigger aria-label="Filter by department">
+                      <SelectValue placeholder="All departments" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All departments</SelectItem>
+                      {DEPARTMENTS.map((d) => (
+                        <SelectItem key={d} value={d}>
+                          {d}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </>
+            }
+            count={`${rows.length} staff member${rows.length === 1 ? '' : 's'}`}
+          />
+        </CardContent>
+      </Card>
 
-          {staffQ.isLoading ? (
-            <div className="space-y-2">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <Skeleton key={i} className="h-12" />
-              ))}
-            </div>
-          ) : (
-            <div className="rounded-md border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Staff member</TableHead>
-                    <TableHead>Department</TableHead>
-                    <TableHead>Roles</TableHead>
-                    <TableHead>Azure AD</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead>Last login</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {rows.map((s) => (
-                    <TableRow key={s.id}>
-                      <TableCell>
-                        <div className="font-medium">{s.fullName}</div>
-                        <div className="text-xs text-muted-foreground">
-                          {s.email}
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-sm">{s.department}</TableCell>
-                      <TableCell>
-                        <div className="flex flex-wrap gap-1">
-                          {s.roles.map((role) => (
-                            <Badge key={role} variant="info">
-                              {role}
-                            </Badge>
-                          ))}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={
-                            s.azureAd === 'verified'
-                              ? 'success'
-                              : s.azureAd === 'pending'
-                                ? 'warning'
-                                : 'muted'
-                          }
-                        >
-                          {s.azureAd === 'not_linked'
-                            ? 'Not linked'
-                            : s.azureAd}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={
-                            s.status === 'active'
-                              ? 'success'
-                              : s.status === 'suspended'
-                                ? 'warning'
-                                : 'muted'
-                          }
-                        >
-                          {s.status}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-xs text-muted-foreground">
-                        {s.lastLoginAt
-                          ? formatDate(s.lastLoginAt, 'dd MMM · HH:mm')
-                          : '—'}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex justify-end gap-2">
+      <Card className="flex h-[calc(100vh-20rem)] flex-col">
+        <CardContent className="flex-1 overflow-hidden p-0">
+          <DataTable
+            header={
+              <TableRow>
+                <TableHead>Staff member</TableHead>
+                <TableHead>Department</TableHead>
+                <TableHead>Roles</TableHead>
+                <TableHead className="text-center">Azure AD</TableHead>
+                <TableHead className="text-center">Status</TableHead>
+                <TableHead>Last login</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
+              </TableRow>
+            }
+            isLoading={staffQ.isLoading}
+            isEmpty={rows.length === 0}
+          >
+            {rows.map((s) => (
+              <TableRow key={s.id}>
+                <TableCell>
+                  <div className="font-medium">{s.fullName}</div>
+                  <div className="text-xs text-muted-foreground">
+                    {s.email}
+                  </div>
+                </TableCell>
+                <TableCell className="text-sm">{s.department}</TableCell>
+                <TableCell>
+                  <div className="flex flex-wrap gap-1">
+                    {s.roles.map((role) => (
+                      <Badge key={role} variant="info">
+                        {role}
+                      </Badge>
+                    ))}
+                  </div>
+                </TableCell>
+                <TableCell className="text-center">
+                  <Badge
+                    variant={
+                      s.azureAd === 'verified'
+                        ? 'success'
+                        : s.azureAd === 'pending'
+                          ? 'warning'
+                          : 'muted'
+                    }
+                  >
+                    {s.azureAd === 'not_linked'
+                      ? 'Not linked'
+                      : s.azureAd}
+                  </Badge>
+                </TableCell>
+                <TableCell className="text-center">
+                  <Badge
+                    variant={
+                      s.status === 'active'
+                        ? 'success'
+                        : s.status === 'suspended'
+                          ? 'warning'
+                          : 'muted'
+                    }
+                  >
+                    {s.status}
+                  </Badge>
+                </TableCell>
+                <TableCell className="text-xs text-muted-foreground">
+                  {s.lastLoginAt
+                    ? formatDate(s.lastLoginAt, 'dd MMM · HH:mm')
+                    : '—'}
+                </TableCell>
+                <TableCell className="text-right">
+                  <TooltipProvider delayDuration={300}>
+                    <div className="flex items-center justify-end gap-1">
+                      <Tooltip>
+                        <TooltipTrigger asChild>
                           <Button
-                            size="sm"
+                            size="icon"
                             variant="ghost"
+                            className="h-8 w-8"
                             onClick={() => handleEdit(s)}
                           >
-                            Edit
+                            <Pencil className="h-5 w-5" />
+                            <span className="sr-only">Edit</span>
                           </Button>
-                          {s.status === 'suspended' ? (
+                        </TooltipTrigger>
+                        <TooltipContent>Edit</TooltipContent>
+                      </Tooltip>
+                      {s.status === 'suspended' ? (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
                             <Button
-                              size="sm"
-                              variant="secondary"
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8"
                               onClick={() => handleReactivate(s)}
                             >
-                              Reactivate
+                              <UserCheck className="h-5 w-5" />
+                              <span className="sr-only">Reactivate</span>
                             </Button>
-                          ) : (
+                          </TooltipTrigger>
+                          <TooltipContent>Reactivate</TooltipContent>
+                        </Tooltip>
+                      ) : (
+                        <Tooltip>
+                          <TooltipTrigger asChild>
                             <Button
-                              size="sm"
-                              variant="destructive"
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8 text-destructive hover:text-destructive"
                               onClick={() => handleSuspend(s)}
                             >
-                              Suspend
+                              <UserX className="h-5 w-5" />
+                              <span className="sr-only">Suspend</span>
                             </Button>
-                          )}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
+                          </TooltipTrigger>
+                          <TooltipContent>Suspend</TooltipContent>
+                        </Tooltip>
+                      )}
+                    </div>
+                  </TooltipProvider>
+                </TableCell>
+              </TableRow>
+            ))}
+          </DataTable>
         </CardContent>
       </Card>
 

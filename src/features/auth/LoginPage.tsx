@@ -1,34 +1,81 @@
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { Navigate, useLocation, useSearchParams } from 'react-router-dom';
 
-import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { useAppSelector } from '@/app/hooks';
 import { Button } from '@/components/ui/button';
-import {
-  selectIsAuthenticated,
-  sessionEstablished,
-  stubSession,
-} from '@/features/auth/authSlice';
+import { getAuthorizationUrl } from '@/features/auth/api';
+import { selectIsAuthenticated } from '@/features/auth/authSlice';
 
-/**
- * Phase 1 stubbed sign-in. Real MSAL / Entra ID integration is deferred to
- * Phase 2. The "Sign in with Microsoft" button restores the stubbed Super
- * Admin session and bounces to the page the user was trying to reach.
- */
+const AUTH_PENDING_KEY = 'ancile_auth_pending';
+
+const ERROR_MESSAGES: Record<string, string> = {
+  invalid_state: 'Sign-in was interrupted. Please try again.',
+  access_denied:
+    'Access was denied. Contact your administrator if you believe this is a mistake.',
+  server_error: 'A server error occurred during sign-in. Please try again.',
+};
+
 export default function LoginPage() {
   const authenticated = useAppSelector(selectIsAuthenticated);
-  const dispatch = useAppDispatch();
-  const navigate = useNavigate();
   const location = useLocation() as { state?: { from?: { pathname?: string } } };
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [loading, setLoading] = useState(false);
+  const [apiError, setApiError] = useState<string | null>(null);
+
+  const errorCode = searchParams.get('error');
+  const errorMessage = errorCode
+    ? (ERROR_MESSAGES[errorCode] ?? `Sign-in failed (${errorCode}). Please try again.`)
+    : null;
+
+  const returnTo = location.state?.from?.pathname ?? '/';
+
+  const handleSignIn = () => {
+    if (sessionStorage.getItem(AUTH_PENDING_KEY)) return;
+    sessionStorage.setItem(AUTH_PENDING_KEY, '1');
+    setLoading(true);
+    setApiError(null);
+
+    getAuthorizationUrl(returnTo)
+      .then((url) => {
+        window.location.href = url;
+      })
+      .catch(() => {
+        sessionStorage.removeItem(AUTH_PENDING_KEY);
+        setLoading(false);
+        setApiError(
+          'Unable to reach the sign-in service. Make sure the backend is running and try again.',
+        );
+      });
+  };
+
+  // Clear the error param from the URL without adding a history entry.
+  useEffect(() => {
+    if (errorCode) {
+      sessionStorage.removeItem(AUTH_PENDING_KEY);
+      setSearchParams({}, { replace: true });
+    }
+  }, [errorCode, setSearchParams]);
+
+  // Clear stale pending flag if the user returns without an error.
+  useEffect(() => {
+    if (!sessionStorage.getItem(AUTH_PENDING_KEY)) return;
+    if (!errorCode) sessionStorage.removeItem(AUTH_PENDING_KEY);
+  }, [errorCode]);
+
+  // Auto-initiate SSO on mount — skip in development (RequireAuth injects the
+  // stub session when the backend is unreachable, so this page is never reached
+  // in local dev) and skip when returning from a failed OAuth attempt.
+  useEffect(() => {
+    if (import.meta.env.DEV) return;
+    if (errorCode) return;
+    if (sessionStorage.getItem(AUTH_PENDING_KEY)) return;
+    handleSignIn();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   if (authenticated) {
     return <Navigate to="/" replace />;
   }
-
-  const redirectTo = location.state?.from?.pathname ?? '/';
-
-  const handleSignIn = () => {
-    dispatch(sessionEstablished(stubSession));
-    navigate(redirectTo, { replace: true });
-  };
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
@@ -47,10 +94,21 @@ export default function LoginPage() {
             variant="outline"
             className="h-12 w-full gap-3 text-base font-medium"
             onClick={handleSignIn}
+            disabled={loading}
           >
-            <MicrosoftLogo className="h-5 w-5" />
-            Sign in with Microsoft
+            {loading ? (
+              <span className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+            ) : (
+              <MicrosoftLogo className="h-5 w-5" />
+            )}
+            {loading ? 'Redirecting to sign-in…' : 'Sign in with Microsoft'}
           </Button>
+
+          {(errorMessage ?? apiError) !== null && (
+            <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+              {errorMessage ?? apiError}
+            </div>
+          )}
 
           <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
             Internal Ancile users only. Authentication is managed via Microsoft

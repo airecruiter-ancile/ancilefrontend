@@ -90,14 +90,7 @@ export function RoleEditor({ role }: RoleEditorProps) {
         <CardTitle>Role editor — {role.name}</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4">
-        {readOnly ? (
-          <div className="rounded-md border border-amber-100 bg-amber-50 p-3 text-xs text-amber-900">
-            System roles are locked — their permissions cannot be edited. Clone
-            into a custom role to adjust.
-          </div>
-        ) : null}
-
-        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+<div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="re-name">Role name</Label>
             <Input

@@ -71,8 +71,10 @@ export interface Product {
   name: string;
   description: string;
   usageMetric: UsageMetric;
-  executionSystem: 'ATS' | 'Future';
+  executionSystem: 'ATS' | 'Funnel' | 'External';
+  funnel: 'bundled' | 'not_applicable';
   status: 'active' | 'inactive' | 'archived';
+  activeSubscriberCount: number;
 }
 
 export interface Plan {

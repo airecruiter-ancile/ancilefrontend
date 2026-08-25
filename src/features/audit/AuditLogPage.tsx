@@ -1,9 +1,10 @@
-import { Bot, Download, FileText, Search, User } from 'lucide-react';
+import { Bot, Download, FileText, User } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { useAppDispatch } from '@/app/hooks';
 import { EmptyState } from '@/components/EmptyState';
+import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
 import { Badge, type BadgeProps } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -80,6 +81,9 @@ export default function AuditLogPage() {
 
   const rows = auditQ.data ?? [];
 
+  const hasActiveFilters =
+    search || action !== 'all' || actorKind !== 'all' || fromDate || toDate;
+
   return (
     <>
       <PageHeader
@@ -105,92 +109,89 @@ export default function AuditLogPage() {
       />
 
       <Card className="mb-4">
-        <CardContent className="flex flex-wrap items-center gap-3 p-4">
-          <div className="relative">
-            <Search
-              className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-              aria-hidden
-            />
-            <Input
-              type="search"
-              placeholder="Search action, entity, actor…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="h-9 w-[260px] pl-8"
-              aria-label="Search audit log"
-            />
-          </div>
+        <CardContent className="p-4">
+          <FilterBar
+            search={{
+              value: search,
+              onChange: setSearch,
+              placeholder: 'Search action, entity, actor…',
+              width: 'w-[260px]',
+            }}
+            filters={
+              <>
+                <Select
+                  value={action}
+                  onValueChange={(v) => setAction(v as AuditActionCode | 'all')}
+                >
+                  <SelectTrigger className="w-[200px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ACTION_OPTIONS.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
 
-          <Select
-            value={action}
-            onValueChange={(v) => setAction(v as AuditActionCode | 'all')}
-          >
-            <SelectTrigger className="w-[200px]">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {ACTION_OPTIONS.map((opt) => (
-                <SelectItem key={opt.value} value={opt.value}>
-                  {opt.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+                <Select
+                  value={actorKind}
+                  onValueChange={(v) => setActorKind(v as AuditActorKind | 'all')}
+                >
+                  <SelectTrigger className="w-[140px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ACTOR_OPTIONS.map((opt) => (
+                      <SelectItem key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
 
-          <Select
-            value={actorKind}
-            onValueChange={(v) => setActorKind(v as AuditActorKind | 'all')}
-          >
-            <SelectTrigger className="w-[140px]">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {ACTOR_OPTIONS.map((opt) => (
-                <SelectItem key={opt.value} value={opt.value}>
-                  {opt.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+                <div className="flex items-center gap-1">
+                  <Input
+                    type="date"
+                    value={fromDate}
+                    onChange={(e) => setFromDate(e.target.value)}
+                    className="h-9 w-[150px]"
+                    aria-label="From date"
+                  />
+                  <span className="text-xs text-muted-foreground">→</span>
+                  <Input
+                    type="date"
+                    value={toDate}
+                    onChange={(e) => setToDate(e.target.value)}
+                    className="h-9 w-[150px]"
+                    aria-label="To date"
+                  />
+                </div>
 
-          <div className="flex items-center gap-1">
-            <Input
-              type="date"
-              value={fromDate}
-              onChange={(e) => setFromDate(e.target.value)}
-              className="h-9 w-[150px]"
-              aria-label="From date"
-            />
-            <span className="text-xs text-muted-foreground">→</span>
-            <Input
-              type="date"
-              value={toDate}
-              onChange={(e) => setToDate(e.target.value)}
-              className="h-9 w-[150px]"
-              aria-label="To date"
-            />
-          </div>
-
-          {(search || action !== 'all' || actorKind !== 'all' || fromDate || toDate) ? (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setSearch('');
-                setAction('all');
-                setActorKind('all');
-                setFromDate('');
-                setToDate('');
-              }}
-            >
-              Clear
-            </Button>
-          ) : null}
+                {hasActiveFilters ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                      setSearch('');
+                      setAction('all');
+                      setActorKind('all');
+                      setFromDate('');
+                      setToDate('');
+                    }}
+                  >
+                    Clear
+                  </Button>
+                ) : null}
+              </>
+            }
+          />
         </CardContent>
       </Card>
 
-      <Card>
-        <CardContent className="p-0">
+      <Card className="flex h-[calc(100vh-20rem)] flex-col">
+        <CardContent className="flex-1 overflow-auto p-0">
           {auditQ.isLoading ? (
             <div className="space-y-3 p-4">
               {Array.from({ length: 6 }).map((_, i) => (

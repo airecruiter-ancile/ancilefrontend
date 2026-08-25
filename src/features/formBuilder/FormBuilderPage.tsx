@@ -1,20 +1,23 @@
-import { Plus } from 'lucide-react';
+import { Archive, Pencil, Plus, Send } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { useAppDispatch } from '@/app/hooks';
+import { DataTable } from '@/components/DataTable';
 import { PageHeader } from '@/components/PageHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
 import {
-  Table,
-  TableBody,
   TableCell,
   TableHead,
-  TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { FormEditor } from '@/features/formBuilder/FormEditor';
 import { NewFormDialog } from '@/features/formBuilder/NewFormDialog';
 import {
@@ -100,91 +103,110 @@ export default function FormBuilderPage() {
       />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.5fr_1fr]">
-        <Card>
+        <Card className="flex flex-col">
           <CardHeader>
             <CardTitle>Form templates</CardTitle>
           </CardHeader>
-          <CardContent className="p-0">
-            {formsQ.isLoading ? (
-              <div className="space-y-2 p-4">
-                {Array.from({ length: 3 }).map((_, i) => (
-                  <Skeleton key={i} className="h-12" />
-                ))}
-              </div>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Form name</TableHead>
-                    <TableHead>Product</TableHead>
-                    <TableHead>Version</TableHead>
-                    <TableHead className="text-right">Fields</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {forms.map((f) => (
-                    <TableRow
-                      key={f.id}
-                      data-state={f.id === editingId ? 'selected' : undefined}
-                      className={
-                        f.id === editingId ? 'bg-muted/40' : undefined
+          <CardContent className="flex-1 overflow-hidden p-0">
+            <DataTable
+              header={
+                <TableRow>
+                  <TableHead>Form name</TableHead>
+                  <TableHead>Product</TableHead>
+                  <TableHead>Version</TableHead>
+                  <TableHead className="text-right">Fields</TableHead>
+                  <TableHead className="text-center">Status</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              }
+              isLoading={formsQ.isLoading}
+              loadingRows={3}
+              isEmpty={forms.length === 0}
+              wrapperClassName="max-h-[calc(100vh-22rem)]"
+            >
+              {forms.map((f) => (
+                <TableRow
+                  key={f.id}
+                  data-state={f.id === editingId ? 'selected' : undefined}
+                  className={
+                    f.id === editingId ? 'bg-muted/40' : undefined
+                  }
+                >
+                  <TableCell className="font-medium">{f.name}</TableCell>
+                  <TableCell className="text-muted-foreground">
+                    {f.productName}
+                  </TableCell>
+                  <TableCell className="text-sm">{f.version}</TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {f.fields.length}
+                  </TableCell>
+                  <TableCell className="text-center">
+                    <Badge
+                      variant={
+                        f.status === 'published'
+                          ? 'success'
+                          : f.status === 'draft'
+                            ? 'warning'
+                            : 'muted'
                       }
                     >
-                      <TableCell className="font-medium">{f.name}</TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {f.productName}
-                      </TableCell>
-                      <TableCell className="text-sm">{f.version}</TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {f.fields.length}
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={
-                            f.status === 'published'
-                              ? 'success'
-                              : f.status === 'draft'
-                                ? 'warning'
-                                : 'muted'
-                          }
-                        >
-                          {f.status}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex justify-end gap-2">
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => setEditingId(f.id)}
-                          >
-                            Edit
-                          </Button>
-                          {f.status === 'draft' ? (
+                      {f.status}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <TooltipProvider delayDuration={300}>
+                      <div className="flex items-center justify-end gap-1">
+                        <Tooltip>
+                          <TooltipTrigger asChild>
                             <Button
-                              size="sm"
-                              onClick={() => handlePublish(f.id)}
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8"
+                              onClick={() => setEditingId(f.id)}
                             >
-                              Publish
+                              <Pencil className="h-5 w-5" />
+                              <span className="sr-only">Edit</span>
                             </Button>
-                          ) : f.status === 'published' ? (
-                            <Button
-                              size="sm"
-                              variant="destructive"
-                              onClick={() => handleArchive(f.id)}
-                            >
-                              Archive
-                            </Button>
-                          ) : null}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
+                          </TooltipTrigger>
+                          <TooltipContent>Edit</TooltipContent>
+                        </Tooltip>
+                        {f.status === 'draft' ? (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-8 w-8"
+                                onClick={() => handlePublish(f.id)}
+                              >
+                                <Send className="h-5 w-5" />
+                                <span className="sr-only">Publish</span>
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>Publish</TooltipContent>
+                          </Tooltip>
+                        ) : f.status === 'published' ? (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-8 w-8 text-destructive hover:text-destructive"
+                                onClick={() => handleArchive(f.id)}
+                              >
+                                <Archive className="h-5 w-5" />
+                                <span className="sr-only">Archive</span>
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>Archive</TooltipContent>
+                          </Tooltip>
+                        ) : null}
+                      </div>
+                    </TooltipProvider>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </DataTable>
           </CardContent>
         </Card>
 

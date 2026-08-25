@@ -78,7 +78,7 @@ export function PaymentStep({
           Back
         </Button>
         <Button type="button" onClick={handleSubmit}>
-          Next: Product forms
+          Next
         </Button>
       </div>
     </div>

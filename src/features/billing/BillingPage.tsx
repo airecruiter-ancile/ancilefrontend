@@ -19,12 +19,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import {
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from '@/components/ui/tabs';
+
 import {
   useGetBillingKpisQuery,
   useGetInvoicesQuery,
@@ -101,8 +96,8 @@ export default function BillingPage() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="space-y-4 lg:col-span-2">
-          <Card>
+        <div className="lg:col-span-2">
+          <Card className="flex h-full flex-col">
             <CardHeader className="flex-row items-center justify-between gap-3">
               <CardTitle>Invoice history</CardTitle>
               <div className="flex items-center gap-2">
@@ -137,32 +132,18 @@ export default function BillingPage() {
                 </Select>
               </div>
             </CardHeader>
-            <CardContent className="p-0">
-              <Tabs
-                value={status}
-                onValueChange={(v) => setStatus(v as InvoiceStatus | 'all')}
-              >
-                <TabsList className="mx-4 mt-2">
-                  {STATUS_TABS.map((t) => (
-                    <TabsTrigger key={t.value} value={t.value}>
-                      {t.label}
-                    </TabsTrigger>
-                  ))}
-                </TabsList>
-                <TabsContent value={status} className="mt-0">
-                  <InvoicesTable
-                    invoices={rows}
-                    isLoading={invoicesQ.isLoading}
-                    isError={invoicesQ.isError}
-                    onRetry={invoicesQ.refetch}
-                  />
-                </TabsContent>
-              </Tabs>
+            <CardContent className="flex-1 overflow-hidden p-0">
+              <InvoicesTable
+                invoices={rows}
+                isLoading={invoicesQ.isLoading}
+                isError={invoicesQ.isError}
+                onRetry={invoicesQ.refetch}
+              />
             </CardContent>
           </Card>
         </div>
 
-        <div className="space-y-4">
+        <div className="[&>*]:h-full">
           <WebhookStatusPanel limit={6} />
         </div>
       </div>

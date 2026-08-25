@@ -156,7 +156,7 @@ export function CompanyStep({ initial, onSubmit }: CompanyStepProps) {
       </div>
 
       <div className="flex justify-end">
-        <Button type="submit">Next: Select products</Button>
+        <Button type="submit">Next</Button>
       </div>
     </form>
   );

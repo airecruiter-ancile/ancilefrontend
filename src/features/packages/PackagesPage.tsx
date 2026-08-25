@@ -1,19 +1,24 @@
 import { LayoutGrid, Plus } from 'lucide-react';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 
 import { useAppDispatch } from '@/app/hooks';
+import { DataTable } from '@/components/DataTable';
 import { EmptyState } from '@/components/EmptyState';
+import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
 import {
-  Table,
-  TableBody,
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
   TableCell,
   TableHead,
-  TableHeader,
   TableRow,
 } from '@/components/ui/table';
 import {
@@ -25,18 +30,14 @@ import { useGetSubscriptionsQuery } from '@/features/subscriptions/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatCurrency } from '@/lib/format';
 
-/**
- * Package = pre-configured product bundle at a combined price (BRD §9).
- * The page renders a management-style table: which products are in each
- * bundle, monthly vs annual price, savings vs summing the individual plans,
- * and how many active subscriptions currently reference the package.
- */
 export default function PackagesPage() {
   const dispatch = useAppDispatch();
   const packagesQ = useGetPackagesQuery();
   const productsQ = useGetProductsQuery();
   const plansQ = useGetPlansQuery();
   const subsQ = useGetSubscriptionsQuery();
+  const [search, setSearch] = useState('');
+  const [productFilter, setProductFilter] = useState('all');
 
   const productName = useMemo(() => {
     const map = new Map<string, string>();
@@ -64,7 +65,18 @@ export default function PackagesPage() {
     return map;
   }, [subsQ.data]);
 
-  const rows = packagesQ.data ?? [];
+  const allRows = packagesQ.data ?? [];
+
+  const filteredRows = useMemo(() => {
+    return allRows.filter((pkg) => {
+      if (search.trim()) {
+        if (!pkg.name.toLowerCase().includes(search.toLowerCase())) return false;
+      }
+      if (productFilter !== 'all' && !pkg.productIds.includes(productFilter)) return false;
+      return true;
+    });
+  }, [allRows, search, productFilter]);
+
   const isLoading = packagesQ.isLoading || productsQ.isLoading || plansQ.isLoading;
 
   return (
@@ -84,92 +96,121 @@ export default function PackagesPage() {
               )
             }
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="mr-2 h-4 w-4" />
             Create package
           </Button>
         }
       />
 
-      <Card>
-        <CardContent className="p-0">
-          {isLoading ? (
-            <div className="space-y-3 p-4">
-              {Array.from({ length: 3 }).map((_, i) => (
-                <Skeleton key={i} className="h-12" />
-              ))}
-            </div>
-          ) : rows.length === 0 ? (
-            <EmptyState
-              icon={<LayoutGrid className="h-6 w-6" />}
-              title="No packages configured"
-              description="Package bundles will appear here once Product configures them."
-            />
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Package</TableHead>
-                  <TableHead>Included products</TableHead>
-                  <TableHead className="text-right">Monthly</TableHead>
-                  <TableHead className="text-right">Annual</TableHead>
-                  <TableHead className="text-right">Savings vs individual</TableHead>
-                  <TableHead className="text-right">Active subs</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((pkg) => {
-                  const individualSum = pkg.productIds.reduce(
-                    (sum, id) => sum + (cheapestMonthlyPerProduct.get(id) ?? 0),
-                    0,
-                  );
-                  const monthlySavings = individualSum - pkg.monthlyPrice;
-                  const annualPrice = pkg.monthlyPrice * 12;
-                  const subscriberCount =
-                    subscribersByPackageName.get(pkg.name) ?? 0;
+      <Card className="mb-4">
+        <CardContent className="p-4">
+          <FilterBar
+            search={{
+              value: search,
+              onChange: setSearch,
+              placeholder: 'Search packages…',
+              width: 'w-[220px]',
+            }}
+            filters={
+              <div className="w-48">
+                <Select value={productFilter} onValueChange={setProductFilter}>
+                  <SelectTrigger aria-label="Filter by product">
+                    <SelectValue placeholder="All products" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All products</SelectItem>
+                    {(productsQ.data ?? []).map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            }
+            count={`${filteredRows.length} package${filteredRows.length === 1 ? '' : 's'}`}
+          />
+        </CardContent>
+      </Card>
 
-                  return (
-                    <TableRow key={pkg.id}>
-                      <TableCell>
-                        <div className="font-medium text-foreground">
-                          {pkg.name}
-                        </div>
-                        <div className="text-xs text-muted-foreground">
-                          {pkg.id}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex flex-wrap gap-1.5">
-                          {pkg.productIds.map((pid) => (
-                            <Badge key={pid} variant="info">
-                              {productName.get(pid) ?? pid}
-                            </Badge>
-                          ))}
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {formatCurrency(pkg.monthlyPrice)}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {formatCurrency(annualPrice)}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {monthlySavings > 0 ? (
-                          <span className="font-medium text-emerald-700">
-                            Save {formatCurrency(monthlySavings)}/mo
-                          </span>
-                        ) : (
-                          <span className="text-muted-foreground">—</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {subscriberCount}
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          )}
+      <Card className="flex h-[calc(100vh-20rem)] flex-col">
+        <CardContent className="flex-1 overflow-hidden p-0">
+          <DataTable
+            header={
+              <TableRow>
+                <TableHead>Package</TableHead>
+                <TableHead>Included products</TableHead>
+                <TableHead className="text-right">Monthly</TableHead>
+                <TableHead className="text-right">Annual</TableHead>
+                <TableHead className="text-right">Savings vs individual</TableHead>
+                <TableHead className="text-right">Active subs</TableHead>
+              </TableRow>
+            }
+            isLoading={isLoading}
+            isEmpty={filteredRows.length === 0}
+            emptyState={
+              <EmptyState
+                icon={<LayoutGrid className="h-6 w-6" />}
+                title="No packages found"
+                description={
+                  search || productFilter !== 'all'
+                    ? 'No packages match your current filters.'
+                    : 'Package bundles will appear here once Product configures them.'
+                }
+              />
+            }
+          >
+            {filteredRows.map((pkg) => {
+              const individualSum = pkg.productIds.reduce(
+                (sum, id) => sum + (cheapestMonthlyPerProduct.get(id) ?? 0),
+                0,
+              );
+              const monthlySavings = individualSum - pkg.monthlyPrice;
+              const annualPrice = pkg.monthlyPrice * 12;
+              const subscriberCount =
+                subscribersByPackageName.get(pkg.name) ?? 0;
+
+              return (
+                <TableRow key={pkg.id}>
+                  <TableCell>
+                    <div className="font-medium text-foreground">
+                      {pkg.name}
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      {pkg.id}
+                    </div>
+                  </TableCell>
+                  <TableCell>
+                    <div className="flex flex-wrap gap-1.5">
+                      {pkg.productIds.map((pid) => (
+                        <Badge key={pid} variant="info">
+                          {productName.get(pid) ?? pid}
+                        </Badge>
+                      ))}
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatCurrency(pkg.monthlyPrice)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatCurrency(annualPrice)}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    {monthlySavings > 0 ? (
+                      <span className="font-medium text-emerald-700">
+                        Save {formatCurrency(monthlySavings)}/mo
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {subscriberCount}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </DataTable>
         </CardContent>
       </Card>
     </>

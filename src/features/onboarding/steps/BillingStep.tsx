@@ -128,7 +128,7 @@ export function BillingStep({
         <Button type="button" variant="outline" onClick={onBack}>
           Back
         </Button>
-        <Button type="submit">Next: Payment</Button>
+        <Button type="submit">Next</Button>
       </div>
     </form>
   );

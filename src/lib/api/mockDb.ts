@@ -50,7 +50,9 @@ export const products: Product[] = [
     description: 'Recruiter-managed hiring workflow',
     usageMetric: 'unlimited',
     executionSystem: 'ATS',
+    funnel: 'bundled',
     status: 'active',
+    activeSubscriberCount: 42,
   },
   {
     id: 'ai-recruitment',
@@ -58,7 +60,9 @@ export const products: Product[] = [
     description: 'AI-assisted candidate screening and shortlisting',
     usageMetric: 'ai_credits',
     executionSystem: 'ATS',
+    funnel: 'bundled',
     status: 'active',
+    activeSubscriberCount: 98,
   },
   {
     id: 'video-interview',
@@ -66,9 +70,34 @@ export const products: Product[] = [
     description: 'Structured video interview platform',
     usageMetric: 'video_sessions',
     executionSystem: 'ATS',
+    funnel: 'bundled',
     status: 'active',
+    activeSubscriberCount: 54,
   },
 ];
+
+export function addProduct(product: Product): void {
+  products.push(product);
+}
+
+export function mutateProduct(
+  id: string,
+  updater: (p: Product) => Product,
+): Product | undefined {
+  const idx = products.findIndex((p) => p.id === id);
+  if (idx === -1) return undefined;
+  products[idx] = updater(products[idx]);
+  return products[idx];
+}
+
+export function nextProductId(name: string): string {
+  const slug = name
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '');
+  return products.some((p) => p.id === slug) ? `${slug}-${Date.now()}` : slug;
+}
 
 // ---------------------------------------------------------------- Plans
 
@@ -353,6 +382,137 @@ export const subscriptions: Subscription[] = [
     status: 'active',
     nextBillingDate: '2026-09-12',
     stripeSubscriptionId: 'sub_5D2B6N',
+    lifecycle: [],
+  },
+  {
+    id: 'SUB-506',
+    clientId: 'CL-00170',
+    clientName: 'PeakRecruit Ltd',
+    productOrPackage: 'Video Interview',
+    planName: 'Video Starter',
+    amount: 1_200,
+    billingCycle: 'monthly',
+    status: 'active',
+    nextBillingDate: '2026-09-18',
+    stripeSubscriptionId: 'sub_6E3C7P',
+    lifecycle: [],
+  },
+  {
+    id: 'SUB-507',
+    clientId: 'CL-00168',
+    clientName: 'Synergy Staffing',
+    productOrPackage: 'AI Recruitment',
+    planName: 'AI Standard',
+    amount: 2_400,
+    billingCycle: 'annual',
+    status: 'cancelled',
+    nextBillingDate: null,
+    stripeSubscriptionId: 'sub_7F4D8Q',
+    lifecycle: [],
+  },
+  {
+    id: 'SUB-508',
+    clientId: 'CL-00165',
+    clientName: 'BrightPath HR',
+    productOrPackage: 'AI Recruitment',
+    planName: 'AI Enterprise',
+    amount: 5_800,
+    billingCycle: 'annual',
+    status: 'active',
+    nextBillingDate: '2027-01-10',
+    stripeSubscriptionId: 'sub_8G5E9R',
+    lifecycle: [],
+  },
+  {
+    id: 'SUB-509',
+    clientId: 'CL-00161',
+    clientName: 'TalentFlow Inc',
+    productOrPackage: 'Video Interview',
+    planName: 'Video Professional',
+    amount: 2_900,
+    billingCycle: 'monthly',
+    status: 'paused',
+    nextBillingDate: null,
+    stripeSubscriptionId: 'sub_9H6F0S',
+    pauseReason: 'Budget review in progress',
+    lifecycle: [],
+  },
+  {
+    id: 'SUB-510',
+    clientId: 'CL-00158',
+    clientName: 'RecruitEdge',
+    productOrPackage: 'AI Recruitment',
+    planName: 'AI Starter',
+    amount: 1_800,
+    billingCycle: 'monthly',
+    status: 'active',
+    nextBillingDate: '2026-09-22',
+    stripeSubscriptionId: 'sub_0I7G1T',
+    lifecycle: [],
+  },
+  {
+    id: 'SUB-511',
+    clientId: 'CL-00154',
+    clientName: 'Apex Talent Group',
+    productOrPackage: 'AI Recruitment',
+    planName: 'AI Professional',
+    amount: 3_600,
+    billingCycle: 'monthly',
+    status: 'payment_failed',
+    nextBillingDate: '2026-08-28',
+    stripeSubscriptionId: 'sub_1J8H2U',
+    lifecycle: [],
+  },
+  {
+    id: 'SUB-512',
+    clientId: 'CL-00150',
+    clientName: 'NextGen Hiring Co',
+    productOrPackage: 'Video Interview',
+    planName: 'Video Standard',
+    amount: 1_800,
+    billingCycle: 'annual',
+    status: 'active',
+    nextBillingDate: '2027-03-15',
+    stripeSubscriptionId: 'sub_2K9I3V',
+    lifecycle: [],
+  },
+  {
+    id: 'SUB-513',
+    clientId: 'CL-00146',
+    clientName: 'HireSmart Solutions',
+    productOrPackage: 'AI Recruitment',
+    planName: 'AI Standard',
+    amount: 2_400,
+    billingCycle: 'monthly',
+    status: 'active',
+    nextBillingDate: '2026-09-30',
+    stripeSubscriptionId: 'sub_3L0J4W',
+    lifecycle: [],
+  },
+  {
+    id: 'SUB-514',
+    clientId: 'CL-00142',
+    clientName: 'WorkForce Pro',
+    productOrPackage: 'AI Recruitment',
+    planName: 'AI Enterprise',
+    amount: 5_800,
+    billingCycle: 'annual',
+    status: 'suspended',
+    nextBillingDate: null,
+    stripeSubscriptionId: 'sub_4M1K5X',
+    lifecycle: [],
+  },
+  {
+    id: 'SUB-515',
+    clientId: 'CL-00139',
+    clientName: 'TalentSpark',
+    productOrPackage: 'Video Interview',
+    planName: 'Video Enterprise',
+    amount: 4_500,
+    billingCycle: 'monthly',
+    status: 'active',
+    nextBillingDate: '2026-10-05',
+    stripeSubscriptionId: 'sub_5N2L6Y',
     lifecycle: [],
   },
 ];

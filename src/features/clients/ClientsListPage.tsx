@@ -1,13 +1,14 @@
-import { Download, Eye, Plus, Search, SquarePen } from 'lucide-react';
+import { Download, Eye, Plus, SquarePen } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { DataTable } from '@/components/DataTable';
 import { EmptyState } from '@/components/EmptyState';
+import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import {
   Select,
   SelectContent,
@@ -15,7 +16,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Skeleton } from '@/components/ui/skeleton';
 import {
   Tooltip,
   TooltipContent,
@@ -23,11 +23,8 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import {
-  Table,
-  TableBody,
   TableCell,
   TableHead,
-  TableHeader,
   TableRow,
 } from '@/components/ui/table';
 import { EditCustomerDialog } from '@/features/clients/EditCustomerDialog';
@@ -105,6 +102,39 @@ export default function ClientsListPage() {
     return list;
   }, [data, statusFilter, productFilter]);
 
+  const tableHeader = (
+    <TableRow>
+      <TableHead>Customer</TableHead>
+      <TableHead>ID</TableHead>
+      <TableHead>Products</TableHead>
+      <TableHead>Subscriptions</TableHead>
+      <TableHead className="text-right">Users</TableHead>
+      <TableHead className="text-right">MRR</TableHead>
+      <TableHead className="text-center">Onboarding</TableHead>
+      <TableHead className="text-center">Status</TableHead>
+      <TableHead className="text-right">Actions</TableHead>
+    </TableRow>
+  );
+
+  const errorEmptyState = (
+    <EmptyState
+      title="Couldn't load customers"
+      description="Something went wrong fetching the customer list."
+      action={
+        <Button variant="outline" onClick={() => refetch()}>
+          Retry
+        </Button>
+      }
+    />
+  );
+
+  const noResultsEmptyState = (
+    <EmptyState
+      title="No customers match your filters"
+      description="Try a different name, ID or filter combination."
+    />
+  );
+
   return (
     <>
       {editingClient && (
@@ -133,189 +163,154 @@ export default function ClientsListPage() {
         }
       />
 
-      {/* Single card: toolbar + table combined, matching prototype layout */}
-      <Card>
-        <CardContent className="p-0">
-          {/* Toolbar */}
-          <div className="flex flex-wrap items-center gap-3 border-b p-4">
-            <div className="relative w-[280px]">
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
-                aria-hidden
-              />
-              <Input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search by company name or ID…"
-                className="pl-9"
-                aria-label="Search customers"
-              />
-            </div>
+      {/* Filter card */}
+      <Card className="mb-4">
+        <CardContent className="p-4">
+          <FilterBar
+            search={{
+              value: search,
+              onChange: setSearch,
+              placeholder: 'Search by company name or ID…',
+              width: 'w-[280px]',
+            }}
+            filters={
+              <>
+                <Select value={statusFilter} onValueChange={setStatusFilter}>
+                  <SelectTrigger className="w-[140px]">
+                    <SelectValue placeholder="All Status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Status</SelectItem>
+                    <SelectItem value="active">Active</SelectItem>
+                    <SelectItem value="paused">Paused</SelectItem>
+                    <SelectItem value="payment_failed">Pmt Failed</SelectItem>
+                    <SelectItem value="pending_activation">Pending</SelectItem>
+                    <SelectItem value="suspended">Suspended</SelectItem>
+                    <SelectItem value="draft">Draft</SelectItem>
+                  </SelectContent>
+                </Select>
 
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-[140px]">
-                <SelectValue placeholder="All Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Status</SelectItem>
-                <SelectItem value="active">Active</SelectItem>
-                <SelectItem value="paused">Paused</SelectItem>
-                <SelectItem value="payment_failed">Pmt Failed</SelectItem>
-                <SelectItem value="pending_activation">Pending</SelectItem>
-                <SelectItem value="suspended">Suspended</SelectItem>
-                <SelectItem value="draft">Draft</SelectItem>
-              </SelectContent>
-            </Select>
+                <Select value={productFilter} onValueChange={setProductFilter}>
+                  <SelectTrigger className="w-[160px]">
+                    <SelectValue placeholder="All Products" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Products</SelectItem>
+                    <SelectItem value="manual-recruitment">Manual Recruitment</SelectItem>
+                    <SelectItem value="ai-recruitment">AI Recruitment</SelectItem>
+                    <SelectItem value="video-interview">Video Interview</SelectItem>
+                  </SelectContent>
+                </Select>
+              </>
+            }
+            count={`${rows.length} customers`}
+          />
+        </CardContent>
+      </Card>
 
-            <Select value={productFilter} onValueChange={setProductFilter}>
-              <SelectTrigger className="w-[160px]">
-                <SelectValue placeholder="All Products" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Products</SelectItem>
-                <SelectItem value="manual-recruitment">Manual Recruitment</SelectItem>
-                <SelectItem value="ai-recruitment">AI Recruitment</SelectItem>
-                <SelectItem value="video-interview">Video Interview</SelectItem>
-              </SelectContent>
-            </Select>
+      {/* Table card */}
+      <Card className="flex h-[calc(100vh-20rem)] flex-col">
+        <CardContent className="flex-1 overflow-hidden p-0">
+          <DataTable
+            header={tableHeader}
+            isLoading={isLoading}
+            isEmpty={isError || rows.length === 0}
+            emptyState={isError ? errorEmptyState : noResultsEmptyState}
+          >
+            {rows.map((c) => (
+              <TableRow key={c.id}>
+                {/* Customer */}
+                <TableCell>
+                  <Link
+                    to={`/clients/${c.id}`}
+                    className="font-semibold text-blue-600 hover:underline"
+                  >
+                    {c.name}
+                  </Link>
+                  <div className="text-xs text-muted-foreground">
+                    {c.contactName} · {c.contactEmail}
+                  </div>
+                </TableCell>
 
-            <div className="ml-auto text-sm text-muted-foreground whitespace-nowrap">
-              {rows.length} customers
-            </div>
-          </div>
+                {/* ID */}
+                <TableCell className="font-mono text-xs text-muted-foreground">
+                  {c.id}
+                </TableCell>
 
-          {/* Table / states */}
-          {isLoading ? (
-            <div className="space-y-3 p-4">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <Skeleton key={i} className="h-12" />
-              ))}
-            </div>
-          ) : isError ? (
-            <EmptyState
-              title="Couldn't load customers"
-              description="Something went wrong fetching the customer list."
-              action={
-                <Button variant="outline" onClick={() => refetch()}>
-                  Retry
-                </Button>
-              }
-            />
-          ) : rows.length === 0 ? (
-            <EmptyState
-              title="No customers match your filters"
-              description="Try a different name, ID or filter combination."
-            />
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Customer</TableHead>
-                  <TableHead>ID</TableHead>
-                  <TableHead>Products</TableHead>
-                  <TableHead>Subscriptions</TableHead>
-                  <TableHead className="text-right">Users</TableHead>
-                  <TableHead className="text-right">MRR</TableHead>
-                  <TableHead>Onboarding</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((c) => (
-                  <TableRow key={c.id}>
-                    {/* Customer */}
-                    <TableCell>
-                      <Link
-                        to={`/clients/${c.id}`}
-                        className="font-semibold text-blue-600 hover:underline"
-                      >
-                        {c.name}
-                      </Link>
-                      <div className="text-xs text-muted-foreground">
-                        {c.contactName} · {c.contactEmail}
-                      </div>
-                    </TableCell>
+                {/* Products */}
+                <TableCell className="text-sm">
+                  {getProductDisplay(c.productIds)}
+                </TableCell>
 
-                    {/* ID */}
-                    <TableCell className="font-mono text-xs text-muted-foreground">
-                      {c.id}
-                    </TableCell>
+                {/* Subscriptions */}
+                <TableCell className="text-sm">
+                  {c.subscriptionSummary ?? '—'}
+                </TableCell>
 
-                    {/* Products */}
-                    <TableCell className="text-sm">
-                      {getProductDisplay(c.productIds)}
-                    </TableCell>
+                {/* Users */}
+                <TableCell className="text-right tabular-nums">
+                  {c.clientUserCount}
+                </TableCell>
 
-                    {/* Subscriptions */}
-                    <TableCell className="text-sm">
-                      {c.subscriptionSummary ?? '—'}
-                    </TableCell>
+                {/* MRR */}
+                <TableCell className="text-right tabular-nums">
+                  {formatCurrency(c.mrr)}
+                </TableCell>
 
-                    {/* Users */}
-                    <TableCell className="text-right tabular-nums">
-                      {c.clientUserCount}
-                    </TableCell>
+                {/* Onboarding */}
+                <TableCell className="text-center">
+                  <Badge variant={ONBOARDING_VARIANT[c.status]}>
+                    {ONBOARDING_LABEL[c.status]}
+                  </Badge>
+                </TableCell>
 
-                    {/* MRR */}
-                    <TableCell className="text-right tabular-nums">
-                      {formatCurrency(c.mrr)}
-                    </TableCell>
+                {/* Status */}
+                <TableCell className="text-center">
+                  <Badge variant={STATUS_VARIANT[c.status]}>
+                    {SHORT_STATUS_LABEL[c.status]}
+                  </Badge>
+                </TableCell>
 
-                    {/* Onboarding */}
-                    <TableCell>
-                      <Badge variant={ONBOARDING_VARIANT[c.status]}>
-                        {ONBOARDING_LABEL[c.status]}
-                      </Badge>
-                    </TableCell>
-
-                    {/* Status */}
-                    <TableCell>
-                      <Badge variant={STATUS_VARIANT[c.status]}>
-                        {SHORT_STATUS_LABEL[c.status]}
-                      </Badge>
-                    </TableCell>
-
-                    {/* Actions */}
-                    <TableCell>
-                      <div className="flex items-center gap-1">
-                        <TooltipProvider delayDuration={300}>
-                          {c.status === 'active' && (
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  className="h-8 w-8 p-0"
-                                  onClick={() => setEditingClient(c)}
-                                >
-                                  <SquarePen className="h-4 w-4" />
-                                  <span className="sr-only">Edit</span>
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>Edit</TooltipContent>
-                            </Tooltip>
-                          )}
+                {/* Actions */}
+                <TableCell className="text-right">
+                  <TooltipProvider delayDuration={300}>
+                    <div className="flex items-center justify-end gap-1">
+                      {/* Fixed-width slot: always occupies space so Eye icon never shifts */}
+                      <div className="w-8 shrink-0">
+                        {c.status === 'active' && (
                           <Tooltip>
                             <TooltipTrigger asChild>
-                              <Button asChild variant="ghost" size="sm" className="h-8 w-8 p-0">
-                                <Link to={`/clients/${c.id}`}>
-                                  <Eye className="h-4 w-4" />
-                                  <span className="sr-only">Details</span>
-                                </Link>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0"
+                                onClick={() => setEditingClient(c)}
+                              >
+                                <SquarePen className="h-4 w-4" />
+                                <span className="sr-only">Edit</span>
                               </Button>
                             </TooltipTrigger>
-                            <TooltipContent>Details</TooltipContent>
+                            <TooltipContent>Edit</TooltipContent>
                           </Tooltip>
-                        </TooltipProvider>
+                        )}
                       </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button asChild variant="ghost" size="sm" className="h-8 w-8 p-0">
+                            <Link to={`/clients/${c.id}`}>
+                              <Eye className="h-4 w-4" />
+                              <span className="sr-only">Details</span>
+                            </Link>
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>Details</TooltipContent>
+                      </Tooltip>
+                    </div>
+                  </TooltipProvider>
+                </TableCell>
+              </TableRow>
+            ))}
+          </DataTable>
         </CardContent>
       </Card>
     </>

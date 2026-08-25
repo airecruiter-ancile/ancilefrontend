@@ -8,6 +8,12 @@ import { InvoiceStatusBadge } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
+import {
   Table,
   TableBody,
   TableCell,
@@ -21,6 +27,30 @@ import { RefundInvoiceDialog } from '@/features/billing/RefundInvoiceDialog';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatCurrency, formatDate } from '@/lib/format';
 import type { Invoice } from '@/types/domain';
+
+function BanknoteArrowDown({ className }: { className?: string }) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width="24"
+      height="24"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <rect x="2" y="6" width="20" height="12" rx="2" />
+      <circle cx="12" cy="12" r="2" />
+      <path d="M6 12h.01" />
+      <path d="M18 12h.01" />
+      <path d="M18 14v4" />
+      <path d="M16 16l2 2 2-2" />
+    </svg>
+  );
+}
 
 interface InvoicesTableProps {
   invoices: Invoice[];
@@ -110,16 +140,16 @@ export function InvoicesTable({
 
   return (
     <>
-      <Table>
-        <TableHeader>
+      <Table wrapperClassName="h-full scrollbar-hide">
+        <TableHeader className="sticky top-0 z-10 bg-card">
           <TableRow>
             <TableHead>Invoice</TableHead>
             {showClientColumn ? <TableHead>Customer</TableHead> : null}
-            <TableHead className="text-right">Amount</TableHead>
+            <TableHead className="text-right pr-6">Amount</TableHead>
             <TableHead>Period</TableHead>
             <TableHead>Date</TableHead>
-            <TableHead>Status</TableHead>
-            <TableHead className="text-right">Actions</TableHead>
+            <TableHead className="text-center">Status</TableHead>
+            <TableHead className="text-center">Actions</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -136,7 +166,7 @@ export function InvoicesTable({
                   </Link>
                 </TableCell>
               ) : null}
-              <TableCell className="text-right tabular-nums">
+              <TableCell className="text-right tabular-nums pr-6">
                 {formatCurrency(inv.amount)}
                 {inv.refund ? (
                   <div className="text-[10px] font-medium uppercase tracking-wider text-violet-700">
@@ -146,53 +176,79 @@ export function InvoicesTable({
               </TableCell>
               <TableCell>{inv.period}</TableCell>
               <TableCell>{formatDate(inv.issuedAt)}</TableCell>
-              <TableCell>
+              <TableCell className="text-center">
                 <InvoiceStatusBadge status={inv.status} />
               </TableCell>
-              <TableCell className="text-right">
-                <div className="flex justify-end gap-1">
-                  {inv.status === 'failed' ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => handleRetry(inv)}
-                      disabled={retrying}
-                    >
-                      <Repeat className="h-3.5 w-3.5" />
-                      Retry
-                    </Button>
-                  ) : null}
-                  {inv.status === 'paid' ? (
-                    <>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => handleDownload(inv)}
-                      >
-                        <FileDown className="h-3.5 w-3.5" />
-                        PDF
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="text-destructive hover:text-destructive"
-                        onClick={() => setRefundTarget(inv)}
-                      >
-                        Refund
-                      </Button>
-                    </>
-                  ) : null}
-                  {inv.status === 'refunded' ? (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => handleDownload(inv)}
-                    >
-                      <FileDown className="h-3.5 w-3.5" />
-                      PDF
-                    </Button>
-                  ) : null}
-                </div>
+              <TableCell className="text-center">
+                <TooltipProvider delayDuration={300}>
+                  <div className="flex items-center justify-center gap-1">
+                    {inv.status === 'failed' ? (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            size="icon"
+                            variant="outline"
+                            className="h-8 w-8"
+                            onClick={() => handleRetry(inv)}
+                            disabled={retrying}
+                          >
+                            <Repeat className="h-5 w-5" />
+                            <span className="sr-only">Retry payment</span>
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>Retry payment</TooltipContent>
+                      </Tooltip>
+                    ) : null}
+                    {inv.status === 'paid' ? (
+                      <>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8"
+                              onClick={() => handleDownload(inv)}
+                            >
+                              <FileDown className="h-5 w-5" />
+                              <span className="sr-only">Download PDF</span>
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>Download PDF</TooltipContent>
+                        </Tooltip>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8 text-destructive hover:text-destructive"
+                              onClick={() => setRefundTarget(inv)}
+                            >
+                              <BanknoteArrowDown className="h-5 w-5" />
+                              <span className="sr-only">Refund</span>
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>Refund</TooltipContent>
+                        </Tooltip>
+                      </>
+                    ) : null}
+                    {inv.status === 'refunded' ? (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-8 w-8"
+                            onClick={() => handleDownload(inv)}
+                          >
+                            <FileDown className="h-5 w-5" />
+                            <span className="sr-only">Download PDF</span>
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>Download PDF</TooltipContent>
+                      </Tooltip>
+                    ) : null}
+                  </div>
+                </TooltipProvider>
               </TableCell>
             </TableRow>
           ))}

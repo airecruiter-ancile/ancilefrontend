@@ -25,7 +25,7 @@ export function AppShell() {
       <div className={cn('h-full flex flex-col transition-[padding] duration-200', collapsed ? 'md:pl-16' : 'md:pl-64')}>
         <TopBar />
         <div className="flex-1 min-h-0 overflow-hidden">
-          <main className="h-full mx-auto max-w-[1600px] p-4 md:p-6 overflow-y-auto">
+          <main className="h-full mx-auto max-w-[1600px] p-4 md:p-6 overflow-y-auto scrollbar-hide">
             <ErrorBoundary>
               <Suspense fallback={<RouteFallback />}>
                 <Outlet />

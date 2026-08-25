@@ -1,19 +1,16 @@
 import { RefreshCcw } from 'lucide-react';
 import { useMemo } from 'react';
 
+import { DataTable } from '@/components/DataTable';
 import { PageHeader } from '@/components/PageHeader';
 import { StatCard } from '@/components/StatCard';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
-import { Skeleton } from '@/components/ui/skeleton';
 import {
-  Table,
-  TableBody,
   TableCell,
   TableHead,
-  TableHeader,
   TableRow,
 } from '@/components/ui/table';
 import { useGetUsageRowsQuery } from '@/features/usage/api';
@@ -84,74 +81,67 @@ export default function UsagePage() {
         />
       </div>
 
-      <Card className="mt-5">
-        <CardContent className="p-0">
-          {isLoading ? (
-            <div className="space-y-3 p-4">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <Skeleton key={i} className="h-14" />
-              ))}
-            </div>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Client</TableHead>
-                  <TableHead>Product</TableHead>
-                  <TableHead className="text-right">Used</TableHead>
-                  <TableHead className="text-right">Limit</TableHead>
-                  <TableHead className="w-[220px]">Usage</TableHead>
-                  <TableHead>Status</TableHead>
+      <Card className="mt-5 flex h-[calc(100vh-30rem)] flex-col">
+        <CardContent className="flex-1 overflow-hidden p-0">
+          <DataTable
+            header={
+              <TableRow>
+                <TableHead>Client</TableHead>
+                <TableHead>Product</TableHead>
+                <TableHead className="text-right">Used</TableHead>
+                <TableHead className="text-right">Limit</TableHead>
+                <TableHead className="w-[220px]">Usage</TableHead>
+                <TableHead className="text-center">Status</TableHead>
+              </TableRow>
+            }
+            isLoading={isLoading}
+            isEmpty={rows.length === 0}
+          >
+            {rows.map((row) => {
+              const pct = computePct(row);
+              const status = usageStatus(pct);
+              return (
+                <TableRow key={`${row.clientId}-${row.productId}`}>
+                  <TableCell className="font-medium">{row.clientName}</TableCell>
+                  <TableCell>{row.productName}</TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {row.used ?? '—'}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {row.limit === 'unlimited'
+                      ? 'Unlimited'
+                      : row.limit.toLocaleString('en-IN')}
+                  </TableCell>
+                  <TableCell>
+                    {pct === null ? (
+                      <span className="text-xs text-muted-foreground">
+                        Not metered
+                      </span>
+                    ) : (
+                      <div className="flex items-center gap-2">
+                        <Progress
+                          value={pct}
+                          indicatorClassName={cn(
+                            pct >= 100
+                              ? 'bg-destructive'
+                              : pct >= 80
+                                ? 'bg-amber-500'
+                                : 'bg-primary',
+                          )}
+                        />
+                        <span className="w-10 text-right text-xs font-semibold tabular-nums">
+                          {pct}%
+                        </span>
+                      </div>
+                    )}
+                  </TableCell>
+                  <TableCell className="text-center">
+                    <Badge variant={status.variant}>{status.label}</Badge>
+                  </TableCell>
                 </TableRow>
-              </TableHeader>
-              <TableBody>
-                {rows.map((row) => {
-                  const pct = computePct(row);
-                  const status = usageStatus(pct);
-                  return (
-                    <TableRow key={`${row.clientId}-${row.productId}`}>
-                      <TableCell className="font-medium">{row.clientName}</TableCell>
-                      <TableCell>{row.productName}</TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {row.used ?? '—'}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {row.limit === 'unlimited'
-                          ? 'Unlimited'
-                          : row.limit.toLocaleString('en-IN')}
-                      </TableCell>
-                      <TableCell>
-                        {pct === null ? (
-                          <span className="text-xs text-muted-foreground">
-                            Not metered
-                          </span>
-                        ) : (
-                          <div className="flex items-center gap-2">
-                            <Progress
-                              value={pct}
-                              indicatorClassName={cn(
-                                pct >= 100
-                                  ? 'bg-destructive'
-                                  : pct >= 80
-                                    ? 'bg-amber-500'
-                                    : 'bg-primary',
-                              )}
-                            />
-                            <span className="w-10 text-right text-xs font-semibold tabular-nums">
-                              {pct}%
-                            </span>
-                          </div>
-                        )}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={status.variant}>{status.label}</Badge>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          )}
+              );
+            })}
+          </DataTable>
         </CardContent>
       </Card>
 

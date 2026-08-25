@@ -1,7 +1,9 @@
-import { Plus } from 'lucide-react';
+import { Pencil, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { useAppDispatch } from '@/app/hooks';
+import { DataTable } from '@/components/DataTable';
+import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -13,15 +15,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Skeleton } from '@/components/ui/skeleton';
 import {
-  Table,
-  TableBody,
   TableCell,
   TableHead,
-  TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { useGetPlansQuery, useGetProductsQuery } from '@/features/products/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatCurrency } from '@/lib/format';
@@ -73,114 +77,120 @@ export default function PlansPage() {
         }
       />
 
-      <Card>
-        <CardContent className="space-y-4 p-4">
-          <div className="flex flex-wrap gap-3">
-            <div className="w-48">
-              <Select
-                value={productFilter}
-                onValueChange={(v) => setProductFilter(v as ProductFilter)}
-              >
-                <SelectTrigger aria-label="Filter by product">
-                  <SelectValue placeholder="All products" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All products</SelectItem>
-                  {(productsQ.data ?? []).map((p) => (
-                    <SelectItem key={p.id} value={p.id}>
-                      {p.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="w-40">
-              <Select
-                value={statusFilter}
-                onValueChange={(v) => setStatusFilter(v as StatusFilter)}
-              >
-                <SelectTrigger aria-label="Filter by status">
-                  <SelectValue placeholder="All status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All status</SelectItem>
-                  <SelectItem value="active">Active</SelectItem>
-                  <SelectItem value="inactive">Inactive</SelectItem>
-                  <SelectItem value="archived">Archived</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="ml-auto self-center text-xs text-muted-foreground">
-              {filteredPlans.length} plan{filteredPlans.length === 1 ? '' : 's'}
-            </div>
-          </div>
+      <Card className="mb-4">
+        <CardContent className="p-4">
+          <FilterBar
+            filters={
+              <>
+                <div className="w-48">
+                  <Select
+                    value={productFilter}
+                    onValueChange={(v) => setProductFilter(v as ProductFilter)}
+                  >
+                    <SelectTrigger aria-label="Filter by product">
+                      <SelectValue placeholder="All products" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All products</SelectItem>
+                      {(productsQ.data ?? []).map((p) => (
+                        <SelectItem key={p.id} value={p.id}>
+                          {p.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="w-40">
+                  <Select
+                    value={statusFilter}
+                    onValueChange={(v) => setStatusFilter(v as StatusFilter)}
+                  >
+                    <SelectTrigger aria-label="Filter by status">
+                      <SelectValue placeholder="All status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All status</SelectItem>
+                      <SelectItem value="active">Active</SelectItem>
+                      <SelectItem value="inactive">Inactive</SelectItem>
+                      <SelectItem value="archived">Archived</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </>
+            }
+            count={`${filteredPlans.length} plan${filteredPlans.length === 1 ? '' : 's'}`}
+          />
+        </CardContent>
+      </Card>
 
-          {plansQ.isLoading ? (
-            <div className="space-y-2">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <Skeleton key={i} className="h-11" />
-              ))}
-            </div>
-          ) : (
-            <div className="rounded-md border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Plan name</TableHead>
-                    <TableHead>Product</TableHead>
-                    <TableHead className="text-right">Monthly price</TableHead>
-                    <TableHead className="text-right">Annual price</TableHead>
-                    <TableHead>Usage limit</TableHead>
-                    <TableHead>Billing cycle</TableHead>
-                    <TableHead className="text-right">Subscribers</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredPlans.map((plan) => (
-                    <TableRow key={plan.id}>
-                      <TableCell className="font-medium">{plan.name}</TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {productNameById[plan.productId] ?? plan.productId}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {formatCurrency(plan.monthlyPrice)}/mo
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {formatCurrency(plan.annualPrice)}/yr
-                      </TableCell>
-                      <TableCell>
-                        {plan.usageLimit === 'unlimited'
-                          ? 'Unlimited'
-                          : `${plan.usageLimit.toLocaleString('en-US')} / mo`}
-                      </TableCell>
-                      <TableCell className="text-xs">Monthly · Annual</TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {mockSubscriberCount(plan.name)}
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={plan.status === 'active' ? 'success' : 'muted'}
-                        >
-                          {plan.status}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right">
+      <Card className="flex h-[calc(100vh-20rem)] flex-col">
+        <CardContent className="flex-1 overflow-hidden p-0">
+          <DataTable
+            header={
+              <TableRow>
+                <TableHead>Plan name</TableHead>
+                <TableHead>Product</TableHead>
+                <TableHead className="text-right">Monthly price</TableHead>
+                <TableHead className="text-right">Annual price</TableHead>
+                <TableHead>Usage limit</TableHead>
+                <TableHead>Billing cycle</TableHead>
+                <TableHead className="text-right">Subscribers</TableHead>
+                <TableHead className="text-center">Status</TableHead>
+                <TableHead className="text-center">Actions</TableHead>
+              </TableRow>
+            }
+            isLoading={plansQ.isLoading}
+            isEmpty={filteredPlans.length === 0}
+          >
+            {filteredPlans.map((plan) => (
+              <TableRow key={plan.id}>
+                <TableCell className="font-medium">{plan.name}</TableCell>
+                <TableCell className="text-muted-foreground">
+                  {productNameById[plan.productId] ?? plan.productId}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {formatCurrency(plan.monthlyPrice)}/mo
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {formatCurrency(plan.annualPrice)}/yr
+                </TableCell>
+                <TableCell>
+                  {plan.usageLimit === 'unlimited'
+                    ? 'Unlimited'
+                    : `${plan.usageLimit.toLocaleString('en-US')} / mo`}
+                </TableCell>
+                <TableCell className="text-xs">Monthly · Annual</TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {mockSubscriberCount(plan.name)}
+                </TableCell>
+                <TableCell className="text-center">
+                  <Badge
+                    variant={plan.status === 'active' ? 'success' : 'muted'}
+                  >
+                    {plan.status}
+                  </Badge>
+                </TableCell>
+                <TableCell className="text-center">
+                  <TooltipProvider delayDuration={300}>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
                         <Button
+                          size="icon"
                           variant="ghost"
-                          size="sm"
+                          className="h-8 w-8"
                           onClick={handleAddPlan}
                         >
-                          Edit
+                          <Pencil className="h-5 w-5" />
+                          <span className="sr-only">Edit</span>
                         </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-          )}
+                      </TooltipTrigger>
+                      <TooltipContent>Edit</TooltipContent>
+                    </Tooltip>
+                  </TooltipProvider>
+                </TableCell>
+              </TableRow>
+            ))}
+          </DataTable>
         </CardContent>
       </Card>
     </>

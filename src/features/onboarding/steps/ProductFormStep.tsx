@@ -111,7 +111,7 @@ export function ProductFormStep({
         <Button type="button" variant="outline" onClick={onBack}>
           Back
         </Button>
-        <Button type="submit">Next: Add users</Button>
+        <Button type="submit">Next</Button>
       </div>
     </form>
   );

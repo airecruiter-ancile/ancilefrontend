@@ -155,7 +155,7 @@ export function UsersStep({
           Back
         </Button>
         <Button type="button" onClick={() => onSubmit(users)}>
-          Next: Review &amp; activate
+          Next
         </Button>
       </div>
     </div>

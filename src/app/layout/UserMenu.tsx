@@ -11,6 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { postLogout } from '@/features/auth/api';
 import { selectSession, sessionCleared } from '@/features/auth/authSlice';
 import { cn } from '@/lib/utils';
 
@@ -22,6 +23,12 @@ export function UserMenu({ collapsed }: UserMenuProps) {
   const session = useAppSelector(selectSession);
   const dispatch = useAppDispatch();
   const [profileOpen, setProfileOpen] = useState(false);
+
+  const handleLogout = () => {
+    postLogout()
+      .catch(() => {})
+      .finally(() => dispatch(sessionCleared()));
+  };
 
   if (!session) return null;
 
@@ -42,7 +49,7 @@ export function UserMenu({ collapsed }: UserMenuProps) {
             <div className="truncate text-sm font-semibold text-sidebar-foreground">
               {session.displayName}
             </div>
-            <div className="truncate text-xs text-sidebar-muted">{session.roles[0]}</div>
+            <div className="truncate text-xs text-sidebar-muted">{session.roles?.[0]}</div>
           </div>
           <ChevronsUpDown
             className={cn(
@@ -88,7 +95,7 @@ export function UserMenu({ collapsed }: UserMenuProps) {
 
           {/* Log out */}
           <DropdownMenuItem
-            onSelect={() => dispatch(sessionCleared())}
+            onSelect={handleLogout}
             className="text-red-400 focus:bg-sidebar-accent focus:text-red-400"
           >
             <LogOut className="h-4 w-4" aria-hidden />

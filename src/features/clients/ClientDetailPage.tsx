@@ -25,7 +25,6 @@ import { useAppDispatch } from '@/app/hooks';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatCurrency, formatDate } from '@/lib/format';
 import type {
-  AuditActionCode,
   ClientStatus,
   ClientUserStatus,
   InvoiceStatus,
@@ -104,26 +103,6 @@ const INVOICE_STATUS_LABEL: Record<InvoiceStatus, string> = {
   void: 'Void',
 };
 
-const AUDIT_ACTION_LABEL: Partial<Record<AuditActionCode, string>> = {
-  'subscription.paused': 'Subscription Paused',
-  'subscription.resumed': 'Subscription Resumed',
-  'subscription.cancelled': 'Subscription Cancelled',
-  'customer.created': 'Customer Created',
-  'customer.updated': 'Customer Updated',
-  'customer.suspended': 'Customer Suspended',
-  'user.created': 'User Created',
-  'user.invited': 'User Invited',
-  'payment.received': 'Payment Received',
-  'payment.failed': 'Payment Failed',
-  'payment.refunded': 'Payment Refunded',
-  'login.success': 'Login — Success',
-  'login.failure': 'Login — Failed',
-  'webhook.retried': 'Webhook Retried',
-  'role.created': 'Role Created',
-  'role.permission_changed': 'Role Permissions Changed',
-  'staff.suspended': 'Staff Suspended',
-  'staff.created': 'Staff Created',
-};
 
 // ---- Definition row helper ---------------------------------------------
 
@@ -188,7 +167,7 @@ export default function ClientDetailPage() {
     );
   }
 
-  const { client, subscriptions, usageRows, clientUsers, invoices, auditLog, formResponses } = data;
+  const { client, subscriptions, usageRows, clientUsers, invoices, formResponses } = data;
 
   // Build subtitle
   const firstSub = subscriptions[0];
@@ -273,7 +252,6 @@ export default function ClientDetailPage() {
             { value: 'entitlements', label: 'Entitlements' },
             { value: 'formdata', label: 'Form Data' },
             { value: 'payments', label: 'Payments' },
-            { value: 'auditlog', label: 'Audit Log' },
           ].map((tab) => (
             <TabsTrigger
               key={tab.value}
@@ -453,11 +431,11 @@ export default function ClientDetailPage() {
                     <TableHead>Plan</TableHead>
                     <TableHead>Product</TableHead>
                     <TableHead>Cycle</TableHead>
-                    <TableHead>Price</TableHead>
+                    <TableHead className="text-right">Price</TableHead>
                     <TableHead>Next Billing</TableHead>
                     <TableHead>Stripe Sub ID</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead />
+                    <TableHead className="text-center">Status</TableHead>
+                    <TableHead className="text-right" />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -473,7 +451,7 @@ export default function ClientDetailPage() {
                         <TableCell className="font-semibold">{sub.planName}</TableCell>
                         <TableCell>{sub.productOrPackage}</TableCell>
                         <TableCell className="capitalize">{sub.billingCycle}</TableCell>
-                        <TableCell>{formatCurrency(sub.amount)}/mo</TableCell>
+                        <TableCell className="text-right tabular-nums">{formatCurrency(sub.amount)}/mo</TableCell>
                         <TableCell>
                           {sub.nextBillingDate ? formatDate(sub.nextBillingDate) : '—'}
                         </TableCell>
@@ -482,7 +460,7 @@ export default function ClientDetailPage() {
                             {sub.stripeSubscriptionId ?? '—'}
                           </span>
                         </TableCell>
-                        <TableCell>
+                        <TableCell className="text-center">
                           <Badge variant={SUB_STATUS_VARIANT[sub.status]}>
                             {SUB_STATUS_LABEL[sub.status]}
                           </Badge>
@@ -535,11 +513,11 @@ export default function ClientDetailPage() {
                   <TableRow>
                     <TableHead>Name</TableHead>
                     <TableHead>Email</TableHead>
-                    <TableHead>Status</TableHead>
+                    <TableHead className="text-center">Status</TableHead>
                     <TableHead>Invited</TableHead>
                     <TableHead>Activated</TableHead>
                     <TableHead>Created By</TableHead>
-                    <TableHead />
+                    <TableHead className="text-right" />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -554,7 +532,7 @@ export default function ClientDetailPage() {
                       <TableRow key={user.id}>
                         <TableCell className="font-semibold">{user.fullName}</TableCell>
                         <TableCell>{user.email}</TableCell>
-                        <TableCell>
+                        <TableCell className="text-center">
                           <Badge variant={USER_STATUS_VARIANT[user.status]}>
                             {USER_STATUS_LABEL[user.status]}
                           </Badge>
@@ -609,8 +587,8 @@ export default function ClientDetailPage() {
                   <TableRow>
                     <TableHead>Product</TableHead>
                     <TableHead>Metric</TableHead>
-                    <TableHead>Limit</TableHead>
-                    <TableHead>Used</TableHead>
+                    <TableHead className="text-right">Limit</TableHead>
+                    <TableHead className="text-right">Used</TableHead>
                     <TableHead>Usage</TableHead>
                     <TableHead>Reset Date</TableHead>
                     <TableHead>Overage Policy</TableHead>
@@ -656,10 +634,10 @@ export default function ClientDetailPage() {
                           <TableCell>
                             <span className="font-mono text-xs">{metricLabel}</span>
                           </TableCell>
-                          <TableCell>
+                          <TableCell className="text-right tabular-nums">
                             {limit !== null ? limit.toLocaleString() : 'Unlimited'}
                           </TableCell>
-                          <TableCell>{used !== null ? used.toLocaleString() : '—'}</TableCell>
+                          <TableCell className="text-right tabular-nums">{used !== null ? used.toLocaleString() : '—'}</TableCell>
                           <TableCell>
                             {pct !== null ? (
                               <div className="flex items-center gap-2 min-w-[120px]">
@@ -723,11 +701,11 @@ export default function ClientDetailPage() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Invoice</TableHead>
-                    <TableHead>Amount</TableHead>
+                    <TableHead className="text-right">Amount</TableHead>
                     <TableHead>Period</TableHead>
                     <TableHead>Date</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead />
+                    <TableHead className="text-center">Status</TableHead>
+                    <TableHead className="text-right" />
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -743,12 +721,12 @@ export default function ClientDetailPage() {
                         <TableCell>
                           <span className="font-mono text-xs font-semibold">{inv.id}</span>
                         </TableCell>
-                        <TableCell className="font-semibold">
+                        <TableCell className="font-semibold text-right tabular-nums">
                           {formatCurrency(inv.amount)}
                         </TableCell>
                         <TableCell>{inv.period}</TableCell>
                         <TableCell>{formatDate(inv.issuedAt)}</TableCell>
-                        <TableCell>
+                        <TableCell className="text-center">
                           <Badge variant={INVOICE_STATUS_VARIANT[inv.status]}>
                             {INVOICE_STATUS_LABEL[inv.status]}
                           </Badge>
@@ -783,51 +761,7 @@ export default function ClientDetailPage() {
           </Card>
         </TabsContent>
 
-        {/* AUDIT LOG TAB */}
-        <TabsContent value="auditlog" className="mt-4">
-          <Card>
-            <CardHeader>
-              <CardTitle>Audit Log</CardTitle>
-            </CardHeader>
-            <CardContent className="p-0">
-              {auditLog.length === 0 ? (
-                <div className="py-8 text-center text-sm text-muted-foreground">
-                  No audit entries for this customer.
-                </div>
-              ) : (
-                <ul>
-                  {auditLog.map((entry, idx) => (
-                    <li
-                      key={entry.id}
-                      className={`flex items-start justify-between gap-4 px-6 py-4 ${
-                        idx < auditLog.length - 1 ? 'border-b' : ''
-                      }`}
-                    >
-                      <div className="min-w-0 flex-1 space-y-0.5">
-                        <p className="text-[13px] font-semibold text-foreground">
-                          {AUDIT_ACTION_LABEL[entry.action] ?? entry.action}
-                        </p>
-                        <p className="detail-label truncate">{entry.summary}</p>
-                        <p className="detail-label">
-                          {entry.actor}
-                          {entry.ip ? ` · ${entry.ip}` : ''}
-                        </p>
-                      </div>
-                      <div className="shrink-0 text-right">
-                        <p className="text-[13px] font-semibold text-foreground">
-                          {formatDate(entry.occurredAt, 'dd MMM yyyy')}
-                        </p>
-                        <p className="detail-label">
-                          {formatDate(entry.occurredAt, 'h:mm a')}
-                        </p>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </CardContent>
-          </Card>
-        </TabsContent>
+
       </Tabs>
     </div>
     </>

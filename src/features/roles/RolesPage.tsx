@@ -1,21 +1,24 @@
-import { Plus } from 'lucide-react';
+import { Eye, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { DataTable } from '@/components/DataTable';
 import { PageHeader } from '@/components/PageHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Skeleton } from '@/components/ui/skeleton';
 import {
-  Table,
-  TableBody,
   TableCell,
   TableHead,
-  TableHeader,
   TableRow,
 } from '@/components/ui/table';
 import { selectSession } from '@/features/auth/authSlice';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { CreateRoleDialog } from '@/features/roles/CreateRoleDialog';
 import { RoleEditor } from '@/features/roles/RoleEditor';
 import {
@@ -105,86 +108,101 @@ export default function RolesPage() {
             <CardTitle>Roles</CardTitle>
           </CardHeader>
           <CardContent className="p-0">
-            {rolesQ.isLoading ? (
-              <div className="space-y-2 p-4">
-                {Array.from({ length: 4 }).map((_, i) => (
-                  <Skeleton key={i} className="h-10" />
-                ))}
-              </div>
-            ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Role</TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead className="text-right">Users</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {roles.map((r) => (
-                    <TableRow
-                      key={r.id}
-                      data-state={r.id === selectedRoleId ? 'selected' : undefined}
-                      className={
-                        r.id === selectedRoleId ? 'bg-muted/40' : undefined
+            <DataTable
+              header={
+                <TableRow>
+                  <TableHead>Role</TableHead>
+                  <TableHead className="text-center">Type</TableHead>
+                  <TableHead className="text-right">Users</TableHead>
+                  <TableHead className="text-center">Status</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              }
+              isLoading={rolesQ.isLoading}
+              isEmpty={roles.length === 0}
+              wrapperClassName="max-h-[520px]"
+            >
+              {roles.map((r) => (
+                <TableRow
+                  key={r.id}
+                  data-state={r.id === selectedRoleId ? 'selected' : undefined}
+                  className={
+                    r.id === selectedRoleId ? 'bg-muted/40' : undefined
+                  }
+                >
+                  <TableCell>
+                    <div className="font-medium">{r.name}</div>
+                    <div className="text-xs text-muted-foreground">
+                      {r.description}
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-center">
+                    <Badge
+                      variant={
+                        r.type === 'system'
+                          ? 'purple'
+                          : r.type === 'custom'
+                            ? 'info'
+                            : 'muted'
                       }
                     >
-                      <TableCell>
-                        <div className="font-medium">{r.name}</div>
-                        <div className="text-xs text-muted-foreground">
-                          {r.description}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={
-                            r.type === 'system'
-                              ? 'purple'
-                              : r.type === 'custom'
-                                ? 'info'
-                                : 'muted'
-                          }
-                        >
-                          {r.type}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {r.userCount}
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={r.status === 'active' ? 'success' : 'muted'}
-                        >
-                          {r.status}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex justify-end gap-2">
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            onClick={() => setSelectedRoleId(r.id)}
-                          >
-                            {r.type === 'system' ? 'View' : 'Edit'}
-                          </Button>
-                          {r.type === 'custom' ? (
+                      {r.type}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {r.userCount}
+                  </TableCell>
+                  <TableCell className="text-center">
+                    <Badge
+                      variant={r.status === 'active' ? 'success' : 'muted'}
+                    >
+                      {r.status}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <TooltipProvider delayDuration={300}>
+                      <div className="flex justify-end gap-1">
+                        <Tooltip>
+                          <TooltipTrigger asChild>
                             <Button
-                              size="sm"
-                              variant="destructive"
-                              onClick={() => handleDelete(r)}
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8"
+                              onClick={() => setSelectedRoleId(r.id)}
+                              aria-label={r.type === 'system' ? 'View role' : 'Edit role'}
                             >
-                              Delete
+                              {r.type === 'system'
+                                ? <Eye className="h-4 w-4" aria-hidden />
+                                : <Pencil className="h-4 w-4" aria-hidden />}
                             </Button>
-                          ) : null}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            )}
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            {r.type === 'system' ? 'View' : 'Edit'}
+                          </TooltipContent>
+                        </Tooltip>
+
+                        {r.type !== 'system' ? (
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
+                                onClick={() => handleDelete(r)}
+                                aria-label="Delete role"
+                              >
+                                <Trash2 className="h-4 w-4" aria-hidden />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>Delete</TooltipContent>
+                          </Tooltip>
+                        ) : null}
+                      </div>
+                    </TooltipProvider>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </DataTable>
           </CardContent>
         </Card>
 

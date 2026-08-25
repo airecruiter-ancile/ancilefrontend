@@ -3,12 +3,11 @@ import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 import type { RootState } from '@/app/store';
 
 /**
- * BM users (INT SDD constitution: SSO via Microsoft Entra ID only).
+ * BM users (INT SDD constitution: SSO via Microsoft Azure AD / Entra ID only).
  *
- * Phase 1 stub: hardcoded Super Admin session so the app renders. Real MSAL
- * integration is deferred to Phase 2 (see `.ai-context/status.md` "Deferred").
- * Even in Phase 1, the shape of this slice matches the eventual session
- * payload — do not shortcut this contract for convenience.
+ * The real session comes from the backend's `/auth/me` endpoint after the
+ * Azure AD OIDC redirect completes (see RequireAuth.tsx / api.ts). `stubSession`
+ * below remains only as a fixture for local UI development without a backend.
  */
 
 export const PERMISSION_MODULES = [
@@ -39,6 +38,7 @@ export interface BmSession {
   initials: string;
   roles: string[];
   permissions: Permission[];
+  lastLoginAt?: string;
 }
 
 interface AuthState {
@@ -60,7 +60,7 @@ export const stubSession: BmSession = {
 };
 
 const initialState: AuthState = {
-  session: stubSession,
+  session: null,
 };
 
 const authSlice = createSlice({

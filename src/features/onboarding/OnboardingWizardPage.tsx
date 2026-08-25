@@ -270,11 +270,12 @@ export default function OnboardingWizardPage() {
       />
 
       <Card>
-        <CardContent className="p-6 overflow-y-auto max-h-[calc(100vh-15rem)]">
+        <CardContent className="p-6">
           {result ? null : (
             <WizardStepper
               currentStep={currentStep}
               completedSteps={completedSteps}
+              onStepClick={goToStep}
             />
           )}
           {stepBody}

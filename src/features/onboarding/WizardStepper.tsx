@@ -8,30 +8,65 @@ import { WIZARD_STEPS, type WizardStepKey } from './types';
 interface WizardStepperProps {
   currentStep: WizardStepKey;
   completedSteps: readonly WizardStepKey[];
+  onStepClick: (step: WizardStepKey) => void;
 }
 
 /**
- * Horizontal stepper. Circles show step index, or a check when completed.
- * Connectors between circles turn green once the pair is done. Accessible via
- * an ordered list + explicit `aria-current` on the active step.
+ * Horizontal stepper. Completed steps are clickable buttons so the user can
+ * navigate back freely. Future steps are static (cannot be skipped forward).
  */
 export function WizardStepper({
   currentStep,
   completedSteps,
+  onStepClick,
 }: WizardStepperProps) {
   const currentIndex = WIZARD_STEPS.findIndex((s) => s.key === currentStep);
   const doneSet = new Set(completedSteps);
 
   return (
     <ol
-      className="mb-8 flex items-start gap-0 overflow-x-auto"
+      className="mb-8 flex items-start gap-0 overflow-x-auto pt-5 pb-1"
       aria-label="Onboarding progress"
     >
       {WIZARD_STEPS.map((step, i) => {
         const isDone = doneSet.has(step.key);
         const isActive = step.key === currentStep;
+        const isClickable = isDone && !isActive;
         const isFutureConnector = i < WIZARD_STEPS.length - 1;
         const nextDone = isFutureConnector && doneSet.has(step.key);
+
+        const circle = isActive && !isDone ? (
+          <div className="relative flex h-8 w-8 items-center justify-center">
+            {/* box-shadow always follows border-radius — guaranteed circle, no blur bleed */}
+            <span className="absolute inset-0 rounded-full animate-pulse shadow-[0_0_0_4px_rgba(37,99,235,0.55),0_0_10px_4px_rgba(37,99,235,0.5)]" />
+            <span className="relative grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground text-xs font-bold">
+              {i + 1}
+            </span>
+          </div>
+        ) : (
+          <div
+            className={cn(
+              'grid h-8 w-8 shrink-0 place-items-center rounded-full text-xs font-bold transition-colors',
+              isDone && 'bg-emerald-600 text-white',
+              !isDone && !isActive && 'bg-muted text-muted-foreground',
+            )}
+          >
+            {isDone ? <Check className="h-4 w-4" /> : i + 1}
+          </div>
+        );
+
+        const label = (
+          <div
+            className={cn(
+              'text-[11px] font-semibold text-center leading-tight',
+              isActive && 'text-primary',
+              isDone && 'text-emerald-700',
+              !isActive && !isDone && 'text-muted-foreground',
+            )}
+          >
+            {step.label}
+          </div>
+        );
 
         return (
           <Fragment key={step.key}>
@@ -39,26 +74,24 @@ export function WizardStepper({
               className="flex min-w-[80px] flex-1 flex-col items-center gap-1.5"
               aria-current={isActive ? 'step' : undefined}
             >
-              <div
-                className={cn(
-                  'grid h-8 w-8 place-items-center rounded-full text-xs font-bold transition-colors',
-                  isDone && 'bg-emerald-600 text-white',
-                  isActive && !isDone && 'bg-primary text-primary-foreground',
-                  !isDone && !isActive && 'bg-muted text-muted-foreground',
-                )}
-              >
-                {isDone ? <Check className="h-4 w-4" /> : i + 1}
-              </div>
-              <div
-                className={cn(
-                  'text-[11px] font-semibold text-center leading-tight',
-                  isActive && 'text-primary',
-                  isDone && 'text-emerald-700',
-                  !isActive && !isDone && 'text-muted-foreground',
-                )}
-              >
-                {step.label}
-              </div>
+              {isClickable ? (
+                <button
+                  type="button"
+                  onClick={() => onStepClick(step.key)}
+                  className="flex flex-col items-center gap-1.5 cursor-pointer group"
+                  aria-label={`Go back to ${step.label}`}
+                >
+                  <div className="group-hover:scale-110 transition-transform">
+                    {circle}
+                  </div>
+                  {label}
+                </button>
+              ) : (
+                <div className="flex flex-col items-center gap-1.5">
+                  {circle}
+                  {label}
+                </div>
+              )}
             </li>
             {isFutureConnector ? (
               <div

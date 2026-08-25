@@ -140,7 +140,7 @@ export function ProductsStep({ initial, onSubmit, onBack }: ProductsStepProps) {
         <Button type="button" variant="outline" onClick={onBack}>
           Back
         </Button>
-        <Button type="submit">Next: Select plan</Button>
+        <Button type="submit">Next</Button>
       </div>
     </form>
   );

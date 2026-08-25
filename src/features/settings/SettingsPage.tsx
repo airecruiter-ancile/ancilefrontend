@@ -123,7 +123,7 @@ export default function SettingsPage() {
                     <TableHead>Tenant</TableHead>
                     <TableHead>Tenant ID</TableHead>
                     <TableHead>Domain</TableHead>
-                    <TableHead>Status</TableHead>
+                    <TableHead className="text-center">Status</TableHead>
                     <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -135,7 +135,7 @@ export default function SettingsPage() {
                         {t.tenantId.slice(0, 8)}…
                       </TableCell>
                       <TableCell className="text-xs">{t.domain}</TableCell>
-                      <TableCell>
+                      <TableCell className="text-center">
                         <Badge variant="success">Active</Badge>
                       </TableCell>
                       <TableCell className="text-right">
@@ -259,7 +259,7 @@ export default function SettingsPage() {
                     <TableHead>System</TableHead>
                     <TableHead>Endpoint</TableHead>
                     <TableHead>Last sync</TableHead>
-                    <TableHead>Status</TableHead>
+                    <TableHead className="text-center">Status</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -272,7 +272,7 @@ export default function SettingsPage() {
                       <TableCell className="text-xs">
                         {formatDate(i.lastSyncAt, 'dd MMM · HH:mm')}
                       </TableCell>
-                      <TableCell>
+                      <TableCell className="text-center">
                         <Badge
                           variant={
                             i.status === 'healthy' ? 'success' : 'destructive'

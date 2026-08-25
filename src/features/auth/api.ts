@@ -1,0 +1,62 @@
+import { PERMISSION_MODULES } from '@/features/auth/authSlice';
+import type { BmSession, Permission } from '@/features/auth/authSlice';
+
+const BASE = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
+
+export async function getAuthorizationUrl(returnTo: string): Promise<string> {
+  const params = new URLSearchParams({ returnTo });
+  const res = await fetch(`${BASE}/auth/login?${params}`, { credentials: 'include' });
+  if (!res.ok) throw new Error('Failed to start sign-in');
+  const body = (await res.json()) as { authorizationUrl: string };
+  return body.authorizationUrl;
+}
+
+export async function postLogout(): Promise<void> {
+  await fetch(`${BASE}/auth/logout`, { method: 'POST', credentials: 'include' });
+}
+
+interface MeResponse {
+  id: string;
+  email: string;
+  displayName: string;
+  status: string;
+  roleName: string;
+  lastLoginAt: string;
+}
+
+// OAuth flow: frontend → GET /auth/login → Azure AD authorize → backend /auth/callback
+// (backend exchanges code, sets httpOnly session cookie, redirects to returnTo).
+// On landing back at the frontend, call this to rehydrate Redux from the cookie.
+export async function getSession(): Promise<BmSession | null> {
+  const res = await fetch(`${BASE}/auth/me`, { credentials: 'include' });
+  if (res.status === 401 || res.status === 403) return null;
+  if (!res.ok) throw new Error('Session check failed');
+
+  const raw = (await res.json()) as MeResponse;
+
+  // Derive two-letter initials from display name (e.g. "Raunok Mukherjee" → "RM").
+  const initials = raw.displayName
+    .split(' ')
+    .filter(Boolean)
+    .map((part) => part[0])
+    .join('')
+    .toUpperCase()
+    .slice(0, 2);
+
+  // Grant all permissions to Super Admin. Other roles get no client-side permissions
+  // until the backend exposes a granular permissions endpoint.
+  const allPermissions: Permission[] = PERMISSION_MODULES.flatMap((m) =>
+    (['view', 'add', 'edit', 'delete'] as const).map((a) => `${m}:${a}` as Permission),
+  );
+  const permissions: Permission[] = raw.roleName === 'Super Admin' ? allPermissions : [];
+
+  return {
+    userId: raw.id,
+    displayName: raw.displayName,
+    email: raw.email,
+    initials,
+    roles: [raw.roleName],
+    permissions,
+    lastLoginAt: raw.lastLoginAt,
+  };
+}

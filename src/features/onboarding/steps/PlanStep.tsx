@@ -145,7 +145,7 @@ export function PlanStep({ initial, productIds, onSubmit, onBack }: PlanStepProp
           Back
         </Button>
         <Button type="submit" disabled={eligiblePlans.length === 0}>
-          Next: Billing
+          Next
         </Button>
       </div>
     </form>
