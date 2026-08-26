@@ -20,7 +20,7 @@ export function ReviewStep({
   onActivate,
   onBack,
 }: ReviewStepProps) {
-  const { data: plans = [] } = useGetPlansQuery();
+  const { data: plans = [] } = useGetPlansQuery(draft.products?.productIds ?? []);
   const { data: products = [] } = useGetProductsQuery();
 
   const plan = plans.find((p) => p.id === draft.plan?.planId);

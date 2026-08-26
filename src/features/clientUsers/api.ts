@@ -68,7 +68,7 @@ const clientUsersApi = baseApi.injectEndpoints({
         }));
         if (!updated) {
           return Promise.resolve({
-            error: { status: 404, message: `User ${id} not found` },
+            error: { status: 404, data: { message: `User ${id} not found` } },
           });
         }
         pushActivity({
@@ -98,7 +98,7 @@ const clientUsersApi = baseApi.injectEndpoints({
         }));
         if (!updated) {
           return Promise.resolve({
-            error: { status: 404, message: `User ${id} not found` },
+            error: { status: 404, data: { message: `User ${id} not found` } },
           });
         }
         pushActivity({
@@ -130,7 +130,7 @@ const clientUsersApi = baseApi.injectEndpoints({
         }));
         if (!updated) {
           return Promise.resolve({
-            error: { status: 404, message: `User ${id} not found` },
+            error: { status: 404, data: { message: `User ${id} not found` } },
           });
         }
         pushActivity({

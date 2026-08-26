@@ -68,8 +68,15 @@ export type UsageMetric = 'unlimited' | 'ai_credits' | 'video_sessions';
 
 export interface Product {
   id: ProductId;
+  backendId: string;
   name: string;
+  productCode: string;
   description: string;
+  logoUrl?: string;
+  version?: string;
+  productKey?: string;
+  syncEndpoint?: string;
+  productType: 'STARTER' | 'PROFESSIONAL' | 'ENTERPRISE';
   usageMetric: UsageMetric;
   executionSystem: 'ATS' | 'Funnel' | 'External';
   funnel: 'bundled' | 'not_applicable';

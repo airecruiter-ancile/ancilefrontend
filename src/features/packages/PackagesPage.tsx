@@ -34,7 +34,7 @@ export default function PackagesPage() {
   const dispatch = useAppDispatch();
   const packagesQ = useGetPackagesQuery();
   const productsQ = useGetProductsQuery();
-  const plansQ = useGetPlansQuery();
+  const plansQ = useGetPlansQuery(['manual-recruitment', 'ai-recruitment', 'video-interview']);
   const subsQ = useGetSubscriptionsQuery();
   const [search, setSearch] = useState('');
   const [productFilter, setProductFilter] = useState('all');
@@ -72,7 +72,7 @@ export default function PackagesPage() {
       if (search.trim()) {
         if (!pkg.name.toLowerCase().includes(search.toLowerCase())) return false;
       }
-      if (productFilter !== 'all' && !pkg.productIds.includes(productFilter)) return false;
+      if (productFilter !== 'all' && !pkg.productIds.includes(productFilter as import('@/types/domain').ProductId)) return false;
       return true;
     });
   }, [allRows, search, productFilter]);

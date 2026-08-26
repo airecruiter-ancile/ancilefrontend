@@ -88,7 +88,7 @@ const subscriptionsApi = baseApi.injectEndpoints({
         }));
         if (!updated) {
           return Promise.resolve({
-            error: { status: 404, message: `Subscription ${id} not found` },
+            error: { status: 404, data: { message: `Subscription ${id} not found` } },
           });
         }
         pushActivity({
@@ -127,7 +127,7 @@ const subscriptionsApi = baseApi.injectEndpoints({
         }));
         if (!updated) {
           return Promise.resolve({
-            error: { status: 404, message: `Subscription ${id} not found` },
+            error: { status: 404, data: { message: `Subscription ${id} not found` } },
           });
         }
         pushActivity({
@@ -170,7 +170,7 @@ const subscriptionsApi = baseApi.injectEndpoints({
         }));
         if (!updated) {
           return Promise.resolve({
-            error: { status: 404, message: `Subscription ${id} not found` },
+            error: { status: 404, data: { message: `Subscription ${id} not found` } },
           });
         }
         pushActivity({

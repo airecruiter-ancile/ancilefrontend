@@ -77,7 +77,7 @@ const staffApi = baseApi.injectEndpoints({
           const updated = mutateStaffUser(id, (s) => ({ ...s, ...input }));
           if (!updated) {
             return Promise.resolve({
-              error: { status: 404, message: `Staff ${id} not found` },
+              error: { status: 404, data: { message: `Staff ${id} not found` } },
             });
           }
           return withLatency(updated);
@@ -116,7 +116,7 @@ const staffApi = baseApi.injectEndpoints({
         const updated = mutateStaffUser(id, (s) => ({ ...s, status }));
         if (!updated) {
           return Promise.resolve({
-            error: { status: 404, message: `Staff ${id} not found` },
+            error: { status: 404, data: { message: `Staff ${id} not found` } },
           });
         }
         if (status === 'suspended') {

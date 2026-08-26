@@ -112,14 +112,14 @@ const billingApi = baseApi.injectEndpoints({
         const target = invoices.find((i) => i.id === invoiceId);
         if (!target) {
           return Promise.resolve({
-            error: { status: 404, message: `Invoice ${invoiceId} not found` },
+            error: { status: 404, data: { message: `Invoice ${invoiceId} not found` } },
           });
         }
         if (target.status !== 'paid') {
           return Promise.resolve({
             error: {
               status: 400,
-              message: 'Only paid invoices can be refunded.',
+              data: { message: 'Only paid invoices can be refunded.' },
             },
           });
         }
@@ -127,7 +127,7 @@ const billingApi = baseApi.injectEndpoints({
           return Promise.resolve({
             error: {
               status: 400,
-              message: 'Refund amount cannot exceed the invoice total.',
+              data: { message: 'Refund amount cannot exceed the invoice total.' },
             },
           });
         }
@@ -139,7 +139,7 @@ const billingApi = baseApi.injectEndpoints({
         }));
         if (!updated) {
           return Promise.resolve({
-            error: { status: 500, message: 'Refund failed to persist.' },
+            error: { status: 500, data: { message: 'Refund failed to persist.' } },
           });
         }
         pushActivity({
@@ -166,14 +166,14 @@ const billingApi = baseApi.injectEndpoints({
         const target = invoices.find((i) => i.id === invoiceId);
         if (!target) {
           return Promise.resolve({
-            error: { status: 404, message: `Invoice ${invoiceId} not found` },
+            error: { status: 404, data: { message: `Invoice ${invoiceId} not found` } },
           });
         }
         if (target.status !== 'failed') {
           return Promise.resolve({
             error: {
               status: 400,
-              message: 'Only failed invoices can be retried.',
+              data: { message: 'Only failed invoices can be retried.' },
             },
           });
         }
@@ -184,7 +184,7 @@ const billingApi = baseApi.injectEndpoints({
         }));
         if (!updated) {
           return Promise.resolve({
-            error: { status: 500, message: 'Retry failed to persist.' },
+            error: { status: 500, data: { message: 'Retry failed to persist.' } },
           });
         }
         pushActivity({
@@ -221,14 +221,14 @@ const billingApi = baseApi.injectEndpoints({
         const target = webhookEvents.find((e) => e.id === eventId);
         if (!target) {
           return Promise.resolve({
-            error: { status: 404, message: `Webhook event ${eventId} not found` },
+            error: { status: 404, data: { message: `Webhook event ${eventId} not found` } },
           });
         }
         if (target.status === 'delivered') {
           return Promise.resolve({
             error: {
               status: 400,
-              message: 'This event has already been delivered.',
+              data: { message: 'This event has already been delivered.' },
             },
           });
         }
@@ -240,7 +240,7 @@ const billingApi = baseApi.injectEndpoints({
         }));
         if (!updated) {
           return Promise.resolve({
-            error: { status: 500, message: 'Retry failed to persist.' },
+            error: { status: 500, data: { message: 'Retry failed to persist.' } },
           });
         }
         return withLatency(updated);

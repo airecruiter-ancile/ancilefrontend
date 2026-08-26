@@ -95,7 +95,7 @@ const rolesApi = baseApi.injectEndpoints({
         }));
         if (!updated) {
           return Promise.resolve({
-            error: { status: 404, message: `Role ${id} not found` },
+            error: { status: 404, data: { message: `Role ${id} not found` } },
           });
         }
         if (patch.permissions) {
@@ -123,7 +123,7 @@ const rolesApi = baseApi.injectEndpoints({
         const ok = removeRole(id);
         if (!ok) {
           return Promise.resolve({
-            error: { status: 404, message: `Role ${id} not found` },
+            error: { status: 404, data: { message: `Role ${id} not found` } },
           });
         }
         return withLatency({ ok: true as const });

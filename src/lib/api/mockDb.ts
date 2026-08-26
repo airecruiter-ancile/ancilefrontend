@@ -46,7 +46,10 @@ import { PERMISSION_MODULE_KEYS } from '@/types/domain';
 export const products: Product[] = [
   {
     id: 'manual-recruitment',
+    backendId: 'a1b2c3d4-e5f6-4789-abcd-000000000001',
     name: 'Manual Recruitment',
+    productCode: 'MANUAL_RECRUITMENT',
+    productType: 'STARTER',
     description: 'Recruiter-managed hiring workflow',
     usageMetric: 'unlimited',
     executionSystem: 'ATS',
@@ -56,7 +59,10 @@ export const products: Product[] = [
   },
   {
     id: 'ai-recruitment',
+    backendId: 'a1b2c3d4-e5f6-4789-abcd-000000000002',
     name: 'AI-Based Recruitment',
+    productCode: 'AI_RECRUITMENT',
+    productType: 'PROFESSIONAL',
     description: 'AI-assisted candidate screening and shortlisting',
     usageMetric: 'ai_credits',
     executionSystem: 'ATS',
@@ -66,7 +72,10 @@ export const products: Product[] = [
   },
   {
     id: 'video-interview',
+    backendId: 'a1b2c3d4-e5f6-4789-abcd-000000000003',
     name: 'Video Interview',
+    productCode: 'VIDEO_INTERVIEW',
+    productType: 'PROFESSIONAL',
     description: 'Structured video interview platform',
     usageMetric: 'video_sessions',
     executionSystem: 'ATS',

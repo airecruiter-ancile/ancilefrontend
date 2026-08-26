@@ -131,7 +131,7 @@ const formBuilderApi = baseApi.injectEndpoints({
         }));
         if (!updated) {
           return Promise.resolve({
-            error: { status: 404, message: `Form ${formId} not found` },
+            error: { status: 404, data: { message: `Form ${formId} not found` } },
           });
         }
         return withLatency(updated);
@@ -153,7 +153,7 @@ const formBuilderApi = baseApi.injectEndpoints({
         }));
         if (!updated) {
           return Promise.resolve({
-            error: { status: 404, message: `Form ${formId} not found` },
+            error: { status: 404, data: { message: `Form ${formId} not found` } },
           });
         }
         return withLatency(updated);
@@ -172,7 +172,7 @@ const formBuilderApi = baseApi.injectEndpoints({
         }));
         if (!updated) {
           return Promise.resolve({
-            error: { status: 404, message: `Form ${formId} not found` },
+            error: { status: 404, data: { message: `Form ${formId} not found` } },
           });
         }
         return withLatency(updated);
@@ -192,7 +192,7 @@ const formBuilderApi = baseApi.injectEndpoints({
         }));
         if (!updated) {
           return Promise.resolve({
-            error: { status: 404, message: `Form ${formId} not found` },
+            error: { status: 404, data: { message: `Form ${formId} not found` } },
           });
         }
         return withLatency(updated);

@@ -1,168 +1,126 @@
-import { baseApi, withLatency } from '@/lib/api/baseApi';
-import {
-  addClient,
-  addSubscription,
-  clients,
-  nextClientId,
-  nextStripeSubscriptionId,
-  nextSubscriptionId,
-  plans,
-  products as productsSeed,
-  pushActivity,
-} from '@/lib/api/mockDb';
-import type {
-  BillingCycle,
-  Client,
-  Industry,
-  ProductId,
-  Subscription,
-} from '@/types/domain';
+import { baseApi } from '@/lib/api/baseApi';
+import { BACKEND_PRODUCT_IDS } from '@/features/products/api';
+import type { ProductId } from '@/types/domain';
 
-/**
- * Onboarding-activate mutation. In Phase 2 this becomes a POST to
- * `/api/onboarding/activate` and the backend fans out to Stripe, ATS,
- * Funnel, and the notification service. Phase 1 does the equivalent
- * writes against the mock DB in-process so downstream screens
- * (dashboard, clients list, subscriptions) update on cache refetch.
- */
+// ---- Arg types for each onboarding step ------------------------------------
 
-export interface ActivateOnboardingArgs {
-  company: {
-    name: string;
-    registrationNumber?: string;
-    contactName: string;
-    jobTitle?: string;
-    contactEmail: string;
-    contactPhone?: string;
-    address: string;
-    industry: string;
-    companySize: string;
-  };
+export interface CreateCustomerArgs {
+  name: string;
+  primaryContactName: string;
+  primaryEmail: string;
+  registrationNumber?: string;
+  jobTitle?: string;
+  phone?: string;
+  address?: string;
+  industry?: string;
+  companySize?: string;
+}
+
+export interface SubmitProductsArgs {
+  customerId: string;
+  /** Frontend product IDs — converted to backend IDs internally. */
   productIds: ProductId[];
+}
+
+export interface SubmitPlanArgs {
+  customerId: string;
   planId: string;
-  billing: {
-    cycle: BillingCycle;
-    billingEmail: string;
-    firstBillingDate: string;
-  };
-  paymentMethod: 'stripe_link' | 'test_paid';
-  productForm: Record<string, string | undefined>;
-  users: { fullName: string; email: string; isPrimary: boolean }[];
-  actor: string;
+  billingCycle: 'MONTHLY' | 'ANNUAL';
+  firstBillingDate: string;
+  planNotes?: string;
 }
 
-export interface ActivateOnboardingResult {
-  clientId: string;
-  subscriptionId: string;
+export interface SubmitBillingArgs {
+  customerId: string;
+  billingEmail: string;
+  billingNotes?: string;
 }
 
-const INDUSTRY_FALLBACK: Industry = 'Technology';
-
-function coerceIndustry(value: string): Industry {
-  const known: Industry[] = [
-    'Logistics',
-    'Retail',
-    'Manufacturing',
-    'Healthcare',
-    'Services',
-    'Technology',
-  ];
-  return known.includes(value as Industry) ? (value as Industry) : INDUSTRY_FALLBACK;
+export interface SubmitFormsArgs {
+  customerId: string;
+  formResponses: {
+    productId: string;
+    responses: Record<string, unknown>;
+  }[];
 }
+
+export interface SubmitUsersArgs {
+  customerId: string;
+  users: {
+    email: string;
+    name: string;
+    isPrimary?: boolean;
+  }[];
+}
+
+// ---- API slice --------------------------------------------------------------
 
 const onboardingApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
-    activateOnboarding: build.mutation<
-      ActivateOnboardingResult,
-      ActivateOnboardingArgs
-    >({
-      queryFn: (args) => {
-        // Duplicate-email guard: if an existing client already uses this contact
-        // email, refuse rather than silently creating a duplicate customer.
-        if (
-          clients.some(
-            (c) =>
-              c.contactEmail.toLowerCase() ===
-              args.company.contactEmail.toLowerCase(),
-          )
-        ) {
-          return Promise.resolve({
-            error: {
-              status: 409,
-              message: `A customer with contact ${args.company.contactEmail} already exists.`,
-            },
-          });
-        }
+    /** Step 1 — create the customer record (DRAFT status). Returns the new customer ID. */
+    createOnboardingCustomer: build.mutation<{ id: string }, CreateCustomerArgs>({
+      query: (body) => ({ url: 'customers', method: 'POST', body }),
+    }),
 
-        const plan = plans.find((p) => p.id === args.planId);
-        if (!plan) {
-          return Promise.resolve({
-            error: { status: 400, message: `Unknown plan: ${args.planId}` },
-          });
-        }
+    /** Step 2 — select products; creates pending subscriptions in the DB. */
+    submitOnboardingProducts: build.mutation<unknown, SubmitProductsArgs>({
+      query: ({ customerId, productIds }) => ({
+        url: `onboarding/${customerId}/products`,
+        method: 'PUT',
+        body: { productIds: productIds.map((id) => BACKEND_PRODUCT_IDS[id]) },
+      }),
+    }),
 
-        const clientId = nextClientId();
-        const subscriptionId = nextSubscriptionId();
-        const stripeSubscriptionId = nextStripeSubscriptionId();
-        const now = new Date().toISOString();
-        const amount =
-          args.billing.cycle === 'annual' ? plan.annualPrice : plan.monthlyPrice;
+    /** Step 3+4 — plan selection is submitted together with billing at the billing step. */
+    submitOnboardingPlan: build.mutation<unknown, SubmitPlanArgs>({
+      query: ({ customerId, ...body }) => ({
+        url: `onboarding/${customerId}/plan`,
+        method: 'PUT',
+        body,
+      }),
+    }),
 
-        const productNames = args.productIds
-          .map((id) => productsSeed.find((p) => p.id === id)?.name ?? id)
-          .join(' + ');
+    /** Step 4 — billing contact details. */
+    submitOnboardingBilling: build.mutation<unknown, SubmitBillingArgs>({
+      query: ({ customerId, ...body }) => ({
+        url: `onboarding/${customerId}/billing`,
+        method: 'PUT',
+        body,
+      }),
+    }),
 
-        const client: Client = {
-          id: clientId,
-          name: args.company.name,
-          industry: coerceIndustry(args.company.industry),
-          contactName: args.company.contactName,
-          contactEmail: args.company.contactEmail,
-          contactPhone: args.company.contactPhone,
-          status: 'active',
-          productIds: args.productIds,
-          mrr: args.billing.cycle === 'annual' ? Math.round(amount / 12) : amount,
-          clientUserCount: args.users.length,
-          usagePct: 0,
-          nextBillingDate: args.billing.firstBillingDate,
-          createdAt: now.slice(0, 10),
-        };
+    /** Step 5 — records that Stripe payment has been initiated. */
+    recordOnboardingPayment: build.mutation<unknown, { customerId: string }>({
+      query: ({ customerId }) => ({
+        url: `onboarding/${customerId}/payment`,
+        method: 'PUT',
+      }),
+    }),
 
-        const subscription: Subscription = {
-          id: subscriptionId,
-          clientId,
-          clientName: client.name,
-          productOrPackage: productNames,
-          planName: plan.name,
-          amount,
-          billingCycle: args.billing.cycle,
-          status: 'active',
-          nextBillingDate: args.billing.firstBillingDate,
-          stripeSubscriptionId,
-          lifecycle: [
-            {
-              at: now,
-              actor: args.actor,
-              action: 'resumed',
-              reason: 'Initial activation',
-            },
-          ],
-        };
+    /** Step 6 — product-specific onboarding form answers. */
+    submitOnboardingForms: build.mutation<unknown, SubmitFormsArgs>({
+      query: ({ customerId, formResponses }) => ({
+        url: `onboarding/${customerId}/forms`,
+        method: 'PUT',
+        body: { formResponses },
+      }),
+    }),
 
-        addClient(client);
-        addSubscription(subscription);
-        pushActivity({
-          id: crypto.randomUUID(),
-          timestamp: now,
-          actor: args.actor,
-          kind: 'onboarding.completed',
-          targetClientId: clientId,
-          targetClientName: client.name,
-          note: `Activated ${plan.name} · ${productNames} · ${args.users.length} user(s) invited`,
-        });
+    /** Step 7 — invite client users for the customer's tenant. */
+    submitOnboardingUsers: build.mutation<unknown, SubmitUsersArgs>({
+      query: ({ customerId, users }) => ({
+        url: `onboarding/${customerId}/users`,
+        method: 'PUT',
+        body: { users },
+      }),
+    }),
 
-        return withLatency({ clientId, subscriptionId }, 320);
-      },
+    /** Step 8 — activate the customer and all subscriptions. */
+    activateOnboardingCustomer: build.mutation<unknown, { customerId: string }>({
+      query: ({ customerId }) => ({
+        url: `onboarding/${customerId}/activate`,
+        method: 'POST',
+      }),
       invalidatesTags: [
         { type: 'Client', id: 'LIST' },
         { type: 'Subscription', id: 'LIST' },
@@ -173,4 +131,13 @@ const onboardingApi = baseApi.injectEndpoints({
   }),
 });
 
-export const { useActivateOnboardingMutation } = onboardingApi;
+export const {
+  useCreateOnboardingCustomerMutation,
+  useSubmitOnboardingProductsMutation,
+  useSubmitOnboardingPlanMutation,
+  useSubmitOnboardingBillingMutation,
+  useRecordOnboardingPaymentMutation,
+  useSubmitOnboardingFormsMutation,
+  useSubmitOnboardingUsersMutation,
+  useActivateOnboardingCustomerMutation,
+} = onboardingApi;

@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { createBrowserRouter } from 'react-router-dom';
+import { createBrowserRouter, Navigate } from 'react-router-dom';
 
 import { AppShell } from '@/app/layout/AppShell';
 import { LoginFallback } from '@/features/auth/LoginFallback';
@@ -66,6 +66,7 @@ export const router = createBrowserRouter([
     ),
     children: [
       { index: true, element: <DashboardPage /> },
+      { path: 'dashboard', element: <Navigate to="/" replace /> },
       {
         path: 'clients',
         element: (

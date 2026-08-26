@@ -60,3 +60,10 @@ export async function getSession(): Promise<BmSession | null> {
     lastLoginAt: raw.lastLoginAt,
   };
 }
+
+export async function getJwtToken(): Promise<string | null> {
+  const res = await fetch(`${BASE}/auth/token`, { credentials: 'include' });
+  if (!res.ok) return null;
+  const body = (await res.json()) as { accessToken: string };
+  return body.accessToken;
+}

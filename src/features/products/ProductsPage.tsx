@@ -1,6 +1,5 @@
-import { FileText, Pencil, Plus } from 'lucide-react';
+import { ExternalLink, Pencil, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
@@ -20,23 +19,14 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { CreateEditProductDialog } from '@/features/products/CreateEditProductDialog';
-import { useGetPlansQuery, useGetProductsQuery } from '@/features/products/api';
+import { useGetProductsQuery } from '@/features/products/api';
 import type { Product } from '@/types/domain';
 
 export default function ProductsPage() {
   const productsQ = useGetProductsQuery();
-  const plansQ = useGetPlansQuery();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editProduct, setEditProduct] = useState<Product | undefined>(undefined);
   const [search, setSearch] = useState('');
-
-  const planCountByProduct = useMemo(() => {
-    const map: Record<string, number> = {};
-    for (const plan of plansQ.data ?? []) {
-      map[plan.productId] = (map[plan.productId] ?? 0) + 1;
-    }
-    return map;
-  }, [plansQ.data]);
 
   const filteredProducts = useMemo(() => {
     const all = productsQ.data ?? [];
@@ -45,7 +35,9 @@ export default function ProductsPage() {
     return all.filter(
       (p) =>
         p.name.toLowerCase().includes(q) ||
-        p.description.toLowerCase().includes(q),
+        p.productCode.toLowerCase().includes(q) ||
+        p.description.toLowerCase().includes(q) ||
+        (p.productKey ?? '').toLowerCase().includes(q),
     );
   }, [productsQ.data, search]);
 
@@ -59,17 +51,15 @@ export default function ProductsPage() {
     setDialogOpen(true);
   };
 
-  const isLoading = productsQ.isLoading || plansQ.isLoading;
-
   return (
     <>
       <PageHeader
         title="Products"
-        description="Commercially independent products executed through ATS. Recruitment execution details are handled downstream — this catalogue is BM-facing only."
+        description="Register and manage products that Business Suite provisions to clients. Each product receives a unique Key and Secret on registration."
         actions={
           <Button onClick={handleAdd}>
             <Plus className="mr-2 h-4 w-4" aria-hidden />
-            Add product
+            Register product
           </Button>
         }
       />
@@ -80,8 +70,8 @@ export default function ProductsPage() {
             search={{
               value: search,
               onChange: setSearch,
-              placeholder: 'Search products…',
-              width: 'w-[220px]',
+              placeholder: 'Search by name, code or key…',
+              width: 'w-[260px]',
             }}
             count={`${filteredProducts.length} ${filteredProducts.length === 1 ? 'product' : 'products'}`}
           />
@@ -93,83 +83,113 @@ export default function ProductsPage() {
           <DataTable
             header={
               <TableRow>
-                <TableHead>Product</TableHead>
-                <TableHead>Description</TableHead>
-                <TableHead>Execution System</TableHead>
-                <TableHead className="text-center">Funnel</TableHead>
-                <TableHead>Plans</TableHead>
-                <TableHead className="text-right">Active Subscribers</TableHead>
+                <TableHead>Product Name</TableHead>
+                <TableHead>Product Code</TableHead>
+                <TableHead>Product Type</TableHead>
+                <TableHead>Version</TableHead>
+                <TableHead>Product Key</TableHead>
+                <TableHead>Sync Endpoint</TableHead>
                 <TableHead className="text-center">Status</TableHead>
                 <TableHead className="text-center">Actions</TableHead>
               </TableRow>
             }
-            isLoading={isLoading}
+            isLoading={productsQ.isLoading}
             isEmpty={filteredProducts.length === 0}
           >
             {filteredProducts.map((product) => (
               <TableRow key={product.id}>
-                <TableCell className="font-semibold whitespace-nowrap">
-                  {product.name}
-                </TableCell>
-                <TableCell className="text-muted-foreground">
-                  <div className="max-w-[240px] truncate">
-                    {product.description}
+                <TableCell>
+                  <div className="flex items-center gap-3">
+                    {product.logoUrl ? (
+                      <img
+                        src={product.logoUrl}
+                        alt={product.name}
+                        className="h-8 w-8 shrink-0 rounded object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-muted text-xs font-bold text-muted-foreground">
+                        {product.name.charAt(0)}
+                      </div>
+                    )}
+                    <div>
+                      <div className="font-semibold">{product.name}</div>
+                      {product.description && (
+                        <div className="max-w-[180px] truncate text-xs text-muted-foreground">
+                          {product.description}
+                        </div>
+                      )}
+                    </div>
                   </div>
                 </TableCell>
-                <TableCell className="whitespace-nowrap">
-                  {product.executionSystem}
-                </TableCell>
-                <TableCell className="text-center">
-                  <Badge variant="info">Bundled</Badge>
-                </TableCell>
+
                 <TableCell>
-                  {planCountByProduct[product.id] ?? 0} plans
+                  <div className="font-mono text-xs text-muted-foreground">{product.productCode}</div>
                 </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {product.activeSubscriberCount}
-                </TableCell>
-                <TableCell className="text-center">
+
+                <TableCell>
                   <Badge
-                    variant={product.status === 'active' ? 'success' : 'muted'}
+                    variant={
+                      product.productType === 'ENTERPRISE'
+                        ? 'warning'
+                        : product.productType === 'PROFESSIONAL'
+                          ? 'purple'
+                          : 'info'
+                    }
                   >
-                    {product.status.charAt(0).toUpperCase() +
-                      product.status.slice(1)}
+                    {product.productType.charAt(0) + product.productType.slice(1).toLowerCase()}
                   </Badge>
                 </TableCell>
+
+                <TableCell className="text-sm">
+                  {product.version ?? <span className="text-muted-foreground">—</span>}
+                </TableCell>
+
+                <TableCell className="font-mono text-xs">
+                  {product.productKey ? (
+                    <span className="rounded bg-muted px-1.5 py-0.5">{product.productKey}</span>
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
+                </TableCell>
+
+                <TableCell className="max-w-[180px]">
+                  {product.syncEndpoint ? (
+                    <a
+                      href={product.syncEndpoint}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-1 truncate text-xs text-blue-600 hover:underline"
+                    >
+                      <ExternalLink className="h-3 w-3 shrink-0" />
+                      {product.syncEndpoint.replace(/^https?:\/\//, '')}
+                    </a>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">Not configured</span>
+                  )}
+                </TableCell>
+
+                <TableCell className="text-center">
+                  <Badge variant={product.status === 'active' ? 'success' : 'muted'}>
+                    {product.status.charAt(0).toUpperCase() + product.status.slice(1)}
+                  </Badge>
+                </TableCell>
+
                 <TableCell className="text-center">
                   <TooltipProvider delayDuration={300}>
-                    <div className="flex items-center justify-center gap-1">
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-8 w-8"
-                            onClick={() => handleEdit(product)}
-                          >
-                            <Pencil className="h-5 w-5" />
-                            <span className="sr-only">Edit</span>
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>Edit</TooltipContent>
-                      </Tooltip>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-8 w-8"
-                            asChild
-                          >
-                            <Link to={`/forms?productId=${product.id}`}>
-                              <FileText className="h-5 w-5" />
-                              <span className="sr-only">Forms</span>
-                            </Link>
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>Forms</TooltipContent>
-                      </Tooltip>
-                    </div>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8"
+                          onClick={() => handleEdit(product)}
+                        >
+                          <Pencil className="h-4 w-4" />
+                          <span className="sr-only">Edit</span>
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>Edit product</TooltipContent>
+                    </Tooltip>
                   </TooltipProvider>
                 </TableCell>
               </TableRow>
@@ -177,19 +197,6 @@ export default function ProductsPage() {
           </DataTable>
         </CardContent>
       </Card>
-
-      <p className="rounded-md border border-blue-100 bg-blue-50 p-3 text-xs text-blue-900">
-        Funnel is always bundled with any active product — never separately
-        purchasable. See{' '}
-        <Link to="/plans" className="font-semibold underline">
-          Plans &amp; Pricing
-        </Link>{' '}
-        for tier pricing, or{' '}
-        <Link to="/packages" className="font-semibold underline">
-          Packages
-        </Link>{' '}
-        for pre-configured product bundles.
-      </p>
 
       <CreateEditProductDialog
         open={dialogOpen}

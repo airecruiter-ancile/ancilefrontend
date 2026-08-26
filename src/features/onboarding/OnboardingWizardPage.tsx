@@ -1,12 +1,21 @@
 import { useCallback, useMemo, useState } from 'react';
 
-import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { useAppDispatch } from '@/app/hooks';
 import { PageHeader } from '@/components/PageHeader';
 import { Card, CardContent } from '@/components/ui/card';
-import { selectSession } from '@/features/auth/authSlice';
-import { useActivateOnboardingMutation } from '@/features/onboarding/api';
+import { BACKEND_PRODUCT_IDS } from '@/features/products/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 
+import {
+  useActivateOnboardingCustomerMutation,
+  useCreateOnboardingCustomerMutation,
+  useRecordOnboardingPaymentMutation,
+  useSubmitOnboardingBillingMutation,
+  useSubmitOnboardingFormsMutation,
+  useSubmitOnboardingPlanMutation,
+  useSubmitOnboardingProductsMutation,
+  useSubmitOnboardingUsersMutation,
+} from './api';
 import { WizardStepper } from './WizardStepper';
 import { BillingStep } from './steps/BillingStep';
 import { CompanyStep } from './steps/CompanyStep';
@@ -17,10 +26,7 @@ import { ProductsStep } from './steps/ProductsStep';
 import { ReviewStep } from './steps/ReviewStep';
 import { SuccessStep } from './steps/SuccessStep';
 import { UsersStep } from './steps/UsersStep';
-import type {
-  OnboardingDraft,
-  WizardStepKey,
-} from './types';
+import type { OnboardingDraft, WizardStepKey } from './types';
 import { WIZARD_STEPS } from './types';
 
 const STEP_ORDER: WizardStepKey[] = WIZARD_STEPS.map((s) => s.key);
@@ -31,14 +37,34 @@ interface ActivationResult {
   usersInvited: number;
 }
 
+function extractErrorMessage(err: unknown, fallback: string): string {
+  if (err && typeof err === 'object' && 'message' in err) {
+    return String((err as { message: unknown }).message);
+  }
+  if (err && typeof err === 'object' && 'data' in err) {
+    const data = (err as { data: unknown }).data;
+    if (data && typeof data === 'object' && 'message' in data) {
+      return String((data as { message: unknown }).message);
+    }
+  }
+  return fallback;
+}
+
 export default function OnboardingWizardPage() {
   const dispatch = useAppDispatch();
-  const session = useAppSelector(selectSession);
-  const [activateOnboarding, { isLoading: isActivating }] =
-    useActivateOnboardingMutation();
+
+  const [createCustomer] = useCreateOnboardingCustomerMutation();
+  const [submitProducts] = useSubmitOnboardingProductsMutation();
+  const [submitPlan] = useSubmitOnboardingPlanMutation();
+  const [submitBilling] = useSubmitOnboardingBillingMutation();
+  const [recordPayment] = useRecordOnboardingPaymentMutation();
+  const [submitForms] = useSubmitOnboardingFormsMutation();
+  const [submitUsers] = useSubmitOnboardingUsersMutation();
+  const [activateCustomer, { isLoading: isActivating }] = useActivateOnboardingCustomerMutation();
 
   const [currentStep, setCurrentStep] = useState<WizardStepKey>('company');
   const [draft, setDraft] = useState<OnboardingDraft>({});
+  const [customerId, setCustomerId] = useState<string | null>(null);
   const [completedSteps, setCompletedSteps] = useState<WizardStepKey[]>([]);
   const [result, setResult] = useState<ActivationResult | null>(null);
 
@@ -71,74 +97,34 @@ export default function OnboardingWizardPage() {
   );
 
   const handleActivate = useCallback(async () => {
-    if (
-      !draft.company ||
-      !draft.products ||
-      !draft.plan ||
-      !draft.billing ||
-      !draft.payment ||
-      !draft.productForm ||
-      !draft.users?.length
-    ) {
-      dispatch(
-        toastPushed({
-          variant: 'destructive',
-          message: 'One or more required steps are incomplete.',
-        }),
-      );
+    if (!customerId) {
+      dispatch(toastPushed({ variant: 'destructive', message: 'Customer not created yet.' }));
       return;
     }
     try {
-      const res = await activateOnboarding({
-        company: draft.company,
-        productIds: draft.products.productIds,
-        planId: draft.plan.planId,
-        billing: {
-          cycle: draft.billing.cycle,
-          billingEmail: draft.billing.billingEmail,
-          firstBillingDate: draft.billing.firstBillingDate,
-        },
-        paymentMethod: draft.payment.method,
-        productForm: {
-          monthlyVolume: draft.productForm.monthlyVolume,
-          operatingRegions: draft.productForm.operatingRegions,
-          currentAts: draft.productForm.currentAts,
-          useCase: draft.productForm.useCase,
-          hiringTeamSize: draft.productForm.hiringTeamSize,
-          goLiveDate: draft.productForm.goLiveDate,
-        },
-        users: draft.users.map((u) => ({
-          fullName: u.fullName,
-          email: u.email,
-          isPrimary: u.isPrimary,
-        })),
-        actor: session?.displayName ?? 'Unknown user',
-      }).unwrap();
+      await activateCustomer({ customerId }).unwrap();
       setResult({
-        clientId: res.clientId,
-        clientName: draft.company.name,
-        usersInvited: draft.users.length,
+        clientId: customerId,
+        clientName: draft.company?.name ?? 'Customer',
+        usersInvited: draft.users?.length ?? 0,
       });
       markCompleted('review');
       dispatch(
         toastPushed({
           variant: 'success',
-          message: `${draft.company.name} activated. ${draft.users.length} invitation(s) sent.`,
+          message: `${draft.company?.name ?? 'Customer'} activated. ${draft.users?.length ?? 0} invitation(s) sent.`,
         }),
       );
     } catch (err) {
-      const message =
-        err && typeof err === 'object' && 'message' in err
-          ? String((err as { message: unknown }).message)
-          : 'Could not activate this client. Please try again.';
-      dispatch(toastPushed({ variant: 'destructive', message }));
+      dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Could not activate. Please try again.') }));
     }
-  }, [activateOnboarding, dispatch, draft, markCompleted, session?.displayName]);
+  }, [activateCustomer, customerId, dispatch, draft, markCompleted]);
 
   const resetWizard = useCallback(() => {
     setDraft({});
     setCompletedSteps([]);
     setResult(null);
+    setCustomerId(null);
     setCurrentStep('company');
     if (typeof window !== 'undefined') window.scrollTo({ top: 0 });
   }, []);
@@ -160,23 +146,50 @@ export default function OnboardingWizardPage() {
         return (
           <CompanyStep
             initial={draft.company}
-            onSubmit={(values) => {
+            onSubmit={async (values) => {
               setDraft((d) => ({ ...d, company: values }));
-              goNext('company');
+              try {
+                const res = await createCustomer({
+                  name: values.name,
+                  primaryContactName: values.contactName,
+                  primaryEmail: values.contactEmail,
+                  ...(values.registrationNumber !== undefined && { registrationNumber: values.registrationNumber }),
+                  ...(values.jobTitle !== undefined && { jobTitle: values.jobTitle }),
+                  ...(values.contactPhone !== undefined && { phone: values.contactPhone }),
+                  ...(values.address !== undefined && { address: values.address }),
+                  ...(values.industry !== undefined && { industry: values.industry }),
+                  ...(values.companySize !== undefined && { companySize: values.companySize }),
+                }).unwrap();
+                setCustomerId(res.id);
+                goNext('company');
+              } catch (err) {
+                dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to create customer record.') }));
+              }
             }}
           />
         );
+
       case 'products':
         return (
           <ProductsStep
             initial={draft.products}
-            onSubmit={(values) => {
+            onSubmit={async (values) => {
               setDraft((d) => ({ ...d, products: values }));
-              goNext('products');
+              if (!customerId) {
+                dispatch(toastPushed({ variant: 'destructive', message: 'Customer ID missing — restart the wizard.' }));
+                return;
+              }
+              try {
+                await submitProducts({ customerId, productIds: values.productIds }).unwrap();
+                goNext('products');
+              } catch (err) {
+                dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to save product selection.') }));
+              }
             }}
             onBack={() => goBack('products')}
           />
         );
+
       case 'plan':
         return (
           <PlanStep
@@ -189,41 +202,91 @@ export default function OnboardingWizardPage() {
             onBack={() => goBack('plan')}
           />
         );
+
       case 'billing':
         return (
           <BillingStep
             initial={draft.billing}
             defaultBillingEmail={draft.company?.contactEmail}
-            onSubmit={(values) => {
+            onSubmit={async (values) => {
               setDraft((d) => ({ ...d, billing: values }));
-              goNext('billing');
+              if (!customerId || !draft.plan) {
+                dispatch(toastPushed({ variant: 'destructive', message: 'Previous steps incomplete.' }));
+                return;
+              }
+              try {
+                await submitPlan({
+                  customerId,
+                  planId: draft.plan.planId,
+                  billingCycle: values.cycle.toUpperCase() as 'MONTHLY' | 'ANNUAL',
+                  firstBillingDate: values.firstBillingDate,
+                  ...(draft.plan.notes !== undefined && { planNotes: draft.plan.notes }),
+                }).unwrap();
+                await submitBilling({
+                  customerId,
+                  billingEmail: values.billingEmail,
+                  ...(values.notes !== undefined && { billingNotes: values.notes }),
+                }).unwrap();
+                goNext('billing');
+              } catch (err) {
+                dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to save billing details.') }));
+              }
             }}
             onBack={() => goBack('billing')}
           />
         );
+
       case 'payment':
         return (
           <PaymentStep
             initial={draft.payment}
             clientEmail={draft.company?.contactEmail}
-            onSubmit={(values) => {
+            onSubmit={async (values) => {
               setDraft((d) => ({ ...d, payment: values }));
-              goNext('payment');
+              if (!customerId) return;
+              try {
+                await recordPayment({ customerId }).unwrap();
+                goNext('payment');
+              } catch (err) {
+                dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to record payment.') }));
+              }
             }}
             onBack={() => goBack('payment')}
           />
         );
+
       case 'productForm':
         return (
           <ProductFormStep
             initial={draft.productForm}
-            onSubmit={(values) => {
+            onSubmit={async (values) => {
               setDraft((d) => ({ ...d, productForm: values }));
-              goNext('productForm');
+              if (!customerId) return;
+              const productIds = draft.products?.productIds ?? [];
+              try {
+                await submitForms({
+                  customerId,
+                  formResponses: productIds.map((productId) => ({
+                    productId: BACKEND_PRODUCT_IDS[productId],
+                    responses: {
+                      monthlyVolume: values.monthlyVolume,
+                      operatingRegions: values.operatingRegions,
+                      ...(values.currentAts !== undefined && { currentAts: values.currentAts }),
+                      useCase: values.useCase,
+                      ...(values.hiringTeamSize !== undefined && { hiringTeamSize: values.hiringTeamSize }),
+                      ...(values.goLiveDate !== undefined && { goLiveDate: values.goLiveDate }),
+                    },
+                  })),
+                }).unwrap();
+                goNext('productForm');
+              } catch (err) {
+                dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to save form responses.') }));
+              }
             }}
             onBack={() => goBack('productForm')}
           />
         );
+
       case 'users':
         return (
           <UsersStep
@@ -232,13 +295,27 @@ export default function OnboardingWizardPage() {
               fullName: draft.company?.contactName ?? '',
               email: draft.company?.contactEmail ?? '',
             }}
-            onSubmit={(users) => {
+            onSubmit={async (users) => {
               setDraft((d) => ({ ...d, users }));
-              goNext('users');
+              if (!customerId) return;
+              try {
+                await submitUsers({
+                  customerId,
+                  users: users.map((u) => ({
+                    email: u.email,
+                    name: u.fullName,
+                    ...(u.isPrimary && { isPrimary: u.isPrimary }),
+                  })),
+                }).unwrap();
+                goNext('users');
+              } catch (err) {
+                dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to save users.') }));
+              }
             }}
             onBack={() => goBack('users')}
           />
         );
+
       case 'review':
         return (
           <ReviewStep
@@ -248,18 +325,29 @@ export default function OnboardingWizardPage() {
             onBack={() => goBack('review')}
           />
         );
+
       default:
         return null;
     }
   }, [
+    activateCustomer,
+    createCustomer,
     currentStep,
+    customerId,
+    dispatch,
     draft,
     goBack,
     goNext,
     handleActivate,
     isActivating,
-    result,
+    recordPayment,
     resetWizard,
+    result,
+    submitBilling,
+    submitForms,
+    submitPlan,
+    submitProducts,
+    submitUsers,
   ]);
 
   return (

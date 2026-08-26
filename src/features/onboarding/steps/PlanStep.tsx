@@ -27,7 +27,7 @@ interface PlanStepProps {
 }
 
 export function PlanStep({ initial, productIds, onSubmit, onBack }: PlanStepProps) {
-  const { data: plans = [] } = useGetPlansQuery();
+  const { data: plans = [] } = useGetPlansQuery(productIds);
   const { data: productsList = [] } = useGetProductsQuery();
 
   const eligiblePlans = useMemo(

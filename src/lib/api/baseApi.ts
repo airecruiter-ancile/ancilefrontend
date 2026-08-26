@@ -1,12 +1,15 @@
-import { createApi, fakeBaseQuery } from '@reduxjs/toolkit/query/react';
+import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 
 /**
  * Root RTK Query API. Every feature extends this via `injectEndpoints`.
  *
- * Phase 1: fakeBaseQuery + queryFn returning from `mockDb.ts`.
- * Phase 2: swap the base to `fetchBaseQuery({ baseUrl, prepareHeaders })`
- *          and rewrite each endpoint to use `query:` instead of `queryFn:`.
- *          Cache tag scheme stays the same so components need no changes.
+ * Base query uses fetchBaseQuery so `query:` endpoints hit the real backend.
+ * Existing mock endpoints use `queryFn:` — RTK Query bypasses the base query
+ * for those, so they continue to work alongside real HTTP endpoints.
+ *
+ * Auth: the Redux auth slice holds the JWT access token acquired from
+ * GET /auth/token after the Azure AD OIDC callback. prepareHeaders injects it
+ * as Bearer on every request that reaches fetchBaseQuery.
  *
  * Cache tag scheme (constitution: never blast global cache on mutation):
  *   List queries  → { type: 'X', id: 'LIST' }
@@ -15,7 +18,14 @@ import { createApi, fakeBaseQuery } from '@reduxjs/toolkit/query/react';
  */
 export const baseApi = createApi({
   reducerPath: 'api',
-  baseQuery: fakeBaseQuery<{ status: number; message: string }>(),
+  baseQuery: fetchBaseQuery({
+    baseUrl: `${import.meta.env.VITE_API_BASE_URL ?? '/api/v1'}/`,
+    prepareHeaders: (headers, { getState }) => {
+      const token = (getState() as { auth: { accessToken: string | null } }).auth.accessToken;
+      if (token) headers.set('Authorization', `Bearer ${token}`);
+      return headers;
+    },
+  }),
   tagTypes: [
     'Client',
     'Subscription',
@@ -41,8 +51,9 @@ export const baseApi = createApi({
 });
 
 /**
- * Small helper for endpoints to simulate a network delay so loading skeletons
- * are visible. Remove when swapping to fetchBaseQuery in Phase 2.
+ * Small helper for mock queryFn endpoints to simulate network latency so
+ * loading skeletons are visible. Used only by endpoints that haven't been
+ * migrated to real HTTP calls yet.
  */
 export function withLatency<T>(payload: T, ms = 180): Promise<{ data: T }> {
   return new Promise((resolve) => {

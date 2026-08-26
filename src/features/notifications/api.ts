@@ -56,7 +56,7 @@ const notificationsApi = baseApi.injectEndpoints({
         }));
         if (!updated) {
           return Promise.resolve({
-            error: { status: 404, message: `Trigger ${id} not found` },
+            error: { status: 404, data: { message: `Trigger ${id} not found` } },
           });
         }
         return withLatency(updated);

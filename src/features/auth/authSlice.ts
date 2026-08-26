@@ -43,6 +43,7 @@ export interface BmSession {
 
 interface AuthState {
   session: BmSession | null;
+  accessToken: string | null;
 }
 
 // Full-access stub — every module × every action.
@@ -61,6 +62,7 @@ export const stubSession: BmSession = {
 
 const initialState: AuthState = {
   session: null,
+  accessToken: null,
 };
 
 const authSlice = createSlice({
@@ -72,17 +74,24 @@ const authSlice = createSlice({
     },
     sessionCleared(state) {
       state.session = null;
+      state.accessToken = null;
+    },
+    accessTokenSet(state, action: PayloadAction<string>) {
+      state.accessToken = action.payload;
     },
   },
 });
 
-export const { sessionEstablished, sessionCleared } = authSlice.actions;
+export const { sessionEstablished, sessionCleared, accessTokenSet } = authSlice.actions;
 export const authReducer = authSlice.reducer;
 
 // -------- Selectors ------------------------------------------------
 
 export const selectSession = (state: RootState): BmSession | null =>
   state.auth.session;
+
+export const selectAccessToken = (state: RootState): string | null =>
+  state.auth.accessToken;
 
 export const selectIsAuthenticated = (state: RootState): boolean =>
   state.auth.session !== null;

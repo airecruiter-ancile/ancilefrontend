@@ -61,7 +61,7 @@ export function AddSubscriptionDialog({
   const dispatch = useAppDispatch();
   const session = useAppSelector(selectSession);
   const { data: allProducts = [] } = useGetProductsQuery();
-  const { data: allPlans = [] } = useGetPlansQuery();
+  const { data: allPlans = [] } = useGetPlansQuery(['manual-recruitment', 'ai-recruitment', 'video-interview']);
   const [createSubscription, { isLoading }] = useCreateSubscriptionMutation();
 
   const {

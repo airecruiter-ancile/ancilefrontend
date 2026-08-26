@@ -80,7 +80,7 @@ const registrationsApi = baseApi.injectEndpoints({
         }));
         if (!updated) {
           return Promise.resolve({
-            error: { status: 404, message: `Registration ${id} not found` },
+            error: { status: 404, data: { message: `Registration ${id} not found` } },
           });
         }
         pushActivity({
@@ -122,7 +122,7 @@ const registrationsApi = baseApi.injectEndpoints({
         }));
         if (!updated) {
           return Promise.resolve({
-            error: { status: 404, message: `Registration ${id} not found` },
+            error: { status: 404, data: { message: `Registration ${id} not found` } },
           });
         }
         pushAuditEntry({

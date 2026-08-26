@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
-import { getSession } from '@/features/auth/api';
-import { selectIsAuthenticated, sessionEstablished, stubSession } from '@/features/auth/authSlice';
+import { getJwtToken, getSession } from '@/features/auth/api';
+import { accessTokenSet, selectIsAuthenticated, sessionEstablished, stubSession } from '@/features/auth/authSlice';
 
 interface RequireAuthProps {
   children: ReactNode;
@@ -33,10 +33,16 @@ export function RequireAuth({ children }: RequireAuthProps) {
     }
 
     getSession()
-      .then((session) => {
+      .then(async (session) => {
         if (session) {
           sessionStorage.removeItem('ancile_auth_pending');
           dispatch(sessionEstablished(session));
+          try {
+            const token = await getJwtToken();
+            if (token) dispatch(accessTokenSet(token));
+          } catch {
+            // Token fetch failed; protected API calls will return 401 until the user re-authenticates
+          }
         }
       })
       .catch(() => {

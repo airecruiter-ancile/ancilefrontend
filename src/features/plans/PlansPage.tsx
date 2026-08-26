@@ -36,7 +36,7 @@ type StatusFilter = 'all' | 'active' | 'inactive' | 'archived';
 
 export default function PlansPage() {
   const dispatch = useAppDispatch();
-  const plansQ = useGetPlansQuery();
+  const plansQ = useGetPlansQuery(['manual-recruitment', 'ai-recruitment', 'video-interview']);
   const productsQ = useGetProductsQuery();
   const [productFilter, setProductFilter] = useState<ProductFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');

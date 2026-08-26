@@ -1,11 +1,7 @@
 import { baseApi, withLatency } from '@/lib/api/baseApi';
 import {
-  activity,
   addSubscription,
-  auditLog,
-  clientUsers,
   clients,
-  invoices,
   mutateClient,
   nextStripeSubscriptionId,
   nextSubscriptionId,
@@ -14,24 +10,218 @@ import {
   pushActivity,
   pushAuditEntry,
   pushClientUser,
-  registrationRequests,
-  subscriptions,
-  usageRows,
 } from '@/lib/api/mockDb';
 import type {
   ActivityEntry,
   AuditLogEntry,
   BillingCycle,
   Client,
+  ClientStatus,
   ClientUser,
+  ClientUserStatus,
   CompanySize,
   Industry,
   Invoice,
   Product,
   ProductId,
   Subscription,
+  SubscriptionStatus,
   UsageRow,
 } from '@/types/domain';
+
+// ---- Backend response shapes -----------------------------------------------
+
+interface BackendCustomer {
+  id: string;
+  name: string;
+  registrationNumber: string | null;
+  primaryContactName: string;
+  jobTitle: string | null;
+  primaryEmail: string;
+  phone: string | null;
+  address: string | null;
+  industry: string | null;
+  companySize: string | null;
+  status: 'DRAFT' | 'ACTIVE' | 'INACTIVE';
+  onboardingStatus: string;
+  stripeCustomerId: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface BackendSubscription {
+  id: string;
+  subscriptionId: number;
+  customerId: number;
+  productId: number;
+  planId: number;
+  billingCycle: 'MONTHLY' | 'ANNUAL';
+  billingEmail: string;
+  firstBillingDate: string;
+  status: 'PENDING' | 'ACTIVE' | 'PAUSED' | 'SUSPENDED' | 'CANCELLED' | 'EXPIRED';
+  planNotes: string | null;
+  billingNotes: string | null;
+  stripeSubscriptionId: string | null;
+  startDate: string | null;
+  nextBillingDate: string | null;
+  pauseReason: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface BackendClientUser {
+  id: string;
+  clientUserId: number;
+  customerId: number;
+  tenantId: number | null;
+  email: string;
+  name: string;
+  status: 'INVITED' | 'ACTIVE' | 'INACTIVE';
+  isPrimary: boolean;
+  invitedAt: string | null;
+  activatedAt: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface BackendTenant {
+  id: string;
+  tenantId: number;
+  customerId: number;
+  name: string;
+  status: 'ACTIVE' | 'INACTIVE';
+}
+
+interface BackendCustomerWithRelations extends BackendCustomer {
+  tenant: BackendTenant | null;
+  subscriptions: BackendSubscription[];
+  clientUsers: BackendClientUser[];
+}
+
+// ---- Mapping helpers --------------------------------------------------------
+
+const CUSTOMER_STATUS_MAP: Record<BackendCustomer['status'], ClientStatus> = {
+  DRAFT: 'draft',
+  ACTIVE: 'active',
+  INACTIVE: 'suspended',
+};
+
+const SUBSCRIPTION_STATUS_MAP: Record<BackendSubscription['status'], SubscriptionStatus> = {
+  PENDING: 'pending',
+  ACTIVE: 'active',
+  PAUSED: 'paused',
+  SUSPENDED: 'suspended',
+  CANCELLED: 'cancelled',
+  EXPIRED: 'expired',
+};
+
+// Keyed by numeric product_id SERIAL (1/2/3 in seed order).
+const PRODUCT_NAME_MAP: Record<number, string> = {
+  1: 'Manual Recruitment',
+  2: 'AI-Based Recruitment',
+  3: 'Video Interview',
+};
+
+const FRONTEND_PRODUCT_ID_MAP: Record<number, ProductId> = {
+  1: 'manual-recruitment',
+  2: 'ai-recruitment',
+  3: 'video-interview',
+};
+
+const NUMERIC_PRODUCT_UUID_MAP: Record<number, string> = {
+  1: 'a1b2c3d4-e5f6-4789-abcd-000000000001',
+  2: 'a1b2c3d4-e5f6-4789-abcd-000000000002',
+  3: 'a1b2c3d4-e5f6-4789-abcd-000000000003',
+};
+
+function toFrontendClient(c: BackendCustomer, subs: BackendSubscription[] = [], users: BackendClientUser[] = []): Client {
+  const productIds = [...new Set(subs.map((s) => FRONTEND_PRODUCT_ID_MAP[s.productId]).filter(Boolean) as ProductId[])];
+  const nextBillingDate = subs.find((s) => s.nextBillingDate)?.nextBillingDate ?? null;
+
+  return {
+    id: c.id,
+    name: c.name,
+    industry: (c.industry as Industry | null) ?? 'Technology',
+    contactName: c.primaryContactName,
+    contactJobTitle: c.jobTitle ?? undefined,
+    contactEmail: c.primaryEmail,
+    contactPhone: c.phone ?? undefined,
+    status: CUSTOMER_STATUS_MAP[c.status] ?? 'draft',
+    productIds,
+    mrr: 0,
+    clientUserCount: users.length,
+    usagePct: 0,
+    nextBillingDate: nextBillingDate ? nextBillingDate.slice(0, 10) : null,
+    createdAt: c.createdAt.slice(0, 10),
+    registrationNo: c.registrationNumber ?? undefined,
+    companySize: c.companySize as CompanySize | undefined,
+    address: c.address ?? undefined,
+    stripeCustomerId: c.stripeCustomerId ?? undefined,
+  };
+}
+
+function toFrontendSubscription(s: BackendSubscription, clientId: string, clientName: string): Subscription {
+  const productName = PRODUCT_NAME_MAP[s.productId] ?? String(s.productId);
+  return {
+    id: s.id,
+    clientId,
+    clientName,
+    productOrPackage: productName,
+    planName: '',
+    amount: 0,
+    billingCycle: s.billingCycle === 'MONTHLY' ? 'monthly' : 'annual',
+    status: SUBSCRIPTION_STATUS_MAP[s.status] ?? 'pending',
+    nextBillingDate: s.nextBillingDate ? s.nextBillingDate.slice(0, 10) : null,
+    stripeSubscriptionId: s.stripeSubscriptionId ?? undefined,
+    pauseReason: s.pauseReason ?? undefined,
+  };
+}
+
+function toFrontendClientUser(u: BackendClientUser, clientId: string, clientName: string): ClientUser {
+  return {
+    id: u.id,
+    fullName: u.name,
+    email: u.email,
+    clientId,
+    clientName,
+    status: u.status.toLowerCase() as ClientUserStatus,
+    invitedAt: u.invitedAt ?? u.createdAt,
+    activatedAt: u.activatedAt ?? undefined,
+    createdBy: u.createdBy,
+    funnelAccess: 'pending',
+  };
+}
+
+function deriveProducts(subs: BackendSubscription[]): Product[] {
+  const seen = new Set<number>();
+  const result: Product[] = [];
+  for (const sub of subs) {
+    if (seen.has(sub.productId)) continue;
+    seen.add(sub.productId);
+    const frontendId = FRONTEND_PRODUCT_ID_MAP[sub.productId];
+    const backendId = NUMERIC_PRODUCT_UUID_MAP[sub.productId] ?? '';
+    if (frontendId) {
+      result.push({
+        id: frontendId,
+        backendId,
+        name: PRODUCT_NAME_MAP[sub.productId] ?? String(sub.productId),
+        productCode: '',
+        productType: 'STARTER',
+        description: '',
+        usageMetric: 'unlimited',
+        executionSystem: 'ATS',
+        funnel: 'bundled',
+        status: 'active',
+        activeSubscriberCount: 0,
+      });
+    }
+  }
+  return result;
+}
+
+// ---- Public payload types ---------------------------------------------------
 
 export interface ClientListFilters {
   search?: string;
@@ -80,20 +270,23 @@ export interface CreateSubscriptionPayload {
   actor: string;
 }
 
+// ---- API slice --------------------------------------------------------------
+
 const clientsApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     getClients: build.query<Client[], ClientListFilters | void>({
-      queryFn: (filters) => {
-        const search = filters?.search?.trim().toLowerCase() ?? '';
-        const rows = search
-          ? clients.filter(
+      query: () => 'customers',
+      transformResponse: (raw: BackendCustomer[], _meta, filters) => {
+        const search = (filters as ClientListFilters | void)?.search?.trim().toLowerCase() ?? '';
+        const mapped = raw.map((c) => toFrontendClient(c));
+        return search
+          ? mapped.filter(
               (c) =>
                 c.name.toLowerCase().includes(search) ||
                 c.id.toLowerCase().includes(search) ||
                 c.contactEmail.toLowerCase().includes(search),
             )
-          : clients;
-        return withLatency(rows);
+          : mapped;
       },
       providesTags: (result) =>
         result
@@ -105,28 +298,20 @@ const clientsApi = baseApi.injectEndpoints({
     }),
 
     getClientById: build.query<ClientDetailBundle, string>({
-      queryFn: (clientId) => {
-        const client = clients.find((c) => c.id === clientId);
-        if (!client) {
-          return Promise.resolve({
-            error: { status: 404, message: `Client ${clientId} not found` },
-          });
-        }
-        const reg = registrationRequests.find(
-          (r) => r.contactEmail.toLowerCase() === client.contactEmail.toLowerCase(),
-        );
-        const bundle: ClientDetailBundle = {
+      query: (id) => `customers/${id}`,
+      transformResponse: (raw: BackendCustomerWithRelations) => {
+        const client = toFrontendClient(raw, raw.subscriptions, raw.clientUsers);
+        return {
           client,
-          products: products.filter((p) => client.productIds.includes(p.id)),
-          subscriptions: subscriptions.filter((s) => s.clientId === clientId),
-          activity: activity.filter((a) => a.targetClientId === clientId),
-          usageRows: usageRows.filter((u) => u.clientId === clientId),
-          clientUsers: clientUsers.filter((u) => u.clientId === clientId),
-          invoices: invoices.filter((i) => i.clientId === clientId),
-          auditLog: auditLog.filter((e) => e.clientId === clientId),
-          formResponses: reg?.formResponses ?? [],
+          products: deriveProducts(raw.subscriptions),
+          subscriptions: raw.subscriptions.map((s) => toFrontendSubscription(s, raw.id, raw.name)),
+          clientUsers: raw.clientUsers.map((u) => toFrontendClientUser(u, raw.id, raw.name)),
+          activity: [],
+          usageRows: [],
+          invoices: [],
+          auditLog: [],
+          formResponses: [],
         };
-        return withLatency(bundle);
       },
       providesTags: (_result, _error, clientId) => [
         { type: 'Client', id: clientId },
@@ -135,12 +320,14 @@ const clientsApi = baseApi.injectEndpoints({
       ],
     }),
 
+    // ---- Write mutations (still mock — no backend update endpoints yet) ----
+
     updateClient: build.mutation<Client, UpdateClientPayload>({
       queryFn: ({ id, actor, ...patch }) => {
         const updated = mutateClient(id, (c) => ({ ...c, ...patch }));
         if (!updated) {
           return Promise.resolve({
-            error: { status: 404, message: `Client ${id} not found` },
+            error: { status: 404, data: { message: `Client ${id} not found` } },
           });
         }
         pushAuditEntry({
@@ -176,7 +363,7 @@ const clientsApi = baseApi.injectEndpoints({
         const client = clients.find((c) => c.id === clientId);
         if (!client) {
           return Promise.resolve({
-            error: { status: 404, message: `Client ${clientId} not found` },
+            error: { status: 404, data: { message: `Client ${clientId} not found` } },
           });
         }
         const newUser: ClientUser = {
@@ -225,7 +412,7 @@ const clientsApi = baseApi.injectEndpoints({
         const product = products.find((p) => p.id === productId);
         if (!client || !plan || !product) {
           return Promise.resolve({
-            error: { status: 404, message: 'Client, plan, or product not found' },
+            error: { status: 404, data: { message: 'Client, plan, or product not found' } },
           });
         }
         const amount = billingCycle === 'annual' ? plan.annualPrice : plan.monthlyPrice;
