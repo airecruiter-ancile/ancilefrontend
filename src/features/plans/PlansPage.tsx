@@ -1,7 +1,6 @@
 import { Pencil, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
-import { useAppDispatch } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
@@ -26,20 +25,23 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { useGetPlansQuery, useGetProductsQuery } from '@/features/products/api';
-import { toastPushed } from '@/features/ui/toastSlice';
+import { useGetAllPlansQuery, useGetProductsQuery } from '@/features/products/api';
 import { formatCurrency } from '@/lib/format';
-import type { ProductId } from '@/types/domain';
+import type { Plan, ProductId } from '@/types/domain';
+
+import { CreateEditPlanDialog } from './CreateEditPlanDialog';
 
 type ProductFilter = ProductId | 'all';
 type StatusFilter = 'all' | 'active' | 'inactive' | 'archived';
 
 export default function PlansPage() {
-  const dispatch = useAppDispatch();
-  const plansQ = useGetPlansQuery(['manual-recruitment', 'ai-recruitment', 'video-interview']);
+  const plansQ = useGetAllPlansQuery();
   const productsQ = useGetProductsQuery();
   const [productFilter, setProductFilter] = useState<ProductFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editingPlan, setEditingPlan] = useState<Plan | null>(null);
 
   const productNameById = useMemo(() => {
     const map: Record<string, string> = {};
@@ -56,12 +58,18 @@ export default function PlansPage() {
   }, [plansQ.data, productFilter, statusFilter]);
 
   const handleAddPlan = () => {
-    dispatch(
-      toastPushed({
-        variant: 'info',
-        message: 'Plan editor lands with the next commercial spec.',
-      }),
-    );
+    setEditingPlan(null);
+    setDialogOpen(true);
+  };
+
+  const handleEditPlan = (plan: Plan) => {
+    setEditingPlan(plan);
+    setDialogOpen(true);
+  };
+
+  const handleCloseDialog = () => {
+    setDialogOpen(false);
+    setEditingPlan(null);
   };
 
   return (
@@ -176,7 +184,7 @@ export default function PlansPage() {
                           size="icon"
                           variant="ghost"
                           className="h-8 w-8"
-                          onClick={handleAddPlan}
+                          onClick={() => handleEditPlan(plan)}
                         >
                           <Pencil className="h-5 w-5" />
                           <span className="sr-only">Edit</span>
@@ -191,6 +199,23 @@ export default function PlansPage() {
           </DataTable>
         </CardContent>
       </Card>
+
+      {editingPlan ? (
+        <CreateEditPlanDialog
+          open={dialogOpen}
+          onClose={handleCloseDialog}
+          mode="edit"
+          plan={editingPlan}
+          products={productsQ.data ?? []}
+        />
+      ) : (
+        <CreateEditPlanDialog
+          open={dialogOpen}
+          onClose={handleCloseDialog}
+          mode="create"
+          products={productsQ.data ?? []}
+        />
+      )}
     </>
   );
 }

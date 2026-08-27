@@ -69,10 +69,12 @@ export type UsageMetric = 'unlimited' | 'ai_credits' | 'video_sessions';
 export interface Product {
   id: ProductId;
   backendId: string;
+  numericId: number;
   name: string;
   productCode: string;
   description: string;
   productKey?: string;
+  productSecretHash?: string;
   usageMetric: UsageMetric;
   executionSystem: 'ATS' | 'Funnel' | 'External';
   funnel: 'bundled' | 'not_applicable';
@@ -95,6 +97,11 @@ export interface Plan {
   planType: 'monthly' | 'annual';
   price: number;
   usageLimit: number | 'unlimited';
+  description?: string;
+  metricName?: string;
+  limitPerMonth?: number;
+  overagePolicy?: string;
+  featureIds?: string[];
   status: 'active' | 'inactive' | 'archived';
 }
 

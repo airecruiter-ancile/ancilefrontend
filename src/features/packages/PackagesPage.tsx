@@ -22,8 +22,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import {
+  useGetAllPlansQuery,
   useGetPackagesQuery,
-  useGetPlansQuery,
   useGetProductsQuery,
 } from '@/features/products/api';
 import { useGetSubscriptionsQuery } from '@/features/subscriptions/api';
@@ -34,7 +34,7 @@ export default function PackagesPage() {
   const dispatch = useAppDispatch();
   const packagesQ = useGetPackagesQuery();
   const productsQ = useGetProductsQuery();
-  const plansQ = useGetPlansQuery(['manual-recruitment', 'ai-recruitment', 'video-interview']);
+  const plansQ = useGetAllPlansQuery();
   const subsQ = useGetSubscriptionsQuery();
   const [search, setSearch] = useState('');
   const [productFilter, setProductFilter] = useState('all');

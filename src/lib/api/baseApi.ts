@@ -49,6 +49,7 @@ const baseQueryWithEnvelopeUnwrap: BaseQueryFn<string | FetchArgs, unknown, Fetc
 export const baseApi = createApi({
   reducerPath: 'api',
   baseQuery: baseQueryWithEnvelopeUnwrap,
+  keepUnusedDataFor: 300, // cache survives 5 min of inactivity — prevents re-fetches on tab switches
   tagTypes: [
     'Client',
     'Subscription',

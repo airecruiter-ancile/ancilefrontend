@@ -11,6 +11,7 @@ interface BackendProduct {
   name: string;
   description: string | null;
   productKey: string | null;
+  productSecretHash: string | null;
   status: 'ACTIVE' | 'INACTIVE';
 }
 
@@ -26,6 +27,10 @@ interface BackendPageResult<T> {
   totalPages: number;
 }
 
+interface BackendPlanFeature {
+  feature: { id: string; name: string; description: string | null };
+}
+
 interface BackendPlan {
   id: string;
   planId: number;
@@ -36,6 +41,7 @@ interface BackendPlan {
   price: string | number;
   usageLimits: Record<string, unknown> | null;
   status: 'ACTIVE' | 'INACTIVE' | 'ARCHIVED';
+  planFeatures?: BackendPlanFeature[];
 }
 
 interface BackendPlanWithProduct extends BackendPlan {
@@ -83,10 +89,12 @@ function toFrontendProduct(p: BackendProduct): Product {
   return {
     id: toFrontendProductId(p.id),
     backendId: p.id,
+    numericId: p.productId,
     name: p.name,
     productCode: p.productCode,
     description: p.description ?? '',
     productKey: p.productKey ?? undefined,
+    productSecretHash: p.productSecretHash ?? undefined,
     usageMetric: 'unlimited',
     executionSystem: 'ATS',
     funnel: 'bundled',
@@ -97,7 +105,7 @@ function toFrontendProduct(p: BackendProduct): Product {
 
 function extractUsageLimit(limits: Record<string, unknown> | null): number | 'unlimited' {
   if (!limits) return 'unlimited';
-  const val = limits['limit'] ?? limits['max'] ?? limits['usageLimit'];
+  const val = limits['limitPerMonth'] ?? limits['limit'] ?? limits['max'] ?? limits['usageLimit'];
   if (typeof val === 'number') return val;
   if (typeof val === 'string') {
     const n = parseInt(val, 10);
@@ -107,13 +115,19 @@ function extractUsageLimit(limits: Record<string, unknown> | null): number | 'un
 }
 
 function toFrontendPlan(p: BackendPlan): Plan {
+  const limits = p.usageLimits;
   return {
     id: p.id,
     productId: NUMERIC_TO_FRONTEND_PRODUCT_ID[p.productId] ?? ('manual-recruitment' as ProductId),
     name: p.name,
     planType: p.planType,
     price: Number(p.price),
-    usageLimit: extractUsageLimit(p.usageLimits),
+    usageLimit: extractUsageLimit(limits),
+    ...(p.description !== null && p.description !== undefined && { description: p.description }),
+    ...(limits && typeof limits['metric'] === 'string' && limits['metric'] ? { metricName: limits['metric'] as string } : {}),
+    ...(limits && typeof limits['limitPerMonth'] === 'number' ? { limitPerMonth: limits['limitPerMonth'] as number } : {}),
+    ...(limits && typeof limits['overagePolicy'] === 'string' && limits['overagePolicy'] ? { overagePolicy: limits['overagePolicy'] as string } : {}),
+    ...(p.planFeatures?.length ? { featureIds: p.planFeatures.map((pf) => pf.feature.id) } : {}),
     status: p.status === 'ACTIVE' ? 'active' : p.status === 'ARCHIVED' ? 'archived' : 'inactive',
   };
 }
@@ -146,6 +160,40 @@ export interface UpdateProductArgs {
   backendId: string;
   name?: string;
   description?: string;
+  status?: 'ACTIVE' | 'INACTIVE';
+}
+
+export interface RegenerateKeyResult {
+  productKey: string;
+}
+
+export interface RegenerateSecretResult {
+  productSecret: string;
+}
+
+export interface CreatePlanArgs {
+  productBackendId: string;
+  name: string;
+  planType: 'MONTHLY' | 'ANNUAL';
+  price: number;
+  description?: string;
+  metricName?: string;
+  limitPerMonth?: number;
+  overagePolicy?: string;
+  featureIds?: string[];
+  status?: 'ACTIVE' | 'INACTIVE';
+}
+
+export interface UpdatePlanArgs {
+  productBackendId: string;
+  planId: string;
+  name?: string;
+  description?: string;
+  price?: number;
+  metricName?: string;
+  limitPerMonth?: number;
+  overagePolicy?: string;
+  featureIds?: string[];
   status?: 'ACTIVE' | 'INACTIVE';
 }
 
@@ -199,6 +247,22 @@ const productsApi = baseApi.injectEndpoints({
       invalidatesTags: [{ type: 'Product', id: 'LIST' }],
     }),
 
+    regenerateProductKey: build.mutation<RegenerateKeyResult, number>({
+      query: (numericId) => ({
+        url: `products/${numericId}/regenerate-key`,
+        method: 'POST',
+      }),
+      invalidatesTags: [{ type: 'Product', id: 'LIST' }],
+    }),
+
+    regenerateProductSecret: build.mutation<RegenerateSecretResult, number>({
+      query: (numericId) => ({
+        url: `products/${numericId}/regenerate-secret`,
+        method: 'POST',
+      }),
+      invalidatesTags: [{ type: 'Product', id: 'LIST' }],
+    }),
+
     updateProduct: build.mutation<Product, UpdateProductArgs>({
       query: ({ backendId, ...args }) => ({
         url: `products/${backendId}`,
@@ -246,16 +310,55 @@ const productsApi = baseApi.injectEndpoints({
       providesTags: [{ type: 'Plan', id: 'LIST' }],
     }),
 
+    createPlan: build.mutation<Plan, CreatePlanArgs>({
+      query: ({ productBackendId, ...body }) => ({
+        url: `products/${productBackendId}/plans`,
+        method: 'POST',
+        body: {
+          name: body.name,
+          planType: body.planType,
+          price: body.price,
+          ...(body.description !== undefined && { description: body.description }),
+          ...(body.metricName !== undefined && { metricName: body.metricName }),
+          ...(body.limitPerMonth !== undefined && { limitPerMonth: body.limitPerMonth }),
+          ...(body.overagePolicy !== undefined && { overagePolicy: body.overagePolicy }),
+          ...(body.featureIds !== undefined && { featureIds: body.featureIds }),
+          ...(body.status !== undefined && { status: body.status }),
+        },
+      }),
+      transformResponse: (raw: BackendPlan) => toFrontendPlan(raw),
+      invalidatesTags: [{ type: 'Plan', id: 'LIST' }],
+    }),
+
+    updatePlan: build.mutation<Plan, UpdatePlanArgs>({
+      query: ({ productBackendId, planId, ...body }) => ({
+        url: `products/${productBackendId}/plans/${planId}`,
+        method: 'PATCH',
+        body: {
+          ...(body.name !== undefined && { name: body.name }),
+          ...(body.description !== undefined && { description: body.description }),
+          ...(body.price !== undefined && { price: body.price }),
+          ...(body.metricName !== undefined && { metricName: body.metricName }),
+          ...(body.limitPerMonth !== undefined && { limitPerMonth: body.limitPerMonth }),
+          ...(body.overagePolicy !== undefined && { overagePolicy: body.overagePolicy }),
+          ...(body.featureIds !== undefined && { featureIds: body.featureIds }),
+          ...(body.status !== undefined && { status: body.status }),
+        },
+      }),
+      transformResponse: (raw: BackendPlan) => toFrontendPlan(raw),
+      invalidatesTags: [{ type: 'Plan', id: 'LIST' }],
+    }),
+
     getPackages: build.query<Package[], void>({
       queryFn: () => Promise.resolve({ data: packages }),
       providesTags: [{ type: 'Package', id: 'LIST' }],
     }),
 
-    getFeatures: build.query<Feature[], string>({
-      query: (productBackendId) => `products/${productBackendId}/features`,
+    getFeatures: build.query<Feature[], number>({
+      query: (numericProductId) => `products/${numericProductId}/features`,
       transformResponse: (raw: BackendFeature[]) => raw.map(toFrontendFeature),
-      providesTags: (_result, _error, productBackendId) => [
-        { type: 'Feature' as const, id: productBackendId },
+      providesTags: (_result, _error, numericProductId) => [
+        { type: 'Feature' as const, id: numericProductId },
       ],
     }),
 
@@ -266,9 +369,7 @@ const productsApi = baseApi.injectEndpoints({
         body,
       }),
       transformResponse: (raw: BackendFeature) => toFrontendFeature(raw),
-      invalidatesTags: (_result, _error, { productBackendId }) => [
-        { type: 'Feature' as const, id: productBackendId },
-      ],
+      invalidatesTags: () => [{ type: 'Feature' as const }],
     }),
 
     updateFeature: build.mutation<Feature, UpdateFeatureArgs>({
@@ -278,9 +379,7 @@ const productsApi = baseApi.injectEndpoints({
         body,
       }),
       transformResponse: (raw: BackendFeature) => toFrontendFeature(raw),
-      invalidatesTags: (_result, _error, { productBackendId }) => [
-        { type: 'Feature' as const, id: productBackendId },
-      ],
+      invalidatesTags: () => [{ type: 'Feature' as const }],
     }),
 
     deleteFeature: build.mutation<void, { productBackendId: string; featureId: string }>({
@@ -288,9 +387,7 @@ const productsApi = baseApi.injectEndpoints({
         url: `products/${productBackendId}/features/${featureId}`,
         method: 'DELETE',
       }),
-      invalidatesTags: (_result, _error, { productBackendId }) => [
-        { type: 'Feature' as const, id: productBackendId },
-      ],
+      invalidatesTags: () => [{ type: 'Feature' as const }],
     }),
   }),
 });
@@ -299,9 +396,13 @@ export const {
   useGetProductsQuery,
   useGetProductByIdQuery,
   useCreateProductMutation,
+  useRegenerateProductKeyMutation,
+  useRegenerateProductSecretMutation,
   useUpdateProductMutation,
   useGetAllPlansQuery,
   useGetPlansQuery,
+  useCreatePlanMutation,
+  useUpdatePlanMutation,
   useGetPackagesQuery,
   useGetFeaturesQuery,
   useAddFeatureMutation,

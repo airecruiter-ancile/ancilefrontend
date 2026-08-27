@@ -1,6 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Copy, Eye, EyeOff } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 
@@ -18,9 +17,9 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import {
   useCreateProductMutation,
+  useGetFeaturesQuery,
   useUpdateProductMutation,
 } from '@/features/products/api';
-import type { CreateProductResult } from '@/features/products/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import type { Product } from '@/types/domain';
 
@@ -40,36 +39,6 @@ interface Props {
   product?: Product;
 }
 
-function SecretRevealBox({ label, value }: { label: string; value: string }) {
-  const [visible, setVisible] = useState(false);
-  const dispatch = useAppDispatch();
-
-  const copy = () => {
-    navigator.clipboard.writeText(value).then(() => {
-      dispatch(toastPushed({ variant: 'success', message: `${label} copied.` }));
-    });
-  };
-
-  return (
-    <div className="space-y-1">
-      <Label>{label}</Label>
-      <div className="flex items-center gap-2">
-        <Input
-          readOnly
-          value={visible ? value : '•'.repeat(Math.min(value.length, 32))}
-          className="font-mono text-xs"
-        />
-        <Button type="button" size="icon" variant="ghost" onClick={() => setVisible((v) => !v)}>
-          {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-        </Button>
-        <Button type="button" size="icon" variant="ghost" onClick={copy}>
-          <Copy className="h-4 w-4" />
-        </Button>
-      </div>
-    </div>
-  );
-}
-
 export function CreateEditProductDialog({ open, onOpenChange, product }: Props) {
   const dispatch = useAppDispatch();
   const [createProduct, { isLoading: isCreating }] = useCreateProductMutation();
@@ -77,7 +46,10 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
   const isLoading = isCreating || isUpdating;
   const isEdit = !!product;
 
-  const [credentials, setCredentials] = useState<CreateProductResult | null>(null);
+  // Fetch features for this product when editing
+  const featuresQ = useGetFeaturesQuery(product?.numericId ?? 0, {
+    skip: !isEdit || !open || !product?.numericId,
+  });
 
   const { register, handleSubmit, reset, formState: { errors } } = useForm<Values>({
     resolver: zodResolver(schema),
@@ -86,7 +58,6 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
 
   useEffect(() => {
     if (open) {
-      setCredentials(null);
       reset(
         product
           ? {
@@ -116,8 +87,13 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
           description: values.description,
           status: values.status,
         }).unwrap();
-        setCredentials(result);
-        dispatch(toastPushed({ variant: 'success', message: `Product "${values.name}" created.` }));
+        dispatch(
+          toastPushed({
+            variant: 'success',
+            message: `Product "${result.product.name}" registered. Use the Details icon to view and copy credentials.`,
+          }),
+        );
+        onOpenChange(false);
       }
     } catch {
       dispatch(
@@ -129,27 +105,7 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
     }
   };
 
-  if (credentials) {
-    return (
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Product Created — Save Your Credentials</DialogTitle>
-          </DialogHeader>
-          <p className="text-sm text-muted-foreground">
-            Copy the Product Key and Secret now. The secret will <strong>never be shown again</strong>.
-          </p>
-          <div className="space-y-3">
-            <SecretRevealBox label="Product Key" value={credentials.productKey} />
-            <SecretRevealBox label="Product Secret" value={credentials.productSecret} />
-          </div>
-          <DialogFooter>
-            <Button onClick={() => onOpenChange(false)}>Done</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    );
-  }
+  const features = featuresQ.data ?? [];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -176,7 +132,12 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
 
           <div className="space-y-1.5">
             <Label htmlFor="prod-desc">Description</Label>
-            <Textarea id="prod-desc" rows={3} placeholder="Brief product description" {...register('description')} />
+            <Textarea
+              id="prod-desc"
+              rows={3}
+              placeholder="Brief product description"
+              {...register('description')}
+            />
           </div>
 
           <div className="space-y-1.5">
@@ -187,10 +148,26 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
             </select>
           </div>
 
-          {isEdit && product?.productKey && (
-            <div className="rounded-md border bg-muted/40 p-3 space-y-1">
-              <p className="text-xs font-medium text-muted-foreground">Product Key (read-only)</p>
-              <p className="font-mono text-sm">{product.productKey}</p>
+          {/* Features list — edit mode only, read-only */}
+          {isEdit && (
+            <div className="space-y-2">
+              <Label className="text-muted-foreground">Features</Label>
+              {featuresQ.isLoading ? (
+                <p className="text-xs text-muted-foreground">Loading…</p>
+              ) : features.length === 0 ? (
+                <p className="text-xs text-muted-foreground">No features defined for this product.</p>
+              ) : (
+                <div className="rounded-md border divide-y max-h-[180px] overflow-y-auto">
+                  {features.map((f) => (
+                    <div key={f.id} className="px-3 py-2">
+                      <p className="text-sm font-medium">{f.name}</p>
+                      {f.description && (
+                        <p className="text-xs text-muted-foreground">{f.description}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 

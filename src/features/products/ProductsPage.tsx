@@ -1,4 +1,4 @@
-import { FileText, Pencil, Plus } from 'lucide-react';
+import { FileText, KeyRound, Pencil, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -20,6 +20,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { CreateEditProductDialog } from '@/features/products/CreateEditProductDialog';
+import { ProductDetailsDialog } from '@/features/products/ProductDetailsDialog';
 import { useGetProductsQuery } from '@/features/products/api';
 import type { Product } from '@/types/domain';
 
@@ -28,6 +29,7 @@ export default function ProductsPage() {
   const productsQ = useGetProductsQuery();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editProduct, setEditProduct] = useState<Product | undefined>(undefined);
+  const [detailProduct, setDetailProduct] = useState<Product | null>(null);
   const [search, setSearch] = useState('');
 
   const filteredProducts = (productsQ.data ?? []).filter((p) => {
@@ -133,7 +135,12 @@ export default function ProductsPage() {
                     <TooltipProvider delayDuration={300}>
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => handleEdit(product)}>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-8 w-8"
+                            onClick={() => handleEdit(product)}
+                          >
                             <Pencil className="h-4 w-4" />
                             <span className="sr-only">Edit</span>
                           </Button>
@@ -145,7 +152,29 @@ export default function ProductsPage() {
                     <TooltipProvider delayDuration={300}>
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => navigate('/form-builder')}>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-8 w-8"
+                            onClick={() => setDetailProduct(product)}
+                          >
+                            <KeyRound className="h-4 w-4" />
+                            <span className="sr-only">Credentials</span>
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>View credentials</TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+
+                    <TooltipProvider delayDuration={300}>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-8 w-8"
+                            onClick={() => navigate('/form-builder')}
+                          >
                             <FileText className="h-4 w-4" />
                             <span className="sr-only">Forms</span>
                           </Button>
@@ -166,6 +195,14 @@ export default function ProductsPage() {
         onOpenChange={setDialogOpen}
         product={editProduct}
       />
+
+      {detailProduct && (
+        <ProductDetailsDialog
+          open={!!detailProduct}
+          onClose={() => setDetailProduct(null)}
+          product={detailProduct}
+        />
+      )}
     </>
   );
 }
