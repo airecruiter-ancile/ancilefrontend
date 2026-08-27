@@ -22,16 +22,28 @@ interface BackendProductWithSecret extends BackendProduct {
   productSecret: string;
 }
 
+interface BackendPageResult<T> {
+  data: T[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
 interface BackendPlan {
   id: string;
   planId: number;
   productId: number;
   name: string;
   description: string | null;
-  monthlyPrice: string | number;
-  annualPrice: string | number;
+  planType: 'monthly' | 'annual';
+  price: string | number;
   usageLimits: Record<string, unknown> | null;
   status: 'ACTIVE' | 'INACTIVE' | 'ARCHIVED';
+}
+
+interface BackendPlanWithProduct extends BackendPlan {
+  product: { id: string };
 }
 
 // ---- ID mapping -------------------------------------------------------------
@@ -41,20 +53,22 @@ export const BACKEND_PRODUCT_IDS: Record<ProductId, string> = {
   'manual-recruitment': 'a1b2c3d4-e5f6-4789-abcd-000000000001',
   'ai-recruitment':     'a1b2c3d4-e5f6-4789-abcd-000000000002',
   'video-interview':    'a1b2c3d4-e5f6-4789-abcd-000000000003',
+  'complete-suite':     'a1b2c3d4-e5f6-4789-abcd-000000000004',
 };
 
 // Numeric product_id (SERIAL surrogate) → frontend ProductId.
-// Values 1/2/3 are assigned by SERIAL in migration seed order.
 const NUMERIC_TO_FRONTEND_PRODUCT_ID: Record<number, ProductId> = {
   1: 'manual-recruitment',
   2: 'ai-recruitment',
   3: 'video-interview',
+  4: 'complete-suite',
 };
 
 const UUID_TO_FRONTEND_PRODUCT_ID: Record<string, ProductId> = {
   'a1b2c3d4-e5f6-4789-abcd-000000000001': 'manual-recruitment',
   'a1b2c3d4-e5f6-4789-abcd-000000000002': 'ai-recruitment',
   'a1b2c3d4-e5f6-4789-abcd-000000000003': 'video-interview',
+  'a1b2c3d4-e5f6-4789-abcd-000000000004': 'complete-suite',
 };
 
 function toFrontendProductId(backendUuid: string): ProductId {
@@ -78,6 +92,11 @@ const PRODUCT_META: Record<
   },
   VIDEO_INTERVIEW: {
     usageMetric: 'video_sessions',
+    executionSystem: 'ATS',
+    funnel: 'bundled',
+  },
+  COMPLETE_SUITE: {
+    usageMetric: 'unlimited',
     executionSystem: 'ATS',
     funnel: 'bundled',
   },
@@ -124,8 +143,8 @@ function toFrontendPlan(p: BackendPlan): Plan {
     id: p.id,
     productId: NUMERIC_TO_FRONTEND_PRODUCT_ID[p.productId] ?? ('manual-recruitment' as ProductId),
     name: p.name,
-    monthlyPrice: Number(p.monthlyPrice),
-    annualPrice: Number(p.annualPrice),
+    planType: p.planType,
+    price: Number(p.price),
     usageLimit: extractUsageLimit(p.usageLimits),
     status: p.status === 'ACTIVE' ? 'active' : p.status === 'ARCHIVED' ? 'archived' : 'inactive',
   };
@@ -167,7 +186,10 @@ const productsApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     getProducts: build.query<Product[], void>({
       query: () => 'products',
-      transformResponse: (raw: BackendProduct[]) => raw.map(toFrontendProduct),
+      transformResponse: (raw: BackendPageResult<BackendProduct> | BackendProduct[]) => {
+        const list = Array.isArray(raw) ? raw : raw.data;
+        return list.map(toFrontendProduct);
+      },
       providesTags: [{ type: 'Product', id: 'LIST' }],
     }),
 
@@ -219,15 +241,29 @@ const productsApi = baseApi.injectEndpoints({
 
     // Fetches plans for the given set of frontend product IDs by calling the
     // backend once per product UUID and merging the results.
-    getPlans: build.query<Plan[], ProductId[]>({
+    getAllPlans: build.query<Plan[], void>({
+      query: () => 'products/plans',
+      transformResponse: (raw: BackendPlanWithProduct[] | BackendPageResult<BackendPlanWithProduct>) => {
+        const list = Array.isArray(raw) ? raw : raw.data;
+        return list.map((p) => ({
+          ...toFrontendPlan(p),
+          productId: toFrontendProductId(p.product.id),
+        }));
+      },
+      providesTags: [{ type: 'Plan', id: 'LIST' }],
+    }),
+
+    getPlans: build.query<Plan[], string[]>({
       queryFn: async (productIds, _api, _extra, fetchWithBQ) => {
         if (productIds.length === 0) return { data: [] };
         const allPlans: Plan[] = [];
         for (const productId of productIds) {
-          const backendId = BACKEND_PRODUCT_IDS[productId];
+          const backendId = BACKEND_PRODUCT_IDS[productId as ProductId] ?? productId;
           const result = await fetchWithBQ(`products/${backendId}/plans`);
-          if (!result.error && Array.isArray(result.data)) {
-            allPlans.push(...(result.data as BackendPlan[]).map(toFrontendPlan));
+          if (!result.error) {
+            const raw = result.data as BackendPageResult<BackendPlan> | BackendPlan[];
+            const list = Array.isArray(raw) ? raw : (raw?.data ?? []);
+            allPlans.push(...list.map(toFrontendPlan));
           }
         }
         return { data: allPlans };
@@ -247,6 +283,7 @@ export const {
   useGetProductByIdQuery,
   useCreateProductMutation,
   useUpdateProductMutation,
+  useGetAllPlansQuery,
   useGetPlansQuery,
   useGetPackagesQuery,
 } = productsApi;

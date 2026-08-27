@@ -1,16 +1,9 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Controller, useForm } from 'react-hook-form';
+import { useForm } from 'react-hook-form';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 
 import { billingSchema, type BillingFormInput } from '../schemas';
@@ -19,6 +12,7 @@ import type { BillingSection } from '../types';
 interface BillingStepProps {
   initial?: BillingSection;
   defaultBillingEmail?: string;
+  planType?: 'monthly' | 'annual';
   onSubmit: (values: BillingFormInput) => void;
   onBack: () => void;
 }
@@ -26,13 +20,13 @@ interface BillingStepProps {
 export function BillingStep({
   initial,
   defaultBillingEmail,
+  planType,
   onSubmit,
   onBack,
 }: BillingStepProps) {
   const form = useForm<BillingFormInput>({
     resolver: zodResolver(billingSchema),
     defaultValues: {
-      cycle: initial?.cycle ?? 'monthly',
       billingEmail: initial?.billingEmail ?? defaultBillingEmail ?? '',
       firstBillingDate:
         initial?.firstBillingDate ??
@@ -41,47 +35,29 @@ export function BillingStep({
     },
   });
 
-  const {
-    register,
-    handleSubmit,
-    control,
-    formState: { errors },
-  } = form;
+  const { register, handleSubmit, formState: { errors } } = form;
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
       <div>
         <h2 className="text-base font-semibold">Billing configuration</h2>
         <p className="text-sm text-muted-foreground">
-          Monthly or annual cycle; USD only in Phase 1 (BRD §17 defers
-          multi-currency).
+          Billing cycle is determined by the plan selected in the previous step.
+          USD only in Phase 1 (BRD §17 defers multi-currency).
         </p>
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div className="space-y-1.5">
-          <Label htmlFor="cycle">Billing cycle *</Label>
-          <Controller
-            name="cycle"
-            control={control}
-            render={({ field }) => (
-              <Select value={field.value} onValueChange={field.onChange}>
-                <SelectTrigger id="cycle">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="monthly">Monthly</SelectItem>
-                  <SelectItem value="annual">Annual (~15% discount)</SelectItem>
-                </SelectContent>
-              </Select>
-            )}
-          />
-          {errors.cycle ? (
-            <p className="text-xs font-medium text-destructive">
-              {errors.cycle.message}
-            </p>
-          ) : null}
-        </div>
+        {planType ? (
+          <div className="space-y-1.5">
+            <Label>Billing cycle</Label>
+            <Input
+              readOnly
+              value={planType === 'annual' ? 'Annual' : 'Monthly'}
+              className="bg-muted"
+            />
+          </div>
+        ) : null}
 
         <div className="space-y-1.5">
           <Label htmlFor="billing-email">Billing email *</Label>

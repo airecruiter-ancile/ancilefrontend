@@ -35,7 +35,7 @@ export function PlanStep({ initial, productIds, onSubmit, onBack }: PlanStepProp
     [plans, productIds],
   );
 
-  const form = useForm<PlanFormInput>({
+  const form = useForm({
     resolver: zodResolver(planSchema),
     defaultValues: {
       planId: initial?.planId ?? eligiblePlans[0]?.id ?? '',
@@ -43,24 +43,21 @@ export function PlanStep({ initial, productIds, onSubmit, onBack }: PlanStepProp
     },
   });
 
-  const {
-    register,
-    handleSubmit,
-    control,
-    watch,
-    formState: { errors },
-  } = form;
+  const { register, handleSubmit, control, watch, formState: { errors } } = form;
 
   const selectedPlanId = watch('planId');
-  const selectedPlan: Plan | undefined = eligiblePlans.find(
-    (p) => p.id === selectedPlanId,
-  );
+  const selectedPlan: Plan | undefined = eligiblePlans.find((p) => p.id === selectedPlanId);
   const productName = selectedPlan
     ? productsList.find((p) => p.id === selectedPlan.productId)?.name
     : undefined;
 
+  const handleFormSubmit = handleSubmit((values) => {
+    const plan = eligiblePlans.find((p) => p.id === values.planId);
+    onSubmit({ ...values, planType: plan?.planType ?? 'monthly' });
+  });
+
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+    <form onSubmit={handleFormSubmit} className="space-y-5">
       <div>
         <h2 className="text-base font-semibold">Select plan</h2>
         <p className="text-sm text-muted-foreground">
@@ -88,7 +85,8 @@ export function PlanStep({ initial, productIds, onSubmit, onBack }: PlanStepProp
                   <SelectContent>
                     {eligiblePlans.map((p) => (
                       <SelectItem key={p.id} value={p.id}>
-                        {p.name} — {formatCurrency(p.monthlyPrice)}/mo
+                        {p.name} ({p.planType === 'monthly' ? 'Monthly' : 'Annual'}) —{' '}
+                        {formatCurrency(p.price)}/{p.planType === 'monthly' ? 'mo' : 'yr'}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -120,12 +118,12 @@ export function PlanStep({ initial, productIds, onSubmit, onBack }: PlanStepProp
               <SummaryRow label="Product" value={productName ?? '—'} />
               <SummaryRow label="Plan" value={selectedPlan.name} />
               <SummaryRow
-                label="Monthly price"
-                value={formatCurrency(selectedPlan.monthlyPrice)}
+                label="Billing type"
+                value={selectedPlan.planType === 'monthly' ? 'Monthly' : 'Annual'}
               />
               <SummaryRow
-                label="Annual price (~15% off)"
-                value={formatCurrency(selectedPlan.annualPrice)}
+                label="Price"
+                value={`${formatCurrency(selectedPlan.price)} / ${selectedPlan.planType === 'monthly' ? 'mo' : 'yr'}`}
               />
               <SummaryRow
                 label="Usage limit"

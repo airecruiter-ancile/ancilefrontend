@@ -84,7 +84,9 @@ export function AddSubscriptionDialog({
 
   const selectedProductId = useWatch({ control, name: 'productId' });
   const selectedBillingCycle = useWatch({ control, name: 'billingCycle' });
-  const filteredPlans = allPlans.filter((p) => p.productId === selectedProductId);
+  const filteredPlans = allPlans.filter(
+    (p) => p.productId === selectedProductId && p.planType === selectedBillingCycle,
+  );
 
   // Reset plan when product changes
   useEffect(() => {
@@ -127,10 +129,9 @@ export function AddSubscriptionDialog({
   const planLabel = (planId: string) => {
     const plan = allPlans.find((p) => p.id === planId);
     if (!plan) return '';
-    const price =
-      selectedBillingCycle === 'annual'
-        ? `${formatCurrency(plan.annualPrice)}/yr`
-        : `${formatCurrency(plan.monthlyPrice)}/mo`;
+    const price = plan.planType === 'annual'
+      ? `${formatCurrency(plan.price)}/yr`
+      : `${formatCurrency(plan.price)}/mo`;
     return `${plan.name} — ${price}`;
   };
 
@@ -194,9 +195,9 @@ export function AddSubscriptionDialog({
                       {filteredPlans.map((p) => (
                         <SelectItem key={p.id} value={p.id}>
                           {p.name} —{' '}
-                          {selectedBillingCycle === 'annual'
-                            ? formatCurrency(p.annualPrice) + '/yr'
-                            : formatCurrency(p.monthlyPrice) + '/mo'}
+                          {p.planType === 'annual'
+                            ? formatCurrency(p.price) + '/yr'
+                            : formatCurrency(p.price) + '/mo'}
                         </SelectItem>
                       ))}
                     </SelectContent>

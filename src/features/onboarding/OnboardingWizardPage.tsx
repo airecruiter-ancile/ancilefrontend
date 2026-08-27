@@ -1,9 +1,9 @@
 import { useCallback, useMemo, useState } from 'react';
+import type { ProductId } from '@/types/domain';
 
 import { useAppDispatch } from '@/app/hooks';
 import { PageHeader } from '@/components/PageHeader';
 import { Card, CardContent } from '@/components/ui/card';
-import { BACKEND_PRODUCT_IDS } from '@/features/products/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 
 import {
@@ -180,7 +180,7 @@ export default function OnboardingWizardPage() {
                 return;
               }
               try {
-                await submitProducts({ customerId, productIds: values.productIds }).unwrap();
+                await submitProducts({ customerId, backendProductIds: values.backendProductIds }).unwrap();
                 goNext('products');
               } catch (err) {
                 dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to save product selection.') }));
@@ -194,9 +194,9 @@ export default function OnboardingWizardPage() {
         return (
           <PlanStep
             initial={draft.plan}
-            productIds={draft.products?.productIds ?? []}
+            productIds={(draft.products?.productIds ?? []) as ProductId[]}
             onSubmit={(values) => {
-              setDraft((d) => ({ ...d, plan: values }));
+              setDraft((d) => ({ ...d, plan: { planId: values.planId, planType: values.planType, notes: values.notes } }));
               goNext('plan');
             }}
             onBack={() => goBack('plan')}
@@ -208,6 +208,7 @@ export default function OnboardingWizardPage() {
           <BillingStep
             initial={draft.billing}
             defaultBillingEmail={draft.company?.contactEmail}
+            planType={draft.plan?.planType}
             onSubmit={async (values) => {
               setDraft((d) => ({ ...d, billing: values }));
               if (!customerId || !draft.plan) {
@@ -218,7 +219,7 @@ export default function OnboardingWizardPage() {
                 await submitPlan({
                   customerId,
                   planId: draft.plan.planId,
-                  billingCycle: values.cycle.toUpperCase() as 'MONTHLY' | 'ANNUAL',
+                  billingCycle: draft.plan.planType === 'annual' ? 'ANNUAL' : 'MONTHLY',
                   firstBillingDate: values.firstBillingDate,
                   ...(draft.plan.notes !== undefined && { planNotes: draft.plan.notes }),
                 }).unwrap();
@@ -262,12 +263,12 @@ export default function OnboardingWizardPage() {
             onSubmit={async (values) => {
               setDraft((d) => ({ ...d, productForm: values }));
               if (!customerId) return;
-              const productIds = draft.products?.productIds ?? [];
+              const backendProductIds = draft.products?.backendProductIds ?? [];
               try {
                 await submitForms({
                   customerId,
-                  formResponses: productIds.map((productId) => ({
-                    productId: BACKEND_PRODUCT_IDS[productId],
+                  formResponses: backendProductIds.map((productId) => ({
+                    productId,
                     responses: {
                       monthlyVolume: values.monthlyVolume,
                       operatingRegions: values.operatingRegions,

@@ -62,7 +62,7 @@ export interface Client {
 
 // ------------------------------------------------------------ Product / Plan / Package
 
-export type ProductId = 'manual-recruitment' | 'ai-recruitment' | 'video-interview';
+export type ProductId = 'manual-recruitment' | 'ai-recruitment' | 'video-interview' | 'complete-suite';
 
 export type UsageMetric = 'unlimited' | 'ai_credits' | 'video_sessions';
 
@@ -88,8 +88,8 @@ export interface Plan {
   id: string;
   productId: ProductId;
   name: string;
-  monthlyPrice: number;
-  annualPrice: number;
+  planType: 'monthly' | 'annual';
+  price: number;
   usageLimit: number | 'unlimited';
   status: 'active' | 'inactive' | 'archived';
 }

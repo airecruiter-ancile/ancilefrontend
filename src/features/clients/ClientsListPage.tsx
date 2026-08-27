@@ -75,6 +75,7 @@ const PRODUCT_LABEL: Record<ProductId, string> = {
   'manual-recruitment': 'Manual',
   'ai-recruitment': 'AI Recruitment',
   'video-interview': 'Video Interview',
+  'complete-suite': 'Complete Suite',
 };
 
 function getProductDisplay(productIds: ProductId[]): string {
@@ -118,6 +119,7 @@ export default function ClientsListPage() {
 
   const errorEmptyState = (
     <EmptyState
+      variant="inline"
       title="Couldn't load customers"
       description="Something went wrong fetching the customer list."
       action={
@@ -130,6 +132,7 @@ export default function ClientsListPage() {
 
   const noResultsEmptyState = (
     <EmptyState
+      variant="inline"
       title="No customers match your filters"
       description="Try a different name, ID or filter combination."
     />
@@ -214,8 +217,10 @@ export default function ClientsListPage() {
           <DataTable
             header={tableHeader}
             isLoading={isLoading}
-            isEmpty={isError || rows.length === 0}
-            emptyState={isError ? errorEmptyState : noResultsEmptyState}
+            isError={isError}
+            errorState={errorEmptyState}
+            isEmpty={rows.length === 0}
+            emptyState={noResultsEmptyState}
           >
             {rows.map((c) => (
               <TableRow key={c.id}>

@@ -47,10 +47,10 @@ export default function PackagesPage() {
 
   const cheapestMonthlyPerProduct = useMemo(() => {
     const map = new Map<string, number>();
-    (plansQ.data ?? []).forEach((plan) => {
+    (plansQ.data ?? []).filter((p) => p.planType === 'monthly').forEach((plan) => {
       const cur = map.get(plan.productId);
-      if (cur === undefined || plan.monthlyPrice < cur) {
-        map.set(plan.productId, plan.monthlyPrice);
+      if (cur === undefined || plan.price < cur) {
+        map.set(plan.productId, plan.price);
       }
     });
     return map;
@@ -150,6 +150,7 @@ export default function PackagesPage() {
             isEmpty={filteredRows.length === 0}
             emptyState={
               <EmptyState
+                variant="inline"
                 icon={<LayoutGrid className="h-6 w-6" />}
                 title="No packages found"
                 description={

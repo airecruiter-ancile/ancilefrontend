@@ -1,5 +1,3 @@
-import type { ProductId } from '@/types/domain';
-
 /**
  * Accumulated wizard state. Each step contributes its section and the parent
  * page owns the full draft in local state. Kept out of Redux because it's
@@ -36,18 +34,17 @@ export interface CompanySection {
 }
 
 export interface ProductsSection {
-  productIds: ProductId[];
+  productIds: string[];
+  backendProductIds: string[];
 }
 
 export interface PlanSection {
   planId: string;
+  planType: 'monthly' | 'annual';
   notes?: string;
 }
 
-export type BillingCycleOption = 'monthly' | 'annual';
-
 export interface BillingSection {
-  cycle: BillingCycleOption;
   billingEmail: string;
   firstBillingDate: string;
   notes?: string;

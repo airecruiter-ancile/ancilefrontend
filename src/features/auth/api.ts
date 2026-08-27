@@ -7,8 +7,8 @@ export async function getAuthorizationUrl(returnTo: string): Promise<string> {
   const params = new URLSearchParams({ returnTo });
   const res = await fetch(`${BASE}/auth/login?${params}`, { credentials: 'include' });
   if (!res.ok) throw new Error('Failed to start sign-in');
-  const body = (await res.json()) as { authorizationUrl: string };
-  return body.authorizationUrl;
+  const body = (await res.json()) as { data: { authorizationUrl: string } };
+  return body.data.authorizationUrl;
 }
 
 export async function postLogout(): Promise<void> {
@@ -32,7 +32,7 @@ export async function getSession(): Promise<BmSession | null> {
   if (res.status === 401 || res.status === 403) return null;
   if (!res.ok) throw new Error('Session check failed');
 
-  const raw = (await res.json()) as MeResponse;
+  const { data: raw } = (await res.json()) as { data: MeResponse };
 
   // Derive two-letter initials from display name (e.g. "Raunok Mukherjee" → "RM").
   const initials = raw.displayName
@@ -64,6 +64,6 @@ export async function getSession(): Promise<BmSession | null> {
 export async function getJwtToken(): Promise<string | null> {
   const res = await fetch(`${BASE}/auth/token`, { credentials: 'include' });
   if (!res.ok) return null;
-  const body = (await res.json()) as { accessToken: string };
-  return body.accessToken;
+  const body = (await res.json()) as { data: { accessToken: string } };
+  return body.data.accessToken;
 }

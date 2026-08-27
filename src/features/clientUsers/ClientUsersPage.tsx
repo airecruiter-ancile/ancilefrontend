@@ -109,8 +109,9 @@ export default function ClientUsersPage() {
     </TableRow>
   );
 
-  const emptyState = usersQ.isError ? (
+  const errorState = (
     <EmptyState
+      variant="inline"
       title="Couldn't load users"
       action={
         <Button variant="outline" onClick={() => usersQ.refetch()}>
@@ -118,8 +119,11 @@ export default function ClientUsersPage() {
         </Button>
       }
     />
-  ) : (
+  );
+
+  const emptyState = (
     <EmptyState
+      variant="inline"
       icon={<UserRound className="h-6 w-6" />}
       title="No users match those filters"
       description="Try a different combination of status and customer."
@@ -192,7 +196,9 @@ export default function ClientUsersPage() {
           <DataTable
             header={tableHeader}
             isLoading={usersQ.isLoading}
-            isEmpty={usersQ.isError || rows.length === 0}
+            isError={usersQ.isError}
+            errorState={errorState}
+            isEmpty={rows.length === 0}
             emptyState={emptyState}
           >
             {rows.map((u) => {

@@ -30,12 +30,8 @@ export function ReviewStep({
       .filter(Boolean)
       .join(' + ') ?? '—';
 
-  const amount = plan
-    ? draft.billing?.cycle === 'annual'
-      ? plan.annualPrice
-      : plan.monthlyPrice
-    : 0;
-  const cycleLabel = draft.billing?.cycle === 'annual' ? '/ year' : '/ mo';
+  const amount = plan ? plan.price : 0;
+  const cycleLabel = plan?.planType === 'annual' ? '/ yr' : '/ mo';
 
   return (
     <div className="space-y-5">
@@ -72,7 +68,7 @@ export function ReviewStep({
               label="Billing"
               value={
                 plan && draft.billing
-                  ? `${formatCurrency(amount)} ${cycleLabel} · ${draft.billing.cycle}`
+                  ? `${formatCurrency(amount)} ${cycleLabel} · ${plan.planType}`
                   : '—'
               }
             />

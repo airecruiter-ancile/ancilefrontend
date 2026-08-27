@@ -130,10 +130,9 @@ export default function PlansPage() {
               <TableRow>
                 <TableHead>Plan name</TableHead>
                 <TableHead>Product</TableHead>
-                <TableHead className="text-right">Monthly price</TableHead>
-                <TableHead className="text-right">Annual price</TableHead>
+                <TableHead>Billing type</TableHead>
+                <TableHead className="text-right">Price</TableHead>
                 <TableHead>Usage limit</TableHead>
-                <TableHead>Billing cycle</TableHead>
                 <TableHead className="text-right">Subscribers</TableHead>
                 <TableHead className="text-center">Status</TableHead>
                 <TableHead className="text-center">Actions</TableHead>
@@ -148,18 +147,17 @@ export default function PlansPage() {
                 <TableCell className="text-muted-foreground">
                   {productNameById[plan.productId] ?? plan.productId}
                 </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {formatCurrency(plan.monthlyPrice)}/mo
+                <TableCell>
+                  {plan.planType === 'annual' ? 'Annual' : 'Monthly'}
                 </TableCell>
                 <TableCell className="text-right tabular-nums">
-                  {formatCurrency(plan.annualPrice)}/yr
+                  {formatCurrency(plan.price)}/{plan.planType === 'annual' ? 'yr' : 'mo'}
                 </TableCell>
                 <TableCell>
                   {plan.usageLimit === 'unlimited'
                     ? 'Unlimited'
                     : `${plan.usageLimit.toLocaleString('en-US')} / mo`}
                 </TableCell>
-                <TableCell className="text-xs">Monthly · Annual</TableCell>
                 <TableCell className="text-right tabular-nums">
                   {mockSubscriberCount(plan.name)}
                 </TableCell>

@@ -5,26 +5,25 @@ import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
   TableBody,
+  TableCell,
   TableHeader,
+  TableRow,
 } from '@/components/ui/table';
 
 export interface DataTableProps {
-  /**
-   * A single <TableRow> containing all <TableHead> cells.
-   * DataTable wraps it in <TableHeader className="sticky top-0 z-10 bg-card">.
-   */
+  /** A single <TableRow> of <TableHead> cells — always rendered. */
   header: ReactNode;
-  /**
-   * <TableRow> elements for the body.
-   * DataTable wraps them in <TableBody>.
-   */
+  /** <TableRow> elements for the body — rendered only when not loading/empty/error. */
   children: ReactNode;
   isLoading?: boolean;
   /** Number of skeleton rows shown while loading. */
   loadingRows?: number;
   isEmpty?: boolean;
-  /** Rendered when isEmpty is true. Falls back to a generic EmptyState. */
+  /** Rendered inside the table body when isEmpty is true. */
   emptyState?: ReactNode;
+  isError?: boolean;
+  /** Rendered inside the table body when isError is true. */
+  errorState?: ReactNode;
   /**
    * Passed as wrapperClassName on the underlying <Table>.
    * Defaults to "h-full" which fills the parent CardContent.
@@ -40,33 +39,68 @@ export function DataTable({
   loadingRows = 5,
   isEmpty = false,
   emptyState,
+  isError = false,
+  errorState,
   wrapperClassName = 'h-full',
 }: DataTableProps) {
-  if (isLoading) {
-    return (
-      <div className="space-y-3 p-4">
-        {Array.from({ length: loadingRows }).map((_, i) => (
-          <Skeleton key={i} className="h-12" />
-        ))}
-      </div>
-    );
-  }
+  const renderBody = () => {
+    if (isLoading) {
+      return (
+        <TableBody>
+          {Array.from({ length: loadingRows }).map((_, i) => (
+            <TableRow key={i} className="hover:bg-transparent">
+              <TableCell colSpan={100} className="py-3">
+                <Skeleton className="h-5 w-full" />
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      );
+    }
 
-  if (isEmpty) {
-    return (
-      emptyState ?? (
-        <EmptyState
-          title="No results"
-          description="No items match your current filters."
-        />
-      )
-    );
-  }
+    if (isError) {
+      return (
+        <TableBody>
+          <TableRow className="hover:bg-transparent">
+            <TableCell colSpan={100}>
+              {errorState ?? (
+                <EmptyState
+                  variant="inline"
+                  title="Couldn't load data"
+                  description="Something went wrong fetching the list."
+                />
+              )}
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      );
+    }
+
+    if (isEmpty) {
+      return (
+        <TableBody>
+          <TableRow className="hover:bg-transparent">
+            <TableCell colSpan={100}>
+              {emptyState ?? (
+                <EmptyState
+                  variant="inline"
+                  title="No results"
+                  description="No items match your current filters."
+                />
+              )}
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      );
+    }
+
+    return <TableBody>{children}</TableBody>;
+  };
 
   return (
     <Table wrapperClassName={`${wrapperClassName} scrollbar-hide`}>
       <TableHeader className="sticky top-0 z-10 bg-card">{header}</TableHeader>
-      <TableBody>{children}</TableBody>
+      {renderBody()}
     </Table>
   );
 }

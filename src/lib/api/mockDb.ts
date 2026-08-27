@@ -83,6 +83,19 @@ export const products: Product[] = [
     status: 'active',
     activeSubscriberCount: 54,
   },
+  {
+    id: 'complete-suite',
+    backendId: 'a1b2c3d4-e5f6-4789-abcd-000000000004',
+    name: 'Complete Suite',
+    productCode: 'COMPLETE_SUITE',
+    productType: 'ENTERPRISE',
+    description: 'All three products bundled + Funnel',
+    usageMetric: 'unlimited',
+    executionSystem: 'ATS',
+    funnel: 'bundled',
+    status: 'active',
+    activeSubscriberCount: 0,
+  },
 ];
 
 export function addProduct(product: Product): void {
@@ -111,51 +124,16 @@ export function nextProductId(name: string): string {
 // ---------------------------------------------------------------- Plans
 
 export const plans: Plan[] = [
-  {
-    id: 'plan-manual-standard',
-    productId: 'manual-recruitment',
-    name: 'Manual Standard',
-    monthlyPrice: 1_200,
-    annualPrice: 12_240,
-    usageLimit: 'unlimited',
-    status: 'active',
-  },
-  {
-    id: 'plan-ai-starter',
-    productId: 'ai-recruitment',
-    name: 'AI Starter',
-    monthlyPrice: 1_800,
-    annualPrice: 18_360,
-    usageLimit: 1_000,
-    status: 'active',
-  },
-  {
-    id: 'plan-ai-standard',
-    productId: 'ai-recruitment',
-    name: 'AI Standard',
-    monthlyPrice: 2_400,
-    annualPrice: 24_480,
-    usageLimit: 2_000,
-    status: 'active',
-  },
-  {
-    id: 'plan-ai-professional',
-    productId: 'ai-recruitment',
-    name: 'AI Professional',
-    monthlyPrice: 3_600,
-    annualPrice: 36_720,
-    usageLimit: 5_000,
-    status: 'active',
-  },
-  {
-    id: 'plan-video-standard',
-    productId: 'video-interview',
-    name: 'Video Standard',
-    monthlyPrice: 1_800,
-    annualPrice: 18_360,
-    usageLimit: 1_000,
-    status: 'active',
-  },
+  { id: 'plan-manual-standard-monthly', productId: 'manual-recruitment', name: 'Manual Standard', planType: 'monthly', price: 1_200, usageLimit: 'unlimited', status: 'active' },
+  { id: 'plan-manual-standard-annual',  productId: 'manual-recruitment', name: 'Manual Standard', planType: 'annual',  price: 12_240, usageLimit: 'unlimited', status: 'active' },
+  { id: 'plan-ai-starter-monthly',      productId: 'ai-recruitment',     name: 'AI Starter',     planType: 'monthly', price: 1_800, usageLimit: 1_000, status: 'active' },
+  { id: 'plan-ai-starter-annual',       productId: 'ai-recruitment',     name: 'AI Starter',     planType: 'annual',  price: 18_360, usageLimit: 1_000, status: 'active' },
+  { id: 'plan-ai-standard-monthly',     productId: 'ai-recruitment',     name: 'AI Standard',    planType: 'monthly', price: 2_400, usageLimit: 2_000, status: 'active' },
+  { id: 'plan-ai-standard-annual',      productId: 'ai-recruitment',     name: 'AI Standard',    planType: 'annual',  price: 24_480, usageLimit: 2_000, status: 'active' },
+  { id: 'plan-ai-professional-monthly', productId: 'ai-recruitment',     name: 'AI Professional',planType: 'monthly', price: 3_600, usageLimit: 5_000, status: 'active' },
+  { id: 'plan-ai-professional-annual',  productId: 'ai-recruitment',     name: 'AI Professional',planType: 'annual',  price: 36_720, usageLimit: 5_000, status: 'active' },
+  { id: 'plan-video-standard-monthly',  productId: 'video-interview',    name: 'Video Standard', planType: 'monthly', price: 1_800, usageLimit: 1_000, status: 'active' },
+  { id: 'plan-video-standard-annual',   productId: 'video-interview',    name: 'Video Standard', planType: 'annual',  price: 18_360, usageLimit: 1_000, status: 'active' },
 ];
 
 // ---------------------------------------------------------------- Packages

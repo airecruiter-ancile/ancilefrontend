@@ -80,6 +80,7 @@ export default function SubscriptionsListPage() {
 
   const errorEmptyState = (
     <EmptyState
+      variant="inline"
       title="Couldn't load subscriptions"
       description="Something went wrong fetching the subscription list."
       action={
@@ -92,6 +93,7 @@ export default function SubscriptionsListPage() {
 
   const noResultsEmptyState = (
     <EmptyState
+      variant="inline"
       icon={<RefreshCcw className="h-6 w-6" />}
       title="No subscriptions in this view"
       description="Try a different filter, or check back later."
@@ -181,8 +183,10 @@ export default function SubscriptionsListPage() {
           <DataTable
             header={tableHeader}
             isLoading={isLoading}
-            isEmpty={isError || filtered.length === 0}
-            emptyState={isError ? errorEmptyState : noResultsEmptyState}
+            isError={isError}
+            errorState={errorEmptyState}
+            isEmpty={filtered.length === 0}
+            emptyState={noResultsEmptyState}
           >
             {filtered.map((s) => (
               <TableRow key={s.id}>

@@ -31,11 +31,8 @@ export const companySchema = z.object({
 export type CompanyFormInput = z.infer<typeof companySchema>;
 
 export const productsSchema = z.object({
-  productIds: z
-    .array(
-      z.enum(['manual-recruitment', 'ai-recruitment', 'video-interview']),
-    )
-    .min(1, 'Select at least one product.'),
+  productIds: z.array(z.string()).min(1, 'Select at least one product.'),
+  backendProductIds: z.array(z.string()),
 });
 export type ProductsFormInput = z.infer<typeof productsSchema>;
 
@@ -43,10 +40,9 @@ export const planSchema = z.object({
   planId: z.string().min(1, 'Select a plan.'),
   notes: z.string().trim().optional().transform((v) => v || undefined),
 });
-export type PlanFormInput = z.infer<typeof planSchema>;
+export type PlanFormInput = z.infer<typeof planSchema> & { planType: 'monthly' | 'annual' };
 
 export const billingSchema = z.object({
-  cycle: z.enum(['monthly', 'annual']),
   billingEmail: z.string().trim().email('A valid billing email is required.'),
   firstBillingDate: z
     .string()

@@ -1,4 +1,5 @@
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
+import type { BaseQueryFn, FetchArgs, FetchBaseQueryError } from '@reduxjs/toolkit/query';
 
 /**
  * Root RTK Query API. Every feature extends this via `injectEndpoints`.
@@ -15,17 +16,39 @@ import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
  *   List queries  → { type: 'X', id: 'LIST' }
  *   Detail queries → { type: 'X', id }
  *   Mutations invalidate the minimum set they actually changed.
+ *
+ * Response envelope: the backend wraps every successful response in
+ * { success, statusCode, message, data }. The base query unwraps `data`
+ * so transformResponse functions and mutation results receive the payload
+ * directly — no changes needed at the call site.
  */
+
+const rawBaseQuery = fetchBaseQuery({
+  baseUrl: `${import.meta.env.VITE_API_BASE_URL ?? '/api/v1'}/`,
+  prepareHeaders: (headers, { getState }) => {
+    const token = (getState() as { auth: { accessToken: string | null } }).auth.accessToken;
+    if (token) headers.set('Authorization', `Bearer ${token}`);
+    return headers;
+  },
+});
+
+const baseQueryWithEnvelopeUnwrap: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> = async (
+  args,
+  api,
+  extraOptions,
+) => {
+  const result = await rawBaseQuery(args, api, extraOptions);
+  if (result.error) return result;
+  const envelope = result.data as { data?: unknown };
+  if (envelope !== null && typeof envelope === 'object' && 'data' in envelope) {
+    return { ...result, data: envelope.data };
+  }
+  return result;
+};
+
 export const baseApi = createApi({
   reducerPath: 'api',
-  baseQuery: fetchBaseQuery({
-    baseUrl: `${import.meta.env.VITE_API_BASE_URL ?? '/api/v1'}/`,
-    prepareHeaders: (headers, { getState }) => {
-      const token = (getState() as { auth: { accessToken: string | null } }).auth.accessToken;
-      if (token) headers.set('Authorization', `Bearer ${token}`);
-      return headers;
-    },
-  }),
+  baseQuery: baseQueryWithEnvelopeUnwrap,
   tagTypes: [
     'Client',
     'Subscription',

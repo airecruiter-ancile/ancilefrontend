@@ -415,7 +415,7 @@ const clientsApi = baseApi.injectEndpoints({
             error: { status: 404, data: { message: 'Client, plan, or product not found' } },
           });
         }
-        const amount = billingCycle === 'annual' ? plan.annualPrice : plan.monthlyPrice;
+        const amount = plan.price;
         const startDateObj = new Date(startDate);
         const nextBilling = new Date(startDateObj);
         if (billingCycle === 'annual') {

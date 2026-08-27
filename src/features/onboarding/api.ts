@@ -1,6 +1,4 @@
 import { baseApi } from '@/lib/api/baseApi';
-import { BACKEND_PRODUCT_IDS } from '@/features/products/api';
-import type { ProductId } from '@/types/domain';
 
 // ---- Arg types for each onboarding step ------------------------------------
 
@@ -18,8 +16,7 @@ export interface CreateCustomerArgs {
 
 export interface SubmitProductsArgs {
   customerId: string;
-  /** Frontend product IDs — converted to backend IDs internally. */
-  productIds: ProductId[];
+  backendProductIds: string[];
 }
 
 export interface SubmitPlanArgs {
@@ -64,10 +61,10 @@ const onboardingApi = baseApi.injectEndpoints({
 
     /** Step 2 — select products; creates pending subscriptions in the DB. */
     submitOnboardingProducts: build.mutation<unknown, SubmitProductsArgs>({
-      query: ({ customerId, productIds }) => ({
+      query: ({ customerId, backendProductIds }) => ({
         url: `onboarding/${customerId}/products`,
         method: 'PUT',
-        body: { productIds: productIds.map((id) => BACKEND_PRODUCT_IDS[id]) },
+        body: { productIds: backendProductIds },
       }),
     }),
 
