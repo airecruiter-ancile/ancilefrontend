@@ -1,5 +1,6 @@
-import { ExternalLink, Pencil, Plus } from 'lucide-react';
+import { ExternalLink, FileText, Pencil, Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
@@ -23,6 +24,7 @@ import { useGetProductsQuery } from '@/features/products/api';
 import type { Product } from '@/types/domain';
 
 export default function ProductsPage() {
+  const navigate = useNavigate();
   const productsQ = useGetProductsQuery();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editProduct, setEditProduct] = useState<Product | undefined>(undefined);
@@ -175,22 +177,40 @@ export default function ProductsPage() {
                 </TableCell>
 
                 <TableCell className="text-center">
-                  <TooltipProvider delayDuration={300}>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          className="h-8 w-8"
-                          onClick={() => handleEdit(product)}
-                        >
-                          <Pencil className="h-4 w-4" />
-                          <span className="sr-only">Edit</span>
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>Edit product</TooltipContent>
-                    </Tooltip>
-                  </TooltipProvider>
+                  <div className="flex items-center justify-center gap-1">
+                    <TooltipProvider delayDuration={300}>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-8 w-8"
+                            onClick={() => handleEdit(product)}
+                          >
+                            <Pencil className="h-4 w-4" />
+                            <span className="sr-only">Edit</span>
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>Edit product</TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+                    <TooltipProvider delayDuration={300}>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-8 w-8"
+                            onClick={() => navigate('/form-builder')}
+                          >
+                            <FileText className="h-4 w-4" />
+                            <span className="sr-only">Forms</span>
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>Manage forms</TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+                  </div>
                 </TableCell>
               </TableRow>
             ))}
