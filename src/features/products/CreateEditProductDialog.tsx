@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Copy, Eye, EyeOff, ImagePlus, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { Copy, Eye, EyeOff } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 
@@ -26,11 +26,7 @@ import type { Product } from '@/types/domain';
 
 const schema = z.object({
   name: z.string().min(1, 'Product name is required'),
-  productCode: z.string().min(1, 'Product code is required'),
   description: z.string().default(''),
-  version: z.string().optional(),
-  syncEndpoint: z.string().url('Must be a valid URL').or(z.literal('')).optional(),
-  productType: z.enum(['STARTER', 'PROFESSIONAL', 'ENTERPRISE']),
   status: z.enum(['ACTIVE', 'INACTIVE']),
 });
 type Values = z.infer<typeof schema>;
@@ -82,47 +78,26 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
   const isEdit = !!product;
 
   const [credentials, setCredentials] = useState<CreateProductResult | null>(null);
-  const [logoPreview, setLogoPreview] = useState<string>('');
-  const [logoFile, setLogoFile] = useState<File | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const { register, handleSubmit, reset, formState: { errors } } = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: { name: '', productCode: '', description: '', version: '1.0', syncEndpoint: '', productType: 'STARTER', status: 'ACTIVE' },
+    defaultValues: { name: '', description: '', status: 'ACTIVE' },
   });
 
   useEffect(() => {
     if (open) {
       setCredentials(null);
-      setLogoFile(null);
-      setLogoPreview(product?.logoUrl ?? '');
       reset(
         product
           ? {
               name: product.name,
-              productCode: product.productCode,
               description: product.description,
-              version: product.version ?? '1.0',
-              syncEndpoint: product.syncEndpoint ?? '',
-              productType: product.productType,
               status: product.status === 'active' ? 'ACTIVE' : 'INACTIVE',
             }
-          : { name: '', productCode: '', description: '', version: '1.0', syncEndpoint: '', productType: 'STARTER', status: 'ACTIVE' },
+          : { name: '', description: '', status: 'ACTIVE' },
       );
     }
   }, [open, product, reset]);
-
-  const handleFileSelect = (file: File) => {
-    setLogoFile(file);
-    setLogoPreview(URL.createObjectURL(file));
-    if (fileInputRef.current) fileInputRef.current.value = '';
-  };
-
-  const removeLogo = () => {
-    setLogoFile(null);
-    setLogoPreview('');
-    if (fileInputRef.current) fileInputRef.current.value = '';
-  };
 
   const onSubmit = async (values: Values) => {
     try {
@@ -131,10 +106,6 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
           backendId: product.backendId,
           name: values.name,
           description: values.description,
-          logo: logoFile ?? undefined,
-          version: values.version || undefined,
-          syncEndpoint: values.syncEndpoint || undefined,
-          productType: values.productType,
           status: values.status,
         }).unwrap();
         dispatch(toastPushed({ variant: 'success', message: `Product "${values.name}" updated.` }));
@@ -142,12 +113,7 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
       } else {
         const result = await createProduct({
           name: values.name,
-          productCode: values.productCode,
           description: values.description,
-          logo: logoFile ?? undefined,
-          version: values.version || undefined,
-          syncEndpoint: values.syncEndpoint || undefined,
-          productType: values.productType,
           status: values.status,
         }).unwrap();
         setCredentials(result);
@@ -187,7 +153,7 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{isEdit ? 'Edit Product' : 'Register Product'}</DialogTitle>
         </DialogHeader>
@@ -201,23 +167,10 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
             {errors.name && (
               <p className="text-xs font-medium text-destructive">{errors.name.message}</p>
             )}
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="prod-code">
-              Product Code <span className="text-destructive">*</span>
-            </Label>
-            <Input
-              id="prod-code"
-              placeholder="e.g. AI_RECRUITER"
-              {...register('productCode')}
-              disabled={isEdit}
-            />
-            {errors.productCode && (
-              <p className="text-xs font-medium text-destructive">{errors.productCode.message}</p>
-            )}
             {!isEdit && (
-              <p className="text-xs text-muted-foreground">UPPER_SNAKE_CASE. Used to generate the Product Key.</p>
+              <p className="text-xs text-muted-foreground">
+                A product code and key will be auto-generated from the name.
+              </p>
             )}
           </div>
 
@@ -226,98 +179,12 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
             <Textarea id="prod-desc" rows={3} placeholder="Brief product description" {...register('description')} />
           </div>
 
-          <div className="grid grid-cols-3 gap-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="prod-version">Version</Label>
-              <Input id="prod-version" placeholder="e.g. 1.0" {...register('version')} />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="prod-type">Product Type</Label>
-              <select id="prod-type" className={selectClass} {...register('productType')}>
-                <option value="STARTER">Starter</option>
-                <option value="PROFESSIONAL">Professional</option>
-                <option value="ENTERPRISE">Enterprise</option>
-              </select>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="prod-status">Status</Label>
-              <select id="prod-status" className={selectClass} {...register('status')}>
-                <option value="ACTIVE">Active</option>
-                <option value="INACTIVE">Inactive</option>
-              </select>
-            </div>
-          </div>
-
-          {/* Logo upload */}
           <div className="space-y-1.5">
-            <Label>Logo / Image</Label>
-            <div className="flex items-start gap-3">
-              {/* Preview */}
-              {logoPreview ? (
-                <div className="relative h-16 w-16 shrink-0">
-                  <img
-                    src={logoPreview}
-                    alt="Logo preview"
-                    className="h-16 w-16 rounded-md border object-cover"
-                    onError={() => setLogoPreview('')}
-                  />
-                  <button
-                    type="button"
-                    onClick={removeLogo}
-                    className="absolute -right-1.5 -top-1.5 flex h-4 w-4 items-center justify-center rounded-full bg-destructive text-destructive-foreground hover:bg-destructive/80"
-                    aria-label="Remove logo"
-                  >
-                    <X className="h-2.5 w-2.5" />
-                  </button>
-                </div>
-              ) : (
-                <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-md border border-dashed bg-muted text-muted-foreground">
-                  <ImagePlus className="h-6 w-6" />
-                </div>
-              )}
-
-              {/* Upload button */}
-              <div className="flex flex-col gap-1.5">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  {logoPreview ? 'Change image' : 'Upload image'}
-                </Button>
-                <p className="text-xs text-muted-foreground">
-                  JPEG, PNG, GIF, WebP or SVG · max 2 MB
-                </p>
-              </div>
-            </div>
-
-            {/* Hidden file input */}
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/gif,image/webp,image/svg+xml"
-              className="sr-only"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) handleFileSelect(file);
-              }}
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="prod-sync">Sync / Communication Endpoint</Label>
-            <Input
-              id="prod-sync"
-              placeholder="https://yourproduct.example.com/business-suite/sync"
-              {...register('syncEndpoint')}
-            />
-            {errors.syncEndpoint && (
-              <p className="text-xs font-medium text-destructive">{errors.syncEndpoint.message}</p>
-            )}
-            <p className="text-xs text-muted-foreground">
-              The endpoint Business Suite will call to deliver subscription and feature events.
-            </p>
+            <Label htmlFor="prod-status">Status</Label>
+            <select id="prod-status" className={selectClass} {...register('status')}>
+              <option value="ACTIVE">Active</option>
+              <option value="INACTIVE">Inactive</option>
+            </select>
           </div>
 
           {isEdit && product?.productKey && (

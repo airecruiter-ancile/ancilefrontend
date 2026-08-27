@@ -72,16 +72,20 @@ export interface Product {
   name: string;
   productCode: string;
   description: string;
-  logoUrl?: string;
-  version?: string;
   productKey?: string;
-  syncEndpoint?: string;
-  productType: 'STARTER' | 'PROFESSIONAL' | 'ENTERPRISE';
   usageMetric: UsageMetric;
   executionSystem: 'ATS' | 'Funnel' | 'External';
   funnel: 'bundled' | 'not_applicable';
   status: 'active' | 'inactive' | 'archived';
   activeSubscriberCount: number;
+}
+
+export interface Feature {
+  id: string;
+  featureId: number;
+  productId: string;
+  name: string;
+  description?: string;
 }
 
 export interface Plan {

@@ -25,11 +25,10 @@ import {
 import { useCreateFormTemplateMutation } from '@/features/formBuilder/api';
 import { useGetProductsQuery } from '@/features/products/api';
 import { toastPushed } from '@/features/ui/toastSlice';
-import type { ProductId } from '@/types/domain';
 
 const schema = z.object({
   name: z.string().min(3, 'Form name is required'),
-  productId: z.enum(['manual-recruitment', 'ai-recruitment', 'video-interview']),
+  productFrontendId: z.string().min(1, 'Please select a product'),
 });
 type Values = z.infer<typeof schema>;
 
@@ -48,9 +47,12 @@ export function NewFormDialog({
   const productsQ = useGetProductsQuery();
   const [createForm, { isLoading }] = useCreateFormTemplateMutation();
 
+  const products = productsQ.data ?? [];
+  const defaultProductId = products[0]?.id ?? '';
+
   const form = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: { name: '', productId: 'ai-recruitment' },
+    defaultValues: { name: '', productFrontendId: defaultProductId },
   });
 
   const {
@@ -62,18 +64,17 @@ export function NewFormDialog({
   } = form;
 
   useEffect(() => {
-    if (!open) reset({ name: '', productId: 'ai-recruitment' });
-  }, [open, reset]);
+    if (!open) reset({ name: '', productFrontendId: defaultProductId });
+  }, [open, reset, defaultProductId]);
 
   const onSubmit = async (values: Values) => {
-    const productName =
-      (productsQ.data ?? []).find((p) => p.id === values.productId)?.name ??
-      values.productId;
+    const product = products.find((p) => p.id === values.productFrontendId);
+    if (!product) return;
+
     try {
       const created = await createForm({
         name: values.name,
-        productId: values.productId as ProductId,
-        productName,
+        productId: product.backendId,
       }).unwrap();
       dispatch(
         toastPushed({
@@ -121,18 +122,15 @@ export function NewFormDialog({
           <div className="space-y-1.5">
             <Label htmlFor="form-product">Associated product</Label>
             <Controller
-              name="productId"
+              name="productFrontendId"
               control={control}
               render={({ field }) => (
-                <Select
-                  value={field.value}
-                  onValueChange={(v) => field.onChange(v as ProductId)}
-                >
+                <Select value={field.value} onValueChange={field.onChange}>
                   <SelectTrigger id="form-product">
-                    <SelectValue />
+                    <SelectValue placeholder="Select a product" />
                   </SelectTrigger>
                   <SelectContent>
-                    {(productsQ.data ?? []).map((p) => (
+                    {products.map((p) => (
                       <SelectItem key={p.id} value={p.id}>
                         {p.name}
                       </SelectItem>
@@ -141,6 +139,11 @@ export function NewFormDialog({
                 </Select>
               )}
             />
+            {errors.productFrontendId ? (
+              <p className="text-xs font-medium text-destructive">
+                {errors.productFrontendId.message}
+              </p>
+            ) : null}
           </div>
 
           <DialogFooter>
@@ -152,7 +155,7 @@ export function NewFormDialog({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={isLoading}>
+            <Button type="submit" disabled={isLoading || products.length === 0}>
               {isLoading ? 'Creating…' : 'Create form'}
             </Button>
           </DialogFooter>

@@ -1,10 +1,4 @@
-import { baseApi, withLatency } from '@/lib/api/baseApi';
-import {
-  addFormTemplate,
-  formTemplates,
-  mutateFormTemplate,
-  nextFormTemplateId,
-} from '@/lib/api/mockDb';
+import { baseApi } from '@/lib/api/baseApi';
 import type {
   FormField,
   FormFieldType,
@@ -13,17 +7,68 @@ import type {
   ProductId,
 } from '@/types/domain';
 
-/**
- * Dynamic form template CRUD. Each template attaches to exactly one product
- * and versions bump on publish (v1.2 → v1.3). The onboarding wizard's product
- * form step will read the published template for the selected product once
- * this API is wired to Phase 2.
- */
+// --- Backend response shapes -------------------------------------------------
+
+interface BackendFormField {
+  id: string;
+  type: FormFieldType;
+  label: string;
+  placeholder?: string | null;
+  helpText?: string | null;
+  required: boolean;
+  options: string[];
+  fieldOrder: number;
+}
+
+interface BackendFormTemplate {
+  id: string;
+  name: string;
+  product: { id: string; name: string; productCode: string };
+  version: string;
+  status: FormTemplateStatus;
+  submissionCount: number;
+  updatedAt: string;
+  fields: BackendFormField[];
+}
+
+const PRODUCT_CODE_TO_ID: Record<string, ProductId> = {
+  MANUAL_RECRUITMENT: 'manual-recruitment',
+  AI_RECRUITMENT: 'ai-recruitment',
+  VIDEO_INTERVIEW: 'video-interview',
+  COMPLETE_SUITE: 'complete-suite',
+};
+
+function toFrontendField(f: BackendFormField): FormField {
+  return {
+    id: f.id,
+    type: f.type,
+    label: f.label,
+    placeholder: f.placeholder ?? undefined,
+    helpText: f.helpText ?? undefined,
+    required: f.required,
+    options: f.options.length > 0 ? f.options : undefined,
+  };
+}
+
+function toFrontendTemplate(t: BackendFormTemplate): FormTemplate {
+  return {
+    id: t.id,
+    name: t.name,
+    productId: PRODUCT_CODE_TO_ID[t.product.productCode] ?? ('ai-recruitment' as ProductId),
+    productName: t.product.name,
+    version: t.version,
+    status: t.status,
+    fields: t.fields.map(toFrontendField),
+    submissionCount: t.submissionCount,
+    updatedAt: t.updatedAt,
+  };
+}
+
+// --- Arg types ---------------------------------------------------------------
 
 interface CreateFormArgs {
   name: string;
-  productId: ProductId;
-  productName: string;
+  productId: string; // backend product UUID (Product.backendId)
 }
 
 interface AddFieldArgs {
@@ -47,95 +92,45 @@ interface SetStatusArgs {
   status: FormTemplateStatus;
 }
 
-function bumpVersion(version: string): string {
-  const match = /^v(\d+)\.(\d+)$/.exec(version);
-  if (!match) return 'v1.0';
-  const major = Number(match[1]);
-  const minor = Number(match[2]);
-  return `v${major}.${minor + 1}`;
-}
-
-function defaultLabel(type: FormFieldType): string {
-  const labels: Record<FormFieldType, string> = {
-    text: 'Text field',
-    number: 'Number',
-    email: 'Email',
-    phone: 'Phone',
-    date: 'Date',
-    dropdown: 'Dropdown',
-    multiselect: 'Multi-select',
-    checkbox: 'Checkbox',
-    textarea: 'Long text',
-    file: 'File upload',
-  };
-  return labels[type];
-}
+// --- API slice ---------------------------------------------------------------
 
 const formBuilderApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     getFormTemplates: build.query<FormTemplate[], void>({
-      queryFn: () => withLatency([...formTemplates]),
+      query: () => 'form-templates',
+      transformResponse: (raw: BackendFormTemplate[]) => raw.map(toFrontendTemplate),
       providesTags: (result) =>
         result
           ? [
-              ...result.map((f) => ({
-                type: 'FormTemplate' as const,
-                id: f.id,
-              })),
+              ...result.map((f) => ({ type: 'FormTemplate' as const, id: f.id })),
               { type: 'FormTemplate' as const, id: 'LIST' },
             ]
           : [{ type: 'FormTemplate' as const, id: 'LIST' }],
     }),
 
     getFormTemplate: build.query<FormTemplate | null, string>({
-      queryFn: (id) => {
-        const f = formTemplates.find((x) => x.id === id) ?? null;
-        return withLatency(f);
-      },
+      query: (id) => `form-templates/${id}`,
+      transformResponse: (raw: BackendFormTemplate) => toFrontendTemplate(raw),
       providesTags: (_r, _e, id) => [{ type: 'FormTemplate', id }],
     }),
 
     createFormTemplate: build.mutation<FormTemplate, CreateFormArgs>({
-      queryFn: ({ name, productId, productName }) => {
-        const form: FormTemplate = {
-          id: nextFormTemplateId(name),
-          name,
-          productId,
-          productName,
-          version: 'v1.0',
-          status: 'draft',
-          fields: [],
-          submissionCount: 0,
-          updatedAt: new Date().toISOString(),
-        };
-        addFormTemplate(form);
-        return withLatency(form);
-      },
+      query: ({ name, productId }) => ({
+        url: 'form-templates',
+        method: 'POST',
+        body: { name, productId },
+      }),
+      transformResponse: (raw: BackendFormTemplate) => toFrontendTemplate(raw),
       invalidatesTags: [{ type: 'FormTemplate', id: 'LIST' }],
     }),
 
     addField: build.mutation<FormTemplate, AddFieldArgs>({
-      queryFn: ({ formId, type }) => {
-        const updated = mutateFormTemplate(formId, (f) => ({
-          ...f,
-          updatedAt: new Date().toISOString(),
-          fields: [
-            ...f.fields,
-            {
-              id: crypto.randomUUID(),
-              type,
-              label: defaultLabel(type),
-              required: false,
-            },
-          ],
-        }));
-        if (!updated) {
-          return Promise.resolve({
-            error: { status: 404, data: { message: `Form ${formId} not found` } },
-          });
-        }
-        return withLatency(updated);
-      },
+      query: ({ formId, type }) => ({
+        url: `form-templates/${formId}/fields`,
+        method: 'POST',
+        body: { type },
+      }),
+      transformResponse: (raw: BackendFormTemplate) => toFrontendTemplate(raw),
       invalidatesTags: (_r, _e, arg) => [
         { type: 'FormTemplate', id: arg.formId },
         { type: 'FormTemplate', id: 'LIST' },
@@ -143,60 +138,31 @@ const formBuilderApi = baseApi.injectEndpoints({
     }),
 
     updateField: build.mutation<FormTemplate, UpdateFieldArgs>({
-      queryFn: ({ formId, fieldId, patch }) => {
-        const updated = mutateFormTemplate(formId, (f) => ({
-          ...f,
-          updatedAt: new Date().toISOString(),
-          fields: f.fields.map((fld) =>
-            fld.id === fieldId ? { ...fld, ...patch } : fld,
-          ),
-        }));
-        if (!updated) {
-          return Promise.resolve({
-            error: { status: 404, data: { message: `Form ${formId} not found` } },
-          });
-        }
-        return withLatency(updated);
-      },
-      invalidatesTags: (_r, _e, arg) => [
-        { type: 'FormTemplate', id: arg.formId },
-      ],
+      query: ({ formId, fieldId, patch }) => ({
+        url: `form-templates/${formId}/fields/${fieldId}`,
+        method: 'PATCH',
+        body: patch,
+      }),
+      transformResponse: (raw: BackendFormTemplate) => toFrontendTemplate(raw),
+      invalidatesTags: (_r, _e, arg) => [{ type: 'FormTemplate', id: arg.formId }],
     }),
 
     deleteField: build.mutation<FormTemplate, DeleteFieldArgs>({
-      queryFn: ({ formId, fieldId }) => {
-        const updated = mutateFormTemplate(formId, (f) => ({
-          ...f,
-          updatedAt: new Date().toISOString(),
-          fields: f.fields.filter((fld) => fld.id !== fieldId),
-        }));
-        if (!updated) {
-          return Promise.resolve({
-            error: { status: 404, data: { message: `Form ${formId} not found` } },
-          });
-        }
-        return withLatency(updated);
-      },
-      invalidatesTags: (_r, _e, arg) => [
-        { type: 'FormTemplate', id: arg.formId },
-      ],
+      query: ({ formId, fieldId }) => ({
+        url: `form-templates/${formId}/fields/${fieldId}`,
+        method: 'DELETE',
+      }),
+      transformResponse: (raw: BackendFormTemplate) => toFrontendTemplate(raw),
+      invalidatesTags: (_r, _e, arg) => [{ type: 'FormTemplate', id: arg.formId }],
     }),
 
     setFormStatus: build.mutation<FormTemplate, SetStatusArgs>({
-      queryFn: ({ formId, status }) => {
-        const updated = mutateFormTemplate(formId, (f) => ({
-          ...f,
-          status,
-          version: status === 'published' ? bumpVersion(f.version) : f.version,
-          updatedAt: new Date().toISOString(),
-        }));
-        if (!updated) {
-          return Promise.resolve({
-            error: { status: 404, data: { message: `Form ${formId} not found` } },
-          });
-        }
-        return withLatency(updated);
-      },
+      query: ({ formId, status }) => ({
+        url: `form-templates/${formId}/status`,
+        method: 'PATCH',
+        body: { status },
+      }),
+      transformResponse: (raw: BackendFormTemplate) => toFrontendTemplate(raw),
       invalidatesTags: (_r, _e, arg) => [
         { type: 'FormTemplate', id: arg.formId },
         { type: 'FormTemplate', id: 'LIST' },

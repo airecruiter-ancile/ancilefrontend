@@ -114,13 +114,6 @@ export function ProductsStep({ initial, onSubmit, onBack }: ProductsStepProps) {
                     >
                       <div className="flex w-full items-start justify-between">
                         <div className="flex items-center gap-2">
-                          {product.logoUrl && (
-                            <img
-                              src={product.logoUrl}
-                              alt={product.name}
-                              className="h-6 w-6 rounded object-cover shrink-0"
-                            />
-                          )}
                           <div className="font-semibold">{product.name}</div>
                         </div>
                         <div

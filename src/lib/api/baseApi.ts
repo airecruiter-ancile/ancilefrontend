@@ -68,6 +68,7 @@ export const baseApi = createApi({
     'BillingKpis',
     'RegistrationRequest',
     'FormTemplate',
+    'Feature',
     'Settings',
   ],
   endpoints: () => ({}),

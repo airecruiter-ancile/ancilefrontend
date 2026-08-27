@@ -1,6 +1,6 @@
 import { baseApi } from '@/lib/api/baseApi';
 import { packages } from '@/lib/api/mockDb';
-import type { Package, Plan, Product, ProductId } from '@/types/domain';
+import type { Feature, Package, Plan, Product, ProductId } from '@/types/domain';
 
 // ---- Backend response shapes -----------------------------------------------
 
@@ -8,13 +8,9 @@ interface BackendProduct {
   id: string;
   productId: number;
   productCode: string;
-  productType: 'STARTER' | 'PROFESSIONAL' | 'ENTERPRISE';
   name: string;
   description: string | null;
-  logoUrl: string | null;
-  version: string | null;
   productKey: string | null;
-  syncEndpoint: string | null;
   status: 'ACTIVE' | 'INACTIVE';
 }
 
@@ -46,6 +42,14 @@ interface BackendPlanWithProduct extends BackendPlan {
   product: { id: string };
 }
 
+interface BackendFeature {
+  id: string;
+  featureId: number;
+  productId: number;
+  name: string;
+  description: string | null;
+}
+
 // ---- ID mapping -------------------------------------------------------------
 // Stable seed UUIDs — must match prisma/migrations/.../migration.sql seed values.
 
@@ -75,53 +79,17 @@ function toFrontendProductId(backendUuid: string): ProductId {
   return UUID_TO_FRONTEND_PRODUCT_ID[backendUuid] ?? (backendUuid as ProductId);
 }
 
-// Fields the backend doesn't store — derived from product_code.
-const PRODUCT_META: Record<
-  string,
-  Pick<Product, 'usageMetric' | 'executionSystem' | 'funnel'>
-> = {
-  MANUAL_RECRUITMENT: {
-    usageMetric: 'unlimited',
-    executionSystem: 'ATS',
-    funnel: 'bundled',
-  },
-  AI_RECRUITMENT: {
-    usageMetric: 'ai_credits',
-    executionSystem: 'ATS',
-    funnel: 'bundled',
-  },
-  VIDEO_INTERVIEW: {
-    usageMetric: 'video_sessions',
-    executionSystem: 'ATS',
-    funnel: 'bundled',
-  },
-  COMPLETE_SUITE: {
-    usageMetric: 'unlimited',
-    executionSystem: 'ATS',
-    funnel: 'bundled',
-  },
-};
-
 function toFrontendProduct(p: BackendProduct): Product {
-  const meta = PRODUCT_META[p.productCode] ?? {
-    usageMetric: 'unlimited' as const,
-    executionSystem: 'ATS' as const,
-    funnel: 'bundled' as const,
-  };
   return {
     id: toFrontendProductId(p.id),
     backendId: p.id,
     name: p.name,
     productCode: p.productCode,
     description: p.description ?? '',
-    logoUrl: p.logoUrl ?? undefined,
-    version: p.version ?? undefined,
     productKey: p.productKey ?? undefined,
-    syncEndpoint: p.syncEndpoint ?? undefined,
-    productType: p.productType,
-    usageMetric: meta.usageMetric,
-    executionSystem: meta.executionSystem,
-    funnel: meta.funnel,
+    usageMetric: 'unlimited',
+    executionSystem: 'ATS',
+    funnel: 'bundled',
     status: p.status === 'ACTIVE' ? 'active' : 'inactive',
     activeSubscriberCount: 0,
   };
@@ -150,16 +118,21 @@ function toFrontendPlan(p: BackendPlan): Plan {
   };
 }
 
+function toFrontendFeature(f: BackendFeature): Feature {
+  return {
+    id: f.id,
+    featureId: f.featureId,
+    productId: f.productId.toString(),
+    name: f.name,
+    description: f.description ?? undefined,
+  };
+}
+
 // ---- Mutation arg types -----------------------------------------------------
 
 export interface CreateProductArgs {
   name: string;
-  productCode: string;
   description?: string;
-  logo?: File;
-  version?: string;
-  syncEndpoint?: string;
-  productType?: 'STARTER' | 'PROFESSIONAL' | 'ENTERPRISE';
   status?: 'ACTIVE' | 'INACTIVE';
 }
 
@@ -173,11 +146,20 @@ export interface UpdateProductArgs {
   backendId: string;
   name?: string;
   description?: string;
-  logo?: File;
-  version?: string;
-  syncEndpoint?: string;
-  productType?: 'STARTER' | 'PROFESSIONAL' | 'ENTERPRISE';
   status?: 'ACTIVE' | 'INACTIVE';
+}
+
+export interface CreateFeatureArgs {
+  productBackendId: string;
+  name: string;
+  description?: string;
+}
+
+export interface UpdateFeatureArgs {
+  productBackendId: string;
+  featureId: string;
+  name?: string;
+  description?: string;
 }
 
 // ---- API slice --------------------------------------------------------------
@@ -200,18 +182,15 @@ const productsApi = baseApi.injectEndpoints({
     }),
 
     createProduct: build.mutation<CreateProductResult, CreateProductArgs>({
-      query: (args) => {
-        const fd = new FormData();
-        fd.append('name', args.name);
-        fd.append('productCode', args.productCode);
-        if (args.description) fd.append('description', args.description);
-        if (args.logo) fd.append('logo', args.logo);
-        if (args.version) fd.append('version', args.version);
-        if (args.syncEndpoint) fd.append('syncEndpoint', args.syncEndpoint);
-        if (args.productType) fd.append('productType', args.productType);
-        if (args.status) fd.append('status', args.status);
-        return { url: 'products', method: 'POST', body: fd };
-      },
+      query: (args) => ({
+        url: 'products',
+        method: 'POST',
+        body: {
+          name: args.name,
+          ...(args.description !== undefined && { description: args.description }),
+          ...(args.status !== undefined && { status: args.status }),
+        },
+      }),
       transformResponse: (raw: BackendProductWithSecret): CreateProductResult => ({
         product: toFrontendProduct(raw),
         productKey: raw.productKey ?? '',
@@ -221,17 +200,15 @@ const productsApi = baseApi.injectEndpoints({
     }),
 
     updateProduct: build.mutation<Product, UpdateProductArgs>({
-      query: ({ backendId, ...args }) => {
-        const fd = new FormData();
-        if (args.name !== undefined) fd.append('name', args.name);
-        if (args.description !== undefined) fd.append('description', args.description);
-        if (args.logo) fd.append('logo', args.logo);
-        if (args.version !== undefined) fd.append('version', args.version);
-        if (args.syncEndpoint !== undefined) fd.append('syncEndpoint', args.syncEndpoint);
-        if (args.productType !== undefined) fd.append('productType', args.productType);
-        if (args.status !== undefined) fd.append('status', args.status);
-        return { url: `products/${backendId}`, method: 'PATCH', body: fd };
-      },
+      query: ({ backendId, ...args }) => ({
+        url: `products/${backendId}`,
+        method: 'PATCH',
+        body: {
+          ...(args.name !== undefined && { name: args.name }),
+          ...(args.description !== undefined && { description: args.description }),
+          ...(args.status !== undefined && { status: args.status }),
+        },
+      }),
       transformResponse: (raw: BackendProduct) => toFrontendProduct(raw),
       invalidatesTags: (_result, _error, { backendId }) => [
         { type: 'Product', id: backendId },
@@ -239,8 +216,6 @@ const productsApi = baseApi.injectEndpoints({
       ],
     }),
 
-    // Fetches plans for the given set of frontend product IDs by calling the
-    // backend once per product UUID and merging the results.
     getAllPlans: build.query<Plan[], void>({
       query: () => 'products/plans',
       transformResponse: (raw: BackendPlanWithProduct[] | BackendPageResult<BackendPlanWithProduct>) => {
@@ -275,6 +250,48 @@ const productsApi = baseApi.injectEndpoints({
       queryFn: () => Promise.resolve({ data: packages }),
       providesTags: [{ type: 'Package', id: 'LIST' }],
     }),
+
+    getFeatures: build.query<Feature[], string>({
+      query: (productBackendId) => `products/${productBackendId}/features`,
+      transformResponse: (raw: BackendFeature[]) => raw.map(toFrontendFeature),
+      providesTags: (_result, _error, productBackendId) => [
+        { type: 'Feature' as const, id: productBackendId },
+      ],
+    }),
+
+    addFeature: build.mutation<Feature, CreateFeatureArgs>({
+      query: ({ productBackendId, ...body }) => ({
+        url: `products/${productBackendId}/features`,
+        method: 'POST',
+        body,
+      }),
+      transformResponse: (raw: BackendFeature) => toFrontendFeature(raw),
+      invalidatesTags: (_result, _error, { productBackendId }) => [
+        { type: 'Feature' as const, id: productBackendId },
+      ],
+    }),
+
+    updateFeature: build.mutation<Feature, UpdateFeatureArgs>({
+      query: ({ productBackendId, featureId, ...body }) => ({
+        url: `products/${productBackendId}/features/${featureId}`,
+        method: 'PATCH',
+        body,
+      }),
+      transformResponse: (raw: BackendFeature) => toFrontendFeature(raw),
+      invalidatesTags: (_result, _error, { productBackendId }) => [
+        { type: 'Feature' as const, id: productBackendId },
+      ],
+    }),
+
+    deleteFeature: build.mutation<void, { productBackendId: string; featureId: string }>({
+      query: ({ productBackendId, featureId }) => ({
+        url: `products/${productBackendId}/features/${featureId}`,
+        method: 'DELETE',
+      }),
+      invalidatesTags: (_result, _error, { productBackendId }) => [
+        { type: 'Feature' as const, id: productBackendId },
+      ],
+    }),
   }),
 });
 
@@ -286,4 +303,8 @@ export const {
   useGetAllPlansQuery,
   useGetPlansQuery,
   useGetPackagesQuery,
+  useGetFeaturesQuery,
+  useAddFeatureMutation,
+  useUpdateFeatureMutation,
+  useDeleteFeatureMutation,
 } = productsApi;
