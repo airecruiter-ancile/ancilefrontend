@@ -90,6 +90,13 @@ export interface Feature {
   description?: string;
 }
 
+export interface DataRequirement {
+  id: string;
+  code?: string;
+  name: string;
+  description?: string;
+}
+
 export interface Plan {
   id: string;
   productId: ProductId;

@@ -45,7 +45,10 @@ export default function PlansPage() {
 
   const productNameById = useMemo(() => {
     const map: Record<string, string> = {};
-    for (const p of productsQ.data ?? []) map[p.id] = p.name;
+    for (const p of productsQ.data ?? []) {
+      map[p.id] = p.name;
+      map[p.backendId] = p.name;
+    }
     return map;
   }, [productsQ.data]);
 

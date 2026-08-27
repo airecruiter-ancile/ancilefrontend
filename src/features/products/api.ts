@@ -1,6 +1,6 @@
 import { baseApi } from '@/lib/api/baseApi';
 import { packages } from '@/lib/api/mockDb';
-import type { Feature, Package, Plan, Product, ProductId } from '@/types/domain';
+import type { DataRequirement, Feature, Package, Plan, Product, ProductId } from '@/types/domain';
 
 // ---- Backend response shapes -----------------------------------------------
 
@@ -52,6 +52,13 @@ interface BackendFeature {
   id: string;
   featureId: number;
   productId: number;
+  name: string;
+  description: string | null;
+}
+
+interface BackendDataRequirement {
+  id: string;
+  code: string | null;
   name: string;
   description: string | null;
 }
@@ -139,6 +146,15 @@ function toFrontendFeature(f: BackendFeature): Feature {
     productId: f.productId.toString(),
     name: f.name,
     description: f.description ?? undefined,
+  };
+}
+
+function toFrontendDataRequirement(d: BackendDataRequirement): DataRequirement {
+  return {
+    id: d.id,
+    code: d.code ?? undefined,
+    name: d.name,
+    description: d.description ?? undefined,
   };
 }
 
@@ -362,6 +378,38 @@ const productsApi = baseApi.injectEndpoints({
       ],
     }),
 
+    getFeaturesForProducts: build.query<Feature[], number[]>({
+      queryFn: async (numericIds, _api, _extra, fetchWithBQ) => {
+        if (numericIds.length === 0) return { data: [] };
+        const allFeatures: Feature[] = [];
+        const seenIds = new Set<string>();
+        for (const numericId of numericIds) {
+          if (!numericId) continue;
+          const result = await fetchWithBQ(`products/${numericId}/features`);
+          if (!result.error) {
+            const raw = result.data as BackendFeature[];
+            for (const f of raw.map(toFrontendFeature)) {
+              if (!seenIds.has(f.id)) {
+                seenIds.add(f.id);
+                allFeatures.push(f);
+              }
+            }
+          }
+        }
+        return { data: allFeatures };
+      },
+      providesTags: (_result, _error, numericIds) =>
+        numericIds.map((id) => ({ type: 'Feature' as const, id })),
+    }),
+
+    getDataRequirements: build.query<DataRequirement[], number>({
+      query: (numericProductId) => `products/${numericProductId}/data-requirements`,
+      transformResponse: (raw: BackendDataRequirement[]) => raw.map(toFrontendDataRequirement),
+      providesTags: (_result, _error, numericProductId) => [
+        { type: 'Feature' as const, id: `dr-${numericProductId}` },
+      ],
+    }),
+
     addFeature: build.mutation<Feature, CreateFeatureArgs>({
       query: ({ productBackendId, ...body }) => ({
         url: `products/${productBackendId}/features`,
@@ -405,6 +453,8 @@ export const {
   useUpdatePlanMutation,
   useGetPackagesQuery,
   useGetFeaturesQuery,
+  useGetFeaturesForProductsQuery,
+  useGetDataRequirementsQuery,
   useAddFeatureMutation,
   useUpdateFeatureMutation,
   useDeleteFeatureMutation,

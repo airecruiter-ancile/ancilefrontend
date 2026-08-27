@@ -17,6 +17,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import {
   useCreateProductMutation,
+  useGetDataRequirementsQuery,
   useGetFeaturesQuery,
   useUpdateProductMutation,
 } from '@/features/products/api';
@@ -48,6 +49,10 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
 
   // Fetch features for this product when editing
   const featuresQ = useGetFeaturesQuery(product?.numericId ?? 0, {
+    skip: !isEdit || !open || !product?.numericId,
+  });
+
+  const dataReqsQ = useGetDataRequirementsQuery(product?.numericId ?? 0, {
     skip: !isEdit || !open || !product?.numericId,
   });
 
@@ -106,6 +111,7 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
   };
 
   const features = featuresQ.data ?? [];
+  const dataReqs = dataReqsQ.data ?? [];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -163,6 +169,32 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
                       <p className="text-sm font-medium">{f.name}</p>
                       {f.description && (
                         <p className="text-xs text-muted-foreground">{f.description}</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Data Requirements — edit mode only, read-only */}
+          {isEdit && (
+            <div className="space-y-2">
+              <Label className="text-muted-foreground">Data Requirements</Label>
+              {dataReqsQ.isLoading ? (
+                <p className="text-xs text-muted-foreground">Loading…</p>
+              ) : dataReqs.length === 0 ? (
+                <p className="text-xs text-muted-foreground">No data requirements defined for this product.</p>
+              ) : (
+                <div className="rounded-md border divide-y max-h-[180px] overflow-y-auto">
+                  {dataReqs.map((d) => (
+                    <div key={d.id} className="px-3 py-2">
+                      {d.code && (
+                        <p className="text-xs text-muted-foreground font-mono">{d.code}</p>
+                      )}
+                      <p className="text-sm font-medium">{d.name}</p>
+                      {d.description && (
+                        <p className="text-xs text-muted-foreground">{d.description}</p>
                       )}
                     </div>
                   ))}

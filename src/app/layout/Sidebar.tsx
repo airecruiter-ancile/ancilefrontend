@@ -9,7 +9,6 @@ import {
   FormInput,
   Gauge,
   LayoutDashboard,
-  LayoutGrid,
   Package as PackageIcon,
   RefreshCcw,
   Settings as SettingsIcon,
@@ -71,8 +70,7 @@ const navGroups: NavGroup[] = [
     heading: 'Commercial',
     items: [
       { to: '/products', label: 'Products', icon: PackageIcon },
-      { to: '/plans', label: 'Plans & Pricing', icon: DollarSign },
-      { to: '/packages', label: 'Packages', icon: LayoutGrid },
+      { to: '/plans', label: 'Package', icon: DollarSign },
       { to: '/subscriptions', label: 'Subscriptions', icon: RefreshCcw },
       { to: '/billing', label: 'Billing & Stripe', icon: CreditCard },
     ],

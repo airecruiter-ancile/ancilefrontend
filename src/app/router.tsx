@@ -27,7 +27,6 @@ const OnboardingWizardPage = lazy(
   () => import('@/features/onboarding/OnboardingWizardPage'),
 );
 const BillingPage = lazy(() => import('@/features/billing/BillingPage'));
-const PackagesPage = lazy(() => import('@/features/packages/PackagesPage'));
 const ClientUsersPage = lazy(
   () => import('@/features/clientUsers/ClientUsersPage'),
 );
@@ -120,14 +119,6 @@ export const router = createBrowserRouter([
         element: (
           <RequirePermission permission="billing_payments:view">
             <BillingPage />
-          </RequirePermission>
-        ),
-      },
-      {
-        path: 'packages',
-        element: (
-          <RequirePermission permission="products_plans:view">
-            <PackagesPage />
           </RequirePermission>
         ),
       },
