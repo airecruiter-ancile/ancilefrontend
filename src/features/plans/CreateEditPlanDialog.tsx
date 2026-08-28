@@ -312,7 +312,7 @@ export function CreateEditPlanDialog({ open, onClose, mode, plan, products }: Pr
       dispatch(toastPushed({ variant: 'success', message: 'Plan created successfully.' }));
       onClose();
     } catch {
-      dispatch(toastPushed({ variant: 'error', message: 'Failed to create plan. Please try again.' }));
+      dispatch(toastPushed({ variant: 'destructive', message: 'Failed to create plan. Please try again.' }));
     }
   });
 
@@ -335,7 +335,7 @@ export function CreateEditPlanDialog({ open, onClose, mode, plan, products }: Pr
       dispatch(toastPushed({ variant: 'success', message: 'Plan updated successfully.' }));
       onClose();
     } catch {
-      dispatch(toastPushed({ variant: 'error', message: 'Failed to update plan. Please try again.' }));
+      dispatch(toastPushed({ variant: 'destructive', message: 'Failed to update plan. Please try again.' }));
     }
   });
 
@@ -532,7 +532,7 @@ export function CreateEditPlanDialog({ open, onClose, mode, plan, products }: Pr
       <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
         <DialogContent className="flex h-[90vh] flex-col overflow-hidden sm:max-w-[700px]">
           <DialogHeader className="shrink-0">
-            <DialogTitle>Create / Edit Plan</DialogTitle>
+            <DialogTitle>Create/Edit Package</DialogTitle>
           </DialogHeader>
 
           <form onSubmit={handleCreate} className="flex min-h-0 flex-1 flex-col">
@@ -540,10 +540,10 @@ export function CreateEditPlanDialog({ open, onClose, mode, plan, products }: Pr
             <div className="min-h-0 flex-1 overflow-y-auto space-y-4 py-2 pr-1">
               {/* PLAN DETAILS */}
               <section>
-                <SectionHeading>Plan Details</SectionHeading>
+                <SectionHeading>Package Details</SectionHeading>
                 <div className="space-y-3">
-                  <Field label="Plan Name" htmlFor="c-name" required error={errors.name?.message}>
-                    <Input id="c-name" placeholder="e.g. AI Standard" {...register('name')} />
+                  <Field label="Package Name" htmlFor="c-name" required error={errors.name?.message}>
+                    <Input id="c-name" placeholder="e.g. Basic" {...register('name')} />
                   </Field>
                   <ProductSelectorList />
                 </div>
@@ -554,7 +554,7 @@ export function CreateEditPlanDialog({ open, onClose, mode, plan, products }: Pr
                 <Field label="Description" htmlFor="c-desc">
                   <Textarea
                     id="c-desc"
-                    placeholder="Brief description of this plan"
+                    placeholder="Brief description of this package"
                     rows={1}
                     {...register('description')}
                   />
@@ -694,7 +694,7 @@ export function CreateEditPlanDialog({ open, onClose, mode, plan, products }: Pr
                 Cancel
               </Button>
               <Button type="submit" disabled={isSubmitting}>
-                {isSubmitting ? 'Saving…' : 'Save Plan'}
+                {isSubmitting ? 'Saving…' : 'Save Package'}
               </Button>
             </DialogFooter>
           </form>
@@ -711,7 +711,7 @@ export function CreateEditPlanDialog({ open, onClose, mode, plan, products }: Pr
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className="flex h-[90vh] flex-col overflow-hidden sm:max-w-[700px]">
         <DialogHeader className="shrink-0">
-          <DialogTitle>Create / Edit Plan</DialogTitle>
+          <DialogTitle>Create/Edit Package</DialogTitle>
         </DialogHeader>
 
         <form onSubmit={handleEdit} className="flex min-h-0 flex-1 flex-col">
@@ -719,9 +719,9 @@ export function CreateEditPlanDialog({ open, onClose, mode, plan, products }: Pr
           <div className="min-h-0 flex-1 overflow-y-auto space-y-4 py-2 pr-1">
             {/* PLAN DETAILS */}
             <section>
-              <SectionHeading>Plan Details</SectionHeading>
+              <SectionHeading>Package Details</SectionHeading>
               <div className="grid grid-cols-2 gap-4">
-                <Field label="Plan Name" htmlFor="e-name" required error={errors.name?.message}>
+                <Field label="Package Name" htmlFor="e-name" required error={errors.name?.message}>
                   <Input id="e-name" placeholder="e.g. AI Standard" {...register('name')} />
                 </Field>
                 <Field label="Product Name">
@@ -740,7 +740,7 @@ export function CreateEditPlanDialog({ open, onClose, mode, plan, products }: Pr
 
             {/* PLAN FEATURES */}
             <section>
-              <SectionHeading>Plan Features</SectionHeading>
+              <SectionHeading>Package Features</SectionHeading>
               <FeatureCheckboxes
                 value={watch('featureIds') ?? []}
                 onChange={(ids) => setValue('featureIds', ids)}
@@ -863,7 +863,7 @@ export function CreateEditPlanDialog({ open, onClose, mode, plan, products }: Pr
               Cancel
             </Button>
             <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? 'Saving…' : 'Save Plan'}
+              {isSubmitting ? 'Saving…' : 'Save Package'}
             </Button>
           </DialogFooter>
         </form>

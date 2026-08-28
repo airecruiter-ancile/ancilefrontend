@@ -210,7 +210,7 @@ export interface UpdatePlanArgs {
   limitPerMonth?: number;
   overagePolicy?: string;
   featureIds?: string[];
-  status?: 'ACTIVE' | 'INACTIVE';
+  status?: 'ACTIVE' | 'INACTIVE' | 'ARCHIVED';
 }
 
 export interface CreateFeatureArgs {
