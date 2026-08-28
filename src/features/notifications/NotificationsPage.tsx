@@ -93,6 +93,10 @@ export default function NotificationsPage() {
       <PageHeader
         title="Notifications"
         description="Notification log and email trigger configuration. Phase 1 is email only — in-app centre lands in Phase 2 per BRD §17."
+        breadcrumbs={[
+          { label: 'Dashboard', href: '/' },
+          { label: 'Notifications' },
+        ]}
       />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
+import { TableEmpty, TableError } from '@/components/TableStates';
 import { PageHeader } from '@/components/PageHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -32,6 +33,7 @@ export default function RegistrationsPage() {
   const [reviewing, setReviewing] = useState<RegistrationRequest | null>(null);
 
   const regsQ = useGetRegistrationRequestsQuery({ status, search });
+  const { isError, refetch } = regsQ;
 
   const rows = useMemo(() => regsQ.data ?? [], [regsQ.data]);
   const pendingCount = useMemo(
@@ -44,6 +46,10 @@ export default function RegistrationsPage() {
       <PageHeader
         title="Registration Requests"
         description="Review and approve self-service client registrations before activation. Every submission has completed the onboarding form and paid via Stripe."
+        breadcrumbs={[
+          { label: 'Dashboard', href: '/' },
+          { label: 'Registration Requests' },
+        ]}
       />
 
       {pendingCount > 0 ? (
@@ -105,6 +111,9 @@ export default function RegistrationsPage() {
             }
             isLoading={regsQ.isLoading}
             isEmpty={rows.length === 0}
+            isError={isError}
+            errorState={<TableError entity="registrations" onRetry={refetch} />}
+            emptyState={<TableEmpty entity="registrations" filtered={search !== '' || status !== 'all'} onRetry={refetch} />}
           >
             {rows.map((r) => (
               <TableRow key={r.id}>

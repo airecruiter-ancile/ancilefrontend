@@ -3,9 +3,9 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { DataTable } from '@/components/DataTable';
-import { EmptyState } from '@/components/EmptyState';
 import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
+import { TableEmpty, TableError } from '@/components/TableStates';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -117,26 +117,6 @@ export default function ClientsListPage() {
     </TableRow>
   );
 
-  const errorEmptyState = (
-    <EmptyState
-      variant="inline"
-      title="Couldn't load customers"
-      description="Something went wrong fetching the customer list."
-      action={
-        <Button variant="outline" onClick={() => refetch()}>
-          Retry
-        </Button>
-      }
-    />
-  );
-
-  const noResultsEmptyState = (
-    <EmptyState
-      variant="inline"
-      title="No customers match your filters"
-      description="Try a different name, ID or filter combination."
-    />
-  );
 
   return (
     <>
@@ -150,6 +130,10 @@ export default function ClientsListPage() {
       <PageHeader
         title="Customers"
         description="All onboarded client companies and their account status"
+        breadcrumbs={[
+          { label: 'Dashboard', href: '/' },
+          { label: 'Customers' },
+        ]}
         actions={
           <>
             <Button variant="outline">
@@ -218,9 +202,9 @@ export default function ClientsListPage() {
             header={tableHeader}
             isLoading={isLoading}
             isError={isError}
-            errorState={errorEmptyState}
+            errorState={<TableError entity="customers" onRetry={refetch} />}
             isEmpty={rows.length === 0}
-            emptyState={noResultsEmptyState}
+            emptyState={<TableEmpty entity="customers" filtered={search.length > 0} onRetry={refetch} />}
           >
             {rows.map((c) => (
               <TableRow key={c.id}>

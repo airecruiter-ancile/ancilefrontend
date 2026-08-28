@@ -1,6 +1,8 @@
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 import type { BaseQueryFn, FetchArgs, FetchBaseQueryError } from '@reduxjs/toolkit/query';
 
+import { sessionCleared } from '@/features/auth/authSlice';
+
 /**
  * Root RTK Query API. Every feature extends this via `injectEndpoints`.
  *
@@ -38,7 +40,17 @@ const baseQueryWithEnvelopeUnwrap: BaseQueryFn<string | FetchArgs, unknown, Fetc
   extraOptions,
 ) => {
   const result = await rawBaseQuery(args, api, extraOptions);
-  if (result.error) return result;
+  if (result.error) {
+    const { status } = result.error;
+    // Backend unreachable (ECONNREFUSED) or session expired — force logout
+    if (status === 'FETCH_ERROR' || status === 401) {
+      api.dispatch(sessionCleared());
+      if (window.location.pathname !== '/login') {
+        window.location.href = '/login';
+      }
+    }
+    return result;
+  }
   const envelope = result.data as { data?: unknown };
   if (envelope !== null && typeof envelope === 'object' && 'data' in envelope) {
     return { ...result, data: envelope.data };

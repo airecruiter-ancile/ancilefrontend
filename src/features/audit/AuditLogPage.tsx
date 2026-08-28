@@ -89,6 +89,10 @@ export default function AuditLogPage() {
       <PageHeader
         title="Audit log"
         description="Tamper-proof record of every significant platform action (BRD-011). Non-editable and non-deletable, even by Super Admin."
+        breadcrumbs={[
+          { label: 'Dashboard', href: '/' },
+          { label: 'Audit Log' },
+        ]}
         actions={
           <Button
             variant="outline"

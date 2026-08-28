@@ -70,7 +70,7 @@ const navGroups: NavGroup[] = [
     heading: 'Commercial',
     items: [
       { to: '/products', label: 'Products', icon: PackageIcon },
-      { to: '/plans', label: 'Package', icon: DollarSign },
+      { to: '/plans', label: 'Packages', icon: DollarSign },
       { to: '/subscriptions', label: 'Subscriptions', icon: RefreshCcw },
       { to: '/billing', label: 'Billing & Stripe', icon: CreditCard },
     ],

@@ -1,10 +1,10 @@
-import { LayoutGrid, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { useAppDispatch } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
-import { EmptyState } from '@/components/EmptyState';
 import { FilterBar } from '@/components/FilterBar';
+import { TableEmpty, TableError } from '@/components/TableStates';
 import { PageHeader } from '@/components/PageHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -78,12 +78,18 @@ export default function PackagesPage() {
   }, [allRows, search, productFilter]);
 
   const isLoading = packagesQ.isLoading || productsQ.isLoading || plansQ.isLoading;
+  const isError = packagesQ.isError;
+  const refetch = packagesQ.refetch;
 
   return (
     <>
       <PageHeader
         title="Packages"
         description="Pre-configured product bundles at combined pricing (BRD §9). Funnel is always included."
+        breadcrumbs={[
+          { label: 'Dashboard', href: '/' },
+          { label: 'Packages' },
+        ]}
         actions={
           <Button
             onClick={() =>
@@ -148,18 +154,9 @@ export default function PackagesPage() {
             }
             isLoading={isLoading}
             isEmpty={filteredRows.length === 0}
-            emptyState={
-              <EmptyState
-                variant="inline"
-                icon={<LayoutGrid className="h-6 w-6" />}
-                title="No packages found"
-                description={
-                  search || productFilter !== 'all'
-                    ? 'No packages match your current filters.'
-                    : 'Package bundles will appear here once Product configures them.'
-                }
-              />
-            }
+            isError={isError}
+            errorState={<TableError entity="packages" onRetry={refetch} />}
+            emptyState={<TableEmpty entity="packages" filtered={search !== '' || productFilter !== 'all'} onRetry={refetch} />}
           >
             {filteredRows.map((pkg) => {
               const individualSum = pkg.productIds.reduce(

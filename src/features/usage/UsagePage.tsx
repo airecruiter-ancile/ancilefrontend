@@ -2,6 +2,7 @@ import { RefreshCcw } from 'lucide-react';
 import { useMemo } from 'react';
 
 import { DataTable } from '@/components/DataTable';
+import { TableEmpty, TableError } from '@/components/TableStates';
 import { PageHeader } from '@/components/PageHeader';
 import { StatCard } from '@/components/StatCard';
 import { Badge } from '@/components/ui/badge';
@@ -33,7 +34,7 @@ function usageStatus(pct: number | null): {
 }
 
 export default function UsagePage() {
-  const { data, isLoading, refetch } = useGetUsageRowsQuery();
+  const { data, isLoading, isError, refetch } = useGetUsageRowsQuery();
   const rows = useMemo(() => data ?? [], [data]);
 
   const stats = useMemo(() => {
@@ -51,6 +52,10 @@ export default function UsagePage() {
       <PageHeader
         title="Usage & entitlements"
         description="Consolidated consumption vs plan-defined limits. ATS is the source of usage events; BM aggregates."
+        breadcrumbs={[
+          { label: 'Dashboard', href: '/' },
+          { label: 'Usage & Entitlements' },
+        ]}
         actions={
           <Button variant="outline" onClick={() => refetch()}>
             <RefreshCcw className="h-4 w-4" />
@@ -96,6 +101,9 @@ export default function UsagePage() {
             }
             isLoading={isLoading}
             isEmpty={rows.length === 0}
+            isError={isError}
+            errorState={<TableError entity="usage" onRetry={refetch} />}
+            emptyState={<TableEmpty entity="usage rows" onRetry={refetch} />}
           >
             {rows.map((row) => {
               const pct = computePct(row);

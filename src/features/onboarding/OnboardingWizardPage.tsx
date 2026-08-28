@@ -356,6 +356,10 @@ export default function OnboardingWizardPage() {
       <PageHeader
         title="Onboard new client"
         description="Internal 8-step client onboarding wizard. All BM data is committed on activation; nothing is written to ATS or Funnel until you finish."
+        breadcrumbs={[
+          { label: 'Dashboard', href: '/' },
+          { label: 'Onboarding Wizard' },
+        ]}
       />
 
       <Card>

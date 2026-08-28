@@ -1,8 +1,16 @@
 import { FileText, Plus, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useParams } from 'react-router-dom';
 
 import { EmptyState } from '@/components/EmptyState';
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from '@/components/ui/breadcrumb';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -209,13 +217,21 @@ export default function ClientDetailPage() {
     <AddSubscriptionDialog clientId={client.id} open={addSubOpen} onOpenChange={setAddSubOpen} />
     <div className="space-y-5">
       {/* ---- Breadcrumb ---- */}
-      <nav className="flex items-center gap-1.5 breadcrumb-text">
-        <Link to="/clients" className="hover:text-foreground transition-colors">
-          Customers
-        </Link>
-        <span aria-hidden>›</span>
-        <span className="text-foreground font-medium">{client.name}</span>
-      </nav>
+      <Breadcrumb>
+        <BreadcrumbList>
+          <BreadcrumbItem>
+            <BreadcrumbLink href="/">Dashboard</BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbSeparator />
+          <BreadcrumbItem>
+            <BreadcrumbLink href="/clients">Customers</BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbSeparator />
+          <BreadcrumbItem>
+            <BreadcrumbPage>{client.name}</BreadcrumbPage>
+          </BreadcrumbItem>
+        </BreadcrumbList>
+      </Breadcrumb>
 
       {/* ---- Title row: name + meta (left) | action buttons (right) ---- */}
       <div className="flex flex-wrap items-start justify-between gap-4">

@@ -16,6 +16,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '@/components/ui/accordion';
+import {
   useCreateProductMutation,
   useGetDataRequirementsQuery,
   useGetFeaturesQuery,
@@ -32,7 +38,7 @@ const schema = z.object({
 type Values = z.infer<typeof schema>;
 
 const selectClass =
-  'h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring';
+  'h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring';
 
 interface Props {
   open: boolean;
@@ -115,95 +121,127 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
+      <DialogContent className="flex h-[90vh] flex-col overflow-hidden sm:max-w-md">
+        <DialogHeader className="shrink-0">
           <DialogTitle>{isEdit ? 'Edit Product' : 'Register Product'}</DialogTitle>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="prod-name">
-              Product Name <span className="text-destructive">*</span>
-            </Label>
-            <Input id="prod-name" placeholder="e.g. AI Recruiter" {...register('name')} />
-            {errors.name && (
-              <p className="text-xs font-medium text-destructive">{errors.name.message}</p>
-            )}
-            {!isEdit && (
-              <p className="text-xs text-muted-foreground">
-                A product code and key will be auto-generated from the name.
-              </p>
-            )}
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="prod-desc">Description</Label>
-            <Textarea
-              id="prod-desc"
-              rows={3}
-              placeholder="Brief product description"
-              {...register('description')}
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="prod-status">Status</Label>
-            <select id="prod-status" className={selectClass} {...register('status')}>
-              <option value="ACTIVE">Active</option>
-              <option value="INACTIVE">Inactive</option>
-            </select>
-          </div>
-
-          {/* Features list — edit mode only, read-only */}
-          {isEdit && (
-            <div className="space-y-2">
-              <Label className="text-muted-foreground">Features</Label>
-              {featuresQ.isLoading ? (
-                <p className="text-xs text-muted-foreground">Loading…</p>
-              ) : features.length === 0 ? (
-                <p className="text-xs text-muted-foreground">No features defined for this product.</p>
-              ) : (
-                <div className="rounded-md border divide-y max-h-[180px] overflow-y-auto">
-                  {features.map((f) => (
-                    <div key={f.id} className="px-3 py-2">
-                      <p className="text-sm font-medium">{f.name}</p>
-                      {f.description && (
-                        <p className="text-xs text-muted-foreground">{f.description}</p>
-                      )}
-                    </div>
-                  ))}
-                </div>
+        <form onSubmit={handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col">
+          {/* scrollable body */}
+          <div className="min-h-0 flex-1 overflow-y-auto space-y-4 py-2 pr-1">
+            <div className="space-y-1.5">
+              <Label htmlFor="prod-name">
+                Product Name <span className="text-destructive">*</span>
+              </Label>
+              <Input id="prod-name" placeholder="e.g. AI Recruiter" {...register('name')} />
+              {errors.name && (
+                <p className="text-xs font-medium text-destructive">{errors.name.message}</p>
+              )}
+              {!isEdit && (
+                <p className="text-xs text-muted-foreground">
+                  A product code and key will be auto-generated from the name.
+                </p>
               )}
             </div>
-          )}
 
-          {/* Data Requirements — edit mode only, read-only */}
-          {isEdit && (
-            <div className="space-y-2">
-              <Label className="text-muted-foreground">Data Requirements</Label>
-              {dataReqsQ.isLoading ? (
-                <p className="text-xs text-muted-foreground">Loading…</p>
-              ) : dataReqs.length === 0 ? (
-                <p className="text-xs text-muted-foreground">No data requirements defined for this product.</p>
-              ) : (
-                <div className="rounded-md border divide-y max-h-[180px] overflow-y-auto">
-                  {dataReqs.map((d) => (
-                    <div key={d.id} className="px-3 py-2">
-                      {d.code && (
-                        <p className="text-xs text-muted-foreground font-mono">{d.code}</p>
-                      )}
-                      <p className="text-sm font-medium">{d.name}</p>
-                      {d.description && (
-                        <p className="text-xs text-muted-foreground">{d.description}</p>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
+            <div className="space-y-1.5">
+              <Label htmlFor="prod-desc">Description</Label>
+              <Textarea
+                id="prod-desc"
+                rows={3}
+                placeholder="Brief product description"
+                {...register('description')}
+              />
             </div>
-          )}
 
-          <DialogFooter>
+            <div className="space-y-1.5">
+              <Label htmlFor="prod-status">Status</Label>
+              <select id="prod-status" className={selectClass} {...register('status')}>
+                <option value="ACTIVE">Active</option>
+                <option value="INACTIVE">Inactive</option>
+              </select>
+            </div>
+
+            {/* Features + Data Requirements — edit mode, two collapsible card sections */}
+            {isEdit && (
+              <div className="space-y-3">
+                {/* Features */}
+                <div className="overflow-hidden rounded-md border">
+                  <Accordion type="single" collapsible defaultValue="features">
+                    <AccordionItem value="features" className="border-none">
+                      <AccordionTrigger className="bg-muted/50 px-3 py-2.5 text-sm font-semibold hover:bg-muted/70">
+                        <span className="flex items-center gap-2">
+                          Features
+                          {!featuresQ.isLoading && features.length > 0 && (
+                            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                              {features.length}
+                            </span>
+                          )}
+                        </span>
+                      </AccordionTrigger>
+                      <AccordionContent className="p-0">
+                        {featuresQ.isLoading ? (
+                          <p className="px-3 py-3 text-xs text-muted-foreground">Loading…</p>
+                        ) : features.length === 0 ? (
+                          <p className="px-3 py-3 text-xs text-muted-foreground">No features defined for this product.</p>
+                        ) : (
+                          <div className="max-h-[150px] divide-y overflow-y-auto">
+                            {features.map((f) => (
+                              <div key={f.id} className="px-3 py-2.5">
+                                <p className="text-sm font-medium">{f.name}</p>
+                                {f.description && (
+                                  <p className="mt-0.5 text-xs text-muted-foreground">{f.description}</p>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </AccordionContent>
+                    </AccordionItem>
+                  </Accordion>
+                </div>
+
+                {/* Data Requirements */}
+                <div className="overflow-hidden rounded-md border">
+                  <Accordion type="single" collapsible defaultValue="data-requirements">
+                    <AccordionItem value="data-requirements" className="border-none">
+                      <AccordionTrigger className="bg-muted/50 px-3 py-2.5 text-sm font-semibold hover:bg-muted/70">
+                        <span className="flex items-center gap-2">
+                          Data Requirements
+                          {!dataReqsQ.isLoading && dataReqs.length > 0 && (
+                            <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                              {dataReqs.length}
+                            </span>
+                          )}
+                        </span>
+                      </AccordionTrigger>
+                      <AccordionContent className="p-0">
+                        {dataReqsQ.isLoading ? (
+                          <p className="px-3 py-3 text-xs text-muted-foreground">Loading…</p>
+                        ) : dataReqs.length === 0 ? (
+                          <p className="px-3 py-3 text-xs text-muted-foreground">No data requirements defined for this product.</p>
+                        ) : (
+                          <div className="max-h-[150px] divide-y overflow-y-auto">
+                            {dataReqs.map((d) => (
+                              <div key={d.id} className="px-3 py-2.5">
+                                <p className="text-sm font-medium">{d.name}</p>
+                                {d.description && (
+                                  <p className="mt-0.5 text-xs text-muted-foreground">{d.description}</p>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </AccordionContent>
+                    </AccordionItem>
+                  </Accordion>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* footer — always visible */}
+          <DialogFooter className="shrink-0 border-t pt-4">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>

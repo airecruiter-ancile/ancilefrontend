@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
+import { TableEmpty, TableError } from '@/components/TableStates';
 import { PageHeader } from '@/components/PageHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -26,13 +27,13 @@ import type { Product } from '@/types/domain';
 
 export default function ProductsPage() {
   const navigate = useNavigate();
-  const productsQ = useGetProductsQuery();
+  const { data: productsData, isLoading: productsIsLoading, isError: productsIsError, refetch: productsRefetch } = useGetProductsQuery();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editProduct, setEditProduct] = useState<Product | undefined>(undefined);
   const [detailProduct, setDetailProduct] = useState<Product | null>(null);
   const [search, setSearch] = useState('');
 
-  const filteredProducts = (productsQ.data ?? []).filter((p) => {
+  const filteredProducts = (productsData ?? []).filter((p) => {
     if (!search.trim()) return true;
     const q = search.toLowerCase();
     return (
@@ -57,10 +58,14 @@ export default function ProductsPage() {
       <PageHeader
         title="Products"
         description="Register and manage products. Each product receives a unique Key and Secret on registration."
+        breadcrumbs={[
+          { label: 'Dashboard', href: '/' },
+          { label: 'Products' },
+        ]}
         actions={
           <Button onClick={handleAdd}>
             <Plus className="mr-2 h-4 w-4" aria-hidden />
-            Register product
+            Add Product
           </Button>
         }
       />
@@ -91,8 +96,11 @@ export default function ProductsPage() {
                 <TableHead className="text-center">Actions</TableHead>
               </TableRow>
             }
-            isLoading={productsQ.isLoading}
+            isLoading={productsIsLoading}
             isEmpty={filteredProducts.length === 0}
+            isError={productsIsError}
+            errorState={<TableError entity="products" onRetry={productsRefetch} />}
+            emptyState={<TableEmpty entity="products" filtered={search.trim() !== ''} onRetry={productsRefetch} />}
           >
             {filteredProducts.map((product) => (
               <TableRow key={product.id}>

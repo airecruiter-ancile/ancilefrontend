@@ -288,6 +288,7 @@ export interface ClientUser {
   activatedAt?: string;
   createdBy: string;
   funnelAccess: FunnelChannel;
+  isPrimary?: boolean;
 }
 
 // ------------------------------------------------------------ Notifications (in-app log + trigger config)

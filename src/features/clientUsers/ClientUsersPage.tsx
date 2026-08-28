@@ -1,10 +1,11 @@
-import { Plus, UserRound } from 'lucide-react';
+import { Plus, ShieldCheck, ShieldMinus, Star, Undo2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
-import { EmptyState } from '@/components/EmptyState';
 import { FilterBar } from '@/components/FilterBar';
+import { PageHeader } from '@/components/PageHeader';
+import { TableEmpty, TableError } from '@/components/TableStates';
 import { Badge, type BadgeProps } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -20,6 +21,12 @@ import {
   TableHead,
   TableRow,
 } from '@/components/ui/table';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { selectSession } from '@/features/auth/authSlice';
 import { AddClientUserDialog } from '@/features/clients/AddClientUserDialog';
 import { useGetClientsQuery } from '@/features/clients/api';
@@ -109,42 +116,25 @@ export default function ClientUsersPage() {
     </TableRow>
   );
 
-  const errorState = (
-    <EmptyState
-      variant="inline"
-      title="Couldn't load users"
-      action={
-        <Button variant="outline" onClick={() => usersQ.refetch()}>
-          Retry
-        </Button>
-      }
-    />
-  );
-
-  const emptyState = (
-    <EmptyState
-      variant="inline"
-      icon={<UserRound className="h-6 w-6" />}
-      title="No users match those filters"
-      description="Try a different combination of status and customer."
-    />
-  );
 
   return (
     <>
       <AddClientUserDialog defaultClientId="" open={addUserOpen} onOpenChange={setAddUserOpen} />
 
-      {/* Page header */}
-      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="page-title">Client Users</h1>
-          <p className="mt-1 page-desc">All Funnel users across all customers</p>
-        </div>
-        <Button onClick={() => setAddUserOpen(true)}>
-          <Plus className="h-4 w-4" />
-          Add User
-        </Button>
-      </div>
+      <PageHeader
+        title="Client Users"
+        description="All Funnel users across all customers"
+        breadcrumbs={[
+          { label: 'Dashboard', href: '/' },
+          { label: 'Client Users' },
+        ]}
+        actions={
+          <Button onClick={() => setAddUserOpen(true)}>
+            <Plus className="h-4 w-4" />
+            Add User
+          </Button>
+        }
+      />
 
       {/* Filter card */}
       <Card className="mb-4">
@@ -197,9 +187,9 @@ export default function ClientUsersPage() {
             header={tableHeader}
             isLoading={usersQ.isLoading}
             isError={usersQ.isError}
-            errorState={errorState}
+            errorState={<TableError entity="users" onRetry={usersQ.refetch} />}
             isEmpty={rows.length === 0}
-            emptyState={emptyState}
+            emptyState={<TableEmpty entity="users" filtered={search.length > 0 || status !== 'all' || clientId !== 'all'} onRetry={usersQ.refetch} />}
           >
             {rows.map((u) => {
               const s = STATUS_LABEL[u.status];
@@ -208,7 +198,19 @@ export default function ClientUsersPage() {
                 <TableRow key={u.id}>
                   {/* User */}
                   <TableCell>
-                    <div className="font-semibold text-foreground">{u.fullName}</div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="font-semibold text-foreground">{u.fullName}</span>
+                      {u.isPrimary && (
+                        <TooltipProvider delayDuration={300}>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                            </TooltipTrigger>
+                            <TooltipContent>Primary contact</TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
+                      )}
+                    </div>
                     <div className="text-xs text-muted-foreground">{u.email}</div>
                   </TableCell>
 
@@ -233,37 +235,63 @@ export default function ClientUsersPage() {
 
                   {/* Actions */}
                   <TableCell className="text-right">
-                    <div className="flex items-center justify-end gap-1.5">
+                    <div className="flex items-center justify-end gap-1">
                       {u.status === 'invited' && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={resending}
-                          onClick={() => handleResend(u)}
-                        >
-                          Resend
-                        </Button>
+                        <TooltipProvider delayDuration={300}>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-8 w-8"
+                                disabled={resending}
+                                onClick={() => handleResend(u)}
+                              >
+                                <Undo2 className="h-4 w-4" />
+                                <span className="sr-only">Resend invitation</span>
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>Resend invitation</TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
                       )}
                       {(u.status === 'active' || u.status === 'invited') && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={deactivating}
-                          className="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
-                          onClick={() => handleDeactivate(u)}
-                        >
-                          Deactivate
-                        </Button>
+                        <TooltipProvider delayDuration={300}>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-8 w-8 text-red-600 hover:bg-red-50 hover:text-red-700"
+                                disabled={deactivating}
+                                onClick={() => handleDeactivate(u)}
+                              >
+                                <ShieldMinus className="h-4 w-4" />
+                                <span className="sr-only">Deactivate</span>
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>Deactivate</TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
                       )}
                       {u.status === 'inactive' && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={reactivating}
-                          onClick={() => handleReactivate(u)}
-                        >
-                          Reactivate
-                        </Button>
+                        <TooltipProvider delayDuration={300}>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-8 w-8 text-green-600 hover:bg-green-50 hover:text-green-700"
+                                disabled={reactivating}
+                                onClick={() => handleReactivate(u)}
+                              >
+                                <ShieldCheck className="h-4 w-4" />
+                                <span className="sr-only">Reactivate</span>
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>Reactivate</TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
                       )}
                     </div>
                   </TableCell>

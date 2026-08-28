@@ -49,6 +49,10 @@ export default function BillingPage() {
       <PageHeader
         title="Billing &amp; Stripe"
         description="Recurring billing, invoice history, refunds, and Stripe webhook health."
+        breadcrumbs={[
+          { label: 'Dashboard', href: '/' },
+          { label: 'Billing & Payments' },
+        ]}
       />
 
       <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

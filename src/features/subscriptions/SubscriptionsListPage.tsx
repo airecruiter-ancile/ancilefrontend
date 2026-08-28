@@ -1,11 +1,10 @@
-import { RefreshCcw } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { DataTable } from '@/components/DataTable';
-import { EmptyState } from '@/components/EmptyState';
 import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
+import { TableEmpty, TableError } from '@/components/TableStates';
 import { StatCard } from '@/components/StatCard';
 import { SubscriptionStatusBadge } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
@@ -78,33 +77,16 @@ export default function SubscriptionsListPage() {
     </TableRow>
   );
 
-  const errorEmptyState = (
-    <EmptyState
-      variant="inline"
-      title="Couldn't load subscriptions"
-      description="Something went wrong fetching the subscription list."
-      action={
-        <Button variant="outline" onClick={() => refetch()}>
-          Retry
-        </Button>
-      }
-    />
-  );
-
-  const noResultsEmptyState = (
-    <EmptyState
-      variant="inline"
-      icon={<RefreshCcw className="h-6 w-6" />}
-      title="No subscriptions in this view"
-      description="Try a different filter, or check back later."
-    />
-  );
 
   return (
     <>
       <PageHeader
         title="Subscriptions"
         description="Recurring commercial commitments, lifecycle status, billing cycles and entitlements."
+        breadcrumbs={[
+          { label: 'Dashboard', href: '/' },
+          { label: 'Subscriptions' },
+        ]}
       />
 
       <div className="mb-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -184,9 +166,9 @@ export default function SubscriptionsListPage() {
             header={tableHeader}
             isLoading={isLoading}
             isError={isError}
-            errorState={errorEmptyState}
+            errorState={<TableError entity="subscriptions" onRetry={refetch} />}
             isEmpty={filtered.length === 0}
-            emptyState={noResultsEmptyState}
+            emptyState={<TableEmpty entity="subscriptions" filtered={search.length > 0 || statusFilter !== 'all' || cycle !== 'all'} onRetry={refetch} />}
           >
             {filtered.map((s) => (
               <TableRow key={s.id}>

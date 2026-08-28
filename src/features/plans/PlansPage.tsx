@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
+import { TableEmpty, TableError } from '@/components/TableStates';
 import { PageHeader } from '@/components/PageHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -35,7 +36,7 @@ type ProductFilter = ProductId | 'all';
 type StatusFilter = 'all' | 'active' | 'inactive' | 'archived';
 
 export default function PlansPage() {
-  const plansQ = useGetAllPlansQuery();
+  const { data: plansData, isLoading: plansIsLoading, isError: plansIsError, refetch: plansRefetch } = useGetAllPlansQuery();
   const productsQ = useGetProductsQuery();
   const [productFilter, setProductFilter] = useState<ProductFilter>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
@@ -53,12 +54,12 @@ export default function PlansPage() {
   }, [productsQ.data]);
 
   const filteredPlans = useMemo(() => {
-    return (plansQ.data ?? []).filter((p) => {
+    return (plansData ?? []).filter((p) => {
       if (productFilter !== 'all' && p.productId !== productFilter) return false;
       if (statusFilter !== 'all' && p.status !== statusFilter) return false;
       return true;
     });
-  }, [plansQ.data, productFilter, statusFilter]);
+  }, [plansData, productFilter, statusFilter]);
 
   const handleAddPlan = () => {
     setEditingPlan(null);
@@ -78,12 +79,16 @@ export default function PlansPage() {
   return (
     <>
       <PageHeader
-        title="Plans & Pricing"
+        title="Packages"
         description="Configure commercial plans with pricing and usage entitlements. Every plan attaches to exactly one product."
+        breadcrumbs={[
+          { label: 'Dashboard', href: '/' },
+          { label: 'Packages' },
+        ]}
         actions={
           <Button onClick={handleAddPlan}>
             <Plus className="mr-2 h-4 w-4" aria-hidden />
-            Add plan
+            Add Package
           </Button>
         }
       />
@@ -149,8 +154,11 @@ export default function PlansPage() {
                 <TableHead className="text-center">Actions</TableHead>
               </TableRow>
             }
-            isLoading={plansQ.isLoading}
+            isLoading={plansIsLoading}
             isEmpty={filteredPlans.length === 0}
+            isError={plansIsError}
+            errorState={<TableError entity="plans" onRetry={plansRefetch} />}
+            emptyState={<TableEmpty entity="plans" filtered={productFilter !== 'all' || statusFilter !== 'all'} onRetry={plansRefetch} />}
           >
             {filteredPlans.map((plan) => (
               <TableRow key={plan.id}>

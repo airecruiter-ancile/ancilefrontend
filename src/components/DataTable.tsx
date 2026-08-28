@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-import { EmptyState } from '@/components/EmptyState';
+import { TableEmpty, TableError } from '@/components/TableStates';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
@@ -63,13 +63,7 @@ export function DataTable({
         <TableBody>
           <TableRow className="hover:bg-transparent">
             <TableCell colSpan={100}>
-              {errorState ?? (
-                <EmptyState
-                  variant="inline"
-                  title="Couldn't load data"
-                  description="Something went wrong fetching the list."
-                />
-              )}
+              {errorState ?? <TableError entity="data" />}
             </TableCell>
           </TableRow>
         </TableBody>
@@ -81,13 +75,7 @@ export function DataTable({
         <TableBody>
           <TableRow className="hover:bg-transparent">
             <TableCell colSpan={100}>
-              {emptyState ?? (
-                <EmptyState
-                  variant="inline"
-                  title="No results"
-                  description="No items match your current filters."
-                />
-              )}
+              {emptyState ?? <TableEmpty entity="results" />}
             </TableCell>
           </TableRow>
         </TableBody>

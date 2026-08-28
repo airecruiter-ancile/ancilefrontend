@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
+import { TableEmpty, TableError } from '@/components/TableStates';
 import { PageHeader } from '@/components/PageHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -57,10 +58,10 @@ export default function StaffPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<StaffUser | null>(null);
 
-  const staffQ = useGetStaffQuery({ status, department, search });
+  const { data: staffData, isLoading: staffIsLoading, isError: staffIsError, refetch: staffRefetch } = useGetStaffQuery({ status, department, search });
   const [setStatusMutation] = useSetStaffStatusMutation();
 
-  const rows = useMemo(() => staffQ.data ?? [], [staffQ.data]);
+  const rows = useMemo(() => staffData ?? [], [staffData]);
 
   const handleAdd = () => {
     setEditing(null);
@@ -123,10 +124,14 @@ export default function StaffPage() {
       <PageHeader
         title="Internal Staff"
         description="Manage Ancile BM users and their access. Sign-in is delegated to Microsoft Entra ID via SSO."
+        breadcrumbs={[
+          { label: 'Dashboard', href: '/' },
+          { label: 'Internal Staff' },
+        ]}
         actions={
           <Button onClick={handleAdd}>
             <Plus className="mr-2 h-4 w-4" aria-hidden />
-            Add staff member
+            Add Internal Staff
           </Button>
         }
       />
@@ -197,8 +202,11 @@ export default function StaffPage() {
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             }
-            isLoading={staffQ.isLoading}
+            isLoading={staffIsLoading}
             isEmpty={rows.length === 0}
+            isError={staffIsError}
+            errorState={<TableError entity="staff members" onRetry={staffRefetch} />}
+            emptyState={<TableEmpty entity="staff members" filtered={search.trim() !== '' || status !== 'all' || department !== 'all'} onRetry={staffRefetch} />}
           >
             {rows.map((s) => (
               <TableRow key={s.id}>

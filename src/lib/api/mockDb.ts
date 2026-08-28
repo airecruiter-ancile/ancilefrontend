@@ -857,6 +857,7 @@ export const clientUsers: ClientUser[] = [
     activatedAt: '2026-08-01T11:10:00Z',
     createdBy: 'System (Onboarding)',
     funnelAccess: 'both',
+    isPrimary: true,
   },
   {
     id: 'CU-1002',
@@ -892,6 +893,7 @@ export const clientUsers: ClientUser[] = [
     activatedAt: '2026-08-21T08:40:00Z',
     createdBy: 'System (Onboarding)',
     funnelAccess: 'both',
+    isPrimary: true,
   },
   {
     id: 'CU-1005',
@@ -904,6 +906,7 @@ export const clientUsers: ClientUser[] = [
     activatedAt: '2026-07-16T09:20:00Z',
     createdBy: 'System (Onboarding)',
     funnelAccess: 'none',
+    isPrimary: true,
   },
   {
     id: 'CU-1006',
@@ -916,6 +919,7 @@ export const clientUsers: ClientUser[] = [
     activatedAt: '2026-08-05T11:00:00Z',
     createdBy: 'System (Onboarding)',
     funnelAccess: 'web',
+    isPrimary: true,
   },
   {
     id: 'CU-1007',
@@ -928,6 +932,7 @@ export const clientUsers: ClientUser[] = [
     activatedAt: '2026-07-12T15:41:00Z',
     createdBy: 'System (Onboarding)',
     funnelAccess: 'both',
+    isPrimary: true,
   },
 ];
 

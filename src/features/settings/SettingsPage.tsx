@@ -86,6 +86,10 @@ export default function SettingsPage() {
         <PageHeader
           title="System Settings"
           description="Platform configuration and integrations."
+          breadcrumbs={[
+            { label: 'Dashboard', href: '/' },
+            { label: 'Settings' },
+          ]}
         />
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {Array.from({ length: 4 }).map((_, i) => (
@@ -103,6 +107,10 @@ export default function SettingsPage() {
       <PageHeader
         title="System Settings"
         description="Platform configuration and integrations."
+        breadcrumbs={[
+          { label: 'Dashboard', href: '/' },
+          { label: 'Settings' },
+        ]}
       />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
 import { PageHeader } from '@/components/PageHeader';
+import { TableEmpty, TableError } from '@/components/TableStates';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -32,6 +33,7 @@ export default function RolesPage() {
   const dispatch = useAppDispatch();
   const session = useAppSelector(selectSession);
   const rolesQ = useGetRolesQuery();
+  const { isError, refetch } = rolesQ;
   const [deleteRole] = useDeleteRoleMutation();
   const [createOpen, setCreateOpen] = useState(false);
   const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null);
@@ -94,10 +96,14 @@ export default function RolesPage() {
       <PageHeader
         title="Roles & Permissions"
         description="Dynamic role-based access control — module and action level. System roles are read-only; create custom roles for anything else."
+        breadcrumbs={[
+          { label: 'Dashboard', href: '/' },
+          { label: 'Roles & Permissions' },
+        ]}
         actions={
           <Button onClick={() => setCreateOpen(true)}>
             <Plus className="mr-2 h-4 w-4" aria-hidden />
-            Create role
+            Create Role
           </Button>
         }
       />
@@ -120,6 +126,9 @@ export default function RolesPage() {
               }
               isLoading={rolesQ.isLoading}
               isEmpty={roles.length === 0}
+              isError={isError}
+              errorState={<TableError entity="roles" onRetry={refetch} />}
+              emptyState={<TableEmpty entity="roles" onRetry={refetch} />}
               wrapperClassName="max-h-[520px]"
             >
               {roles.map((r) => (

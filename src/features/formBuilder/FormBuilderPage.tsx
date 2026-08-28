@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { useAppDispatch } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
 import { PageHeader } from '@/components/PageHeader';
+import { TableEmpty, TableError } from '@/components/TableStates';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -29,6 +30,7 @@ import { toastPushed } from '@/features/ui/toastSlice';
 export default function FormBuilderPage() {
   const dispatch = useAppDispatch();
   const formsQ = useGetFormTemplatesQuery();
+  const { isError, refetch } = formsQ;
   const [setStatus] = useSetFormStatusMutation();
   const [newFormOpen, setNewFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -94,10 +96,14 @@ export default function FormBuilderPage() {
       <PageHeader
         title="Form Builder"
         description="Design product-specific onboarding forms for clients. Published forms are versioned — publishing bumps the minor version."
+        breadcrumbs={[
+          { label: 'Dashboard', href: '/' },
+          { label: 'Form Builder' },
+        ]}
         actions={
           <Button onClick={() => setNewFormOpen(true)}>
             <Plus className="mr-2 h-4 w-4" aria-hidden />
-            New form
+            Add Form
           </Button>
         }
       />
@@ -121,7 +127,10 @@ export default function FormBuilderPage() {
               }
               isLoading={formsQ.isLoading}
               loadingRows={3}
+              isError={isError}
+              errorState={<TableError entity="form templates" onRetry={refetch} />}
               isEmpty={forms.length === 0}
+              emptyState={<TableEmpty entity="form templates" onRetry={refetch} />}
               wrapperClassName="max-h-[calc(100vh-22rem)]"
             >
               {forms.map((f) => (
