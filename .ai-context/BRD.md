@@ -44,6 +44,32 @@ Format per SDD §7: `BRD-NNN: <title>` · Raised by · Business need · Sponsor 
 **Decided:** Three initial products. Plans define price + billing cycle + usage limits per product. Packages bundle two or more products. Funnel is always bundled — never separately purchasable.
 **Notes:** BRD §9.
 
+**Frontend implementation (v0.6.x — 2026-08-28):**
+- UI terminology: the Plans page is labelled **"Packages"** throughout (breadcrumb, page title, button labels, dialog title). The domain entity is still `Plan` internally; UI-facing label is Package.
+- **Create/Edit Package dialog** fields: Package Name · Product Name (multi-select with per-product feature checkboxes) · Description · Billing Cycle Options (`monthly | annual | both`) · Currency (USD, read-only) · Monthly Price (USD) · Annual Price (USD) · Metric Name · Limit per Month · Overage Policy · Status.
+- Overage policy enum: `notify_80_block_100` | `notify_only` | `allow_overage` | `block_at_limit`.
+- Status values — **create**: `ACTIVE | INACTIVE`; **edit**: `ACTIVE | INACTIVE | ARCHIVED`.
+- On create, frontend fans out: one `POST /products/{backendId}/plans` per (selected product × billing cycle). Multiple products + "both" billing = up to N×2 plan records per form submit.
+- Feature selection is per-product; feature checkboxes auto-clear when a product row is removed or replaced.
+- Products page button label: **"Add Product"**. Plans (Packages) page button: **"Add Package"**.
+
+**Backend API contract (required — packages not yet real HTTP):**
+
+| Method | URL | Purpose |
+|---|---|---|
+| `GET` | `/packages` | List packages (supports `search`, `include_inactive`, `page`, `limit`) |
+| `POST` | `/packages` | Create package (returns 201 + full Package object) |
+| `PATCH` | `/packages/:id` | Update package metadata or status |
+| `DELETE` | `/packages/:id` | Soft delete preferred; hard delete returns 409 if FK constraint violated |
+
+Package response shape must include `activeSubscriptions: number` so the UI can show "In Use" guards.
+
+`DELETE` hard-delete: catch Postgres FK error `23503` (subscription references package) → return `409 Conflict` with message: _"Cannot delete package because it is currently assigned to active subscriptions. Deactivate it instead."_
+
+Plans (real HTTP today — `GET /products/plans`, `POST /products/{id}/plans`, `PATCH /products/{id}/plans/{planId}`) are already integrated against the backend. Packages (`GET /packages`) are still mocked client-side; the backend module scaffold (`src/modules/packages/`) is in place pending Prisma migration and service implementation.
+
+**Backend cross-references:** Full API spec → `ancilebackend/.ai-context/specs/packages-api.spec.md`. Backend implementation notes → `ancilebackend/.ai-context/BRD.md` (BRD-008). Frontend-derived OpenAPI contract → `.ai-context/specs/packages-api.swagger.yaml` (this repo).
+
 ### BRD-007: Usage tracking against plan entitlements
 **Raised by:** Ops · **Sponsor:** Head of Ops · **Priority:** Medium
 **Business need:** No consolidated view of client consumption vs plan limits. Ops can't proactively warn clients before they hit ceilings; Renewal can't see who's growing.
@@ -62,6 +88,14 @@ Format per SDD §7: `BRD-NNN: <title>` · Raised by · Business need · Sponsor 
 **Business need:** Client users need Funnel access without giving them BM access. Invitations must be centrally trackable.
 **Decided:** BM Admin creates client user records → email invitation (time-limited activation token) → user activates via Funnel → status updated in both systems. Client-side additional user creation happens in Funnel directly; BM stores the Funnel User ID for cross-reference. Clients themselves never access BM.
 **Notes:** BRD §13.
+
+**Frontend implementation (v0.6.x — 2026-08-28):**
+- `isPrimary: boolean` flag on `ClientUser` domain type. Primary contacts shown with a filled amber star icon (tooltip: "Primary contact") inline with the user name.
+- Row actions are icon buttons with tooltips (no text labels): `ShieldMinus` = Deactivate (red tint) · `Undo2` = Resend invitation · `ShieldCheck` = Reactivate (green tint).
+- User cell: name (+ primary star) on first line; email on second line.
+- Backend must expose `isPrimary` on the client user response and accept it on create/update.
+
+**Backend cross-reference:** Implementation note → `ancilebackend/.ai-context/BRD.md` (BRD-012). Backend must add `isPrimary Boolean @default(false)` to the `ClientUser` Prisma model.
 
 ### BRD-010: Notifications (email-only in Phase 1)
 **Raised by:** Ops · **Sponsor:** Head of Ops · **Priority:** Medium

@@ -1,0 +1,579 @@
+openapi: 3.0.3
+info:
+  title: Ancile BM — Packages API
+  description: |
+    Frontend-derived API contract for the Package management feature (BRD-006 §9).
+    This file is the authoritative frontend-side contract. The backend (ancilebackend)
+    must keep its Swagger in sync with every change here.
+    Last updated: 2026-08-28
+  version: 0.6.1
+
+servers:
+  - url: /api/v1
+    description: BM Backend
+
+tags:
+  - name: Packages
+    description: Commercial package catalogue (BRD-006)
+  - name: Plans
+    description: Per-product pricing plans (BRD-006)
+
+paths:
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # PACKAGES
+  # ─────────────────────────────────────────────────────────────────────────
+
+  /packages:
+    get:
+      tags: [Packages]
+      summary: List all packages
+      description: |
+        Returns the full package catalogue. All filtering is currently done
+        client-side, but the endpoint must support these params for future
+        server-side filtering.
+      parameters:
+        - name: search
+          in: query
+          schema: { type: string }
+          description: Free-text search on package name
+        - name: include_inactive
+          in: query
+          schema: { type: boolean, default: false }
+          description: When true, includes INACTIVE and ARCHIVED packages
+        - name: page
+          in: query
+          schema: { type: integer, default: 1 }
+        - name: limit
+          in: query
+          schema: { type: integer, default: 50 }
+      responses:
+        '200':
+          description: Paginated package list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackageListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+    post:
+      tags: [Packages]
+      summary: Create a new package
+      description: |
+        Creates a package and (internally) the associated plan records.
+        The frontend form fans out one POST /products/{id}/plans per
+        (product × billingCycle) combination — the backend may either
+        accept this fan-out or provide a single aggregated endpoint.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePackageRequest'
+      responses:
+        '201':
+          description: Package created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Package'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /packages/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+
+    patch:
+      tags: [Packages]
+      summary: Update a package
+      description: |
+        Updates package metadata or status. All fields are optional.
+        Updating status to ARCHIVED prevents new subscriptions but does
+        not affect existing ones.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePackageRequest'
+      responses:
+        '200':
+          description: Updated package
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Package'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    delete:
+      tags: [Packages]
+      summary: Deactivate or delete a package
+      description: |
+        **Preferred action: soft delete** (sets status = INACTIVE / deleted_at).
+
+        Hard delete: checked against active subscription FK.
+        If subscriptions reference this package, returns 409 Conflict.
+        Postgres FK error 23503 must be caught and mapped to 409.
+      parameters:
+        - name: hard
+          in: query
+          schema: { type: boolean, default: false }
+          description: If true, attempt hard delete; returns 409 if FK constraint violated
+      responses:
+        '200':
+          description: Package deactivated or deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message: { type: string, example: "Package deactivated" }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Cannot delete — active subscriptions reference this package
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  error:
+                    type: string
+                    example: "Cannot delete package because it is currently assigned to active subscriptions. Deactivate it instead."
+
+  # ─────────────────────────────────────────────────────────────────────────
+  # PLANS (already implemented — documented here for completeness)
+  # ─────────────────────────────────────────────────────────────────────────
+
+  /products/plans:
+    get:
+      tags: [Plans]
+      summary: List all plans across all products
+      description: Returns a flat list or paginated envelope of all plans.
+      responses:
+        '200':
+          description: Plan list
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/PlanListResponse'
+                  - type: array
+                    items:
+                      $ref: '#/components/schemas/BackendPlanWithProduct'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /products/{productId}/plans:
+    parameters:
+      - name: productId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+        description: Backend product UUID
+
+    get:
+      tags: [Plans]
+      summary: List plans for a specific product
+      responses:
+        '200':
+          description: Plans for product
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: array
+                    items:
+                      $ref: '#/components/schemas/BackendPlan'
+                  - $ref: '#/components/schemas/PlanPageResult'
+
+    post:
+      tags: [Plans]
+      summary: Create a plan for a product
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePlanRequest'
+      responses:
+        '201':
+          description: Plan created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackendPlan'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /products/{productId}/plans/{planId}:
+    parameters:
+      - name: productId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: planId
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+
+    patch:
+      tags: [Plans]
+      summary: Update a plan
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePlanRequest'
+      responses:
+        '200':
+          description: Updated plan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BackendPlan'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+# ─────────────────────────────────────────────────────────────────────────────
+# COMPONENTS
+# ─────────────────────────────────────────────────────────────────────────────
+
+components:
+
+  schemas:
+
+    # ── Package ───────────────────────────────────────────────────────────
+
+    Package:
+      type: object
+      required: [id, name, productIds, monthlyPrice, status, activeSubscriptions]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: "AI Starter Bundle"
+        description:
+          type: string
+          nullable: true
+        productIds:
+          type: array
+          items: { type: string, format: uuid }
+          description: Backend product UUIDs included in this package
+        monthlyPrice:
+          type: number
+          format: float
+        annualPrice:
+          type: number
+          format: float
+          nullable: true
+        status:
+          type: string
+          enum: [ACTIVE, INACTIVE, ARCHIVED]
+        activeSubscriptions:
+          type: integer
+          description: Count of active subscriptions currently on this package. Used by UI to block deletion.
+        featureIds:
+          type: array
+          items: { type: string, format: uuid }
+        metricName:
+          type: string
+          nullable: true
+          example: ai_recruitment_credits
+        limitPerMonth:
+          type: integer
+          nullable: true
+        overagePolicy:
+          type: string
+          nullable: true
+          enum: [notify_80_block_100, notify_only, allow_overage, block_at_limit]
+        createdAt:
+          type: string
+          format: date-time
+
+    PackageListResponse:
+      type: object
+      required: [data, total, page, limit, totalPages]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Package'
+        total: { type: integer }
+        page: { type: integer }
+        limit: { type: integer }
+        totalPages: { type: integer }
+
+    CreatePackageRequest:
+      type: object
+      required: [name, productIds, billingCycle]
+      properties:
+        name:
+          type: string
+          minLength: 2
+        productIds:
+          type: array
+          items: { type: string, format: uuid }
+          minItems: 1
+        description:
+          type: string
+        billingCycle:
+          type: string
+          enum: [MONTHLY, ANNUAL, BOTH]
+        monthlyPrice:
+          type: number
+          minimum: 0
+          description: Required when billingCycle is MONTHLY or BOTH
+        annualPrice:
+          type: number
+          minimum: 0
+          description: Required when billingCycle is ANNUAL or BOTH
+        metricName:
+          type: string
+        limitPerMonth:
+          type: integer
+          minimum: 0
+        overagePolicy:
+          type: string
+          enum: [notify_80_block_100, notify_only, allow_overage, block_at_limit]
+        featureIds:
+          type: array
+          items: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [ACTIVE, INACTIVE]
+          default: ACTIVE
+
+    UpdatePackageRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+        description:
+          type: string
+        monthlyPrice:
+          type: number
+          minimum: 0
+        annualPrice:
+          type: number
+          minimum: 0
+        metricName:
+          type: string
+        limitPerMonth:
+          type: integer
+          minimum: 0
+        overagePolicy:
+          type: string
+          enum: [notify_80_block_100, notify_only, allow_overage, block_at_limit]
+        featureIds:
+          type: array
+          items: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [ACTIVE, INACTIVE, ARCHIVED]
+
+    # ── Plans ─────────────────────────────────────────────────────────────
+
+    BackendPlan:
+      type: object
+      required: [id, planId, productId, name, planType, price, status]
+      properties:
+        id:
+          type: string
+          format: uuid
+        planId:
+          type: integer
+          description: SERIAL surrogate key
+        productId:
+          type: integer
+          description: Numeric FK to product
+        name:
+          type: string
+        description:
+          type: string
+          nullable: true
+        planType:
+          type: string
+          enum: [monthly, annual]
+        price:
+          oneOf:
+            - type: string
+            - type: number
+        usageLimits:
+          type: object
+          nullable: true
+          additionalProperties: true
+          description: |
+            Keys read by frontend: limitPerMonth (number), limit (number),
+            max (number), usageLimit (number), metric (string), overagePolicy (string)
+        status:
+          type: string
+          enum: [ACTIVE, INACTIVE, ARCHIVED]
+        planFeatures:
+          type: array
+          items:
+            type: object
+            properties:
+              feature:
+                type: object
+                properties:
+                  id: { type: string, format: uuid }
+                  name: { type: string }
+                  description: { type: string, nullable: true }
+
+    BackendPlanWithProduct:
+      allOf:
+        - $ref: '#/components/schemas/BackendPlan'
+        - type: object
+          required: [product]
+          properties:
+            product:
+              type: object
+              required: [id]
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                  description: Backend product UUID
+
+    PlanPageResult:
+      type: object
+      required: [data, total, page, limit, totalPages]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/BackendPlan' }
+        total: { type: integer }
+        page: { type: integer }
+        limit: { type: integer }
+        totalPages: { type: integer }
+
+    PlanListResponse:
+      type: object
+      required: [data, total, page, limit, totalPages]
+      properties:
+        data:
+          type: array
+          items: { $ref: '#/components/schemas/BackendPlanWithProduct' }
+        total: { type: integer }
+        page: { type: integer }
+        limit: { type: integer }
+        totalPages: { type: integer }
+
+    CreatePlanRequest:
+      type: object
+      required: [name, planType, price]
+      properties:
+        name:
+          type: string
+          minLength: 2
+        planType:
+          type: string
+          enum: [MONTHLY, ANNUAL]
+        price:
+          type: number
+          minimum: 0
+        description:
+          type: string
+        metricName:
+          type: string
+        limitPerMonth:
+          type: integer
+          minimum: 0
+        overagePolicy:
+          type: string
+          enum: [notify_80_block_100, notify_only, allow_overage, block_at_limit]
+        featureIds:
+          type: array
+          items: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [ACTIVE, INACTIVE]
+          default: ACTIVE
+
+    UpdatePlanRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 2
+        description:
+          type: string
+        price:
+          type: number
+          minimum: 0
+        metricName:
+          type: string
+        limitPerMonth:
+          type: integer
+          minimum: 0
+        overagePolicy:
+          type: string
+          enum: [notify_80_block_100, notify_only, allow_overage, block_at_limit]
+        featureIds:
+          type: array
+          items: { type: string, format: uuid }
+        status:
+          type: string
+          enum: [ACTIVE, INACTIVE, ARCHIVED]
+
+  # ── Shared responses ──────────────────────────────────────────────────
+
+  responses:
+    Unauthorized:
+      description: Session missing or expired — frontend redirects to /login
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message: { type: string, example: Unauthorized }
+
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message: { type: string, example: "Package not found" }
+
+    ValidationError:
+      description: Request body failed validation
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message: { type: string }
+              errors:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    field: { type: string }
+                    message: { type: string }
