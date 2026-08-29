@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 
 import { useAppSelector } from '@/app/hooks';
 import { Sidebar } from '@/app/layout/Sidebar';
@@ -18,6 +18,7 @@ import { cn } from '@/lib/utils';
  */
 export function AppShell() {
   const collapsed = useAppSelector(selectSidebarCollapsed);
+  const location = useLocation();
 
   return (
     <div className="h-screen overflow-hidden bg-background">
@@ -26,7 +27,7 @@ export function AppShell() {
         <TopBar />
         <div className="flex-1 min-h-0 overflow-hidden">
           <main className="h-full mx-auto max-w-[1600px] p-4 md:p-6 overflow-y-auto scrollbar-hide">
-            <ErrorBoundary>
+            <ErrorBoundary key={location.key}>
               <Suspense fallback={<RouteFallback />}>
                 <Outlet />
               </Suspense>

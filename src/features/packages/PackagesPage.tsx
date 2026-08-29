@@ -32,27 +32,31 @@ import { formatCurrency } from '@/lib/format';
 
 export default function PackagesPage() {
   const dispatch = useAppDispatch();
-  const packagesQ = useGetPackagesQuery();
+  const packagesQ = useGetPackagesQuery({});
   const productsQ = useGetProductsQuery();
   const plansQ = useGetAllPlansQuery();
   const subsQ = useGetSubscriptionsQuery();
   const [search, setSearch] = useState('');
   const [productFilter, setProductFilter] = useState('all');
 
-  const productName = useMemo(() => {
+  // Map backend UUID → product name
+  const productNameByUuid = useMemo(() => {
     const map = new Map<string, string>();
-    (productsQ.data ?? []).forEach((p) => map.set(p.id, p.name));
+    (productsQ.data ?? []).forEach((p) => map.set(p.backendId, p.name));
     return map;
   }, [productsQ.data]);
 
-  const cheapestMonthlyPerProduct = useMemo(() => {
+  // Cheapest monthly plan price per frontend ProductId
+  const cheapestMonthlyByFrontendId = useMemo(() => {
     const map = new Map<string, number>();
-    (plansQ.data ?? []).filter((p) => p.planType === 'monthly').forEach((plan) => {
-      const cur = map.get(plan.productId);
-      if (cur === undefined || plan.price < cur) {
-        map.set(plan.productId, plan.price);
-      }
-    });
+    (plansQ.data ?? [])
+      .filter((p) => p.planType === 'monthly')
+      .forEach((plan) => {
+        const cur = map.get(plan.productId);
+        if (cur === undefined || plan.price < cur) {
+          map.set(plan.productId, plan.price);
+        }
+      });
     return map;
   }, [plansQ.data]);
 
@@ -69,10 +73,12 @@ export default function PackagesPage() {
 
   const filteredRows = useMemo(() => {
     return allRows.filter((pkg) => {
-      if (search.trim()) {
-        if (!pkg.name.toLowerCase().includes(search.toLowerCase())) return false;
+      if (search.trim() && !pkg.name.toLowerCase().includes(search.toLowerCase())) {
+        return false;
       }
-      if (productFilter !== 'all' && !pkg.productIds.includes(productFilter as import('@/types/domain').ProductId)) return false;
+      if (productFilter !== 'all' && !pkg.products.some((pp) => pp.productId === productFilter)) {
+        return false;
+      }
       return true;
     });
   }, [allRows, search, productFilter]);
@@ -96,8 +102,7 @@ export default function PackagesPage() {
               dispatch(
                 toastPushed({
                   variant: 'info',
-                  message:
-                    'Create-package flow lands with the pricing-catalogue admin spec.',
+                  message: 'Create-package flow lands with the pricing-catalogue admin spec.',
                 }),
               )
             }
@@ -126,7 +131,7 @@ export default function PackagesPage() {
                   <SelectContent>
                     <SelectItem value="all">All products</SelectItem>
                     {(productsQ.data ?? []).map((p) => (
-                      <SelectItem key={p.id} value={p.id}>
+                      <SelectItem key={p.backendId} value={p.backendId}>
                         {p.name}
                       </SelectItem>
                     ))}
@@ -156,42 +161,46 @@ export default function PackagesPage() {
             isEmpty={filteredRows.length === 0}
             isError={isError}
             errorState={<TableError entity="packages" onRetry={refetch} />}
-            emptyState={<TableEmpty entity="packages" filtered={search !== '' || productFilter !== 'all'} onRetry={refetch} />}
+            emptyState={
+              <TableEmpty
+                entity="packages"
+                filtered={search !== '' || productFilter !== 'all'}
+                onRetry={refetch}
+              />
+            }
           >
             {filteredRows.map((pkg) => {
-              const individualSum = pkg.productIds.reduce(
-                (sum, id) => sum + (cheapestMonthlyPerProduct.get(id) ?? 0),
-                0,
-              );
-              const monthlySavings = individualSum - pkg.monthlyPrice;
-              const annualPrice = pkg.monthlyPrice * 12;
-              const subscriberCount =
-                subscribersByPackageName.get(pkg.name) ?? 0;
+              // Sum cheapest monthly plan price for each product in this package
+              const individualSum = pkg.products.reduce((sum, pp) => {
+                const product = productsQ.data?.find((p) => p.backendId === pp.productId);
+                const price = product ? cheapestMonthlyByFrontendId.get(product.id) : undefined;
+                return sum + (price ?? 0);
+              }, 0);
+
+              const monthlySavings = pkg.monthlyPrice > 0 ? individualSum - pkg.monthlyPrice : 0;
+              const annualPrice = pkg.annualPrice ?? (pkg.monthlyPrice > 0 ? pkg.monthlyPrice * 12 : null);
+              const subscriberCount = subscribersByPackageName.get(pkg.name) ?? 0;
 
               return (
                 <TableRow key={pkg.id}>
                   <TableCell>
-                    <div className="font-medium text-foreground">
-                      {pkg.name}
-                    </div>
-                    <div className="text-xs text-muted-foreground">
-                      {pkg.id}
-                    </div>
+                    <div className="font-medium text-foreground">{pkg.name}</div>
+                    <div className="text-xs text-muted-foreground">{pkg.id}</div>
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-wrap gap-1.5">
-                      {pkg.productIds.map((pid) => (
-                        <Badge key={pid} variant="info">
-                          {productName.get(pid) ?? pid}
+                      {pkg.products.map((pp) => (
+                        <Badge key={pp.productId} variant="info">
+                          {productNameByUuid.get(pp.productId) ?? pp.productId}
                         </Badge>
                       ))}
                     </div>
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {formatCurrency(pkg.monthlyPrice)}
+                    {pkg.monthlyPrice > 0 ? formatCurrency(pkg.monthlyPrice) : '—'}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {formatCurrency(annualPrice)}
+                    {annualPrice !== null && annualPrice > 0 ? formatCurrency(annualPrice) : '—'}
                   </TableCell>
                   <TableCell className="text-right">
                     {monthlySavings > 0 ? (
@@ -202,9 +211,7 @@ export default function PackagesPage() {
                       <span className="text-muted-foreground">—</span>
                     )}
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">
-                    {subscriberCount}
-                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{subscriberCount}</TableCell>
                 </TableRow>
               );
             })}

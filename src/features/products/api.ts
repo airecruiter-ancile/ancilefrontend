@@ -1,6 +1,5 @@
 import { baseApi } from '@/lib/api/baseApi';
-import { packages } from '@/lib/api/mockDb';
-import type { DataRequirement, Feature, Package, Plan, Product, ProductId } from '@/types/domain';
+import type { DataRequirement, Feature, Package, PackageProduct, Plan, Product, ProductId } from '@/types/domain';
 
 // ---- Backend response shapes -----------------------------------------------
 
@@ -61,6 +60,34 @@ interface BackendDataRequirement {
   code: string | null;
   name: string;
   description: string | null;
+}
+
+interface BackendPackageProduct {
+  productId: string;
+  featureIds: string[];
+}
+
+interface BackendPackage {
+  id: string;
+  name: string;
+  description: string | null;
+  products: BackendPackageProduct[];
+  monthlyPrice: number;
+  annualPrice: number | null;
+  status: 'ACTIVE' | 'INACTIVE' | 'ARCHIVED';
+  activeSubscriptions: number;
+  metricName: string | null;
+  limitPerMonth: number | null;
+  overagePolicy: string | null;
+  createdAt: string;
+}
+
+interface BackendPackageListResponse {
+  data: BackendPackage[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
 }
 
 // ---- ID mapping -------------------------------------------------------------
@@ -158,6 +185,27 @@ function toFrontendDataRequirement(d: BackendDataRequirement): DataRequirement {
   };
 }
 
+function toFrontendPackage(p: BackendPackage): Package {
+  const products: PackageProduct[] = (p.products ?? []).map((pp) => ({
+    productId: pp.productId,
+    featureIds: pp.featureIds ?? [],
+  }));
+  return {
+    id: p.id,
+    name: p.name,
+    description: p.description,
+    products,
+    monthlyPrice: p.monthlyPrice ?? 0,
+    annualPrice: p.annualPrice,
+    status: p.status === 'ACTIVE' ? 'active' : p.status === 'ARCHIVED' ? 'archived' : 'inactive',
+    activeSubscriptions: p.activeSubscriptions ?? 0,
+    metricName: p.metricName,
+    limitPerMonth: p.limitPerMonth,
+    overagePolicy: p.overagePolicy,
+    createdAt: p.createdAt,
+  };
+}
+
 // ---- Mutation arg types -----------------------------------------------------
 
 export interface CreateProductArgs {
@@ -224,6 +272,47 @@ export interface UpdateFeatureArgs {
   featureId: string;
   name?: string;
   description?: string;
+}
+
+export interface PackageProductArg {
+  productId: string;
+  featureIds: string[];
+}
+
+export interface GetPackagesArgs {
+  search?: string;
+  include_inactive?: boolean;
+}
+
+export interface CreatePackageArgs {
+  name: string;
+  products: PackageProductArg[];
+  billingCycle: 'MONTHLY' | 'ANNUAL' | 'BOTH';
+  monthlyPrice?: number;
+  annualPrice?: number;
+  description?: string;
+  metricName?: string;
+  limitPerMonth?: number;
+  overagePolicy?: string;
+  status?: 'ACTIVE' | 'INACTIVE';
+}
+
+export interface UpdatePackageArgs {
+  id: string;
+  name?: string;
+  description?: string;
+  monthlyPrice?: number;
+  annualPrice?: number;
+  metricName?: string;
+  limitPerMonth?: number;
+  overagePolicy?: string;
+  products?: PackageProductArg[];
+  status?: 'ACTIVE' | 'INACTIVE' | 'ARCHIVED';
+}
+
+export interface DeletePackageArgs {
+  id: string;
+  hard?: boolean;
 }
 
 // ---- API slice --------------------------------------------------------------
@@ -365,9 +454,71 @@ const productsApi = baseApi.injectEndpoints({
       invalidatesTags: [{ type: 'Plan', id: 'LIST' }],
     }),
 
-    getPackages: build.query<Package[], void>({
-      queryFn: () => Promise.resolve({ data: packages }),
+    getPackages: build.query<Package[], GetPackagesArgs>({
+      query: (args) => ({
+        url: 'packages',
+        params: {
+          page: 1,
+          limit: 50,
+          ...(args.search ? { search: args.search } : {}),
+          ...(args.include_inactive ? { include_inactive: true } : {}),
+        },
+      }),
+      transformResponse: (raw: BackendPackageListResponse | BackendPackage[]) => {
+        const list = Array.isArray(raw) ? raw : raw.data;
+        return list.map(toFrontendPackage);
+      },
       providesTags: [{ type: 'Package', id: 'LIST' }],
+    }),
+
+    createPackage: build.mutation<Package, CreatePackageArgs>({
+      query: (body) => ({
+        url: 'packages',
+        method: 'POST',
+        body: {
+          name: body.name,
+          products: body.products,
+          billingCycle: body.billingCycle,
+          ...(body.monthlyPrice !== undefined && { monthlyPrice: body.monthlyPrice }),
+          ...(body.annualPrice !== undefined && { annualPrice: body.annualPrice }),
+          ...(body.description && { description: body.description }),
+          ...(body.metricName && { metricName: body.metricName }),
+          ...(body.limitPerMonth !== undefined && { limitPerMonth: body.limitPerMonth }),
+          ...(body.overagePolicy && { overagePolicy: body.overagePolicy }),
+          ...(body.status !== undefined && { status: body.status }),
+        },
+      }),
+      transformResponse: (raw: BackendPackage) => toFrontendPackage(raw),
+      invalidatesTags: [{ type: 'Package', id: 'LIST' }],
+    }),
+
+    updatePackage: build.mutation<Package, UpdatePackageArgs>({
+      query: ({ id, ...body }) => ({
+        url: `packages/${id}`,
+        method: 'PATCH',
+        body: {
+          ...(body.name !== undefined && { name: body.name }),
+          ...(body.description !== undefined && { description: body.description }),
+          ...(body.monthlyPrice !== undefined && { monthlyPrice: body.monthlyPrice }),
+          ...(body.annualPrice !== undefined && { annualPrice: body.annualPrice }),
+          ...(body.metricName !== undefined && { metricName: body.metricName }),
+          ...(body.limitPerMonth !== undefined && { limitPerMonth: body.limitPerMonth }),
+          ...(body.overagePolicy !== undefined && { overagePolicy: body.overagePolicy }),
+          ...(body.products !== undefined && { products: body.products }),
+          ...(body.status !== undefined && { status: body.status }),
+        },
+      }),
+      transformResponse: (raw: BackendPackage) => toFrontendPackage(raw),
+      invalidatesTags: [{ type: 'Package', id: 'LIST' }],
+    }),
+
+    deletePackage: build.mutation<{ message: string }, DeletePackageArgs>({
+      query: ({ id, hard }) => ({
+        url: `packages/${id}`,
+        method: 'DELETE',
+        params: hard ? { hard: 'true' } : {},
+      }),
+      invalidatesTags: [{ type: 'Package', id: 'LIST' }],
     }),
 
     getFeatures: build.query<Feature[], number>({
@@ -452,6 +603,9 @@ export const {
   useCreatePlanMutation,
   useUpdatePlanMutation,
   useGetPackagesQuery,
+  useCreatePackageMutation,
+  useUpdatePackageMutation,
+  useDeletePackageMutation,
   useGetFeaturesQuery,
   useGetFeaturesForProductsQuery,
   useGetDataRequirementsQuery,

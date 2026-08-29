@@ -112,11 +112,26 @@ export interface Plan {
   status: 'active' | 'inactive' | 'archived';
 }
 
+export type PackageStatus = 'active' | 'inactive' | 'archived';
+
+export interface PackageProduct {
+  productId: string;   // backend UUID
+  featureIds: string[];
+}
+
 export interface Package {
   id: string;
   name: string;
-  productIds: ProductId[];
-  monthlyPrice: number;
+  description: string | null;
+  products: PackageProduct[];
+  monthlyPrice: number;       // 0 if not applicable
+  annualPrice: number | null;
+  status: PackageStatus;
+  activeSubscriptions: number;
+  metricName: string | null;
+  limitPerMonth: number | null;
+  overagePolicy: string | null;
+  createdAt: string;
 }
 
 // ------------------------------------------------------------ Subscription
