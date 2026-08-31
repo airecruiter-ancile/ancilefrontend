@@ -22,9 +22,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { useCreateFormTemplateMutation } from '@/features/formBuilder/api';
+import { useCreateFormTemplateMutation, useDeleteFieldMutation } from '@/features/formBuilder/api';
 import { useGetProductsQuery } from '@/features/products/api';
 import { toastPushed } from '@/features/ui/toastSlice';
+import type { FormTemplate } from '@/types/domain';
 
 const schema = z.object({
   name: z.string().min(3, 'Form name is required'),
@@ -35,7 +36,7 @@ type Values = z.infer<typeof schema>;
 interface NewFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onCreated?: (formId: string) => void;
+  onCreated?: (form: FormTemplate) => void;
 }
 
 export function NewFormDialog({
@@ -46,6 +47,7 @@ export function NewFormDialog({
   const dispatch = useAppDispatch();
   const productsQ = useGetProductsQuery();
   const [createForm, { isLoading }] = useCreateFormTemplateMutation();
+  const [deleteField] = useDeleteFieldMutation();
 
   const products = productsQ.data ?? [];
   const defaultProductId = products[0]?.id ?? '';
@@ -76,13 +78,28 @@ export function NewFormDialog({
         name: values.name,
         productId: product.backendId,
       }).unwrap();
+
+      // Best-effort: strip any fields the backend pre-seeded.
+      // FormBuilderPage enforces an empty canvas regardless via newFormId override.
+      if (created.fields.length > 0) {
+        try {
+          await Promise.all(
+            created.fields.map((f) =>
+              deleteField({ formId: created.id, fieldId: f.id }).unwrap(),
+            ),
+          );
+        } catch {
+          // Ignore — the empty-canvas guarantee is handled on the page level.
+        }
+      }
+
       dispatch(
         toastPushed({
           variant: 'success',
           message: `Form "${created.name}" created — add fields in the editor.`,
         }),
       );
-      onCreated?.(created.id);
+      onCreated?.({ ...created, fields: [] });
       onOpenChange(false);
     } catch {
       dispatch(

@@ -1,5 +1,6 @@
 import { baseApi } from '@/lib/api/baseApi';
 import type {
+  DataRequirement,
   FormField,
   FormFieldType,
   FormTemplate,
@@ -8,6 +9,32 @@ import type {
 } from '@/types/domain';
 
 // --- Backend response shapes -------------------------------------------------
+
+interface BackendDataRequirement {
+  id: string;
+  dataRequirementId: number;
+  productId: number;
+  code: string;
+  name: string;
+  description: string | null;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+}
+
+function toFrontendDataRequirement(d: BackendDataRequirement): DataRequirement {
+  return {
+    id: d.id,
+    dataRequirementId: d.dataRequirementId,
+    productId: d.productId,
+    code: d.code,
+    name: d.name,
+    description: d.description ?? undefined,
+    createdAt: d.createdAt,
+    updatedAt: d.updatedAt,
+    deletedAt: d.deletedAt,
+  };
+}
 
 interface BackendFormField {
   id: string;
@@ -18,6 +45,8 @@ interface BackendFormField {
   required: boolean;
   options: string[];
   fieldOrder: number;
+  dataRequirementId?: number | null;
+  requirementCode?: string | null;
 }
 
 interface BackendFormTemplate {
@@ -25,7 +54,7 @@ interface BackendFormTemplate {
   name: string;
   product: { id: string; name: string; productCode: string };
   version: string;
-  status: FormTemplateStatus;
+  status: string;
   submissionCount: number;
   updatedAt: string;
   fields: BackendFormField[];
@@ -47,6 +76,8 @@ function toFrontendField(f: BackendFormField): FormField {
     helpText: f.helpText ?? undefined,
     required: f.required,
     options: f.options.length > 0 ? f.options : undefined,
+    dataRequirementId: f.dataRequirementId ?? undefined,
+    requirementCode: f.requirementCode ?? undefined,
   };
 }
 
@@ -57,11 +88,24 @@ function toFrontendTemplate(t: BackendFormTemplate): FormTemplate {
     productId: PRODUCT_CODE_TO_ID[t.product.productCode] ?? ('ai-recruitment' as ProductId),
     productName: t.product.name,
     version: t.version,
-    status: t.status,
-    fields: t.fields.map(toFrontendField),
+    status: t.status.toLowerCase() as FormTemplateStatus,
+    fields: [...t.fields]
+      .sort((a, b) => a.fieldOrder - b.fieldOrder)
+      .map(toFrontendField),
     submissionCount: t.submissionCount,
     updatedAt: t.updatedAt,
   };
+}
+
+// --- Stats response ----------------------------------------------------------
+
+export interface FormTemplateStats {
+  total: number;
+  published: number;
+  draft: number;
+  archived: number;
+  totalSubmissions: number;
+  mostUsedForm: { id: string; name: string } | null;
 }
 
 // --- Arg types ---------------------------------------------------------------
@@ -74,6 +118,12 @@ interface CreateFormArgs {
 interface AddFieldArgs {
   formId: string;
   type: FormFieldType;
+  label?: string;
+  placeholder?: string;
+  helpText?: string;
+  required?: boolean;
+  dataRequirementId?: number;
+  requirementCode?: string;
 }
 
 interface UpdateFieldArgs {
@@ -108,6 +158,11 @@ const formBuilderApi = baseApi.injectEndpoints({
           : [{ type: 'FormTemplate' as const, id: 'LIST' }],
     }),
 
+    getFormTemplateStats: build.query<FormTemplateStats, void>({
+      query: () => 'form-templates/stats',
+      providesTags: [{ type: 'FormTemplate' as const, id: 'LIST' }],
+    }),
+
     getFormTemplate: build.query<FormTemplate | null, string>({
       query: (id) => `form-templates/${id}`,
       transformResponse: (raw: BackendFormTemplate) => toFrontendTemplate(raw),
@@ -125,10 +180,18 @@ const formBuilderApi = baseApi.injectEndpoints({
     }),
 
     addField: build.mutation<FormTemplate, AddFieldArgs>({
-      query: ({ formId, type }) => ({
+      query: ({ formId, type, label, placeholder, helpText, required, dataRequirementId, requirementCode }) => ({
         url: `form-templates/${formId}/fields`,
         method: 'POST',
-        body: { type },
+        body: {
+          type,
+          ...(label !== undefined && { label }),
+          ...(placeholder !== undefined && { placeholder }),
+          ...(helpText !== undefined && { helpText }),
+          ...(required !== undefined && { required }),
+          ...(dataRequirementId !== undefined && { dataRequirementId }),
+          ...(requirementCode !== undefined && { requirementCode }),
+        },
       }),
       transformResponse: (raw: BackendFormTemplate) => toFrontendTemplate(raw),
       invalidatesTags: (_r, _e, arg) => [
@@ -145,6 +208,19 @@ const formBuilderApi = baseApi.injectEndpoints({
       }),
       transformResponse: (raw: BackendFormTemplate) => toFrontendTemplate(raw),
       invalidatesTags: (_r, _e, arg) => [{ type: 'FormTemplate', id: arg.formId }],
+      onQueryStarted: async ({ formId }, { dispatch, queryFulfilled }) => {
+        try {
+          const { data: updatedForm } = await queryFulfilled;
+          dispatch(
+            formBuilderApi.util.updateQueryData('getFormTemplates', undefined, (draft) => {
+              const idx = draft.findIndex((f) => f.id === formId);
+              if (idx !== -1) draft[idx] = updatedForm;
+            }),
+          );
+        } catch {
+          // invalidatesTags refetch acts as fallback
+        }
+      },
     }),
 
     deleteField: build.mutation<FormTemplate, DeleteFieldArgs>({
@@ -160,7 +236,7 @@ const formBuilderApi = baseApi.injectEndpoints({
       query: ({ formId, status }) => ({
         url: `form-templates/${formId}/status`,
         method: 'PATCH',
-        body: { status },
+        body: { status: status.toUpperCase() },
       }),
       transformResponse: (raw: BackendFormTemplate) => toFrontendTemplate(raw),
       invalidatesTags: (_r, _e, arg) => [
@@ -168,15 +244,25 @@ const formBuilderApi = baseApi.injectEndpoints({
         { type: 'FormTemplate', id: 'LIST' },
       ],
     }),
+
+    getProductDataRequirements: build.query<DataRequirement[], string>({
+      query: (productBackendId) => `products/${productBackendId}/data-requirements`,
+      transformResponse: (raw: BackendDataRequirement[]) => raw.map(toFrontendDataRequirement),
+      providesTags: (_r, _e, productBackendId) => [
+        { type: 'Feature' as const, id: `dr-${productBackendId}` },
+      ],
+    }),
   }),
 });
 
 export const {
   useGetFormTemplatesQuery,
+  useGetFormTemplateStatsQuery,
   useGetFormTemplateQuery,
   useCreateFormTemplateMutation,
   useAddFieldMutation,
   useUpdateFieldMutation,
   useDeleteFieldMutation,
   useSetFormStatusMutation,
+  useGetProductDataRequirementsQuery,
 } = formBuilderApi;

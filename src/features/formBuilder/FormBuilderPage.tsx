@@ -1,5 +1,6 @@
-import { Archive, Pencil, Plus, Send } from 'lucide-react';
+import { Archive, Plus, Rss, SquarePen } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import type { FormTemplate } from '@/types/domain';
 
 import { useAppDispatch } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
@@ -23,6 +24,7 @@ import { FormEditor } from '@/features/formBuilder/FormEditor';
 import { NewFormDialog } from '@/features/formBuilder/NewFormDialog';
 import {
   useGetFormTemplatesQuery,
+  useGetFormTemplateStatsQuery,
   useSetFormStatusMutation,
 } from '@/features/formBuilder/api';
 import { toastPushed } from '@/features/ui/toastSlice';
@@ -34,6 +36,10 @@ export default function FormBuilderPage() {
   const [setStatus] = useSetFormStatusMutation();
   const [newFormOpen, setNewFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [preFilledFormId, setPreFilledFormId] = useState<string | null>(null);
+  // Snapshot of a just-created form with fields: [] — bypasses RTK cache until
+  // the user adds their first field, so backend-seeded fields never appear.
+  const [newFormSnapshot, setNewFormSnapshot] = useState<FormTemplate | null>(null);
 
   const forms = useMemo(() => formsQ.data ?? [], [formsQ.data]);
 
@@ -42,19 +48,19 @@ export default function FormBuilderPage() {
     [forms, editingId],
   );
 
-  const stats = useMemo(() => {
-    const total = forms.length;
-    const published = forms.filter((f) => f.status === 'published').length;
-    const draft = forms.filter((f) => f.status === 'draft').length;
-    const totalSubmissions = forms.reduce(
-      (sum, f) => sum + f.submissionCount,
-      0,
-    );
-    const mostUsed = [...forms].sort(
-      (a, b) => b.submissionCount - a.submissionCount,
-    )[0];
-    return { total, published, draft, totalSubmissions, mostUsed };
-  }, [forms]);
+  // Use the snapshot for newly created/active forms; fall back to live RTK data.
+  // Snapshot is updated after every mutation (add/save/delete) so it is always
+  // at least as fresh as the RTK cache. It is cleared only when the user
+  // switches to a different form.
+  const displayForm = useMemo(() => {
+    if (newFormSnapshot && editingId === newFormSnapshot.id) return newFormSnapshot;
+    return editingForm;
+  }, [newFormSnapshot, editingId, editingForm]);
+
+
+  
+  const statsQ = useGetFormTemplateStatsQuery();
+  const stats = statsQ.data;
 
   const handleArchive = async (formId: string) => {
     try {
@@ -117,12 +123,12 @@ export default function FormBuilderPage() {
             <DataTable
               header={
                 <TableRow>
-                  <TableHead>Form name</TableHead>
-                  <TableHead>Product</TableHead>
-                  <TableHead>Version</TableHead>
-                  <TableHead className="text-right">Fields</TableHead>
-                  <TableHead className="text-center">Status</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
+                  <TableHead className="w-[20%] min-w-[130px]">Form name</TableHead>
+                  <TableHead className="w-[18%] min-w-[110px]">Product</TableHead>
+                  <TableHead className="w-20">Version</TableHead>
+                  <TableHead className="w-16 text-right">Fields</TableHead>
+                  <TableHead className="w-24 text-center">Status</TableHead>
+                  <TableHead className="w-32 pl-6 text-right">Actions</TableHead>
                 </TableRow>
               }
               isLoading={formsQ.isLoading}
@@ -142,7 +148,7 @@ export default function FormBuilderPage() {
                   }
                 >
                   <TableCell className="font-medium">{f.name}</TableCell>
-                  <TableCell className="text-muted-foreground">
+                  <TableCell className="text-muted-foreground whitespace-nowrap">
                     {f.productName}
                   </TableCell>
                   <TableCell className="text-sm">{f.version}</TableCell>
@@ -153,16 +159,16 @@ export default function FormBuilderPage() {
                     <Badge
                       variant={
                         f.status === 'published'
-                          ? 'success'
+                          ? 'info'
                           : f.status === 'draft'
                             ? 'warning'
-                            : 'muted'
+                            : 'success'
                       }
                     >
                       {f.status}
                     </Badge>
                   </TableCell>
-                  <TableCell className="text-right">
+                  <TableCell className="pl-6 text-right">
                     <TooltipProvider delayDuration={300}>
                       <div className="flex items-center justify-end gap-1">
                         <Tooltip>
@@ -171,45 +177,52 @@ export default function FormBuilderPage() {
                               size="icon"
                               variant="ghost"
                               className="h-8 w-8"
-                              onClick={() => setEditingId(f.id)}
+                              onClick={() => {
+                                setEditingId(f.id);
+                                setPreFilledFormId(null);
+                                setNewFormSnapshot(null);
+                              }}
                             >
-                              <Pencil className="h-5 w-5" />
+                              <SquarePen className="h-5 w-5" />
                               <span className="sr-only">Edit</span>
                             </Button>
                           </TooltipTrigger>
                           <TooltipContent>Edit</TooltipContent>
                         </Tooltip>
-                        {f.status === 'draft' ? (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="h-8 w-8"
-                                onClick={() => handlePublish(f.id)}
-                              >
-                                <Send className="h-5 w-5" />
-                                <span className="sr-only">Publish</span>
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>Publish</TooltipContent>
-                          </Tooltip>
-                        ) : f.status === 'published' ? (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="h-8 w-8 text-destructive hover:text-destructive"
-                                onClick={() => handleArchive(f.id)}
-                              >
-                                <Archive className="h-5 w-5" />
-                                <span className="sr-only">Archive</span>
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>Archive</TooltipContent>
-                          </Tooltip>
-                        ) : null}
+                        {f.status !== 'archived' && (
+                          <>
+                            {f.status === 'draft' && (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    size="icon"
+                                    variant="ghost"
+                                    className="h-8 w-8"
+                                    onClick={() => handlePublish(f.id)}
+                                  >
+                                    <Rss className="h-5 w-5" />
+                                    <span className="sr-only">Publish</span>
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>Publish</TooltipContent>
+                              </Tooltip>
+                            )}
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <Button
+                                  size="icon"
+                                  variant="ghost"
+                                  className="h-8 w-8 text-destructive hover:text-destructive"
+                                  onClick={() => handleArchive(f.id)}
+                                >
+                                  <Archive className="h-5 w-5" />
+                                  <span className="sr-only">Archive</span>
+                                </Button>
+                              </TooltipTrigger>
+                              <TooltipContent>Archive</TooltipContent>
+                            </Tooltip>
+                          </>
+                        )}
                       </div>
                     </TooltipProvider>
                   </TableCell>
@@ -224,22 +237,27 @@ export default function FormBuilderPage() {
             <CardTitle>Form statistics</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
-            <Row label="Total forms">{stats.total}</Row>
-            <Row label="Published">{stats.published}</Row>
-            <Row label="Draft">{stats.draft}</Row>
+            <Row label="Total forms">{stats?.total ?? '—'}</Row>
+            <Row label="Published">{stats?.published ?? '—'}</Row>
+            <Row label="Draft">{stats?.draft ?? '—'}</Row>
             <Row label="Total submissions">
-              {stats.totalSubmissions.toLocaleString('en-US')}
+              {stats != null ? stats.totalSubmissions.toLocaleString('en-US') : '—'}
             </Row>
             <Row label="Most used form">
-              {stats.mostUsed?.name ?? '—'}
+              {stats?.mostUsedForm?.name ?? '—'}
             </Row>
           </CardContent>
         </Card>
       </div>
 
-      {editingForm ? (
+      {displayForm ? (
         <section className="mt-4">
-          <FormEditor form={editingForm} />
+          <FormEditor
+            form={displayForm}
+            preFilled={editingId === preFilledFormId}
+            onDismissBanner={() => setPreFilledFormId(null)}
+            onFormUpdated={(updated) => setNewFormSnapshot(updated)}
+          />
         </section>
       ) : (
         <p className="mt-4 rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
@@ -250,7 +268,11 @@ export default function FormBuilderPage() {
       <NewFormDialog
         open={newFormOpen}
         onOpenChange={setNewFormOpen}
-        onCreated={(id) => setEditingId(id)}
+        onCreated={(form) => {
+          setEditingId(form.id);
+          setPreFilledFormId(null);
+          setNewFormSnapshot({ ...form, fields: [] });
+        }}
       />
     </>
   );

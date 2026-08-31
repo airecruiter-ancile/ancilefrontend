@@ -2,6 +2,10 @@
 export default {
   darkMode: ['class'],
   content: ['./index.html', './src/**/*.{ts,tsx}'],
+  safelist: [
+    'bg-yellow-300', 'text-yellow-900',
+    'dark:bg-yellow-700/60', 'dark:text-yellow-100',
+  ],
   theme: {
     container: {
       center: true,

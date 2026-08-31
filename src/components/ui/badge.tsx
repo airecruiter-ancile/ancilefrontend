@@ -17,7 +17,7 @@ const badgeVariants = cva(
         success:
           'border-transparent bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300',
         warning:
-          'border-transparent bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300',
+          'border-transparent bg-yellow-300 text-yellow-900 dark:bg-yellow-700/60 dark:text-yellow-100',
         info: 'border-transparent bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300',
         purple:
           'border-transparent bg-violet-50 text-violet-700 dark:bg-violet-950 dark:text-violet-300',

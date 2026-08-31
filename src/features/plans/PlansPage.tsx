@@ -1,5 +1,5 @@
-import { Pencil, Trash2 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
@@ -51,12 +51,11 @@ function useDebounce<T>(value: T, delay: number): T {
 }
 
 function deriveBillingCycle(pkg: Package): string {
-  const hasMonthly = pkg.monthlyPrice > 0;
-  const hasAnnual = pkg.annualPrice !== null && pkg.annualPrice > 0;
-  if (hasMonthly && hasAnnual) return 'Both';
-  if (hasMonthly) return 'Monthly';
-  if (hasAnnual) return 'Annual';
-  return '—';
+  const parts: string[] = [];
+  if (pkg.weeklyPrice > 0) parts.push('Weekly');
+  if (pkg.monthlyPrice > 0) parts.push('Monthly');
+  if (pkg.annualPrice !== null && pkg.annualPrice > 0) parts.push('Yearly');
+  return parts.length > 0 ? parts.join(' / ') : '—';
 }
 
 export default function PlansPage() {
@@ -123,6 +122,7 @@ export default function PlansPage() {
         ]}
         actions={
           <Button onClick={() => { setEditingPkg(null); setDialogOpen(true); }}>
+            <Plus className="mr-2 h-4 w-4" />
             Create Package
           </Button>
         }
@@ -164,9 +164,10 @@ export default function PlansPage() {
               <TableRow>
                 <TableHead>Name</TableHead>
                 <TableHead>Products</TableHead>
-                <TableHead className="text-center">Billing</TableHead>
-                <TableHead className="text-right">Monthly</TableHead>
-                <TableHead className="text-right">Annual</TableHead>
+                <TableHead className="text-center">Payment Plan</TableHead>
+                <TableHead className="text-center">Weekly</TableHead>
+                <TableHead className="text-center">Monthly</TableHead>
+                <TableHead className="text-center">Yearly</TableHead>
                 <TableHead className="text-center">Status</TableHead>
                 <TableHead>Created</TableHead>
                 <TableHead className="text-center">Actions</TableHead>
@@ -198,11 +199,11 @@ export default function PlansPage() {
                 >
                   <TableCell className="font-medium">{pkg.name}</TableCell>
                   <TableCell>
-                    <div className="flex flex-wrap gap-1">
+                    <div className="flex flex-col gap-1">
                       {productNames.length === 0
                         ? <span className="text-muted-foreground">—</span>
                         : productNames.map((name) => (
-                          <Badge key={name} variant="secondary" className="text-xs font-normal">
+                          <Badge key={name} variant="secondary" className="text-xs font-normal w-fit">
                             {name}
                           </Badge>
                         ))}
@@ -211,10 +212,13 @@ export default function PlansPage() {
                   <TableCell className="text-center text-sm">
                     {deriveBillingCycle(pkg)}
                   </TableCell>
-                  <TableCell className="text-right tabular-nums text-sm">
+                  <TableCell className="text-center tabular-nums text-sm">
+                    {pkg.weeklyPrice > 0 ? `${formatCurrency(pkg.weeklyPrice)}/wk` : '—'}
+                  </TableCell>
+                  <TableCell className="text-center tabular-nums text-sm">
                     {pkg.monthlyPrice > 0 ? `${formatCurrency(pkg.monthlyPrice)}/mo` : '—'}
                   </TableCell>
-                  <TableCell className="text-right tabular-nums text-sm">
+                  <TableCell className="text-center tabular-nums text-sm">
                     {pkg.annualPrice !== null && pkg.annualPrice > 0
                       ? `${formatCurrency(pkg.annualPrice)}/yr`
                       : '—'}
@@ -268,7 +272,7 @@ export default function PlansPage() {
                                 disabled={!canDelete || pkg.status === 'archived'}
                               >
                                 <Trash2 className="h-4 w-4" />
-                                <span className="sr-only">Deactivate</span>
+                                <span className="sr-only">Delete</span>
                               </Button>
                             </span>
                           </TooltipTrigger>
@@ -277,7 +281,7 @@ export default function PlansPage() {
                               ? 'Cannot delete — has active subscriptions'
                               : pkg.status === 'archived'
                               ? 'Already archived'
-                              : 'Deactivate'}
+                              : 'Delete'}
                           </TooltipContent>
                         </Tooltip>
                       </TooltipProvider>
@@ -310,10 +314,10 @@ export default function PlansPage() {
       <Dialog open={!!confirmDelete} onOpenChange={(o) => { if (!o) setConfirmDelete(null); }}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Deactivate package</DialogTitle>
+            <DialogTitle>Delete package</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
-            Are you sure you want to deactivate{' '}
+            Are you sure you want to delete{' '}
             <span className="font-semibold text-foreground">{confirmDelete?.name}</span>?
             This sets the status to Inactive. Existing subscriptions are unaffected.
           </p>
@@ -326,7 +330,7 @@ export default function PlansPage() {
               onClick={handleConfirmDelete}
               disabled={deleteState.isLoading}
             >
-              {deleteState.isLoading ? 'Deactivating…' : 'Deactivate'}
+              {deleteState.isLoading ? 'Deleting…' : 'Delete'}
             </Button>
           </DialogFooter>
         </DialogContent>

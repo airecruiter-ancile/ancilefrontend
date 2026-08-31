@@ -1,5 +1,5 @@
 import { baseApi } from '@/lib/api/baseApi';
-import type { DataRequirement, Feature, Package, PackageProduct, Plan, Product, ProductId } from '@/types/domain';
+import type { ChargeCycle, DataRequirement, Feature, LimitRange, Package, PackageProduct, Plan, Product, ProductId } from '@/types/domain';
 
 // ---- Backend response shapes -----------------------------------------------
 
@@ -57,9 +57,14 @@ interface BackendFeature {
 
 interface BackendDataRequirement {
   id: string;
-  code: string | null;
+  dataRequirementId: number;
+  productId: number;
+  code: string;
   name: string;
   description: string | null;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
 }
 
 interface BackendPackageProduct {
@@ -72,13 +77,17 @@ interface BackendPackage {
   name: string;
   description: string | null;
   products: BackendPackageProduct[];
+  weeklyPrice: number | null;
   monthlyPrice: number;
   annualPrice: number | null;
   status: 'ACTIVE' | 'INACTIVE' | 'ARCHIVED';
   activeSubscriptions: number;
   metricName: string | null;
-  limitPerMonth: number | null;
+  limitMin: number | null;
+  limitMax: number | null;
+  limitRange: string | null;
   overagePolicy: string | null;
+  chargeCycle: string | null;
   createdAt: string;
 }
 
@@ -159,7 +168,8 @@ function toFrontendPlan(p: BackendPlan): Plan {
     usageLimit: extractUsageLimit(limits),
     ...(p.description !== null && p.description !== undefined && { description: p.description }),
     ...(limits && typeof limits['metric'] === 'string' && limits['metric'] ? { metricName: limits['metric'] as string } : {}),
-    ...(limits && typeof limits['limitPerMonth'] === 'number' ? { limitPerMonth: limits['limitPerMonth'] as number } : {}),
+    ...(limits && typeof limits['limitMin'] === 'number' ? { limitMin: limits['limitMin'] as number } : {}),
+    ...(limits && typeof limits['limitMax'] === 'number' ? { limitMax: limits['limitMax'] as number } : {}),
     ...(limits && typeof limits['overagePolicy'] === 'string' && limits['overagePolicy'] ? { overagePolicy: limits['overagePolicy'] as string } : {}),
     ...(p.planFeatures?.length ? { featureIds: p.planFeatures.map((pf) => pf.feature.id) } : {}),
     status: p.status === 'ACTIVE' ? 'active' : p.status === 'ARCHIVED' ? 'archived' : 'inactive',
@@ -179,9 +189,14 @@ function toFrontendFeature(f: BackendFeature): Feature {
 function toFrontendDataRequirement(d: BackendDataRequirement): DataRequirement {
   return {
     id: d.id,
-    code: d.code ?? undefined,
+    dataRequirementId: d.dataRequirementId,
+    productId: d.productId,
+    code: d.code,
     name: d.name,
     description: d.description ?? undefined,
+    createdAt: d.createdAt,
+    updatedAt: d.updatedAt,
+    deletedAt: d.deletedAt,
   };
 }
 
@@ -195,13 +210,17 @@ function toFrontendPackage(p: BackendPackage): Package {
     name: p.name,
     description: p.description,
     products,
+    weeklyPrice: p.weeklyPrice ?? 0,
     monthlyPrice: p.monthlyPrice ?? 0,
     annualPrice: p.annualPrice,
     status: p.status === 'ACTIVE' ? 'active' : p.status === 'ARCHIVED' ? 'archived' : 'inactive',
     activeSubscriptions: p.activeSubscriptions ?? 0,
     metricName: p.metricName,
-    limitPerMonth: p.limitPerMonth,
+    limitMin: p.limitMin,
+    limitMax: p.limitMax,
+    limitRange: (p.limitRange?.toLowerCase() as LimitRange) ?? null,
     overagePolicy: p.overagePolicy,
+    chargeCycle: (p.chargeCycle?.toLowerCase() as ChargeCycle) ?? null,
     createdAt: p.createdAt,
   };
 }
@@ -242,7 +261,8 @@ export interface CreatePlanArgs {
   price: number;
   description?: string;
   metricName?: string;
-  limitPerMonth?: number;
+  limitMin?: number;
+  limitMax?: number;
   overagePolicy?: string;
   featureIds?: string[];
   status?: 'ACTIVE' | 'INACTIVE';
@@ -255,7 +275,8 @@ export interface UpdatePlanArgs {
   description?: string;
   price?: number;
   metricName?: string;
-  limitPerMonth?: number;
+  limitMin?: number;
+  limitMax?: number;
   overagePolicy?: string;
   featureIds?: string[];
   status?: 'ACTIVE' | 'INACTIVE' | 'ARCHIVED';
@@ -284,15 +305,27 @@ export interface GetPackagesArgs {
   include_inactive?: boolean;
 }
 
+export type PaymentPlan =
+  | 'WEEKLY'
+  | 'MONTHLY'
+  | 'YEARLY'
+  | 'WEEKLY_MONTHLY'
+  | 'WEEKLY_YEARLY'
+  | 'MONTHLY_YEARLY';
+
 export interface CreatePackageArgs {
   name: string;
   products: PackageProductArg[];
-  billingCycle: 'MONTHLY' | 'ANNUAL' | 'BOTH';
+  paymentPlan: PaymentPlan;
+  chargeCycle: 'WEEKLY' | 'MONTHLY' | 'YEARLY';
+  weeklyPrice?: number;
   monthlyPrice?: number;
   annualPrice?: number;
   description?: string;
   metricName?: string;
-  limitPerMonth?: number;
+  limitMin?: number;
+  limitMax?: number;
+  limitRange?: 'WEEKLY' | 'MONTHLY' | 'YEARLY';
   overagePolicy?: string;
   status?: 'ACTIVE' | 'INACTIVE';
 }
@@ -301,10 +334,15 @@ export interface UpdatePackageArgs {
   id: string;
   name?: string;
   description?: string;
+  paymentPlan?: PaymentPlan;
+  chargeCycle?: 'WEEKLY' | 'MONTHLY' | 'YEARLY';
+  weeklyPrice?: number;
   monthlyPrice?: number;
   annualPrice?: number;
   metricName?: string;
-  limitPerMonth?: number;
+  limitMin?: number;
+  limitMax?: number;
+  limitRange?: 'WEEKLY' | 'MONTHLY' | 'YEARLY';
   overagePolicy?: string;
   products?: PackageProductArg[];
   status?: 'ACTIVE' | 'INACTIVE' | 'ARCHIVED';
@@ -425,7 +463,8 @@ const productsApi = baseApi.injectEndpoints({
           price: body.price,
           ...(body.description !== undefined && { description: body.description }),
           ...(body.metricName !== undefined && { metricName: body.metricName }),
-          ...(body.limitPerMonth !== undefined && { limitPerMonth: body.limitPerMonth }),
+          ...(body.limitMin !== undefined && { limitMin: body.limitMin }),
+          ...(body.limitMax !== undefined && { limitMax: body.limitMax }),
           ...(body.overagePolicy !== undefined && { overagePolicy: body.overagePolicy }),
           ...(body.featureIds !== undefined && { featureIds: body.featureIds }),
           ...(body.status !== undefined && { status: body.status }),
@@ -444,7 +483,8 @@ const productsApi = baseApi.injectEndpoints({
           ...(body.description !== undefined && { description: body.description }),
           ...(body.price !== undefined && { price: body.price }),
           ...(body.metricName !== undefined && { metricName: body.metricName }),
-          ...(body.limitPerMonth !== undefined && { limitPerMonth: body.limitPerMonth }),
+          ...(body.limitMin !== undefined && { limitMin: body.limitMin }),
+          ...(body.limitMax !== undefined && { limitMax: body.limitMax }),
           ...(body.overagePolicy !== undefined && { overagePolicy: body.overagePolicy }),
           ...(body.featureIds !== undefined && { featureIds: body.featureIds }),
           ...(body.status !== undefined && { status: body.status }),
@@ -478,12 +518,16 @@ const productsApi = baseApi.injectEndpoints({
         body: {
           name: body.name,
           products: body.products,
-          billingCycle: body.billingCycle,
+          paymentPlan: body.paymentPlan,
+          chargeCycle: body.chargeCycle,
+          ...(body.weeklyPrice !== undefined && { weeklyPrice: body.weeklyPrice }),
           ...(body.monthlyPrice !== undefined && { monthlyPrice: body.monthlyPrice }),
           ...(body.annualPrice !== undefined && { annualPrice: body.annualPrice }),
           ...(body.description && { description: body.description }),
           ...(body.metricName && { metricName: body.metricName }),
-          ...(body.limitPerMonth !== undefined && { limitPerMonth: body.limitPerMonth }),
+          ...(body.limitMin !== undefined && { limitMin: body.limitMin }),
+          ...(body.limitMax !== undefined && { limitMax: body.limitMax }),
+          ...(body.limitRange !== undefined && { limitRange: body.limitRange }),
           ...(body.overagePolicy && { overagePolicy: body.overagePolicy }),
           ...(body.status !== undefined && { status: body.status }),
         },
@@ -499,10 +543,15 @@ const productsApi = baseApi.injectEndpoints({
         body: {
           ...(body.name !== undefined && { name: body.name }),
           ...(body.description !== undefined && { description: body.description }),
+          ...(body.paymentPlan !== undefined && { paymentPlan: body.paymentPlan }),
+          ...(body.chargeCycle !== undefined && { chargeCycle: body.chargeCycle }),
+          ...(body.weeklyPrice !== undefined && { weeklyPrice: body.weeklyPrice }),
           ...(body.monthlyPrice !== undefined && { monthlyPrice: body.monthlyPrice }),
           ...(body.annualPrice !== undefined && { annualPrice: body.annualPrice }),
           ...(body.metricName !== undefined && { metricName: body.metricName }),
-          ...(body.limitPerMonth !== undefined && { limitPerMonth: body.limitPerMonth }),
+          ...(body.limitMin !== undefined && { limitMin: body.limitMin }),
+          ...(body.limitMax !== undefined && { limitMax: body.limitMax }),
+          ...(body.limitRange !== undefined && { limitRange: body.limitRange }),
           ...(body.overagePolicy !== undefined && { overagePolicy: body.overagePolicy }),
           ...(body.products !== undefined && { products: body.products }),
           ...(body.status !== undefined && { status: body.status }),
