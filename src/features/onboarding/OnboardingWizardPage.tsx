@@ -13,7 +13,6 @@ import {
   useSubmitOnboardingBillingMutation,
   useSubmitOnboardingFormsMutation,
   useSubmitOnboardingPlanMutation,
-  useSubmitOnboardingProductsMutation,
   useSubmitOnboardingUsersMutation,
 } from './api';
 import { WizardStepper } from './WizardStepper';
@@ -54,7 +53,6 @@ export default function OnboardingWizardPage() {
   const dispatch = useAppDispatch();
 
   const [createCustomer] = useCreateOnboardingCustomerMutation();
-  const [submitProducts] = useSubmitOnboardingProductsMutation();
   const [submitPlan] = useSubmitOnboardingPlanMutation();
   const [submitBilling] = useSubmitOnboardingBillingMutation();
   const [recordPayment] = useRecordOnboardingPaymentMutation();
@@ -173,18 +171,9 @@ export default function OnboardingWizardPage() {
         return (
           <ProductsStep
             initial={draft.products}
-            onSubmit={async (values) => {
+            onSubmit={(values) => {
               setDraft((d) => ({ ...d, products: values }));
-              if (!customerId) {
-                dispatch(toastPushed({ variant: 'destructive', message: 'Customer ID missing — restart the wizard.' }));
-                return;
-              }
-              try {
-                await submitProducts({ customerId, backendProductIds: values.backendProductIds }).unwrap();
-                goNext('products');
-              } catch (err) {
-                dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to save product selection.') }));
-              }
+              goNext('products');
             }}
             onBack={() => goBack('products')}
           />
@@ -195,6 +184,7 @@ export default function OnboardingWizardPage() {
           <PlanStep
             initial={draft.plan}
             productIds={(draft.products?.productIds ?? []) as ProductId[]}
+            backendProductIds={draft.products?.backendProductIds ?? []}
             onSubmit={(values) => {
               setDraft((d) => ({ ...d, plan: { planId: values.planId, planType: values.planType, notes: values.notes } }));
               goNext('plan');
@@ -347,7 +337,6 @@ export default function OnboardingWizardPage() {
     submitBilling,
     submitForms,
     submitPlan,
-    submitProducts,
     submitUsers,
   ]);
 

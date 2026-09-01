@@ -22,7 +22,6 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import {
-  useGetAllPlansQuery,
   useGetPackagesQuery,
   useGetProductsQuery,
 } from '@/features/products/api';
@@ -34,7 +33,6 @@ export default function PackagesPage() {
   const dispatch = useAppDispatch();
   const packagesQ = useGetPackagesQuery({});
   const productsQ = useGetProductsQuery();
-  const plansQ = useGetAllPlansQuery();
   const subsQ = useGetSubscriptionsQuery();
   const [search, setSearch] = useState('');
   const [productFilter, setProductFilter] = useState('all');
@@ -46,19 +44,23 @@ export default function PackagesPage() {
     return map;
   }, [productsQ.data]);
 
-  // Cheapest monthly plan price per frontend ProductId
+  // Cheapest monthly package price per frontend ProductId (derived from packages)
   const cheapestMonthlyByFrontendId = useMemo(() => {
     const map = new Map<string, number>();
-    (plansQ.data ?? [])
-      .filter((p) => p.planType === 'monthly')
-      .forEach((plan) => {
-        const cur = map.get(plan.productId);
-        if (cur === undefined || plan.price < cur) {
-          map.set(plan.productId, plan.price);
+    const products = productsQ.data ?? [];
+    (packagesQ.data ?? []).forEach((pkg) => {
+      if (pkg.monthlyPrice <= 0) return;
+      pkg.products.forEach((pp) => {
+        const product = products.find((p) => p.backendId === pp.productId);
+        if (!product) return;
+        const cur = map.get(product.id);
+        if (cur === undefined || pkg.monthlyPrice < cur) {
+          map.set(product.id, pkg.monthlyPrice);
         }
       });
+    });
     return map;
-  }, [plansQ.data]);
+  }, [packagesQ.data, productsQ.data]);
 
   const subscribersByPackageName = useMemo(() => {
     const map = new Map<string, number>();
@@ -83,7 +85,7 @@ export default function PackagesPage() {
     });
   }, [allRows, search, productFilter]);
 
-  const isLoading = packagesQ.isLoading || productsQ.isLoading || plansQ.isLoading;
+  const isLoading = packagesQ.isLoading || productsQ.isLoading;
   const isError = packagesQ.isError;
   const refetch = packagesQ.refetch;
 

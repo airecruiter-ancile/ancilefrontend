@@ -5,7 +5,7 @@ import { Controller, useForm } from 'react-hook-form';
 
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useGetAllPlansQuery, useGetProductsQuery } from '@/features/products/api';
+import { useGetProductsQuery } from '@/features/products/api';
 import { cn } from '@/lib/utils';
 
 import { productsSchema, type ProductsFormInput } from '../schemas';
@@ -23,21 +23,6 @@ export function ProductsStep({ initial, onSubmit, onBack }: ProductsStepProps) {
     () => allProducts.filter((p) => p.status === 'active'),
     [allProducts],
   );
-
-  const { data: allPlans = [] } = useGetAllPlansQuery();
-
-  const minPriceByProduct = useMemo(() => {
-    const map: Record<string, number | null> = {};
-    for (const p of activeProducts) {
-      const prices = allPlans
-        .filter((pl) => pl.productId === p.id)
-        .filter((pl) => pl.planType === 'monthly')
-        .map((pl) => pl.price)
-        .filter((price) => price > 0);
-      map[p.id] = prices.length > 0 ? Math.min(...prices) : null;
-    }
-    return map;
-  }, [activeProducts, allPlans]);
 
   const form = useForm<ProductsFormInput>({
     resolver: zodResolver(productsSchema),
@@ -98,7 +83,6 @@ export function ProductsStep({ initial, onSubmit, onBack }: ProductsStepProps) {
               <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                 {activeProducts.map((product) => {
                   const isSelected = selectedIds.has(product.id);
-                  const minPrice = minPriceByProduct[product.id];
                   return (
                     <button
                       key={product.id}
@@ -127,11 +111,6 @@ export function ProductsStep({ initial, onSubmit, onBack }: ProductsStepProps) {
                           {isSelected ? <Check className="h-3 w-3" /> : null}
                         </div>
                       </div>
-                      {minPrice !== null && (
-                        <div className="mt-1 text-sm font-semibold text-primary">
-                          From ${minPrice.toLocaleString()}/mo
-                        </div>
-                      )}
                       {product.description && (
                         <div className="mt-2 text-xs text-muted-foreground">
                           {product.description}

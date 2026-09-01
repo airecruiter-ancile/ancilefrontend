@@ -65,12 +65,14 @@ export default function PlansPage() {
   const [showInactive, setShowInactive] = useState(false);
   const debouncedSearch = useDebounce(search, 350);
 
-  const { data: packages = [], isLoading, isError, refetch } = useGetPackagesQuery({
+  const { data: packages = [], isLoading: pkgsLoading, isError, refetch } = useGetPackagesQuery({
     search: debouncedSearch || undefined,
     include_inactive: showInactive || undefined,
   });
   const productsQ = useGetProductsQuery();
   const [deletePackage, deleteState] = useDeletePackageMutation();
+
+  const isLoading = pkgsLoading || productsQ.isLoading;
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingPkg, setEditingPkg] = useState<Package | null>(null);

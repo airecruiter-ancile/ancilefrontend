@@ -303,6 +303,8 @@ export interface PackageProductArg {
 export interface GetPackagesArgs {
   search?: string;
   include_inactive?: boolean;
+  /** One or more product UUIDs; repeatable on the wire (&product_id=a&product_id=b) */
+  product_id?: string | string[];
 }
 
 export type PaymentPlan =
@@ -423,18 +425,6 @@ const productsApi = baseApi.injectEndpoints({
       ],
     }),
 
-    getAllPlans: build.query<Plan[], void>({
-      query: () => 'products/plans',
-      transformResponse: (raw: BackendPlanWithProduct[] | BackendPageResult<BackendPlanWithProduct>) => {
-        const list = Array.isArray(raw) ? raw : raw.data;
-        return list.map((p) => ({
-          ...toFrontendPlan(p),
-          productId: toFrontendProductId(p.product.id),
-        }));
-      },
-      providesTags: [{ type: 'Plan', id: 'LIST' }],
-    }),
-
     getPlans: build.query<Plan[], string[]>({
       queryFn: async (productIds, _api, _extra, fetchWithBQ) => {
         if (productIds.length === 0) return { data: [] };
@@ -502,6 +492,7 @@ const productsApi = baseApi.injectEndpoints({
           limit: 50,
           ...(args.search ? { search: args.search } : {}),
           ...(args.include_inactive ? { include_inactive: true } : {}),
+          ...(args.product_id ? { product_id: args.product_id } : {}),
         },
       }),
       transformResponse: (raw: BackendPackageListResponse | BackendPackage[]) => {
@@ -647,7 +638,6 @@ export const {
   useRegenerateProductKeyMutation,
   useRegenerateProductSecretMutation,
   useUpdateProductMutation,
-  useGetAllPlansQuery,
   useGetPlansQuery,
   useCreatePlanMutation,
   useUpdatePlanMutation,
