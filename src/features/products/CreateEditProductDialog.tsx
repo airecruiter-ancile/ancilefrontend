@@ -128,39 +128,47 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
 
         <form onSubmit={handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col">
           {/* scrollable body */}
-          <div className="min-h-0 flex-1 overflow-y-auto space-y-4 py-2 pr-1">
-            <div className="space-y-1.5">
-              <Label htmlFor="prod-name">
-                Product Name <span className="text-destructive">*</span>
-              </Label>
-              <Input id="prod-name" placeholder="e.g. AI Recruiter" {...register('name')} />
-              {errors.name && (
-                <p className="text-xs font-medium text-destructive">{errors.name.message}</p>
-              )}
-              {!isEdit && (
-                <p className="text-xs text-muted-foreground">
-                  A product code and key will be auto-generated from the name.
-                </p>
-              )}
-            </div>
+          <div className="min-h-0 flex-1 overflow-y-auto space-y-4 py-2 pl-1 pr-1">
+            <section className="space-y-4">
+              <div className="border-b pb-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Product Details
+                </h3>
+              </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="prod-desc">Description</Label>
-              <Textarea
-                id="prod-desc"
-                rows={3}
-                placeholder="Brief product description"
-                {...register('description')}
-              />
-            </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="prod-name">
+                  Name <span className="text-destructive">*</span>
+                </Label>
+                <Input id="prod-name" placeholder="e.g. AI Recruiter" autoComplete="off" {...register('name')} />
+                {errors.name && (
+                  <p className="text-xs font-medium text-destructive">{errors.name.message}</p>
+                )}
+                {!isEdit && (
+                  <p className="text-xs text-muted-foreground">
+                    A product code and key will be auto-generated from the name.
+                  </p>
+                )}
+              </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="prod-status">Status</Label>
-              <select id="prod-status" className={selectClass} {...register('status')}>
-                <option value="ACTIVE">Active</option>
-                <option value="INACTIVE">Inactive</option>
-              </select>
-            </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="prod-desc">Description</Label>
+                <Textarea
+                  id="prod-desc"
+                  rows={5}
+                  placeholder="Brief product description"
+                  {...register('description')}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="prod-status">Status</Label>
+                <select id="prod-status" className={selectClass} {...register('status')}>
+                  <option value="ACTIVE">Active</option>
+                  <option value="INACTIVE">Inactive</option>
+                </select>
+              </div>
+            </section>
 
             {/* Features + Data Requirements — edit mode, two collapsible card sections */}
             {isEdit && (

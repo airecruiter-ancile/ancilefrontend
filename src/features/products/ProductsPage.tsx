@@ -9,6 +9,8 @@ import { PageHeader } from '@/components/PageHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
 import {
   TableCell,
   TableHead,
@@ -32,8 +34,10 @@ export default function ProductsPage() {
   const [editProduct, setEditProduct] = useState<Product | undefined>(undefined);
   const [detailProduct, setDetailProduct] = useState<Product | null>(null);
   const [search, setSearch] = useState('');
+  const [showInactive, setShowInactive] = useState(false);
 
   const filteredProducts = (productsData ?? []).filter((p) => {
+    if (!showInactive && p.status !== 'active') return false;
     if (!search.trim()) return true;
     const q = search.toLowerCase();
     return (
@@ -79,6 +83,18 @@ export default function ProductsPage() {
               placeholder: 'Search by name, code…',
               width: 'w-[260px]',
             }}
+            filters={
+              <div className="flex items-center gap-2">
+                <Switch
+                  id="show-inactive-products"
+                  checked={showInactive}
+                  onCheckedChange={setShowInactive}
+                />
+                <Label htmlFor="show-inactive-products" className="text-sm font-normal cursor-pointer">
+                  Show inactive
+                </Label>
+              </div>
+            }
             count={`${filteredProducts.length} ${filteredProducts.length === 1 ? 'product' : 'products'}`}
           />
         </CardContent>
@@ -91,7 +107,6 @@ export default function ProductsPage() {
               <TableRow>
                 <TableHead>Product Name</TableHead>
                 <TableHead>Product Code</TableHead>
-                <TableHead>Product Key</TableHead>
                 <TableHead className="text-center">Status</TableHead>
                 <TableHead className="text-center">Actions</TableHead>
               </TableRow>
@@ -121,15 +136,12 @@ export default function ProductsPage() {
                 </TableCell>
 
                 <TableCell>
-                  <div className="font-mono text-xs text-muted-foreground">{product.productCode}</div>
-                </TableCell>
-
-                <TableCell className="font-mono text-xs">
-                  {product.productKey ? (
-                    <span className="rounded bg-muted px-1.5 py-0.5">{product.productKey}</span>
-                  ) : (
-                    <span className="text-muted-foreground">—</span>
-                  )}
+                  <div className="text-sm text-muted-foreground">
+                    {product.productCode
+                      .split('_')
+                      .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+                      .join(' ')}
+                  </div>
                 </TableCell>
 
                 <TableCell className="text-center">

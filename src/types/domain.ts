@@ -92,9 +92,14 @@ export interface Feature {
 
 export interface DataRequirement {
   id: string;
-  code?: string;
+  dataRequirementId: number;
+  productId: number;
+  code: string;
   name: string;
   description?: string;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
 }
 
 export interface Plan {
@@ -106,17 +111,41 @@ export interface Plan {
   usageLimit: number | 'unlimited';
   description?: string;
   metricName?: string;
-  limitPerMonth?: number;
+  limitMin?: number;
+  limitMax?: number;
   overagePolicy?: string;
   featureIds?: string[];
   status: 'active' | 'inactive' | 'archived';
 }
 
+export type PackageStatus = 'active' | 'inactive' | 'archived';
+
+export interface PackageProduct {
+  productId: string;   // backend UUID
+  featureIds: string[];
+}
+
+export type ChargeCycle = 'weekly' | 'monthly' | 'yearly';
+
+export type LimitRange = 'weekly' | 'monthly' | 'yearly';
+
 export interface Package {
   id: string;
   name: string;
-  productIds: ProductId[];
-  monthlyPrice: number;
+  description: string | null;
+  products: PackageProduct[];
+  weeklyPrice: number;        // 0 if not applicable
+  monthlyPrice: number;       // 0 if not applicable
+  annualPrice: number | null;
+  status: PackageStatus;
+  activeSubscriptions: number;
+  metricName: string | null;
+  limitMin: number | null;
+  limitMax: number | null;
+  limitRange: LimitRange | null;
+  overagePolicy: string | null;
+  chargeCycle: ChargeCycle | null;
+  createdAt: string;
 }
 
 // ------------------------------------------------------------ Subscription
@@ -549,6 +578,8 @@ export interface FormField {
   helpText?: string;
   required: boolean;
   options?: string[];
+  dataRequirementId?: number | null;
+  requirementCode?: string | null;
 }
 
 export type FormTemplateStatus = 'published' | 'draft' | 'archived';

@@ -155,7 +155,7 @@ export const router = createBrowserRouter([
         ),
       },
       {
-        path: 'plans',
+        path: 'packages',
         element: (
           <RequirePermission permission="products_plans:view">
             <PlansPage />

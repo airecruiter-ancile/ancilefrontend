@@ -1,5 +1,5 @@
-import { Pencil, Plus } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
@@ -9,12 +9,15 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
+import { Label } from '@/components/ui/label';
 import {
   TableCell,
   TableHead,
@@ -26,69 +29,103 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { useGetAllPlansQuery, useGetProductsQuery } from '@/features/products/api';
+import {
+  useGetPackagesQuery,
+  useGetProductsQuery,
+  useDeletePackageMutation,
+} from '@/features/products/api';
+import { useAppDispatch } from '@/app/hooks';
+import { toastPushed } from '@/features/ui/toastSlice';
 import { formatCurrency } from '@/lib/format';
-import type { Plan, ProductId } from '@/types/domain';
+import type { Package } from '@/types/domain';
 
 import { CreateEditPlanDialog } from './CreateEditPlanDialog';
 
-type ProductFilter = ProductId | 'all';
-type StatusFilter = 'all' | 'active' | 'inactive' | 'archived';
+function useDebounce<T>(value: T, delay: number): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setDebounced(value), delay);
+    return () => clearTimeout(t);
+  }, [value, delay]);
+  return debounced;
+}
+
+function deriveBillingCycle(pkg: Package): string {
+  const parts: string[] = [];
+  if (pkg.weeklyPrice > 0) parts.push('Weekly');
+  if (pkg.monthlyPrice > 0) parts.push('Monthly');
+  if (pkg.annualPrice !== null && pkg.annualPrice > 0) parts.push('Yearly');
+  return parts.length > 0 ? parts.join(' / ') : '—';
+}
 
 export default function PlansPage() {
-  const { data: plansData, isLoading: plansIsLoading, isError: plansIsError, refetch: plansRefetch } = useGetAllPlansQuery();
+  const dispatch = useAppDispatch();
+
+  const [search, setSearch] = useState('');
+  const [showInactive, setShowInactive] = useState(false);
+  const debouncedSearch = useDebounce(search, 350);
+
+  const { data: packages = [], isLoading: pkgsLoading, isError, refetch } = useGetPackagesQuery({
+    search: debouncedSearch || undefined,
+    include_inactive: showInactive || undefined,
+  });
   const productsQ = useGetProductsQuery();
-  const [productFilter, setProductFilter] = useState<ProductFilter>('all');
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [deletePackage, deleteState] = useDeletePackageMutation();
+
+  const isLoading = pkgsLoading || productsQ.isLoading;
 
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [editingPlan, setEditingPlan] = useState<Plan | null>(null);
+  const [editingPkg, setEditingPkg] = useState<Package | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<Package | null>(null);
 
-  const productNameById = useMemo(() => {
+  const productNameByUuid = useMemo(() => {
     const map: Record<string, string> = {};
     for (const p of productsQ.data ?? []) {
-      map[p.id] = p.name;
       map[p.backendId] = p.name;
     }
     return map;
   }, [productsQ.data]);
 
-  const filteredPlans = useMemo(() => {
-    return (plansData ?? []).filter((p) => {
-      if (productFilter !== 'all' && p.productId !== productFilter) return false;
-      if (statusFilter !== 'all' && p.status !== statusFilter) return false;
-      return true;
-    });
-  }, [plansData, productFilter, statusFilter]);
-
-  const handleAddPlan = () => {
-    setEditingPlan(null);
-    setDialogOpen(true);
-  };
-
-  const handleEditPlan = (plan: Plan) => {
-    setEditingPlan(plan);
+  const handleEdit = (pkg: Package) => {
+    setEditingPkg(pkg);
     setDialogOpen(true);
   };
 
   const handleCloseDialog = () => {
     setDialogOpen(false);
-    setEditingPlan(null);
+    setEditingPkg(null);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!confirmDelete) return;
+    try {
+      await deletePackage({ id: confirmDelete.id, hard: false }).unwrap();
+      dispatch(toastPushed({ variant: 'success', message: `"${confirmDelete.name}" has been deactivated.` }));
+    } catch (err: unknown) {
+      const status = (err as { status?: number })?.status;
+      if (status === 409) {
+        dispatch(toastPushed({ variant: 'destructive', message: 'Cannot deactivate — package has active subscriptions.' }));
+      } else {
+        dispatch(toastPushed({ variant: 'destructive', message: 'Failed to deactivate package. Please try again.' }));
+      }
+    } finally {
+      setConfirmDelete(null);
+    }
   };
 
   return (
     <>
       <PageHeader
         title="Packages"
-        description="Configure commercial plans with pricing and usage entitlements. Every plan attaches to exactly one product."
+        description="Commercial bundles combining multiple products at a unified price and usage entitlement."
         breadcrumbs={[
           { label: 'Dashboard', href: '/' },
           { label: 'Packages' },
         ]}
         actions={
-          <Button onClick={handleAddPlan}>
-            <Plus className="mr-2 h-4 w-4" aria-hidden />
-            Add Package
+          <Button onClick={() => { setEditingPkg(null); setDialogOpen(true); }}>
+            <Plus className="mr-2 h-4 w-4" />
+            Create Package
           </Button>
         }
       />
@@ -98,43 +135,26 @@ export default function PlansPage() {
           <FilterBar
             filters={
               <>
-                <div className="w-48">
-                  <Select
-                    value={productFilter}
-                    onValueChange={(v) => setProductFilter(v as ProductFilter)}
-                  >
-                    <SelectTrigger aria-label="Filter by product">
-                      <SelectValue placeholder="All products" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All products</SelectItem>
-                      {(productsQ.data ?? []).map((p) => (
-                        <SelectItem key={p.id} value={p.id}>
-                          {p.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                <div className="w-64">
+                  <Input
+                    placeholder="Search packages…"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
                 </div>
-                <div className="w-40">
-                  <Select
-                    value={statusFilter}
-                    onValueChange={(v) => setStatusFilter(v as StatusFilter)}
-                  >
-                    <SelectTrigger aria-label="Filter by status">
-                      <SelectValue placeholder="All status" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All status</SelectItem>
-                      <SelectItem value="active">Active</SelectItem>
-                      <SelectItem value="inactive">Inactive</SelectItem>
-                      <SelectItem value="archived">Archived</SelectItem>
-                    </SelectContent>
-                  </Select>
+                <div className="flex items-center gap-2">
+                  <Switch
+                    id="show-inactive"
+                    checked={showInactive}
+                    onCheckedChange={setShowInactive}
+                  />
+                  <Label htmlFor="show-inactive" className="text-sm font-normal cursor-pointer">
+                    Show inactive
+                  </Label>
                 </div>
               </>
             }
-            count={`${filteredPlans.length} plan${filteredPlans.length === 1 ? '' : 's'}`}
+            count={`${packages.length} package${packages.length === 1 ? '' : 's'}`}
           />
         </CardContent>
       </Card>
@@ -144,79 +164,144 @@ export default function PlansPage() {
           <DataTable
             header={
               <TableRow>
-                <TableHead>Plan name</TableHead>
-                <TableHead>Product</TableHead>
-                <TableHead>Billing type</TableHead>
-                <TableHead className="text-right">Price</TableHead>
-                <TableHead>Usage limit</TableHead>
-                <TableHead className="text-right">Subscribers</TableHead>
+                <TableHead>Name</TableHead>
+                <TableHead>Products</TableHead>
+                <TableHead className="text-center">Payment Plan</TableHead>
+                <TableHead className="text-center">Weekly</TableHead>
+                <TableHead className="text-center">Monthly</TableHead>
+                <TableHead className="text-center">Yearly</TableHead>
                 <TableHead className="text-center">Status</TableHead>
+                <TableHead>Created</TableHead>
                 <TableHead className="text-center">Actions</TableHead>
               </TableRow>
             }
-            isLoading={plansIsLoading}
-            isEmpty={filteredPlans.length === 0}
-            isError={plansIsError}
-            errorState={<TableError entity="plans" onRetry={plansRefetch} />}
-            emptyState={<TableEmpty entity="plans" filtered={productFilter !== 'all' || statusFilter !== 'all'} onRetry={plansRefetch} />}
+            isLoading={isLoading}
+            isEmpty={packages.length === 0}
+            isError={isError}
+            errorState={<TableError entity="packages" onRetry={refetch} />}
+            emptyState={
+              <TableEmpty
+                entity="packages"
+                filtered={!!debouncedSearch}
+                onRetry={refetch}
+              />
+            }
           >
-            {filteredPlans.map((plan) => (
-              <TableRow key={plan.id}>
-                <TableCell className="font-medium">{plan.name}</TableCell>
-                <TableCell className="text-muted-foreground">
-                  {productNameById[plan.productId] ?? plan.productId}
-                </TableCell>
-                <TableCell>
-                  {plan.planType === 'annual' ? 'Annual' : 'Monthly'}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {formatCurrency(plan.price)}/{plan.planType === 'annual' ? 'yr' : 'mo'}
-                </TableCell>
-                <TableCell>
-                  {plan.usageLimit === 'unlimited'
-                    ? 'Unlimited'
-                    : `${plan.usageLimit.toLocaleString('en-US')} / mo`}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {mockSubscriberCount(plan.name)}
-                </TableCell>
-                <TableCell className="text-center">
-                  <Badge
-                    variant={plan.status === 'active' ? 'success' : 'muted'}
-                  >
-                    {plan.status}
-                  </Badge>
-                </TableCell>
-                <TableCell className="text-center">
-                  <TooltipProvider delayDuration={300}>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          className="h-8 w-8"
-                          onClick={() => handleEditPlan(plan)}
-                        >
-                          <Pencil className="h-5 w-5" />
-                          <span className="sr-only">Edit</span>
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>Edit</TooltipContent>
-                    </Tooltip>
-                  </TooltipProvider>
-                </TableCell>
-              </TableRow>
-            ))}
+            {packages.map((pkg) => {
+              const productNames = pkg.products.map((pp) =>
+                productNameByUuid[pp.productId] ?? pp.productId,
+              );
+              const isInactive = pkg.status !== 'active';
+              const canDelete = pkg.activeSubscriptions === 0;
+
+              return (
+                <TableRow
+                  key={pkg.id}
+                  className={isInactive ? 'opacity-50' : undefined}
+                >
+                  <TableCell className="font-medium">{pkg.name}</TableCell>
+                  <TableCell>
+                    <div className="flex flex-col gap-1">
+                      {productNames.length === 0
+                        ? <span className="text-muted-foreground">—</span>
+                        : productNames.map((name) => (
+                          <Badge key={name} variant="secondary" className="text-xs font-normal w-fit">
+                            {name}
+                          </Badge>
+                        ))}
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-center text-sm">
+                    {deriveBillingCycle(pkg)}
+                  </TableCell>
+                  <TableCell className="text-center tabular-nums text-sm">
+                    {pkg.weeklyPrice > 0 ? `${formatCurrency(pkg.weeklyPrice)}/wk` : '—'}
+                  </TableCell>
+                  <TableCell className="text-center tabular-nums text-sm">
+                    {pkg.monthlyPrice > 0 ? `${formatCurrency(pkg.monthlyPrice)}/mo` : '—'}
+                  </TableCell>
+                  <TableCell className="text-center tabular-nums text-sm">
+                    {pkg.annualPrice !== null && pkg.annualPrice > 0
+                      ? `${formatCurrency(pkg.annualPrice)}/yr`
+                      : '—'}
+                  </TableCell>
+                  <TableCell className="text-center">
+                    <Badge
+                      variant={
+                        pkg.status === 'active'
+                          ? 'success'
+                          : pkg.status === 'archived'
+                          ? 'destructive'
+                          : 'muted'
+                      }
+                    >
+                      {pkg.status}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
+                    {new Date(pkg.createdAt).toLocaleDateString('en-US', {
+                      month: 'short', day: 'numeric', year: 'numeric',
+                    })}
+                  </TableCell>
+                  <TableCell className="text-center">
+                    <div className="flex items-center justify-center gap-1">
+                      <TooltipProvider delayDuration={300}>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8"
+                              onClick={() => handleEdit(pkg)}
+                            >
+                              <Pencil className="h-4 w-4" />
+                              <span className="sr-only">Edit</span>
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>Edit</TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
+
+                      <TooltipProvider delayDuration={300}>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-8 w-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                onClick={() => setConfirmDelete(pkg)}
+                                disabled={!canDelete || pkg.status === 'archived'}
+                              >
+                                <Trash2 className="h-4 w-4" />
+                                <span className="sr-only">Delete</span>
+                              </Button>
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent>
+                            {!canDelete
+                              ? 'Cannot delete — has active subscriptions'
+                              : pkg.status === 'archived'
+                              ? 'Already archived'
+                              : 'Delete'}
+                          </TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
           </DataTable>
         </CardContent>
       </Card>
 
-      {editingPlan ? (
+      {editingPkg ? (
         <CreateEditPlanDialog
           open={dialogOpen}
           onClose={handleCloseDialog}
           mode="edit"
-          plan={editingPlan}
+          pkg={editingPkg}
           products={productsQ.data ?? []}
         />
       ) : (
@@ -227,19 +312,31 @@ export default function PlansPage() {
           products={productsQ.data ?? []}
         />
       )}
+
+      <Dialog open={!!confirmDelete} onOpenChange={(o) => { if (!o) setConfirmDelete(null); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Delete package</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Are you sure you want to delete{' '}
+            <span className="font-semibold text-foreground">{confirmDelete?.name}</span>?
+            This sets the status to Inactive. Existing subscriptions are unaffected.
+          </p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmDelete(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={handleConfirmDelete}
+              disabled={deleteState.isLoading}
+            >
+              {deleteState.isLoading ? 'Deleting…' : 'Delete'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
-}
-
-// Subscriber count is display-only for the catalogue view — kept aligned with
-// the V2 prototype without introducing a dedicated aggregate query.
-function mockSubscriberCount(planName: string): number {
-  const map: Record<string, number> = {
-    'AI Starter': 34,
-    'AI Standard': 64,
-    'AI Professional': 22,
-    'Video Standard': 54,
-    'Manual Standard': 42,
-  };
-  return map[planName] ?? 0;
 }

@@ -14,11 +14,6 @@ export interface CreateCustomerArgs {
   companySize?: string;
 }
 
-export interface SubmitProductsArgs {
-  customerId: string;
-  backendProductIds: string[];
-}
-
 export interface SubmitPlanArgs {
   customerId: string;
   planId: string;
@@ -57,15 +52,6 @@ const onboardingApi = baseApi.injectEndpoints({
     /** Step 1 — create the customer record (DRAFT status). Returns the new customer ID. */
     createOnboardingCustomer: build.mutation<{ id: string }, CreateCustomerArgs>({
       query: (body) => ({ url: 'customers', method: 'POST', body }),
-    }),
-
-    /** Step 2 — select products; creates pending subscriptions in the DB. */
-    submitOnboardingProducts: build.mutation<unknown, SubmitProductsArgs>({
-      query: ({ customerId, backendProductIds }) => ({
-        url: `onboarding/${customerId}/products`,
-        method: 'PUT',
-        body: { productIds: backendProductIds },
-      }),
     }),
 
     /** Step 3+4 — plan selection is submitted together with billing at the billing step. */
@@ -130,7 +116,6 @@ const onboardingApi = baseApi.injectEndpoints({
 
 export const {
   useCreateOnboardingCustomerMutation,
-  useSubmitOnboardingProductsMutation,
   useSubmitOnboardingPlanMutation,
   useSubmitOnboardingBillingMutation,
   useRecordOnboardingPaymentMutation,
