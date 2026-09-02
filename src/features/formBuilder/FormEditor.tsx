@@ -1,4 +1,21 @@
-import { Info, Loader2, Plus, Trash2, X } from 'lucide-react';
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+  useSortable,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import { GripVertical, Info, Loader2, Plus, Trash2, X } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -32,6 +49,7 @@ import {
   useAddFieldMutation,
   useDeleteFieldMutation,
   useGetProductDataRequirementsQuery,
+  useReorderFieldsMutation,
   useSetFormStatusMutation,
   useUpdateFieldMutation,
 } from '@/features/formBuilder/api';
@@ -77,6 +95,36 @@ const FIELD_TYPES: { type: FormFieldType; label: string; icon: string }[] = [
   { type: 'file', label: 'File upload', icon: '📎' },
 ];
 
+// 12-column-grid-style width presets. Adjacent fields whose colSpan sums to
+// <=12 render side by side (see groupFieldsIntoRows below) — this is how
+// "Phone next to Email" is achieved, as a separate action from drag-reorder.
+const WIDTH_OPTIONS: { label: string; value: number }[] = [
+  { label: 'Full', value: 12 },
+  { label: 'Half', value: 6 },
+  { label: 'Third', value: 4 },
+];
+
+// Groups an ordered field list into visual rows purely from cumulative
+// colSpan — no separate row id is persisted. A new row starts once adding
+// the next field's width would exceed 12.
+function groupFieldsIntoRows(fields: FormField[]): FormField[][] {
+  const rows: FormField[][] = [];
+  let current: FormField[] = [];
+  let currentSum = 0;
+  for (const field of fields) {
+    const span = field.colSpan ?? 12;
+    if (current.length > 0 && currentSum + span > 12) {
+      rows.push(current);
+      current = [];
+      currentSum = 0;
+    }
+    current.push(field);
+    currentSum += span;
+  }
+  if (current.length > 0) rows.push(current);
+  return rows;
+}
+
 interface FormEditorProps {
   form: FormTemplate;
   preFilled?: boolean;
@@ -89,7 +137,13 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
   const [addField, { isLoading: isCreating }] = useAddFieldMutation();
   const [updateField, { isLoading: isUpdating }] = useUpdateFieldMutation();
   const [deleteField] = useDeleteFieldMutation();
+  const [reorderFields] = useReorderFieldsMutation();
   const [setStatus, { isLoading: isPublishing }] = useSetFormStatusMutation();
+
+  const dndSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
 
   const [previewOpen, setPreviewOpen] = useState(false);
   const [selectedFieldId, setSelectedFieldId] = useState<string | null>(null);
@@ -134,6 +188,8 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
     () => form.fields.find((f) => f.id === selectedFieldId) ?? null,
     [form.fields, selectedFieldId],
   );
+
+  const canvasRows = useMemo(() => groupFieldsIntoRows(form.fields), [form.fields]);
 
   const selectedReq = useMemo(() => {
     // pendingReqId is set optimistically on dropdown pick — use it over the server
@@ -273,6 +329,43 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
     }
   };
 
+  // Drag-drop: reorders only (position, not width) — one drop is one discrete
+  // action, so this fires immediately with no debounce.
+  const handleDragEnd = async (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const oldIndex = form.fields.findIndex((f) => f.id === active.id);
+    const newIndex = form.fields.findIndex((f) => f.id === over.id);
+    if (oldIndex === -1 || newIndex === -1) return;
+
+    const reordered = arrayMove(form.fields, oldIndex, newIndex);
+    const positions = reordered.map((f, index) => ({
+      fieldId: f.id,
+      fieldOrder: index,
+      colSpan: f.colSpan,
+    }));
+
+    try {
+      const updated = await reorderFields({ formId: form.id, positions }).unwrap();
+      onFormUpdated?.(updated);
+    } catch {
+      dispatch(toastPushed({ variant: 'destructive', message: 'Could not reorder fields.' }));
+    }
+  };
+
+  // Width toggle: a single-field PATCH (not the bulk reorder endpoint) — used
+  // from both the canvas card and the properties panel for any field, not
+  // just the currently-selected one, so it doesn't reuse handleUpdateField.
+  const handleFieldWidthChange = async (field: FormField, colSpan: number) => {
+    if (colSpan === field.colSpan) return;
+    try {
+      const updated = await updateField({ formId: form.id, fieldId: field.id, patch: { colSpan } }).unwrap();
+      onFormUpdated?.(updated);
+    } catch {
+      dispatch(toastPushed({ variant: 'destructive', message: 'Could not update field width.' }));
+    }
+  };
+
   const handlePublish = async () => {
     try {
       const next = await setStatus({
@@ -392,51 +485,44 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
               </Button>
             </div>
           ) : (
-            <ul className="space-y-2">
-              {form.fields.map((field) => {
-                const active = field.id === selectedFieldId && !isAddingNew;
-                return (
-                  <li key={field.id}>
-                    <button
-                      type="button"
-                      onClick={() => { setIsAddingNew(false); setSelectedFieldId(field.id); }}
-                      className={`w-full rounded-md border px-3 py-2 text-left transition-colors ${
-                        active ? 'border-primary bg-primary/5' : 'hover:border-primary/40'
-                      }`}
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
-                            {field.type}
-                          </div>
-                          <div className="truncate text-sm font-medium">{field.label}</div>
-                        </div>
-                        <div className="flex shrink-0 flex-col items-end gap-1">
-                          {field.required && (
-                            <span className="text-[10px] font-semibold text-destructive">Required</span>
-                          )}
-                          {field.requirementCode && (
-                            <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
-                              {field.requirementCode}
-                            </span>
-                          )}
-                        </div>
+            <div className="space-y-2">
+              <DndContext
+                sensors={dndSensors}
+                collisionDetection={closestCenter}
+                onDragEnd={handleDragEnd}
+              >
+                <SortableContext
+                  items={form.fields.map((f) => f.id)}
+                  strategy={verticalListSortingStrategy}
+                >
+                  <div className="space-y-2">
+                    {canvasRows.map((row, rowIdx) => (
+                      <div key={row.map((f) => f.id).join('-') || rowIdx} className="grid grid-cols-12 gap-2">
+                        {row.map((field) => (
+                          <SortableFieldCard
+                            key={field.id}
+                            field={field}
+                            active={field.id === selectedFieldId && !isAddingNew}
+                            onSelect={() => { setIsAddingNew(false); setSelectedFieldId(field.id); }}
+                            onWidthChange={(colSpan) => handleFieldWidthChange(field, colSpan)}
+                          />
+                        ))}
                       </div>
-                    </button>
-                  </li>
-                );
-              })}
+                    ))}
+                  </div>
+                </SortableContext>
+              </DndContext>
               {isAddingNew && (
-                <li className="rounded-md border-2 border-dashed border-primary/50 bg-primary/5 px-3 py-2.5">
+                <div className="rounded-md border-2 border-dashed border-primary/50 bg-primary/5 px-3 py-2.5">
                   <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
                     {FIELD_TYPES.find((ft) => ft.type === draft.type)?.label ?? draft.type}
                   </div>
                   <div className="text-sm italic text-muted-foreground">
                     {draft.label || 'New field — fill in properties and save'}
                   </div>
-                </li>
+                </div>
               )}
-            </ul>
+            </div>
           )}
 
         </div>
@@ -489,6 +575,17 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                   onCheckedChange={(next) => setDraft((d) => ({ ...d, required: next }))}
                 />
               </div>
+
+              {selectedField && !isAddingNew && (
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="fld-width">Width</Label>
+                  <FieldWidthSelect
+                    value={selectedField.colSpan}
+                    onChange={(colSpan) => handleFieldWidthChange(selectedField, colSpan)}
+                    className="h-8 w-24 text-xs"
+                  />
+                </div>
+              )}
 
               {dataRequirements.length > 0 && (
                 <TooltipProvider>
@@ -633,8 +730,14 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                 No fields added yet.
               </p>
             ) : (
-              form.fields.map((field) => (
-                <PreviewField key={field.id} field={field} />
+              canvasRows.map((row, rowIdx) => (
+                <div key={row.map((f) => f.id).join('-') || rowIdx} className="grid grid-cols-12 gap-4">
+                  {row.map((field) => (
+                    <div key={field.id} style={{ gridColumn: `span ${field.colSpan}` }}>
+                      <PreviewField field={field} />
+                    </div>
+                  ))}
+                </div>
               ))
             )}
           </div>
@@ -645,6 +748,95 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
           </DialogFooter>
         </DialogContent>
       </Dialog>
+    </div>
+  );
+}
+
+function FieldWidthSelect({
+  value,
+  onChange,
+  className,
+}: {
+  value: number;
+  onChange: (value: number) => void;
+  className?: string;
+}) {
+  return (
+    <Select value={String(value)} onValueChange={(v) => onChange(Number(v))}>
+      <SelectTrigger className={className ?? 'h-6 w-[74px] text-[10px]'}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {WIDTH_OPTIONS.map((opt) => (
+          <SelectItem key={opt.value} value={String(opt.value)} className="text-xs">
+            {opt.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+}
+
+function SortableFieldCard({
+  field,
+  active,
+  onSelect,
+  onWidthChange,
+}: {
+  field: FormField;
+  active: boolean;
+  onSelect: () => void;
+  onWidthChange: (colSpan: number) => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: field.id,
+  });
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    gridColumn: `span ${field.colSpan}`,
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={`flex items-start gap-1.5 rounded-md border px-2.5 py-2 transition-colors ${
+        active ? 'border-primary bg-primary/5' : 'hover:border-primary/40'
+      } ${isDragging ? 'opacity-50' : ''}`}
+    >
+      <button
+        type="button"
+        aria-label="Drag to reorder"
+        {...attributes}
+        {...listeners}
+        className="mt-0.5 shrink-0 cursor-grab touch-none text-muted-foreground hover:text-foreground active:cursor-grabbing"
+      >
+        <GripVertical className="h-4 w-4" aria-hidden />
+      </button>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <button type="button" onClick={onSelect} className="min-w-0 flex-1 text-left">
+            <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
+              {field.type}
+            </div>
+            <div className="truncate text-sm font-medium">{field.label}</div>
+          </button>
+          <FieldWidthSelect value={field.colSpan} onChange={onWidthChange} />
+        </div>
+        {(field.required || field.requirementCode) && (
+          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+            {field.required && (
+              <span className="text-[10px] font-semibold text-destructive">Required</span>
+            )}
+            {field.requirementCode && (
+              <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                {field.requirementCode}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

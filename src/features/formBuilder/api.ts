@@ -45,6 +45,7 @@ interface BackendFormField {
   required: boolean;
   options: string[];
   fieldOrder: number;
+  colSpan: number;
   dataRequirementId?: number | null;
   requirementCode?: string | null;
 }
@@ -83,6 +84,7 @@ function toFrontendField(f: BackendFormField): FormField {
     helpText: f.helpText ?? undefined,
     required: f.required,
     options: f.options.length > 0 ? f.options : undefined,
+    colSpan: f.colSpan ?? 12,
     dataRequirementId: f.dataRequirementId ?? undefined,
     requirementCode: f.requirementCode ?? undefined,
   };
@@ -157,6 +159,7 @@ interface AddFieldArgs {
   placeholder?: string;
   helpText?: string;
   required?: boolean;
+  colSpan?: number;
   dataRequirementId?: number;
   requirementCode?: string;
 }
@@ -170,6 +173,11 @@ interface UpdateFieldArgs {
 interface DeleteFieldArgs {
   formId: string;
   fieldId: string;
+}
+
+interface ReorderFieldsArgs {
+  formId: string;
+  positions: { fieldId: string; fieldOrder: number; colSpan: number }[];
 }
 
 interface SetStatusArgs {
@@ -215,7 +223,7 @@ const formBuilderApi = baseApi.injectEndpoints({
     }),
 
     addField: build.mutation<FormTemplate, AddFieldArgs>({
-      query: ({ formId, type, label, placeholder, helpText, required, dataRequirementId, requirementCode }) => ({
+      query: ({ formId, type, label, placeholder, helpText, required, colSpan, dataRequirementId, requirementCode }) => ({
         url: `form-templates/${formId}/fields`,
         method: 'POST',
         body: {
@@ -224,6 +232,7 @@ const formBuilderApi = baseApi.injectEndpoints({
           ...(placeholder !== undefined && { placeholder }),
           ...(helpText !== undefined && { helpText }),
           ...(required !== undefined && { required }),
+          ...(colSpan !== undefined && { colSpan }),
           ...(dataRequirementId !== undefined && { dataRequirementId }),
           ...(requirementCode !== undefined && { requirementCode }),
         },
@@ -265,6 +274,29 @@ const formBuilderApi = baseApi.injectEndpoints({
       }),
       transformResponse: (raw: BackendFormTemplate) => toFrontendTemplate(raw),
       invalidatesTags: (_r, _e, arg) => [{ type: 'FormTemplate', id: arg.formId }],
+    }),
+
+    reorderFields: build.mutation<FormTemplate, ReorderFieldsArgs>({
+      query: ({ formId, positions }) => ({
+        url: `form-templates/${formId}/fields/reorder`,
+        method: 'PATCH',
+        body: { fields: positions },
+      }),
+      transformResponse: (raw: BackendFormTemplate) => toFrontendTemplate(raw),
+      invalidatesTags: (_r, _e, arg) => [{ type: 'FormTemplate', id: arg.formId }],
+      onQueryStarted: async ({ formId }, { dispatch, queryFulfilled }) => {
+        try {
+          const { data: updatedForm } = await queryFulfilled;
+          dispatch(
+            formBuilderApi.util.updateQueryData('getFormTemplates', undefined, (draft) => {
+              const idx = draft.findIndex((f) => f.id === formId);
+              if (idx !== -1) draft[idx] = updatedForm;
+            }),
+          );
+        } catch {
+          // invalidatesTags refetch acts as fallback
+        }
+      },
     }),
 
     setFormStatus: build.mutation<FormTemplate, SetStatusArgs>({
@@ -341,6 +373,7 @@ export const {
   useAddFieldMutation,
   useUpdateFieldMutation,
   useDeleteFieldMutation,
+  useReorderFieldsMutation,
   useSetFormStatusMutation,
   useGetProductDataRequirementsQuery,
   useGetFormTemplateByProductQuery,
