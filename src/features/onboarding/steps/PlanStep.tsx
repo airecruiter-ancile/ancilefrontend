@@ -1,23 +1,31 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useMemo } from 'react';
+import { Check } from 'lucide-react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 
+import { useAppDispatch } from '@/app/hooks';
+import { AppAlert } from '@/components/AppAlert';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
-import { useGetPackagesQuery, useGetProductsQuery } from '@/features/products/api';
+import { useGetPackagesByProductsQuery, useGetProductsQuery } from '@/features/products/api';
+import { toastPushed } from '@/features/ui/toastSlice';
 import { formatCurrency } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import type { ProductId } from '@/types/domain';
 
 import { planSchema, type PlanFormInput } from '../schemas';
 import type { PlanSection } from '../types';
+
+type BillingCycle = 'weekly' | 'monthly' | 'annual';
+
+
+interface PackageOption {
+  key: string;
+  packageId: string;
+  packageName: string;
+  cycle: BillingCycle;
+  displayLabel: string; // proper-cased directly from chargeCycle e.g. "Monthly", "Yearly", "Weekly"
+  price: number;
+}
 
 interface PlanStepProps {
   initial?: PlanSection;
@@ -27,38 +35,81 @@ interface PlanStepProps {
   onBack: () => void;
 }
 
+const CYCLE_LABEL: Record<BillingCycle, string> = {
+  weekly: 'wk',
+  monthly: 'mo',
+  annual: 'yr',
+};
+
 export function PlanStep({ initial, productIds: _productIds, backendProductIds, onSubmit, onBack }: PlanStepProps) {
-  const { data: packages = [] } = useGetPackagesQuery({
-    include_inactive: false,
-    ...(backendProductIds.length > 0 ? { product_id: backendProductIds } : {}),
-  });
+  const dispatch = useAppDispatch();
+  const productType = backendProductIds.length === 1 ? 'INDIVIDUAL' : 'BUNDLED';
+
+  const { data: eligiblePackages = [], isLoading: packagesLoading } = useGetPackagesByProductsQuery(
+    { productIds: backendProductIds, productType },
+    { skip: backendProductIds.length === 0 },
+  );
   const { data: productsList = [] } = useGetProductsQuery();
 
-  const backendProductIdSet = useMemo(() => new Set(backendProductIds), [backendProductIds]);
+  const redirectedRef = useRef(false);
 
-  // Keep packages that include at least one of the selected products
-  const eligiblePackages = useMemo(
-    () =>
-      packages.filter((pkg) =>
-        pkg.products.some((pp) => backendProductIdSet.has(pp.productId)),
-      ),
-    [packages, backendProductIdSet],
-  );
+  useEffect(() => {
+    if (!packagesLoading && backendProductIds.length > 0 && eligiblePackages.length === 0 && !redirectedRef.current) {
+      redirectedRef.current = true;
+      dispatch(toastPushed({
+        variant: 'warning',
+        message: 'No packages are available for the selected products. Please choose a different product.',
+      }));
+      onBack();
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [packagesLoading, eligiblePackages.length]);
+
+  // One card per pricing entry per package
+  const packageOptions = useMemo<PackageOption[]>(() => {
+    const PRICE_TYPE_TO_CYCLE: Record<string, BillingCycle> = {
+      WEEKLY: 'weekly',
+      MONTHLY: 'monthly',
+      YEARLY: 'annual',
+    };
+    const PRICE_TYPE_TO_LABEL: Record<string, string> = {
+      WEEKLY: 'Weekly',
+      MONTHLY: 'Monthly',
+      YEARLY: 'Yearly',
+    };
+    const opts: PackageOption[] = [];
+    for (const pkg of eligiblePackages) {
+      for (const p of pkg.pricing) {
+        const cycle = PRICE_TYPE_TO_CYCLE[p.priceType];
+        if (!cycle || p.priceValue <= 0) continue;
+        opts.push({
+          key: `${pkg.id}:${cycle}`,
+          packageId: pkg.id,
+          packageName: pkg.name,
+          cycle,
+          displayLabel: PRICE_TYPE_TO_LABEL[p.priceType] ?? p.priceType,
+          price: p.priceValue,
+        });
+      }
+    }
+    return opts;
+  }, [eligiblePackages]);
 
   const form = useForm({
     resolver: zodResolver(planSchema),
     defaultValues: {
-      planId: initial?.planId ?? '',
+      // Restore composite key when navigating back
+      planId: initial ? `${initial.planId}:${initial.planType}` : '',
       notes: initial?.notes ?? '',
     },
   });
 
-  const { register, handleSubmit, control, watch, formState: { errors } } = form;
+  const { handleSubmit, control, watch, formState: { errors } } = form;
 
-  const selectedPackageId = watch('planId');
-  const selectedPackage = eligiblePackages.find((pkg) => pkg.id === selectedPackageId);
+  const selectedKey = watch('planId');
+  const selectedOption = packageOptions.find((o) => o.key === selectedKey);
+  const selectedPackage = eligiblePackages.find((pkg) => pkg.id === selectedOption?.packageId);
 
-  // Resolve included product names for the summary
   const selectedProductNames = useMemo(() => {
     if (!selectedPackage) return [];
     return selectedPackage.products
@@ -67,75 +118,78 @@ export function PlanStep({ initial, productIds: _productIds, backendProductIds, 
   }, [selectedPackage, productsList]);
 
   const handleFormSubmit = handleSubmit((values) => {
-    const pkg = eligiblePackages.find((p) => p.id === values.planId);
-    const planType =
-      pkg && (!pkg.monthlyPrice || pkg.monthlyPrice <= 0) && pkg.annualPrice && pkg.annualPrice > 0
-        ? 'annual'
-        : 'monthly';
-    onSubmit({ ...values, planType });
+    const [pkgId] = values.planId.split(':') as [string, BillingCycle];
+    const pkg = eligiblePackages.find((p) => p.id === pkgId);
+    const cc = pkg?.chargeCycle ?? 'MONTHLY';
+    const planType: BillingCycle = cc === 'WEEKLY' ? 'weekly' : cc === 'YEARLY' ? 'annual' : 'monthly';
+    onSubmit({ ...values, planId: pkgId, planType });
   });
-
-  function packageLabel(pkg: (typeof eligiblePackages)[0]): string {
-    const parts: string[] = [pkg.name];
-    if (pkg.monthlyPrice > 0) parts.push(`${formatCurrency(pkg.monthlyPrice)}/mo`);
-    if (pkg.annualPrice && pkg.annualPrice > 0) parts.push(`${formatCurrency(pkg.annualPrice)}/yr`);
-    return parts.join(' — ');
-  }
 
   return (
     <form onSubmit={handleFormSubmit} className="space-y-5">
       <div>
         <h2 className="text-base font-semibold">Select package</h2>
         <p className="text-sm text-muted-foreground">
-          Only packages linked to the products you selected are shown.
+          Only packages linked to the products you selected are shown. Choose a package and billing cycle.
         </p>
       </div>
 
-      {eligiblePackages.length === 0 ? (
-        <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-          No packages are configured for the product mix you chose. Go back and
-          adjust the product selection, or ask Product to publish a package first.
-        </div>
+      {packagesLoading ? (
+        <AppAlert variant="info" description="Fetching available packages for your selected products…" />
       ) : (
         <>
-          <div className="space-y-1.5">
-            <Label htmlFor="plan-select">Package *</Label>
-            <Controller
-              name="planId"
-              control={control}
-              render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange}>
-                  <SelectTrigger id="plan-select">
-                    <SelectValue placeholder="Select a package" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {eligiblePackages.map((pkg) => (
-                      <SelectItem key={pkg.id} value={pkg.id}>
-                        {packageLabel(pkg)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            />
-            {errors.planId ? (
-              <p className="text-xs font-medium text-destructive">
-                {errors.planId.message}
-              </p>
-            ) : null}
-          </div>
+          <Controller
+            name="planId"
+            control={control}
+            render={({ field }) => (
+              <div className="space-y-2" role="radiogroup" aria-label="Package options">
+                {packageOptions.map((opt) => {
+                  const isSelected = field.value === opt.key;
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      role="radio"
+                      aria-checked={isSelected}
+                      onClick={() => field.onChange(opt.key)}
+                      className={cn(
+                        'relative flex w-full items-center justify-between rounded-xl border-2 p-4 text-left transition',
+                        isSelected
+                          ? 'border-primary bg-primary/5'
+                          : 'border-border bg-card hover:border-primary/40 hover:bg-primary/[0.02]',
+                      )}
+                    >
+                      <div className="space-y-0.5">
+                        <div className="text-sm font-semibold">{opt.packageName}</div>
+                        <div className="text-xs text-muted-foreground">{opt.displayLabel}</div>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className="text-sm font-medium">
+                          {formatCurrency(opt.price)}/{CYCLE_LABEL[opt.cycle]}
+                        </span>
+                        <div
+                          className={cn(
+                            'grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 transition-colors',
+                            isSelected
+                              ? 'border-primary bg-primary text-primary-foreground'
+                              : 'border-muted-foreground/40',
+                          )}
+                        >
+                          {isSelected ? <Check className="h-3 w-3" /> : null}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          />
 
-          <div className="space-y-1.5">
-            <Label htmlFor="plan-notes">Plan notes (optional)</Label>
-            <Textarea
-              id="plan-notes"
-              rows={3}
-              placeholder="Any special pricing or notes for this client"
-              {...register('notes')}
-            />
-          </div>
+          {errors.planId ? (
+            <p className="text-xs font-medium text-destructive">{errors.planId.message}</p>
+          ) : null}
 
-          {selectedPackage ? (
+          {selectedOption && selectedPackage ? (
             <div className="rounded-lg border bg-muted/40 p-4 text-sm">
               <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                 Summary
@@ -145,18 +199,18 @@ export function PlanStep({ initial, productIds: _productIds, backendProductIds, 
                 label="Products"
                 value={selectedProductNames.length > 0 ? selectedProductNames.join(', ') : '—'}
               />
-              {selectedPackage.monthlyPrice > 0 && (
-                <SummaryRow
-                  label="Monthly price"
-                  value={`${formatCurrency(selectedPackage.monthlyPrice)}/mo`}
-                />
-              )}
-              {selectedPackage.annualPrice && selectedPackage.annualPrice > 0 && (
-                <SummaryRow
-                  label="Annual price"
-                  value={`${formatCurrency(selectedPackage.annualPrice)}/yr`}
-                />
-              )}
+              <SummaryRow
+                label="Price"
+                value={`${formatCurrency(selectedOption.price)}/${CYCLE_LABEL[selectedOption.cycle]}`}
+              />
+              <SummaryRow
+                label="Billing cycle"
+                value={
+                  selectedPackage.chargeCycle
+                    ? selectedPackage.chargeCycle.charAt(0).toUpperCase() + selectedPackage.chargeCycle.slice(1).toLowerCase()
+                    : selectedOption.displayLabel
+                }
+              />
             </div>
           ) : null}
         </>
@@ -166,7 +220,7 @@ export function PlanStep({ initial, productIds: _productIds, backendProductIds, 
         <Button type="button" variant="outline" onClick={onBack}>
           Back
         </Button>
-        <Button type="submit" disabled={eligiblePackages.length === 0}>
+        <Button type="submit" disabled={packagesLoading || packageOptions.length === 0}>
           Next
         </Button>
       </div>

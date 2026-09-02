@@ -44,18 +44,19 @@ export default function PackagesPage() {
     return map;
   }, [productsQ.data]);
 
-  // Cheapest monthly package price per frontend ProductId (derived from packages)
+  // Cheapest MONTHLY price per frontend ProductId (derived from packages)
   const cheapestMonthlyByFrontendId = useMemo(() => {
     const map = new Map<string, number>();
     const products = productsQ.data ?? [];
     (packagesQ.data ?? []).forEach((pkg) => {
-      if (pkg.monthlyPrice <= 0) return;
+      const monthly = pkg.pricing.find((p) => p.priceType === 'MONTHLY');
+      if (!monthly || monthly.priceValue <= 0) return;
       pkg.products.forEach((pp) => {
         const product = products.find((p) => p.backendId === pp.productId);
         if (!product) return;
         const cur = map.get(product.id);
-        if (cur === undefined || pkg.monthlyPrice < cur) {
-          map.set(product.id, pkg.monthlyPrice);
+        if (cur === undefined || monthly.priceValue < cur) {
+          map.set(product.id, monthly.priceValue);
         }
       });
     });
@@ -179,8 +180,10 @@ export default function PackagesPage() {
                 return sum + (price ?? 0);
               }, 0);
 
-              const monthlySavings = pkg.monthlyPrice > 0 ? individualSum - pkg.monthlyPrice : 0;
-              const annualPrice = pkg.annualPrice ?? (pkg.monthlyPrice > 0 ? pkg.monthlyPrice * 12 : null);
+              const monthlyPrice = pkg.pricing.find((p) => p.priceType === 'MONTHLY')?.priceValue ?? 0;
+              const yearlyPrice = pkg.pricing.find((p) => p.priceType === 'YEARLY')?.priceValue ?? null;
+              const monthlySavings = monthlyPrice > 0 ? individualSum - monthlyPrice : 0;
+              const annualPrice = yearlyPrice ?? (monthlyPrice > 0 ? monthlyPrice * 12 : null);
               const subscriberCount = subscribersByPackageName.get(pkg.name) ?? 0;
 
               return (
@@ -199,7 +202,7 @@ export default function PackagesPage() {
                     </div>
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {pkg.monthlyPrice > 0 ? formatCurrency(pkg.monthlyPrice) : '—'}
+                    {monthlyPrice > 0 ? formatCurrency(monthlyPrice) : '—'}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
                     {annualPrice !== null && annualPrice > 0 ? formatCurrency(annualPrice) : '—'}

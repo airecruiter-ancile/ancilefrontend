@@ -36,11 +36,12 @@ export const productsSchema = z.object({
 });
 export type ProductsFormInput = z.infer<typeof productsSchema>;
 
+// planId stores a composite key: `${packageId}:${'weekly'|'monthly'|'annual'}`
 export const planSchema = z.object({
-  planId: z.string().min(1, 'Select a plan.'),
+  planId: z.string().min(1, 'Select a package and billing cycle.'),
   notes: z.string().trim().optional().transform((v) => v || undefined),
 });
-export type PlanFormInput = z.infer<typeof planSchema> & { planType: 'monthly' | 'annual' };
+export type PlanFormInput = z.infer<typeof planSchema> & { planType: 'weekly' | 'monthly' | 'annual' };
 
 export const billingSchema = z.object({
   billingEmail: z.string().trim().email('A valid billing email is required.'),
@@ -56,7 +57,7 @@ export const billingSchema = z.object({
 export type BillingFormInput = z.infer<typeof billingSchema>;
 
 export const paymentSchema = z.object({
-  method: z.enum(['stripe_link', 'test_paid']),
+  method: z.enum(['stripe_link', 'test_paid', 'card']),
 });
 export type PaymentFormInput = z.infer<typeof paymentSchema>;
 

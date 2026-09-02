@@ -17,8 +17,9 @@ export interface CreateCustomerArgs {
 export interface SubmitPlanArgs {
   customerId: string;
   planId: string;
-  billingCycle: 'MONTHLY' | 'ANNUAL';
+  billingCycle: 'WEEKLY' | 'MONTHLY' | 'ANNUAL';
   firstBillingDate: string;
+  billingEmail: string;
   planNotes?: string;
 }
 
@@ -51,13 +52,13 @@ const onboardingApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     /** Step 1 — create the customer record (DRAFT status). Returns the new customer ID. */
     createOnboardingCustomer: build.mutation<{ id: string }, CreateCustomerArgs>({
-      query: (body) => ({ url: 'customers', method: 'POST', body }),
+      query: (body) => ({ url: 'onboarding/customers', method: 'POST', body }),
     }),
 
     /** Step 3+4 — plan selection is submitted together with billing at the billing step. */
     submitOnboardingPlan: build.mutation<unknown, SubmitPlanArgs>({
       query: ({ customerId, ...body }) => ({
-        url: `onboarding/${customerId}/plan`,
+        url: `onboarding/${customerId}/billing`,
         method: 'PUT',
         body,
       }),

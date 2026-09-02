@@ -125,18 +125,22 @@ export interface PackageProduct {
   featureIds: string[];
 }
 
-export type ChargeCycle = 'weekly' | 'monthly' | 'yearly';
+export type PriceType = 'WEEKLY' | 'MONTHLY' | 'YEARLY';
 
 export type LimitRange = 'weekly' | 'monthly' | 'yearly';
+
+export interface PackagePricing {
+  priceType: PriceType;
+  priceValue: number;
+}
 
 export interface Package {
   id: string;
   name: string;
   description: string | null;
   products: PackageProduct[];
-  weeklyPrice: number;        // 0 if not applicable
-  monthlyPrice: number;       // 0 if not applicable
-  annualPrice: number | null;
+  pricing: PackagePricing[];
+  chargeCycle: 'WEEKLY' | 'MONTHLY' | 'YEARLY';
   status: PackageStatus;
   activeSubscriptions: number;
   metricName: string | null;
@@ -144,7 +148,6 @@ export interface Package {
   limitMax: number | null;
   limitRange: LimitRange | null;
   overagePolicy: string | null;
-  chargeCycle: ChargeCycle | null;
   createdAt: string;
 }
 

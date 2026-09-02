@@ -1,8 +1,9 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Check, Info } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { useMemo } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 
+import { AppAlert } from '@/components/AppAlert';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useGetProductsQuery } from '@/features/products/api';
@@ -44,7 +45,7 @@ export function ProductsStep({ initial, onSubmit, onBack }: ProductsStepProps) {
         <h2 className="text-base font-semibold">Select products</h2>
         <p className="text-sm text-muted-foreground">
           Select one or more products. Funnel (client visibility portal) is
-          always bundled — never separately purchasable (BRD §9).
+          always bundled — never separately purchasable.
         </p>
       </div>
 
@@ -131,12 +132,10 @@ export function ProductsStep({ initial, onSubmit, onBack }: ProductsStepProps) {
         </p>
       ) : null}
 
-      <div className="flex items-start gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900">
-        <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-        <div>
-          Funnel is always included and is not a separately purchasable product.
-        </div>
-      </div>
+      <AppAlert
+        variant="info"
+        description="Funnel is always included and is not a separately purchasable product."
+      />
 
       <div className="flex justify-between">
         <Button type="button" variant="outline" onClick={onBack}>

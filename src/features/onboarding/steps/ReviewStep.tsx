@@ -31,7 +31,7 @@ export function ReviewStep({
       .join(' + ') ?? '—';
 
   const amount = plan ? plan.price : 0;
-  const cycleLabel = plan?.planType === 'annual' ? '/ yr' : '/ mo';
+  const cycleLabel = draft.plan?.planType === 'annual' ? '/ yr' : draft.plan?.planType === 'weekly' ? '/ wk' : '/ mo';
 
   return (
     <div className="space-y-5">
@@ -85,9 +85,11 @@ export function ReviewStep({
               value={
                 draft.payment?.method === 'stripe_link'
                   ? 'Stripe payment link sent'
-                  : draft.payment?.method === 'test_paid'
-                    ? 'Marked as paid (test)'
-                    : '—'
+                  : draft.payment?.method === 'card'
+                    ? 'Card payment'
+                    : draft.payment?.method === 'test_paid'
+                      ? 'Marked as paid (test)'
+                      : '—'
               }
             />
           </CardContent>

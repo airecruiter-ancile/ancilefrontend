@@ -34,7 +34,7 @@ import {
   useUpdatePackageMutation,
   useGetFeaturesForProductsQuery,
 } from '@/features/products/api';
-import type { PaymentPlan } from '@/features/products/api';
+import type { PricingEntry } from '@/features/products/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import type { Feature, Package, PackageProduct, Product } from '@/types/domain';
 
@@ -52,23 +52,25 @@ const productRowSchema = z.object({
   featureIds: z.array(z.string()),
 });
 
-const PAYMENT_PLAN_OPTIONS: { value: PaymentPlan; label: string }[] = [
-  { value: 'WEEKLY',         label: 'Weekly only' },
-  { value: 'MONTHLY',        label: 'Monthly only' },
-  { value: 'YEARLY',         label: 'Yearly only' },
-  { value: 'WEEKLY_MONTHLY', label: 'Weekly or Monthly' },
-  { value: 'WEEKLY_YEARLY',  label: 'Weekly or Yearly' },
-  { value: 'MONTHLY_YEARLY', label: 'Monthly or Yearly' },
-];
+const PAYMENT_PLAN_OPTIONS = [
+  { value: 'WEEKLY',                label: 'Weekly only' },
+  { value: 'MONTHLY',               label: 'Monthly only' },
+  { value: 'YEARLY',                label: 'Yearly only' },
+  { value: 'WEEKLY_MONTHLY',        label: 'Weekly or Monthly' },
+  { value: 'MONTHLY_YEARLY',        label: 'Monthly or Yearly' },
+  { value: 'WEEKLY_MONTHLY_YEARLY', label: 'Weekly, Monthly or Yearly' },
+] as const;
+
+type PaymentPlan = (typeof PAYMENT_PLAN_OPTIONS)[number]['value'];
 
 const baseSchema = z.object({
   name: z.string().min(2, 'Package name must be at least 2 characters'),
   description: z.string().optional(),
-  paymentPlan: z.enum(['WEEKLY', 'MONTHLY', 'YEARLY', 'WEEKLY_MONTHLY', 'WEEKLY_YEARLY', 'MONTHLY_YEARLY']),
-  chargeCycle: z.enum(['WEEKLY', 'MONTHLY', 'YEARLY']),
-  weeklyPrice: optionalNum,
+  paymentPlan:  z.enum(['WEEKLY', 'MONTHLY', 'YEARLY', 'WEEKLY_MONTHLY', 'MONTHLY_YEARLY', 'WEEKLY_MONTHLY_YEARLY']),
+  chargeCycle:  z.enum(['WEEKLY', 'MONTHLY']),
+  weeklyPrice:  optionalNum,
   monthlyPrice: optionalNum,
-  annualPrice: optionalNum,
+  yearlyPrice:  optionalNum,
   products: z.array(productRowSchema).min(1, 'At least one product is required'),
   metricName: z.string().optional(),
   limitRange: z.enum(['WEEKLY', 'MONTHLY', 'YEARLY']).optional(),
@@ -83,8 +85,8 @@ const baseSchema = z.object({
   if (d.paymentPlan.includes('MONTHLY') && d.monthlyPrice === undefined) {
     ctx.addIssue({ code: 'custom', path: ['monthlyPrice'], message: 'Monthly price is required' });
   }
-  if (d.paymentPlan.includes('YEARLY') && d.annualPrice === undefined) {
-    ctx.addIssue({ code: 'custom', path: ['annualPrice'], message: 'Yearly price is required' });
+  if (d.paymentPlan.includes('YEARLY') && d.yearlyPrice === undefined) {
+    ctx.addIssue({ code: 'custom', path: ['yearlyPrice'], message: 'Yearly price is required' });
   }
 });
 
@@ -228,27 +230,24 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
 
   function defaultValues(): FormValues {
     if (mode === 'edit' && pkg) {
-      const hasWeekly = pkg.weeklyPrice > 0;
-      const hasMonthly = pkg.monthlyPrice > 0;
-      const hasYearly = pkg.annualPrice !== null && pkg.annualPrice > 0;
-
-      let paymentPlan: FormValues['paymentPlan'];
-      if (hasWeekly && hasMonthly && hasYearly) paymentPlan = 'WEEKLY_MONTHLY_YEARLY';
-      else if (hasWeekly && hasMonthly) paymentPlan = 'WEEKLY_MONTHLY';
-      else if (hasWeekly && hasYearly)  paymentPlan = 'WEEKLY_YEARLY';
-      else if (hasMonthly && hasYearly) paymentPlan = 'MONTHLY_YEARLY';
-      else if (hasWeekly)               paymentPlan = 'WEEKLY';
-      else if (hasYearly)               paymentPlan = 'YEARLY';
-      else                              paymentPlan = 'MONTHLY';
-
+      const weeklyEntry  = pkg.pricing.find((p) => p.priceType === 'WEEKLY');
+      const monthlyEntry = pkg.pricing.find((p) => p.priceType === 'MONTHLY');
+      const yearlyEntry  = pkg.pricing.find((p) => p.priceType === 'YEARLY');
+      const hw = !!weeklyEntry, hm = !!monthlyEntry, hy = !!yearlyEntry;
+      const paymentPlan: PaymentPlan =
+        hw && hm && hy ? 'WEEKLY_MONTHLY_YEARLY' :
+        hm && hy       ? 'MONTHLY_YEARLY' :
+        hw && hm       ? 'WEEKLY_MONTHLY' :
+        hw             ? 'WEEKLY' :
+        hy             ? 'YEARLY' : 'MONTHLY';
       return {
         name: pkg.name,
         description: pkg.description ?? '',
         paymentPlan,
-        chargeCycle: (pkg.chargeCycle?.toUpperCase() as FormValues['chargeCycle']) ?? 'MONTHLY',
-        weeklyPrice: hasWeekly ? pkg.weeklyPrice : undefined,
-        monthlyPrice: hasMonthly ? pkg.monthlyPrice : undefined,
-        annualPrice: hasYearly ? (pkg.annualPrice ?? undefined) : undefined,
+        chargeCycle: hw ? 'WEEKLY' : 'MONTHLY',
+        weeklyPrice:  weeklyEntry?.priceValue,
+        monthlyPrice: monthlyEntry?.priceValue,
+        yearlyPrice:  yearlyEntry?.priceValue,
         products: pkg.products.length > 0
           ? pkg.products.map((pp) => ({ productId: pp.productId, featureIds: pp.featureIds }))
           : [{ productId: '', featureIds: [] }],
@@ -263,11 +262,11 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
     return {
       name: '',
       description: '',
-      paymentPlan: 'MONTHLY',
-      chargeCycle: 'MONTHLY',
-      weeklyPrice: undefined,
+      paymentPlan:  'MONTHLY',
+      chargeCycle:  'MONTHLY',
+      weeklyPrice:  undefined,
       monthlyPrice: undefined,
-      annualPrice: undefined,
+      yearlyPrice:  undefined,
       products: [{ productId: '', featureIds: [] }],
       metricName: '',
       limitRange: undefined,
@@ -346,16 +345,19 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
       .filter((r) => r.productId)
       .map((r) => ({ productId: r.productId, featureIds: r.featureIds }));
 
+    const pricing: PricingEntry[] = [
+      ...(values.paymentPlan.includes('WEEKLY')  && values.weeklyPrice  !== undefined ? [{ priceType: 'WEEKLY'  as const, priceValue: values.weeklyPrice  }] : []),
+      ...(values.paymentPlan.includes('MONTHLY') && values.monthlyPrice !== undefined ? [{ priceType: 'MONTHLY' as const, priceValue: values.monthlyPrice }] : []),
+      ...(values.paymentPlan.includes('YEARLY')  && values.yearlyPrice  !== undefined ? [{ priceType: 'YEARLY'  as const, priceValue: values.yearlyPrice  }] : []),
+    ];
+
     try {
       if (mode === 'create') {
         await createPackage({
           name: values.name,
           products: productPayload,
-          paymentPlan: values.paymentPlan,
+          pricing,
           chargeCycle: values.chargeCycle,
-          ...(values.weeklyPrice !== undefined && { weeklyPrice: values.weeklyPrice }),
-          ...(values.monthlyPrice !== undefined && { monthlyPrice: values.monthlyPrice }),
-          ...(values.annualPrice !== undefined && { annualPrice: values.annualPrice }),
           ...(values.description ? { description: values.description } : {}),
           ...(values.metricName ? { metricName: values.metricName } : {}),
           ...(values.limitRange !== undefined ? { limitRange: values.limitRange } : {}),
@@ -370,12 +372,9 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
           id: pkg.id,
           name: values.name,
           products: productPayload,
-          paymentPlan: values.paymentPlan,
+          pricing,
           chargeCycle: values.chargeCycle,
           ...(values.description !== undefined ? { description: values.description } : {}),
-          ...(values.weeklyPrice !== undefined ? { weeklyPrice: values.weeklyPrice } : {}),
-          ...(values.monthlyPrice !== undefined ? { monthlyPrice: values.monthlyPrice } : {}),
-          ...(values.annualPrice !== undefined ? { annualPrice: values.annualPrice } : {}),
           ...(values.metricName ? { metricName: values.metricName } : {}),
           ...(values.limitRange !== undefined ? { limitRange: values.limitRange } : {}),
           ...(values.limitMin !== undefined ? { limitMin: values.limitMin } : {}),
@@ -546,17 +545,13 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
             <section>
               <SectionHeading>Pricing</SectionHeading>
               <div className="grid grid-cols-3 gap-4">
-                <Field label="Payment Plan" required>
+                <Field label="Payment Plan" required error={errors.paymentPlan?.message}>
                   <Select
                     value={paymentPlan}
                     onValueChange={(v) => {
-                      const newPlan = v as FormValues['paymentPlan'];
+                      const newPlan = v as PaymentPlan;
                       setValue('paymentPlan', newPlan, { shouldValidate: true });
-                      // Weekly-only plans can only charge weekly; all other plans allow weekly or monthly.
-                      // Reset chargeCycle when it becomes invalid under the new plan.
                       if (newPlan === 'WEEKLY') {
-                        setValue('chargeCycle', 'WEEKLY', { shouldValidate: true });
-                      } else if (chargeCycle === 'YEARLY') {
                         setValue('chargeCycle', 'WEEKLY', { shouldValidate: true });
                       }
                     }}
@@ -571,7 +566,7 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
                     </SelectContent>
                   </Select>
                 </Field>
-                <Field label="Charge Cycle" required>
+                <Field label="Charge Cycle" required error={errors.chargeCycle?.message}>
                   <Select
                     value={chargeCycle}
                     onValueChange={(v) =>
@@ -603,8 +598,8 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
                   </Field>
                 )}
                 {hasYearly && (
-                  <Field label="Yearly Price (USD)" htmlFor="pkg-aprice" required error={errors.annualPrice?.message}>
-                    <Input id="pkg-aprice" type="number" min={0} step={0.01} placeholder="e.g. 24480" {...register('annualPrice')} />
+                  <Field label="Yearly Price (USD)" htmlFor="pkg-aprice" required error={errors.yearlyPrice?.message}>
+                    <Input id="pkg-aprice" type="number" min={0} step={0.01} placeholder="e.g. 24480" {...register('yearlyPrice')} />
                   </Field>
                 )}
               </div>

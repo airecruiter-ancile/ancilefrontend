@@ -52,9 +52,9 @@ function useDebounce<T>(value: T, delay: number): T {
 
 function deriveBillingCycle(pkg: Package): string {
   const parts: string[] = [];
-  if (pkg.weeklyPrice > 0) parts.push('Weekly');
-  if (pkg.monthlyPrice > 0) parts.push('Monthly');
-  if (pkg.annualPrice !== null && pkg.annualPrice > 0) parts.push('Yearly');
+  if (pkg.pricing.some((p) => p.priceType === 'WEEKLY'  && p.priceValue > 0)) parts.push('Weekly');
+  if (pkg.pricing.some((p) => p.priceType === 'MONTHLY' && p.priceValue > 0)) parts.push('Monthly');
+  if (pkg.pricing.some((p) => p.priceType === 'YEARLY'  && p.priceValue > 0)) parts.push('Yearly');
   return parts.length > 0 ? parts.join(' / ') : '—';
 }
 
@@ -215,15 +215,13 @@ export default function PlansPage() {
                     {deriveBillingCycle(pkg)}
                   </TableCell>
                   <TableCell className="text-center tabular-nums text-sm">
-                    {pkg.weeklyPrice > 0 ? `${formatCurrency(pkg.weeklyPrice)}/wk` : '—'}
+                    {(() => { const v = pkg.pricing.find((p) => p.priceType === 'WEEKLY')?.priceValue ?? 0; return v > 0 ? `${formatCurrency(v)}/wk` : '—'; })()}
                   </TableCell>
                   <TableCell className="text-center tabular-nums text-sm">
-                    {pkg.monthlyPrice > 0 ? `${formatCurrency(pkg.monthlyPrice)}/mo` : '—'}
+                    {(() => { const v = pkg.pricing.find((p) => p.priceType === 'MONTHLY')?.priceValue ?? 0; return v > 0 ? `${formatCurrency(v)}/mo` : '—'; })()}
                   </TableCell>
                   <TableCell className="text-center tabular-nums text-sm">
-                    {pkg.annualPrice !== null && pkg.annualPrice > 0
-                      ? `${formatCurrency(pkg.annualPrice)}/yr`
-                      : '—'}
+                    {(() => { const v = pkg.pricing.find((p) => p.priceType === 'YEARLY')?.priceValue ?? 0; return v > 0 ? `${formatCurrency(v)}/yr` : '—'; })()}
                   </TableCell>
                   <TableCell className="text-center">
                     <Badge

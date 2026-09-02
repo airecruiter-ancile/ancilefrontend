@@ -32,16 +32,28 @@ export function RequireAuth({ children }: RequireAuthProps) {
       return;
     }
 
-    getSession()
+    // When the OIDC callback runs on a different domain (e.g. ngrok) the session
+    // cookie cannot cross to localhost. The backend embeds a JWT in the redirect
+    // URL as ?token=<jwt> so we can bootstrap auth without a cookie.
+    const params = new URLSearchParams(window.location.search);
+    const urlToken = params.get('token') ?? undefined;
+    if (urlToken) {
+      dispatch(accessTokenSet(urlToken));
+      window.history.replaceState({}, '', window.location.pathname + window.location.hash);
+    }
+
+    getSession(urlToken)
       .then(async (session) => {
         if (session) {
           sessionStorage.removeItem('ancile_auth_pending');
           dispatch(sessionEstablished(session));
-          try {
-            const token = await getJwtToken();
-            if (token) dispatch(accessTokenSet(token));
-          } catch {
-            // Token fetch failed; protected API calls will return 401 until the user re-authenticates
+          if (!urlToken) {
+            try {
+              const token = await getJwtToken();
+              if (token) dispatch(accessTokenSet(token));
+            } catch {
+              // Token fetch failed; protected API calls will return 401 until the user re-authenticates
+            }
           }
         }
       })

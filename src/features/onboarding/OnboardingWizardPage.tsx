@@ -10,10 +10,8 @@ import {
   useActivateOnboardingCustomerMutation,
   useCreateOnboardingCustomerMutation,
   useRecordOnboardingPaymentMutation,
-  useSubmitOnboardingBillingMutation,
   useSubmitOnboardingFormsMutation,
   useSubmitOnboardingPlanMutation,
-  useSubmitOnboardingUsersMutation,
 } from './api';
 import { WizardStepper } from './WizardStepper';
 import { BillingStep } from './steps/BillingStep';
@@ -24,7 +22,6 @@ import { ProductFormStep } from './steps/ProductFormStep';
 import { ProductsStep } from './steps/ProductsStep';
 import { ReviewStep } from './steps/ReviewStep';
 import { SuccessStep } from './steps/SuccessStep';
-import { UsersStep } from './steps/UsersStep';
 import type { OnboardingDraft, WizardStepKey } from './types';
 import { WIZARD_STEPS } from './types';
 
@@ -54,10 +51,8 @@ export default function OnboardingWizardPage() {
 
   const [createCustomer] = useCreateOnboardingCustomerMutation();
   const [submitPlan] = useSubmitOnboardingPlanMutation();
-  const [submitBilling] = useSubmitOnboardingBillingMutation();
   const [recordPayment] = useRecordOnboardingPaymentMutation();
   const [submitForms] = useSubmitOnboardingFormsMutation();
-  const [submitUsers] = useSubmitOnboardingUsersMutation();
   const [activateCustomer, { isLoading: isActivating }] = useActivateOnboardingCustomerMutation();
 
   const [currentStep, setCurrentStep] = useState<WizardStepKey>('company');
@@ -186,7 +181,8 @@ export default function OnboardingWizardPage() {
             productIds={(draft.products?.productIds ?? []) as ProductId[]}
             backendProductIds={draft.products?.backendProductIds ?? []}
             onSubmit={(values) => {
-              setDraft((d) => ({ ...d, plan: { planId: values.planId, planType: values.planType, notes: values.notes } }));
+              const [pkgId] = values.planId.split(':');
+              setDraft((d) => ({ ...d, plan: { planId: pkgId, planType: values.planType, notes: values.notes } }));
               goNext('plan');
             }}
             onBack={() => goBack('plan')}
@@ -209,14 +205,10 @@ export default function OnboardingWizardPage() {
                 await submitPlan({
                   customerId,
                   planId: draft.plan.planId,
-                  billingCycle: draft.plan.planType === 'annual' ? 'ANNUAL' : 'MONTHLY',
+                  billingCycle: draft.plan.planType === 'annual' ? 'ANNUAL' : draft.plan.planType === 'weekly' ? 'WEEKLY' : 'MONTHLY',
                   firstBillingDate: values.firstBillingDate,
-                  ...(draft.plan.notes !== undefined && { planNotes: draft.plan.notes }),
-                }).unwrap();
-                await submitBilling({
-                  customerId,
                   billingEmail: values.billingEmail,
-                  ...(values.notes !== undefined && { billingNotes: values.notes }),
+                  ...(values.notes !== undefined && { planNotes: values.notes }),
                 }).unwrap();
                 goNext('billing');
               } catch (err) {
@@ -278,35 +270,6 @@ export default function OnboardingWizardPage() {
           />
         );
 
-      case 'users':
-        return (
-          <UsersStep
-            initial={draft.users}
-            primaryContact={{
-              fullName: draft.company?.contactName ?? '',
-              email: draft.company?.contactEmail ?? '',
-            }}
-            onSubmit={async (users) => {
-              setDraft((d) => ({ ...d, users }));
-              if (!customerId) return;
-              try {
-                await submitUsers({
-                  customerId,
-                  users: users.map((u) => ({
-                    email: u.email,
-                    name: u.fullName,
-                    ...(u.isPrimary && { isPrimary: u.isPrimary }),
-                  })),
-                }).unwrap();
-                goNext('users');
-              } catch (err) {
-                dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to save users.') }));
-              }
-            }}
-            onBack={() => goBack('users')}
-          />
-        );
-
       case 'review':
         return (
           <ReviewStep
@@ -334,17 +297,15 @@ export default function OnboardingWizardPage() {
     recordPayment,
     resetWizard,
     result,
-    submitBilling,
     submitForms,
     submitPlan,
-    submitUsers,
   ]);
 
   return (
     <>
       <PageHeader
         title="Onboard new client"
-        description="Internal 8-step client onboarding wizard. All BM data is committed on activation; nothing is written to ATS or Funnel until you finish."
+        description="Internal 7-step client onboarding wizard. All BM data is committed on activation; nothing is written to ATS or Funnel until you finish."
         breadcrumbs={[
           { label: 'Dashboard', href: '/' },
           { label: 'Onboarding Wizard' },

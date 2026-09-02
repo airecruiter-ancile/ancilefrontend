@@ -27,8 +27,10 @@ interface MeResponse {
 // OAuth flow: frontend → GET /auth/login → Azure AD authorize → backend /auth/callback
 // (backend exchanges code, sets httpOnly session cookie, redirects to returnTo).
 // On landing back at the frontend, call this to rehydrate Redux from the cookie.
-export async function getSession(): Promise<BmSession | null> {
-  const res = await fetch(`${BASE}/auth/me`, { credentials: 'include' });
+export async function getSession(accessToken?: string): Promise<BmSession | null> {
+  const headers: Record<string, string> = {};
+  if (accessToken) headers['Authorization'] = `Bearer ${accessToken}`;
+  const res = await fetch(`${BASE}/auth/me`, { credentials: 'include', headers });
   if (res.status === 401 || res.status === 403) return null;
   if (!res.ok) throw new Error('Session check failed');
 

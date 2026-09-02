@@ -250,7 +250,7 @@ export default function FormBuilderPage() {
         </Card>
       </div>
 
-      {displayForm ? (
+      {displayForm && (
         <section className="mt-4">
           <FormEditor
             form={displayForm}
@@ -259,10 +259,6 @@ export default function FormBuilderPage() {
             onFormUpdated={(updated) => setNewFormSnapshot(updated)}
           />
         </section>
-      ) : (
-        <p className="mt-4 rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
-          Select a form above to open the field editor.
-        </p>
       )}
 
       <NewFormDialog

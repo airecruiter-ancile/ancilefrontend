@@ -12,7 +12,7 @@ import type { BillingSection } from '../types';
 interface BillingStepProps {
   initial?: BillingSection;
   defaultBillingEmail?: string;
-  planType?: 'monthly' | 'annual';
+  planType?: 'weekly' | 'monthly' | 'annual';
   onSubmit: (values: BillingFormInput) => void;
   onBack: () => void;
 }
@@ -43,7 +43,6 @@ export function BillingStep({
         <h2 className="text-base font-semibold">Billing configuration</h2>
         <p className="text-sm text-muted-foreground">
           Billing cycle is determined by the plan selected in the previous step.
-          USD only in Phase 1 (BRD §17 defers multi-currency).
         </p>
       </div>
 
@@ -53,7 +52,7 @@ export function BillingStep({
             <Label>Billing cycle</Label>
             <Input
               readOnly
-              value={planType === 'annual' ? 'Annual' : 'Monthly'}
+              value={planType === 'annual' ? 'Annual' : planType === 'weekly' ? 'Weekly' : 'Monthly'}
               className="bg-muted"
             />
           </div>

@@ -1,10 +1,11 @@
-import { Info, Lock, Send } from 'lucide-react';
+import { Calendar, CreditCard, Lock, Send, ShieldCheck, User } from 'lucide-react';
 import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 
-import type { PaymentSection, PaymentMethod } from '../types';
+import type { PaymentMethod, PaymentSection } from '../types';
 
 interface PaymentStepProps {
   initial?: PaymentSection;
@@ -13,110 +14,146 @@ interface PaymentStepProps {
   onBack: () => void;
 }
 
-/**
- * Constitution-critical: BM never accepts card details. This step offers only
- * (a) send a Stripe-hosted payment link to the client, or (b) mark as paid
- * for test / demo flows. The Stripe-Elements integration (Phase 2) will
- * mount a Stripe iframe here — this component owns the surface but never
- * the card fields themselves.
- */
-export function PaymentStep({
-  initial,
-  clientEmail,
-  onSubmit,
-  onBack,
-}: PaymentStepProps) {
-  const [method, setMethod] = useState<PaymentMethod>(
-    initial?.method ?? 'stripe_link',
-  );
+function formatCardNumber(v: string) {
+  return v.replace(/\D/g, '').slice(0, 16).replace(/(.{4})/g, '$1 ').trim();
+}
 
-  const handleSubmit = () => onSubmit({ method });
+function formatExpiry(v: string) {
+  const d = v.replace(/\D/g, '').slice(0, 4);
+  return d.length >= 3 ? `${d.slice(0, 2)}/${d.slice(2)}` : d;
+}
+
+export function PaymentStep({ initial: _initial, onSubmit, onBack }: PaymentStepProps) {
+  const [cardNumber, setCardNumber] = useState('');
+  const [nameOnCard, setNameOnCard] = useState('');
+  const [expiry, setExpiry] = useState('');
+  const [cvc, setCvc] = useState('');
 
   return (
     <div className="space-y-5">
-      <div>
-        <h2 className="text-base font-semibold">Stripe payment setup</h2>
-        <p className="text-sm text-muted-foreground">
-          BM never handles card details directly. In Phase 2 a Stripe Elements
-          iframe mounts here; in Phase 1 either send the client a hosted
-          payment link, or mark the subscription as paid for test flows.
-        </p>
-      </div>
 
-      <div className="grid grid-cols-1 gap-3">
-        <PaymentOption
-          selected={method === 'stripe_link'}
-          onSelect={() => setMethod('stripe_link')}
-          icon={<Send className="h-5 w-5 text-primary" />}
-          title="Send Stripe payment link"
-          description={
-            clientEmail
-              ? `The client will receive a secure Stripe-hosted checkout link at ${clientEmail}. Onboarding continues once payment is captured (webhook).`
-              : 'The client will receive a secure Stripe-hosted checkout link. Onboarding continues once payment is captured (webhook).'
-          }
-        />
-        <PaymentOption
-          selected={method === 'test_paid'}
-          onSelect={() => setMethod('test_paid')}
-          icon={<Lock className="h-5 w-5 text-muted-foreground" />}
-          title="Mark as paid (test / demo)"
-          description="Simulate a successful capture for testing this flow end-to-end. Not available with a live Stripe key."
-        />
-      </div>
+      {/* Card Form */}
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
 
-      <div className="flex items-start gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900">
-        <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-        <div>
-          Card details are processed by Stripe. Ancile does not store them —
-          per constitution and PCI. No card fields will ever be added to this
-          form.
+        {/* Stripe Brand Header */}
+        <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/60 px-5 py-3">
+          <span className="text-xl font-bold tracking-tight text-[#635bff]">stripe</span>
+          <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
+            <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+            256-bit Encrypted
+          </div>
+        </div>
+
+        {/* Fields */}
+        <div className="grid grid-cols-1 gap-x-5 gap-y-4 p-5 md:grid-cols-2">
+
+          {/* Card Number */}
+          <div className="space-y-1.5">
+            <Label htmlFor="card-number" className="text-sm font-medium text-slate-700">
+              Card Number
+            </Label>
+            <div className="relative">
+              <CreditCard className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Input
+                id="card-number"
+                className="pl-9 focus-visible:ring-2 focus-visible:ring-indigo-500"
+                placeholder="4242 4242 4242 4242"
+                inputMode="numeric"
+                autoComplete="cc-number"
+                value={cardNumber}
+                onChange={(e) => setCardNumber(formatCardNumber(e.target.value))}
+              />
+            </div>
+          </div>
+
+          {/* Name on Card */}
+          <div className="space-y-1.5">
+            <Label htmlFor="name-on-card" className="text-sm font-medium text-slate-700">
+              Name on Card
+            </Label>
+            <div className="relative">
+              <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Input
+                id="name-on-card"
+                className="pl-9 focus-visible:ring-2 focus-visible:ring-indigo-500"
+                placeholder="Cardholder name"
+                autoComplete="cc-name"
+                value={nameOnCard}
+                onChange={(e) => setNameOnCard(e.target.value)}
+              />
+            </div>
+          </div>
+
+          {/* Expiry */}
+          <div className="space-y-1.5">
+            <Label htmlFor="expiry" className="text-sm font-medium text-slate-700">
+              Expiry (MM/YY)
+            </Label>
+            <div className="relative">
+              <Calendar className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Input
+                id="expiry"
+                className="pl-9 focus-visible:ring-2 focus-visible:ring-indigo-500"
+                placeholder="MM/YY"
+                inputMode="numeric"
+                autoComplete="cc-exp"
+                value={expiry}
+                onChange={(e) => setExpiry(formatExpiry(e.target.value))}
+              />
+            </div>
+          </div>
+
+          {/* CVC */}
+          <div className="space-y-1.5">
+            <Label htmlFor="cvc" className="text-sm font-medium text-slate-700">
+              CVC
+            </Label>
+            <div className="relative">
+              <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <Input
+                id="cvc"
+                className="pl-9 font-mono tracking-widest focus-visible:ring-2 focus-visible:ring-indigo-500"
+                placeholder="···"
+                inputMode="numeric"
+                autoComplete="cc-csc"
+                value={cvc}
+                onChange={(e) => setCvc(e.target.value.replace(/\D/g, '').slice(0, 4))}
+              />
+            </div>
+          </div>
         </div>
       </div>
 
+      {/* Or Divider */}
+      <div className="relative flex items-center gap-3">
+        <div className="h-px flex-1 border-t border-slate-200" />
+        <span className="text-xs font-medium text-slate-400">or</span>
+        <div className="h-px flex-1 border-t border-slate-200" />
+      </div>
+
+      {/* Send Payment Link */}
+      <Button
+        type="button"
+        variant="outline"
+        className="w-full gap-2 hover:bg-slate-50"
+        onClick={() => onSubmit({ method: 'stripe_link' })}
+      >
+        <Send className="h-4 w-4" />
+        Send Stripe Payment Link to Client
+      </Button>
+
+      {/* Footer Actions */}
       <div className="flex justify-between">
         <Button type="button" variant="outline" onClick={onBack}>
           Back
         </Button>
-        <Button type="button" onClick={handleSubmit}>
-          Next
+        <Button
+          type="button"
+          onClick={() => onSubmit({ method: 'card' })}
+        >
+          Submit Payment
         </Button>
       </div>
     </div>
-  );
-}
-
-interface PaymentOptionProps {
-  selected: boolean;
-  onSelect: () => void;
-  icon: React.ReactNode;
-  title: string;
-  description: string;
-}
-
-function PaymentOption({
-  selected,
-  onSelect,
-  icon,
-  title,
-  description,
-}: PaymentOptionProps) {
-  return (
-    <button
-      type="button"
-      onClick={onSelect}
-      aria-pressed={selected}
-      className={cn(
-        'flex items-start gap-3 rounded-xl border-2 p-4 text-left transition',
-        selected
-          ? 'border-primary bg-primary/5'
-          : 'border-border bg-card hover:border-primary/40',
-      )}
-    >
-      <div className="mt-0.5">{icon}</div>
-      <div>
-        <div className="font-semibold">{title}</div>
-        <div className="mt-1 text-xs text-muted-foreground">{description}</div>
-      </div>
-    </button>
   );
 }

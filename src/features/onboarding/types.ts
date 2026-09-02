@@ -40,7 +40,7 @@ export interface ProductsSection {
 
 export interface PlanSection {
   planId: string;
-  planType: 'monthly' | 'annual';
+  planType: 'weekly' | 'monthly' | 'annual';
   notes?: string;
 }
 
@@ -50,7 +50,7 @@ export interface BillingSection {
   notes?: string;
 }
 
-export type PaymentMethod = 'stripe_link' | 'test_paid';
+export type PaymentMethod = 'stripe_link' | 'test_paid' | 'card';
 
 export interface PaymentSection {
   method: PaymentMethod;
@@ -94,7 +94,6 @@ export const WIZARD_STEPS = [
   { key: 'billing', label: 'Billing' },
   { key: 'payment', label: 'Payment' },
   { key: 'productForm', label: 'Forms' },
-  { key: 'users', label: 'Users' },
   { key: 'review', label: 'Activate' },
 ] as const;
 

@@ -1,5 +1,5 @@
 import { baseApi } from '@/lib/api/baseApi';
-import type { ChargeCycle, DataRequirement, Feature, LimitRange, Package, PackageProduct, Plan, Product, ProductId } from '@/types/domain';
+import type { DataRequirement, Feature, LimitRange, Package, PackageProduct, PackagePricing, PriceType, Plan, Product, ProductId } from '@/types/domain';
 
 // ---- Backend response shapes -----------------------------------------------
 
@@ -77,9 +77,8 @@ interface BackendPackage {
   name: string;
   description: string | null;
   products: BackendPackageProduct[];
-  weeklyPrice: number | null;
-  monthlyPrice: number;
-  annualPrice: number | null;
+  pricing: { priceType: PriceType; priceValue: number }[];
+  chargeCycle: 'WEEKLY' | 'MONTHLY' | 'YEARLY';
   status: 'ACTIVE' | 'INACTIVE' | 'ARCHIVED';
   activeSubscriptions: number;
   metricName: string | null;
@@ -87,7 +86,6 @@ interface BackendPackage {
   limitMax: number | null;
   limitRange: string | null;
   overagePolicy: string | null;
-  chargeCycle: string | null;
   createdAt: string;
 }
 
@@ -97,6 +95,13 @@ interface BackendPackageListResponse {
   page: number;
   limit: number;
   totalPages: number;
+}
+
+interface BackendResponseWrapper<T> {
+  success: boolean;
+  statusCode: number;
+  message: string;
+  data: T;
 }
 
 // ---- ID mapping -------------------------------------------------------------
@@ -205,14 +210,17 @@ function toFrontendPackage(p: BackendPackage): Package {
     productId: pp.productId,
     featureIds: pp.featureIds ?? [],
   }));
+  const pricing: PackagePricing[] = (p.pricing ?? []).map((pr) => ({
+    priceType: pr.priceType,
+    priceValue: Number(pr.priceValue),
+  }));
   return {
     id: p.id,
     name: p.name,
     description: p.description,
     products,
-    weeklyPrice: p.weeklyPrice ?? 0,
-    monthlyPrice: p.monthlyPrice ?? 0,
-    annualPrice: p.annualPrice,
+    pricing,
+    chargeCycle: p.chargeCycle,
     status: p.status === 'ACTIVE' ? 'active' : p.status === 'ARCHIVED' ? 'archived' : 'inactive',
     activeSubscriptions: p.activeSubscriptions ?? 0,
     metricName: p.metricName,
@@ -220,7 +228,6 @@ function toFrontendPackage(p: BackendPackage): Package {
     limitMax: p.limitMax,
     limitRange: (p.limitRange?.toLowerCase() as LimitRange) ?? null,
     overagePolicy: p.overagePolicy,
-    chargeCycle: (p.chargeCycle?.toLowerCase() as ChargeCycle) ?? null,
     createdAt: p.createdAt,
   };
 }
@@ -303,26 +310,25 @@ export interface PackageProductArg {
 export interface GetPackagesArgs {
   search?: string;
   include_inactive?: boolean;
-  /** One or more product UUIDs; repeatable on the wire (&product_id=a&product_id=b) */
-  product_id?: string | string[];
 }
 
-export type PaymentPlan =
-  | 'WEEKLY'
-  | 'MONTHLY'
-  | 'YEARLY'
-  | 'WEEKLY_MONTHLY'
-  | 'WEEKLY_YEARLY'
-  | 'MONTHLY_YEARLY';
+export interface GetPackagesByProductsArgs {
+  /** Backend product UUIDs — joined as comma-separated path segment */
+  productIds: string[];
+  /** INDIVIDUAL when one product selected, BUNDLED when two or more */
+  productType: 'INDIVIDUAL' | 'BUNDLED';
+}
+
+export interface PricingEntry {
+  priceType: 'WEEKLY' | 'MONTHLY' | 'YEARLY';
+  priceValue: number;
+}
 
 export interface CreatePackageArgs {
   name: string;
   products: PackageProductArg[];
-  paymentPlan: PaymentPlan;
-  chargeCycle: 'WEEKLY' | 'MONTHLY' | 'YEARLY';
-  weeklyPrice?: number;
-  monthlyPrice?: number;
-  annualPrice?: number;
+  pricing: PricingEntry[];
+  chargeCycle: 'WEEKLY' | 'MONTHLY';
   description?: string;
   metricName?: string;
   limitMin?: number;
@@ -336,11 +342,8 @@ export interface UpdatePackageArgs {
   id: string;
   name?: string;
   description?: string;
-  paymentPlan?: PaymentPlan;
-  chargeCycle?: 'WEEKLY' | 'MONTHLY' | 'YEARLY';
-  weeklyPrice?: number;
-  monthlyPrice?: number;
-  annualPrice?: number;
+  pricing?: PricingEntry[];
+  chargeCycle?: 'WEEKLY' | 'MONTHLY';
   metricName?: string;
   limitMin?: number;
   limitMax?: number;
@@ -492,10 +495,21 @@ const productsApi = baseApi.injectEndpoints({
           limit: 50,
           ...(args.search ? { search: args.search } : {}),
           ...(args.include_inactive ? { include_inactive: true } : {}),
-          ...(args.product_id ? { product_id: args.product_id } : {}),
         },
       }),
       transformResponse: (raw: BackendPackageListResponse | BackendPackage[]) => {
+        const list = Array.isArray(raw) ? raw : raw.data;
+        return list.map(toFrontendPackage);
+      },
+      providesTags: [{ type: 'Package', id: 'LIST' }],
+    }),
+
+    getPackagesByProducts: build.query<Package[], GetPackagesByProductsArgs>({
+      query: ({ productIds, productType }) => ({
+        url: 'onboarding/packages',
+        params: { packageIds: productIds.join(','), productType },
+      }),
+      transformResponse: (raw: BackendResponseWrapper<BackendPackage[]> | BackendPackage[]) => {
         const list = Array.isArray(raw) ? raw : raw.data;
         return list.map(toFrontendPackage);
       },
@@ -509,11 +523,8 @@ const productsApi = baseApi.injectEndpoints({
         body: {
           name: body.name,
           products: body.products,
-          paymentPlan: body.paymentPlan,
+          pricing: body.pricing,
           chargeCycle: body.chargeCycle,
-          ...(body.weeklyPrice !== undefined && { weeklyPrice: body.weeklyPrice }),
-          ...(body.monthlyPrice !== undefined && { monthlyPrice: body.monthlyPrice }),
-          ...(body.annualPrice !== undefined && { annualPrice: body.annualPrice }),
           ...(body.description && { description: body.description }),
           ...(body.metricName && { metricName: body.metricName }),
           ...(body.limitMin !== undefined && { limitMin: body.limitMin }),
@@ -534,11 +545,8 @@ const productsApi = baseApi.injectEndpoints({
         body: {
           ...(body.name !== undefined && { name: body.name }),
           ...(body.description !== undefined && { description: body.description }),
-          ...(body.paymentPlan !== undefined && { paymentPlan: body.paymentPlan }),
+          ...(body.pricing !== undefined && { pricing: body.pricing }),
           ...(body.chargeCycle !== undefined && { chargeCycle: body.chargeCycle }),
-          ...(body.weeklyPrice !== undefined && { weeklyPrice: body.weeklyPrice }),
-          ...(body.monthlyPrice !== undefined && { monthlyPrice: body.monthlyPrice }),
-          ...(body.annualPrice !== undefined && { annualPrice: body.annualPrice }),
           ...(body.metricName !== undefined && { metricName: body.metricName }),
           ...(body.limitMin !== undefined && { limitMin: body.limitMin }),
           ...(body.limitMax !== undefined && { limitMax: body.limitMax }),
@@ -642,6 +650,7 @@ export const {
   useCreatePlanMutation,
   useUpdatePlanMutation,
   useGetPackagesQuery,
+  useGetPackagesByProductsQuery,
   useCreatePackageMutation,
   useUpdatePackageMutation,
   useDeletePackageMutation,
