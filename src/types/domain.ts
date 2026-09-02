@@ -581,6 +581,8 @@ export interface FormField {
   helpText?: string;
   required: boolean;
   options?: string[];
+  /** 12-column grid width (1-12). Adjacent fields whose colSpan sums to <=12 render side by side. */
+  colSpan: number;
   dataRequirementId?: number | null;
   requirementCode?: string | null;
 }
