@@ -1,139 +1,279 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Info } from 'lucide-react';
-import { useForm } from 'react-hook-form';
+import { AlertCircle, Loader2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import type { Control, FieldValues, UseFormRegister } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
+import { z } from 'zod';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { useGetFormTemplatesByProductsQuery } from '@/features/formBuilder/api';
+import { useGetProductsQuery } from '@/features/products/api';
+import type { FormField } from '@/types/domain';
 
-import { productFormSchema, type ProductFormFormInput } from '../schemas';
-import type { ProductFormSection } from '../types';
+export interface ProductFormResponse {
+  productId: string;
+  responses: Record<string, unknown>;
+}
 
 interface ProductFormStepProps {
-  initial?: ProductFormSection;
-  onSubmit: (values: ProductFormFormInput) => void;
+  backendProductIds: string[];
+  onSubmit: (formResponses: ProductFormResponse[]) => Promise<void>;
   onBack: () => void;
 }
 
-/**
- * Phase 1: hardcoded to the AI Recruitment onboarding form (V2 prototype).
- * When `form-builder` ships, this component pulls its field definitions from
- * the published form definition for each selected product and renders them
- * dynamically. The Zod schema in `schemas.ts` becomes the fallback for
- * products without a form definition.
- */
-export function ProductFormStep({
-  initial,
-  onSubmit,
-  onBack,
-}: ProductFormStepProps) {
-  const form = useForm<ProductFormFormInput>({
-    resolver: zodResolver(productFormSchema),
-    defaultValues: {
-      monthlyVolume: initial?.monthlyVolume ?? '',
-      operatingRegions: initial?.operatingRegions ?? '',
-      currentAts: initial?.currentAts ?? '',
-      useCase: initial?.useCase ?? '',
-      hiringTeamSize: initial?.hiringTeamSize ?? '',
-      goLiveDate: initial?.goLiveDate ?? '',
-    },
-  });
+function buildSchema(fields: FormField[]): z.ZodObject<Record<string, z.ZodTypeAny>> {
+  const shape: Record<string, z.ZodTypeAny> = {};
+  for (const f of fields) {
+    let s: z.ZodTypeAny;
+    if (f.type === 'checkbox') {
+      s = z.boolean().optional();
+    } else if (f.type === 'multiselect') {
+      s = z.array(z.string()).optional();
+    } else if (f.type === 'file') {
+      s = z.any().optional();
+    } else if (f.required) {
+      s = z.string().min(1, `${f.label} is required`);
+    } else {
+      s = z.string().optional();
+    }
+    shape[f.id] = s;
+  }
+  return z.object(shape);
+}
 
-  const {
-    register,
-    handleSubmit,
-    formState: { errors },
-  } = form;
+function fieldDefault(f: FormField): unknown {
+  if (f.type === 'checkbox') return false;
+  if (f.type === 'multiselect') return [];
+  return '';
+}
+
+function DynamicField({
+  field,
+  register,
+  control,
+  error,
+}: {
+  field: FormField;
+  register: UseFormRegister<FieldValues>;
+  control: Control<FieldValues>;
+  error?: string;
+}) {
+  const inputType =
+    field.type === 'email' ? 'email' :
+    field.type === 'number' ? 'number' :
+    field.type === 'date' ? 'date' :
+    field.type === 'phone' ? 'tel' : 'text';
+
+  const id = `df-${field.id}`;
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
-      <div>
-        <h2 className="text-base font-semibold">Product onboarding form</h2>
-        <p className="text-sm text-muted-foreground">
-          Complete on behalf of the client. Answers are stored against the
-          customer record and version-locked to the form revision.
-        </p>
-      </div>
+    <div className="space-y-1.5">
+      <Label htmlFor={id}>
+        {field.label}{field.required ? ' *' : ''}
+      </Label>
 
-      <div className="flex items-start gap-2 rounded-md border border-blue-200 bg-blue-50 px-3 py-2 text-xs text-blue-900">
-        <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-        <div>
-          Fields shown are the AI Recruitment onboarding template. When the
-          form-builder ships, this section becomes dynamic per selected
-          product.
+      {field.type === 'textarea' ? (
+        <Textarea id={id} rows={3} placeholder={field.placeholder ?? undefined} {...register(field.id)} />
+      ) : field.type === 'dropdown' ? (
+        <Controller
+          name={field.id}
+          control={control}
+          render={({ field: cf }) => (
+            <Select value={(cf.value as string) ?? ''} onValueChange={cf.onChange}>
+              <SelectTrigger id={id}>
+                <SelectValue placeholder={field.placeholder ?? 'Select…'} />
+              </SelectTrigger>
+              <SelectContent>
+                {(field.options ?? []).map((opt) => (
+                  <SelectItem key={opt} value={opt}>{opt}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+        />
+      ) : field.type === 'multiselect' ? (
+        <Controller
+          name={field.id}
+          control={control}
+          defaultValue={[]}
+          render={({ field: cf }) => (
+            <div className="space-y-1">
+              {(field.options ?? []).map((opt) => (
+                <label key={opt} className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 rounded border-gray-300"
+                    checked={((cf.value as string[]) ?? []).includes(opt)}
+                    onChange={(e) => {
+                      const current = (cf.value as string[]) ?? [];
+                      cf.onChange(
+                        e.target.checked ? [...current, opt] : current.filter((v) => v !== opt),
+                      );
+                    }}
+                  />
+                  {opt}
+                </label>
+              ))}
+            </div>
+          )}
+        />
+      ) : field.type === 'checkbox' ? (
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            id={id}
+            className="h-4 w-4 rounded border-gray-300"
+            {...register(field.id)}
+          />
+          {field.helpText ?? field.label}
+        </label>
+      ) : field.type === 'file' ? (
+        <div className="flex h-9 items-center rounded-md border border-dashed border-border px-3 text-sm text-muted-foreground">
+          File upload — configure in form builder
         </div>
-      </div>
+      ) : (
+        <Input id={id} type={inputType} placeholder={field.placeholder ?? undefined} {...register(field.id)} />
+      )}
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <Field
-          label="Expected monthly volume *"
-          error={errors.monthlyVolume?.message}
-        >
-          <Input
-            placeholder="e.g. 2,000 candidates / month"
-            {...register('monthlyVolume')}
-          />
-        </Field>
-        <Field
-          label="Operating regions *"
-          error={errors.operatingRegions?.message}
-        >
-          <Input
-            placeholder="e.g. United States, Canada"
-            {...register('operatingRegions')}
-          />
-        </Field>
-        <Field label="Current ATS" error={errors.currentAts?.message}>
-          <Input placeholder="e.g. Workday, None" {...register('currentAts')} />
-        </Field>
-        <Field label="Hiring team size" error={errors.hiringTeamSize?.message}>
-          <Input
-            placeholder="Number of recruiters"
-            {...register('hiringTeamSize')}
-          />
-        </Field>
-        <div className="md:col-span-2">
-          <Field label="Primary use case *" error={errors.useCase?.message}>
-            <Textarea
-              rows={3}
-              placeholder="Describe the primary hiring use case and requirements"
-              {...register('useCase')}
-            />
-          </Field>
-        </div>
-        <Field label="Go-live target date" error={errors.goLiveDate?.message}>
-          <Input type="date" {...register('goLiveDate')} />
-        </Field>
-      </div>
-
-      <div className="flex justify-between">
-        <Button type="button" variant="outline" onClick={onBack}>
-          Back
-        </Button>
-        <Button type="submit">Next</Button>
-      </div>
-    </form>
+      {field.helpText && field.type !== 'checkbox' ? (
+        <p className="text-xs text-muted-foreground">{field.helpText}</p>
+      ) : null}
+      {error ? <p className="text-xs font-medium text-destructive">{error}</p> : null}
+    </div>
   );
 }
 
-function Field({
-  label,
-  error,
-  children,
-}: {
-  label: string;
-  error?: string;
-  children: React.ReactNode;
-}) {
-  const id = `pf-${label.replace(/[^a-z0-9]/gi, '').toLowerCase()}`;
+export function ProductFormStep({ backendProductIds, onSubmit, onBack }: ProductFormStepProps) {
+  const { data: results = [], isLoading } = useGetFormTemplatesByProductsQuery(backendProductIds, {
+    skip: backendProductIds.length === 0,
+  });
+  const { data: products = [] } = useGetProductsQuery();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const productName = (productId: string) =>
+    products.find((p) => p.backendId === productId)?.name ?? 'Product';
+
+  // Every selected product's fields flattened into one combined form. Field
+  // ids are backend UUIDs, globally unique, so no cross-product collisions.
+  const allFields = useMemo(() => results.flatMap((r) => r.template?.fields ?? []), [results]);
+
+  const schema = useMemo(() => buildSchema(allFields), [allFields]);
+  const defaultValues = useMemo(
+    () => Object.fromEntries(allFields.map((f) => [f.id, fieldDefault(f)])),
+    [allFields],
+  );
+
+  const { register, control, handleSubmit, reset, formState: { errors } } = useForm({
+    resolver: zodResolver(schema),
+    defaultValues,
+  });
+
+  // Templates load after mount, so the schema/defaultValues computed above
+  // arrive later than useForm's initial (empty) snapshot — reset once they do.
+  useEffect(() => {
+    reset(defaultValues);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [results]);
+
+  const handleFormSubmit = handleSubmit(async (values) => {
+    const formResponses: ProductFormResponse[] = results.map((r) => {
+      const fieldIds = r.template?.fields.map((f) => f.id) ?? [];
+      const responses: Record<string, unknown> = {};
+      for (const id of fieldIds) responses[id] = (values as Record<string, unknown>)[id];
+      return { productId: r.productId, responses };
+    });
+    setIsSubmitting(true);
+    try {
+      await onSubmit(formResponses);
+    } finally {
+      setIsSubmitting(false);
+    }
+  });
+
   return (
-    <div className="space-y-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      <div id={id}>{children}</div>
-      {error ? (
-        <p className="text-xs font-medium text-destructive">{error}</p>
-      ) : null}
+    <div className="space-y-5">
+      <div>
+        <h2 className="text-base font-semibold">Product onboarding form</h2>
+        <p className="text-sm text-muted-foreground">
+          Complete on behalf of the client. Answers are stored against the customer record and version-locked to the form revision.
+        </p>
+      </div>
+
+      {backendProductIds.length === 0 ? (
+        <div className="space-y-4">
+          <div className="flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            No products selected. Please go back and select at least one product.
+          </div>
+          <Button type="button" variant="outline" onClick={onBack}>
+            Back
+          </Button>
+        </div>
+      ) : isLoading ? (
+        <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          Loading form template…
+        </div>
+      ) : (
+        <form onSubmit={handleFormSubmit} className="space-y-6">
+          {results.map((r) => {
+            if (!r.error && (!r.template || r.template.fields.length === 0)) {
+              // No form configured for this product — nothing to show.
+              return null;
+            }
+
+            return (
+              <div key={r.productId} className="space-y-4">
+                {results.length > 1 ? (
+                  <h3 className="border-b border-border pb-2 text-sm font-semibold text-foreground">
+                    {productName(r.productId)}
+                  </h3>
+                ) : null}
+
+                {r.error ? (
+                  <div className="flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-destructive">
+                    <AlertCircle className="h-4 w-4 shrink-0" />
+                    Failed to load the form template for this product. It will be submitted with no answers.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    {r.template!.fields.map((field) => (
+                      <div key={field.id} className={field.type === 'textarea' ? 'md:col-span-2' : ''}>
+                        <DynamicField
+                          field={field}
+                          register={register}
+                          control={control}
+                          error={(errors[field.id] as { message?: string } | undefined)?.message}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+
+          <div className="flex justify-between pt-2">
+            <Button type="button" variant="outline" onClick={onBack} disabled={isSubmitting}>
+              Back
+            </Button>
+            <Button type="submit" disabled={isSubmitting}>
+              {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              Submit forms
+            </Button>
+          </div>
+        </form>
+      )}
     </div>
   );
 }

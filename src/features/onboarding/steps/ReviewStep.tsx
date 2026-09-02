@@ -2,7 +2,7 @@ import { CheckCircle2 } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { useGetPlansQuery, useGetProductsQuery } from '@/features/products/api';
+import { useGetPackagesByProductsQuery, useGetProductsQuery } from '@/features/products/api';
 import { formatCurrency, formatDate } from '@/lib/format';
 
 import type { OnboardingDraft } from '../types';
@@ -14,23 +14,42 @@ interface ReviewStepProps {
   onBack: () => void;
 }
 
+const PLAN_TYPE_TO_PRICE_TYPE: Record<'weekly' | 'monthly' | 'annual', 'WEEKLY' | 'MONTHLY' | 'YEARLY'> = {
+  weekly: 'WEEKLY',
+  monthly: 'MONTHLY',
+  annual: 'YEARLY',
+};
+
 export function ReviewStep({
   draft,
   isActivating,
   onActivate,
   onBack,
 }: ReviewStepProps) {
-  const { data: plans = [] } = useGetPlansQuery(draft.products?.productIds ?? []);
+  const backendProductIds = draft.products?.backendProductIds ?? [];
+  const productType = backendProductIds.length === 1 ? 'INDIVIDUAL' : 'BUNDLED';
+
+  // Same source PlanStep reads from — the wizard moved from the legacy Plans
+  // API to Packages, but this step was never updated, so `plan.id` lookups
+  // against `useGetPlansQuery` never matched the package id stored in
+  // `draft.plan.planId` and always fell through to "—".
+  const { data: eligiblePackages = [] } = useGetPackagesByProductsQuery(
+    { productIds: backendProductIds, productType },
+    { skip: backendProductIds.length === 0 },
+  );
   const { data: products = [] } = useGetProductsQuery();
 
-  const plan = plans.find((p) => p.id === draft.plan?.planId);
+  const plan = eligiblePackages.find((p) => p.id === draft.plan?.planId);
   const selectedProducts =
     draft.products?.productIds
       .map((id) => products.find((p) => p.id === id)?.name)
       .filter(Boolean)
       .join(' + ') ?? '—';
 
-  const amount = plan ? plan.price : 0;
+  const pricingEntry = draft.plan
+    ? plan?.pricing.find((p) => p.priceType === PLAN_TYPE_TO_PRICE_TYPE[draft.plan!.planType])
+    : undefined;
+  const amount = pricingEntry?.priceValue ?? 0;
   const cycleLabel = draft.plan?.planType === 'annual' ? '/ yr' : draft.plan?.planType === 'weekly' ? '/ wk' : '/ mo';
 
   return (
@@ -68,7 +87,7 @@ export function ReviewStep({
               label="Billing"
               value={
                 plan && draft.billing
-                  ? `${formatCurrency(amount)} ${cycleLabel} · ${plan.planType}`
+                  ? `${formatCurrency(amount)} ${cycleLabel} · ${draft.plan!.planType}`
                   : '—'
               }
             />

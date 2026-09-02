@@ -1,158 +1,795 @@
-import { Calendar, CreditCard, Lock, Send, ShieldCheck, User } from 'lucide-react';
-import { useState } from 'react';
+import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
+import { loadStripe } from '@stripe/stripe-js';
+import {
+  AlertCircle,
+  Building2,
+  CheckCircle2,
+  CreditCard,
+  ExternalLink,
+  FileText,
+  Link2,
+  Loader2,
+  Send,
+  ShieldCheck,
+} from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+import { useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { cn } from '@/lib/utils';
 
-import type { PaymentMethod, PaymentSection } from '../types';
+import { useCreatePaymentIntentMutation, useGetSavedPaymentMethodsQuery, useSendPaymentLinkMutation } from '../api';
+import type { PaymentSection, PaymentSubmitValues, SavedPaymentMethod } from '../types';
 
-interface PaymentStepProps {
-  initial?: PaymentSection;
-  clientEmail?: string;
-  onSubmit: (values: { method: PaymentMethod }) => void;
+// ── Stripe singleton ───────────────────────────────────────────────────────────
+const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY as string);
+
+// ── Badge suppression ──────────────────────────────────────────────────────────
+// Stripe injects a fixed-position "Powered by Stripe" badge iframe into <body>.
+// Watch the DOM and hide it the moment it appears.
+function useHideStripeBadge() {
+  useEffect(() => {
+    const hide = (node: Element) => {
+      if (
+        node instanceof HTMLIFrameElement &&
+        (node.name?.includes('privateStripe') || node.src?.includes('stripe')) &&
+        (node.style.position === 'fixed' || node.getAttribute('style')?.includes('fixed'))
+      ) {
+        (node as HTMLElement).style.setProperty('display', 'none', 'important');
+      }
+    };
+    document.querySelectorAll('body > iframe').forEach(hide);
+    const observer = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        m.addedNodes.forEach((n) => {
+          if (n instanceof Element) hide(n);
+        });
+      }
+    });
+    observer.observe(document.body, { childList: true });
+    return () => observer.disconnect();
+  }, []);
+}
+
+// ── Tab config ─────────────────────────────────────────────────────────────────
+type ActiveTab = 'card' | 'ach' | 'link' | 'invoice';
+
+const PAYMENT_TABS: { id: ActiveTab; label: string; desc: string; Icon: LucideIcon }[] = [
+  { id: 'card',    label: 'Credit / Debit Card', desc: 'Visa, Mastercard, Amex',    Icon: CreditCard },
+  { id: 'ach',     label: 'US Bank / ACH',        desc: 'Direct debit from account', Icon: Building2  },
+  { id: 'link',    label: 'Payment Link',          desc: 'Email Stripe checkout link',Icon: Link2      },
+  { id: 'invoice', label: 'Manual Invoice',        desc: 'Net 30 / offline billing',  Icon: FileText   },
+];
+
+// ── Shared header (stripe brand + encryption badge) ────────────────────────────
+function CardHeader() {
+  return (
+    <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/60 px-5 py-3">
+      <span className="text-xl font-bold tracking-tight text-[#635bff]">stripe</span>
+      <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
+        <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+        256-bit Encrypted
+      </div>
+    </div>
+  );
+}
+
+// ── Tab selector ───────────────────────────────────────────────────────────────
+function TabSelector({
+  active,
+  onSelect,
+}: {
+  active: ActiveTab;
+  onSelect: (t: ActiveTab) => void;
+}) {
+  return (
+    <div className="grid grid-cols-2 gap-2">
+      {PAYMENT_TABS.map(({ id, label, desc, Icon }) => {
+        const isActive = active === id;
+        return (
+          <button
+            key={id}
+            type="button"
+            onClick={() => onSelect(id)}
+            className={cn(
+              'flex items-start gap-3 rounded-lg border p-3 text-left transition-all',
+              isActive
+                ? 'border-indigo-500 bg-indigo-50/50 ring-1 ring-indigo-500'
+                : 'border-slate-200 bg-white hover:bg-slate-50',
+            )}
+          >
+            <Icon
+              className={cn(
+                'mt-0.5 h-4 w-4 shrink-0',
+                isActive ? 'text-indigo-600' : 'text-slate-400',
+              )}
+            />
+            <div>
+              <p
+                className={cn(
+                  'text-sm font-medium leading-tight',
+                  isActive ? 'text-indigo-700' : 'text-slate-700',
+                )}
+              >
+                {label}
+              </p>
+              <p className="mt-0.5 text-xs text-slate-500">{desc}</p>
+            </div>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// ── Saved-card picker ──────────────────────────────────────────────────────────
+const BRAND_LABELS: Record<string, string> = {
+  visa: 'Visa',
+  mastercard: 'Mastercard',
+  amex: 'Amex',
+  discover: 'Discover',
+  jcb: 'JCB',
+  unionpay: 'UnionPay',
+  diners: 'Diners',
+};
+
+function SavedCardPicker({
+  cards,
+  selectedId,
+  onSelect,
+  onUseNew,
+}: {
+  cards: SavedPaymentMethod[];
+  selectedId: string | null;
+  onSelect: (id: string) => void;
+  onUseNew: () => void;
+}) {
+  return (
+    <div className="space-y-2">
+      <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Saved cards</p>
+      <div className="space-y-2">
+        {cards.map((card) => {
+          const isSelected = card.id === selectedId;
+          const expStr = `${String(card.expMonth).padStart(2, '0')}/${String(card.expYear).slice(-2)}`;
+          return (
+            <button
+              key={card.id}
+              type="button"
+              onClick={() => onSelect(card.id)}
+              className={cn(
+                'flex w-full items-center gap-3 rounded-lg border px-4 py-3 text-left transition-all',
+                isSelected
+                  ? 'border-indigo-500 bg-indigo-50/50 ring-1 ring-indigo-500'
+                  : 'border-slate-200 bg-white hover:bg-slate-50',
+              )}
+            >
+              <span
+                className={cn(
+                  'flex h-4 w-4 shrink-0 items-center justify-center rounded-full border-2 transition-colors',
+                  isSelected ? 'border-indigo-600 bg-indigo-600' : 'border-slate-300 bg-white',
+                )}
+              >
+                {isSelected && <span className="h-1.5 w-1.5 rounded-full bg-white" />}
+              </span>
+              <CreditCard className={cn('h-4 w-4 shrink-0', isSelected ? 'text-indigo-500' : 'text-slate-400')} />
+              <span className="flex-1 text-sm font-medium text-slate-800">
+                {BRAND_LABELS[card.brand] ?? card.brand} •••• {card.last4}
+              </span>
+              <span className="text-xs text-slate-500">{expStr}</span>
+            </button>
+          );
+        })}
+      </div>
+      <button
+        type="button"
+        onClick={onUseNew}
+        className="mt-1 text-xs font-medium text-indigo-600 hover:text-indigo-800 hover:underline"
+      >
+        Enter a different card →
+      </button>
+    </div>
+  );
+}
+
+// ── Skeleton for saved-card loading state ──────────────────────────────────────
+function SavedCardSkeleton() {
+  return (
+    <div className="space-y-2">
+      <div className="h-3 w-20 animate-pulse rounded bg-slate-200" />
+      {[0, 1].map((i) => (
+        <div key={i} className="h-12 w-full animate-pulse rounded-lg bg-slate-100" />
+      ))}
+    </div>
+  );
+}
+
+// ── Card form ──────────────────────────────────────────────────────────────────
+function CardForm({
+  onSubmit,
+  onBack,
+  customerId,
+  clientSecret,
+  clientName,
+}: {
+  onSubmit: (v: PaymentSubmitValues) => void | Promise<void>;
   onBack: () => void;
-}
+  customerId?: string;
+  clientSecret: string;
+  clientName?: string;
+}) {
+  useHideStripeBadge();
+  const stripe = useStripe();
+  const elements = useElements();
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [useNewCard, setUseNewCard] = useState(false);
+  const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
 
-function formatCardNumber(v: string) {
-  return v.replace(/\D/g, '').slice(0, 16).replace(/(.{4})/g, '$1 ').trim();
-}
+  const { data: savedCards, isLoading: isLoadingCards } = useGetSavedPaymentMethodsQuery(
+    { customerId: customerId! },
+    { skip: !customerId },
+  );
 
-function formatExpiry(v: string) {
-  const d = v.replace(/\D/g, '').slice(0, 4);
-  return d.length >= 3 ? `${d.slice(0, 2)}/${d.slice(2)}` : d;
-}
+  const hasSavedCards = (savedCards?.length ?? 0) > 0;
+  const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
 
-export function PaymentStep({ initial: _initial, onSubmit, onBack }: PaymentStepProps) {
-  const [cardNumber, setCardNumber] = useState('');
-  const [nameOnCard, setNameOnCard] = useState('');
-  const [expiry, setExpiry] = useState('');
-  const [cvc, setCvc] = useState('');
+  // Pre-select first saved card once loaded
+  const firstCardId = savedCards?.[0]?.id ?? null;
+  const effectiveSelected = selectedCardId ?? firstCardId;
+
+  const showPicker = hasSavedCards && !useNewCard;
+
+  const handleSubmitSaved = async () => {
+    if (!stripe || !effectiveSelected) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const { error: stripeError, paymentIntent } = await stripe.confirmCardPayment(
+        clientSecret,
+        { payment_method: effectiveSelected },
+      );
+      if (stripeError) {
+        setError(stripeError.message ?? 'Payment failed. Please try again.');
+        return;
+      }
+      const pmId =
+        typeof paymentIntent?.payment_method === 'string'
+          ? paymentIntent.payment_method
+          : effectiveSelected;
+      await onSubmit({ method: 'card', paymentMethodId: pmId });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleSubmitNew = async () => {
+    if (!stripe || !elements) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      const { error: stripeError, paymentIntent } = await stripe.confirmPayment({
+        elements,
+        confirmParams: { return_url: window.location.href },
+        redirect: 'if_required',
+      });
+      if (stripeError) {
+        setError(stripeError.message ?? 'Payment failed. Please try again.');
+        return;
+      }
+      const paymentMethodId =
+        typeof paymentIntent?.payment_method === 'string'
+          ? paymentIntent.payment_method
+          : undefined;
+      await onSubmit({ method: 'card', paymentMethodId });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // First card ever for this customer prompts a save confirmation before
+  // charging; a customer that already has a saved card skips straight
+  // through (they've already been asked once).
+  const handleSubmitClick = () => {
+    if (showPicker) {
+      void handleSubmitSaved();
+    } else if (!hasSavedCards) {
+      setConfirmSaveOpen(true);
+    } else {
+      void handleSubmitNew();
+    }
+  };
+
+  const handleConfirmSave = () => {
+    setConfirmSaveOpen(false);
+    void handleSubmitNew();
+  };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
+      {isLoadingCards ? (
+        <SavedCardSkeleton />
+      ) : showPicker ? (
+        <SavedCardPicker
+          cards={savedCards!}
+          selectedId={effectiveSelected}
+          onSelect={setSelectedCardId}
+          onUseNew={() => setUseNewCard(true)}
+        />
+      ) : (
+        <PaymentElement
+          options={{
+            layout: 'tabs',
+            wallets: { link: 'never', applePay: 'never', googlePay: 'never' },
+          }}
+        />
+      )}
 
-      {/* Card Form */}
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-
-        {/* Stripe Brand Header */}
-        <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/60 px-5 py-3">
-          <span className="text-xl font-bold tracking-tight text-[#635bff]">stripe</span>
-          <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
-            <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
-            256-bit Encrypted
-          </div>
+      {error && (
+        <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          {error}
         </div>
+      )}
 
-        {/* Fields */}
-        <div className="grid grid-cols-1 gap-x-5 gap-y-4 p-5 md:grid-cols-2">
-
-          {/* Card Number */}
-          <div className="space-y-1.5">
-            <Label htmlFor="card-number" className="text-sm font-medium text-slate-700">
-              Card Number
-            </Label>
-            <div className="relative">
-              <CreditCard className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <Input
-                id="card-number"
-                className="pl-9 focus-visible:ring-2 focus-visible:ring-indigo-500"
-                placeholder="4242 4242 4242 4242"
-                inputMode="numeric"
-                autoComplete="cc-number"
-                value={cardNumber}
-                onChange={(e) => setCardNumber(formatCardNumber(e.target.value))}
-              />
-            </div>
-          </div>
-
-          {/* Name on Card */}
-          <div className="space-y-1.5">
-            <Label htmlFor="name-on-card" className="text-sm font-medium text-slate-700">
-              Name on Card
-            </Label>
-            <div className="relative">
-              <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <Input
-                id="name-on-card"
-                className="pl-9 focus-visible:ring-2 focus-visible:ring-indigo-500"
-                placeholder="Cardholder name"
-                autoComplete="cc-name"
-                value={nameOnCard}
-                onChange={(e) => setNameOnCard(e.target.value)}
-              />
-            </div>
-          </div>
-
-          {/* Expiry */}
-          <div className="space-y-1.5">
-            <Label htmlFor="expiry" className="text-sm font-medium text-slate-700">
-              Expiry (MM/YY)
-            </Label>
-            <div className="relative">
-              <Calendar className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <Input
-                id="expiry"
-                className="pl-9 focus-visible:ring-2 focus-visible:ring-indigo-500"
-                placeholder="MM/YY"
-                inputMode="numeric"
-                autoComplete="cc-exp"
-                value={expiry}
-                onChange={(e) => setExpiry(formatExpiry(e.target.value))}
-              />
-            </div>
-          </div>
-
-          {/* CVC */}
-          <div className="space-y-1.5">
-            <Label htmlFor="cvc" className="text-sm font-medium text-slate-700">
-              CVC
-            </Label>
-            <div className="relative">
-              <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <Input
-                id="cvc"
-                className="pl-9 font-mono tracking-widest focus-visible:ring-2 focus-visible:ring-indigo-500"
-                placeholder="···"
-                inputMode="numeric"
-                autoComplete="cc-csc"
-                value={cvc}
-                onChange={(e) => setCvc(e.target.value.replace(/\D/g, '').slice(0, 4))}
-              />
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Or Divider */}
-      <div className="relative flex items-center gap-3">
-        <div className="h-px flex-1 border-t border-slate-200" />
-        <span className="text-xs font-medium text-slate-400">or</span>
-        <div className="h-px flex-1 border-t border-slate-200" />
-      </div>
-
-      {/* Send Payment Link */}
-      <Button
-        type="button"
-        variant="outline"
-        className="w-full gap-2 hover:bg-slate-50"
-        onClick={() => onSubmit({ method: 'stripe_link' })}
-      >
-        <Send className="h-4 w-4" />
-        Send Stripe Payment Link to Client
-      </Button>
-
-      {/* Footer Actions */}
-      <div className="flex justify-between">
-        <Button type="button" variant="outline" onClick={onBack}>
+      <div className="flex justify-between pt-1">
+        <Button type="button" variant="outline" onClick={onBack} disabled={submitting}>
           Back
         </Button>
         <Button
           type="button"
-          onClick={() => onSubmit({ method: 'card' })}
+          onClick={handleSubmitClick}
+          disabled={submitting || (!showPicker && (!stripe || !elements))}
         >
-          Submit Payment
+          {submitting ? (
+            <>
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              Processing…
+            </>
+          ) : showPicker ? (
+            'Pay with saved card'
+          ) : (
+            'Submit Payment'
+          )}
         </Button>
+      </div>
+
+      <Dialog open={confirmSaveOpen} onOpenChange={setConfirmSaveOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Save card for future billing?</DialogTitle>
+            <DialogDescription>
+              This card will be saved on file for {clientName ? <strong>{clientName}</strong> : 'this customer'} and used
+              to automatically charge future subscription renewals.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setConfirmSaveOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="button" onClick={handleConfirmSave}>
+              Confirm &amp; Pay
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+// ── ACH / Bank Account form ────────────────────────────────────────────────────
+interface AchFields {
+  accountHolderName: string;
+  routingNumber: string;
+  accountNumber: string;
+  accountType: 'checking' | 'savings';
+}
+
+function AchForm({
+  onSubmit,
+  onBack,
+}: {
+  onSubmit: (v: PaymentSubmitValues) => void | Promise<void>;
+  onBack: () => void;
+}) {
+  const [form, setForm] = useState<AchFields>({
+    accountHolderName: '',
+    routingNumber: '',
+    accountNumber: '',
+    accountType: 'checking',
+  });
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const set = <K extends keyof AchFields>(k: K, v: AchFields[K]) =>
+    setForm((f) => ({ ...f, [k]: v }));
+
+  const handleSubmit = async () => {
+    if (!form.accountHolderName.trim() || !form.routingNumber || !form.accountNumber) {
+      setError('Please fill in all required fields.');
+      return;
+    }
+    if (!/^\d{9}$/.test(form.routingNumber)) {
+      setError('Routing number must be exactly 9 digits.');
+      return;
+    }
+    setError(null);
+    setSubmitting(true);
+    try {
+      await onSubmit({ method: 'ach', ...form });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="space-y-1.5">
+        <Label htmlFor="ach-holder">
+          Account Holder Name <span className="text-red-500">*</span>
+        </Label>
+        <Input
+          id="ach-holder"
+          placeholder="Full legal name on account"
+          value={form.accountHolderName}
+          onChange={(e) => set('accountHolderName', e.target.value)}
+        />
+      </div>
+
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1.5">
+          <Label htmlFor="ach-routing">
+            Routing Number <span className="text-red-500">*</span>
+          </Label>
+          <Input
+            id="ach-routing"
+            placeholder="9-digit ABA number"
+            maxLength={9}
+            value={form.routingNumber}
+            onChange={(e) => set('routingNumber', e.target.value.replace(/\D/g, ''))}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="ach-account">
+            Account Number <span className="text-red-500">*</span>
+          </Label>
+          <Input
+            id="ach-account"
+            placeholder="Account number"
+            type="password"
+            value={form.accountNumber}
+            onChange={(e) => set('accountNumber', e.target.value.replace(/\D/g, ''))}
+          />
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <Label>Account Type</Label>
+        <div className="flex gap-3">
+          {(['checking', 'savings'] as const).map((type) => (
+            <label
+              key={type}
+              className={cn(
+                'flex flex-1 cursor-pointer items-center gap-2.5 rounded-lg border px-4 py-2.5 text-sm font-medium capitalize transition-all',
+                form.accountType === type
+                  ? 'border-indigo-500 bg-indigo-50/50 text-indigo-700'
+                  : 'border-slate-200 text-slate-700 hover:bg-slate-50',
+              )}
+            >
+              <input
+                type="radio"
+                name="ach-account-type"
+                value={type}
+                checked={form.accountType === type}
+                onChange={() => set('accountType', type)}
+                className="sr-only"
+              />
+              <span
+                className={cn(
+                  'h-3.5 w-3.5 rounded-full border-2 transition-colors',
+                  form.accountType === type
+                    ? 'border-indigo-600 bg-indigo-600'
+                    : 'border-slate-300 bg-white',
+                )}
+              />
+              {type}
+            </label>
+          ))}
+        </div>
+      </div>
+
+      {error && (
+        <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          {error}
+        </div>
+      )}
+
+      <div className="flex justify-between pt-1">
+        <Button type="button" variant="outline" onClick={onBack} disabled={submitting}>
+          Back
+        </Button>
+        <Button type="button" onClick={handleSubmit} disabled={submitting}>
+          {submitting ? (
+            <>
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              Processing…
+            </>
+          ) : (
+            'Submit Payment'
+          )}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+// ── Payment Link panel ─────────────────────────────────────────────────────────
+function LinkPanel({
+  onSubmit,
+  onBack,
+  customerId,
+  clientEmail,
+}: {
+  onSubmit: (v: PaymentSubmitValues) => void | Promise<void>;
+  onBack: () => void;
+  customerId: string;
+  clientEmail?: string;
+}) {
+  const [sendLink, { isLoading }] = useSendPaymentLinkMutation();
+  const [result, setResult] = useState<{ hostedInvoiceUrl: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSend = async () => {
+    setError(null);
+    try {
+      const res = await sendLink({ customerId }).unwrap();
+      setResult(res);
+      await onSubmit({ method: 'stripe_link' });
+    } catch {
+      setError('Failed to send payment link. Please try again.');
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-6 text-center">
+        <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-indigo-100">
+          <Link2 className="h-5 w-5 text-indigo-600" />
+        </div>
+        <p className="text-sm font-semibold text-slate-800">Send Stripe Checkout Link</p>
+        <p className="mt-1 text-xs text-slate-500">
+          A payment link will be emailed to{' '}
+          <span className="font-medium text-slate-700">{clientEmail ?? 'the client'}</span>.
+          They can pay securely via Stripe's hosted checkout page.
+        </p>
+        {result && (
+          <div className="mt-3 flex items-center justify-center gap-1.5 text-xs text-emerald-700">
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+            Link sent.{' '}
+            <a
+              href={result.hostedInvoiceUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-0.5 font-medium underline"
+            >
+              View invoice <ExternalLink className="h-3 w-3" />
+            </a>
+          </div>
+        )}
+        {error && (
+          <div className="mt-3 flex items-center justify-center gap-2 text-xs text-red-600">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            {error}
+          </div>
+        )}
+      </div>
+
+      <div className="flex justify-between">
+        <Button type="button" variant="outline" onClick={onBack} disabled={isLoading}>
+          Back
+        </Button>
+        <Button type="button" onClick={handleSend} disabled={isLoading || !!result}>
+          {isLoading ? (
+            <>
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              Sending…
+            </>
+          ) : (
+            <>
+              <Send className="mr-2 h-4 w-4" />
+              Send Payment Link
+            </>
+          )}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+// ── Manual invoice form ────────────────────────────────────────────────────────
+const INVOICE_TERMS = [
+  { value: 'due_on_receipt', label: 'Due on Receipt' },
+  { value: 'net_15',         label: 'Net 15'          },
+  { value: 'net_30',         label: 'Net 30'          },
+  { value: 'net_60',         label: 'Net 60'          },
+] as const;
+
+function InvoiceForm({
+  onSubmit,
+  onBack,
+}: {
+  onSubmit: (v: PaymentSubmitValues) => void | Promise<void>;
+  onBack: () => void;
+}) {
+  const [terms, setTerms] = useState<string>('net_30');
+  const [poNumber, setPoNumber] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleSubmit = async () => {
+    setSubmitting(true);
+    try {
+      await onSubmit({ method: 'invoice', terms, poNumber: poNumber.trim() || undefined });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="space-y-2">
+        <Label>Payment Terms</Label>
+        <div className="grid grid-cols-2 gap-2">
+          {INVOICE_TERMS.map(({ value, label }) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setTerms(value)}
+              className={cn(
+                'rounded-lg border px-4 py-2.5 text-sm font-medium transition-all',
+                terms === value
+                  ? 'border-indigo-500 bg-indigo-50/50 text-indigo-700'
+                  : 'border-slate-200 text-slate-700 hover:bg-slate-50',
+              )}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="space-y-1.5">
+        <Label htmlFor="po-number">
+          PO Number{' '}
+          <span className="text-xs font-normal text-slate-400">(optional)</span>
+        </Label>
+        <Input
+          id="po-number"
+          placeholder="e.g. PO-2024-0042"
+          value={poNumber}
+          onChange={(e) => setPoNumber(e.target.value)}
+        />
+      </div>
+
+      <div className="flex justify-between pt-1">
+        <Button type="button" variant="outline" onClick={onBack} disabled={submitting}>
+          Back
+        </Button>
+        <Button type="button" onClick={handleSubmit} disabled={submitting}>
+          {submitting ? (
+            <>
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              Processing…
+            </>
+          ) : (
+            <>
+              <FileText className="mr-2 h-4 w-4" />
+              Issue Invoice &amp; Proceed
+            </>
+          )}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+// ── PaymentStep (main export) ──────────────────────────────────────────────────
+interface PaymentStepProps {
+  initial?: PaymentSection;
+  customerId?: string;
+  clientEmail?: string;
+  clientName?: string;
+  onSubmit: (values: PaymentSubmitValues) => void | Promise<void>;
+  onBack: () => void;
+}
+
+export function PaymentStep({
+  initial: _initial,
+  customerId,
+  clientEmail,
+  clientName,
+  onSubmit,
+  onBack,
+}: PaymentStepProps) {
+  const [activeTab, setActiveTab] = useState<ActiveTab>('card');
+  const [createIntent, { isLoading: isCreatingIntent, error: intentError }] =
+    useCreatePaymentIntentMutation();
+  const [clientSecret, setClientSecret] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!customerId) return;
+    createIntent({ customerId })
+      .unwrap()
+      .then((res) => setClientSecret(res.clientSecret))
+      .catch(() => {});
+  }, [customerId, createIntent]);
+
+  const renderCardTab = () => {
+    if (!customerId || isCreatingIntent || !clientSecret) {
+      return (
+        <div>
+          <div className="flex h-32 items-center justify-center">
+            {intentError ? (
+              <div className="flex items-center gap-2 text-sm text-red-600">
+                <AlertCircle className="h-4 w-4" />
+                Failed to initialise payment. Please go back and try again.
+              </div>
+            ) : (
+              <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
+            )}
+          </div>
+          <div className="flex justify-between">
+            <Button type="button" variant="outline" onClick={onBack}>
+              Back
+            </Button>
+          </div>
+        </div>
+      );
+    }
+    return (
+      <Elements
+        stripe={stripePromise}
+        options={{ clientSecret, appearance: { theme: 'stripe' } }}
+      >
+        <CardForm
+          onSubmit={onSubmit}
+          onBack={onBack}
+          customerId={customerId}
+          clientSecret={clientSecret}
+          clientName={clientName}
+        />
+      </Elements>
+    );
+  };
+
+  return (
+    <div className="space-y-4">
+      <TabSelector active={activeTab} onSelect={setActiveTab} />
+
+      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <CardHeader />
+        <div className="px-5 py-5">
+          {activeTab === 'card'    && renderCardTab()}
+          {activeTab === 'ach'     && <AchForm onSubmit={onSubmit} onBack={onBack} />}
+          {activeTab === 'link'    && customerId && (
+            <LinkPanel
+              onSubmit={onSubmit}
+              onBack={onBack}
+              customerId={customerId}
+              clientEmail={clientEmail}
+            />
+          )}
+          {activeTab === 'invoice' && <InvoiceForm onSubmit={onSubmit} onBack={onBack} />}
+        </div>
       </div>
     </div>
   );

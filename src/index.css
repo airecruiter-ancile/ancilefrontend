@@ -102,6 +102,54 @@
   .detail-value { @apply text-[13px] font-semibold text-foreground; }
 }
 
+/* ── Stripe badge ─────────────────────────────────────────────────────────
+ * Stripe injects a fixed-position "Powered by Stripe" pill into <body>
+ * as a direct-child <iframe> with a name starting with __privateStripeFrame
+ * and inline style containing "position: fixed". Hide the iframe and, as a
+ * fallback, any fixed div that wraps a stripe.com anchor.
+ * ─────────────────────────────────────────────────────────────────────── */
+body > iframe[name*="privateStripe"][style*="position: fixed"],
+body > iframe[name*="privateStripe"][style*="position:fixed"],
+body > iframe[src*="stripe"][style*="position: fixed"],
+body > iframe[src*="stripe"][style*="position:fixed"],
+body > div[style*="position: fixed"]:has(> a[href*="stripe.com"]),
+body > div[style*="position:fixed"]:has(> a[href*="stripe.com"]) {
+  display: none !important;
+}
+
+/* ── Sonner countdown bar ─────────────────────────────────────────────────
+ * Opt-in per toast via `className: 'countdown-toast'` in the `toast.*()`
+ * call. A single bar along the toast's bottom edge shrinks from full width
+ * to nothing over its lifetime, giving a visual cue for when it will
+ * auto-dismiss.
+ *
+ * Sonner doesn't expose the toast's remaining/total time as a CSS variable,
+ * so the animation duration below (4000ms) must be kept in sync with
+ * whatever `duration` the toast call ends up using (Sonner's own default,
+ * TOAST_LIFETIME, is also 4000ms) — pass an explicit `duration` on the call
+ * if that ever changes.
+ * ─────────────────────────────────────────────────────────────────────── */
+@keyframes toast-countdown-bar {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+
+[data-sonner-toast].countdown-toast[data-expanded='false']::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: currentColor;
+  opacity: 0.55;
+  border-bottom-left-radius: inherit;
+  border-bottom-right-radius: inherit;
+  pointer-events: none;
+  transform-origin: left;
+  animation: toast-countdown-bar 4000ms linear forwards;
+}
+
 @layer utilities {
   .scrollbar-hide {
     scrollbar-width: none;

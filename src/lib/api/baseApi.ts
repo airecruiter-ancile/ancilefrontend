@@ -2,6 +2,7 @@ import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 import type { BaseQueryFn, FetchArgs, FetchBaseQueryError } from '@reduxjs/toolkit/query';
 
 import { sessionCleared } from '@/features/auth/authSlice';
+import { clearStoredToken } from '@/features/auth/RequireAuth';
 
 /**
  * Root RTK Query API. Every feature extends this via `injectEndpoints`.
@@ -42,8 +43,11 @@ const baseQueryWithEnvelopeUnwrap: BaseQueryFn<string | FetchArgs, unknown, Fetc
   const result = await rawBaseQuery(args, api, extraOptions);
   if (result.error) {
     const { status } = result.error;
-    // Backend unreachable (ECONNREFUSED) or session expired — force logout
-    if (status === 'FETCH_ERROR' || status === 401) {
+    // 401 = session expired or invalid token — force logout and clear persisted token.
+    // FETCH_ERROR (network unreachable, CORS) is NOT treated as a logout trigger:
+    // it's transient and the user's session is still valid once connectivity resumes.
+    if (status === 401) {
+      clearStoredToken();
       api.dispatch(sessionCleared());
       if (window.location.pathname !== '/login') {
         window.location.href = '/login';

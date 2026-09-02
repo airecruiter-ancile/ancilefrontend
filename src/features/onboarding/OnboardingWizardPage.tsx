@@ -12,6 +12,7 @@ import {
   useRecordOnboardingPaymentMutation,
   useSubmitOnboardingFormsMutation,
   useSubmitOnboardingPlanMutation,
+  useSubmitOnboardingUsersMutation,
 } from './api';
 import { WizardStepper } from './WizardStepper';
 import { BillingStep } from './steps/BillingStep';
@@ -22,6 +23,7 @@ import { ProductFormStep } from './steps/ProductFormStep';
 import { ProductsStep } from './steps/ProductsStep';
 import { ReviewStep } from './steps/ReviewStep';
 import { SuccessStep } from './steps/SuccessStep';
+import { UsersStep } from './steps/UsersStep';
 import type { OnboardingDraft, WizardStepKey } from './types';
 import { WIZARD_STEPS } from './types';
 
@@ -53,6 +55,7 @@ export default function OnboardingWizardPage() {
   const [submitPlan] = useSubmitOnboardingPlanMutation();
   const [recordPayment] = useRecordOnboardingPaymentMutation();
   const [submitForms] = useSubmitOnboardingFormsMutation();
+  const [submitUsers] = useSubmitOnboardingUsersMutation();
   const [activateCustomer, { isLoading: isActivating }] = useActivateOnboardingCustomerMutation();
 
   const [currentStep, setCurrentStep] = useState<WizardStepKey>('company');
@@ -223,12 +226,17 @@ export default function OnboardingWizardPage() {
         return (
           <PaymentStep
             initial={draft.payment}
+            customerId={customerId ?? undefined}
             clientEmail={draft.company?.contactEmail}
+            clientName={draft.company?.name}
             onSubmit={async (values) => {
-              setDraft((d) => ({ ...d, payment: values }));
+              setDraft((d) => ({ ...d, payment: { method: values.method } }));
               if (!customerId) return;
               try {
-                await recordPayment({ customerId }).unwrap();
+                await recordPayment({
+                  customerId,
+                  paymentMethodId: values.method === 'card' ? values.paymentMethodId : undefined,
+                }).unwrap();
                 goNext('payment');
               } catch (err) {
                 dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to record payment.') }));
@@ -241,32 +249,42 @@ export default function OnboardingWizardPage() {
       case 'productForm':
         return (
           <ProductFormStep
-            initial={draft.productForm}
-            onSubmit={async (values) => {
-              setDraft((d) => ({ ...d, productForm: values }));
+            backendProductIds={draft.products?.backendProductIds ?? []}
+            onSubmit={async (formResponses) => {
               if (!customerId) return;
-              const backendProductIds = draft.products?.backendProductIds ?? [];
               try {
-                await submitForms({
-                  customerId,
-                  formResponses: backendProductIds.map((productId) => ({
-                    productId,
-                    responses: {
-                      monthlyVolume: values.monthlyVolume,
-                      operatingRegions: values.operatingRegions,
-                      ...(values.currentAts !== undefined && { currentAts: values.currentAts }),
-                      useCase: values.useCase,
-                      ...(values.hiringTeamSize !== undefined && { hiringTeamSize: values.hiringTeamSize }),
-                      ...(values.goLiveDate !== undefined && { goLiveDate: values.goLiveDate }),
-                    },
-                  })),
-                }).unwrap();
+                await submitForms({ customerId, formResponses }).unwrap();
                 goNext('productForm');
               } catch (err) {
                 dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to save form responses.') }));
               }
             }}
             onBack={() => goBack('productForm')}
+          />
+        );
+
+      case 'users':
+        return (
+          <UsersStep
+            initial={draft.users}
+            primaryContact={{
+              fullName: draft.company?.contactName ?? '',
+              email: draft.company?.contactEmail ?? '',
+            }}
+            onSubmit={async (users) => {
+              setDraft((d) => ({ ...d, users }));
+              if (!customerId) return;
+              try {
+                await submitUsers({
+                  customerId,
+                  users: users.map((u) => ({ email: u.email, name: u.fullName, isPrimary: u.isPrimary })),
+                }).unwrap();
+                goNext('users');
+              } catch (err) {
+                dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to save invited users.') }));
+              }
+            }}
+            onBack={() => goBack('users')}
           />
         );
 
@@ -298,6 +316,7 @@ export default function OnboardingWizardPage() {
     resetWizard,
     result,
     submitForms,
+    submitUsers,
     submitPlan,
   ]);
 
@@ -305,7 +324,7 @@ export default function OnboardingWizardPage() {
     <>
       <PageHeader
         title="Onboard new client"
-        description="Internal 7-step client onboarding wizard. All BM data is committed on activation; nothing is written to ATS or Funnel until you finish."
+        description="Internal 8-step client onboarding wizard. All BM data is committed on activation; nothing is written to ATS or Funnel until you finish."
         breadcrumbs={[
           { label: 'Dashboard', href: '/' },
           { label: 'Onboarding Wizard' },

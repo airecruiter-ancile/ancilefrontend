@@ -50,11 +50,18 @@ export interface BillingSection {
   notes?: string;
 }
 
-export type PaymentMethod = 'stripe_link' | 'test_paid' | 'card';
+export type PaymentMethod = 'card' | 'ach' | 'stripe_link' | 'invoice' | 'test_paid';
 
 export interface PaymentSection {
   method: PaymentMethod;
 }
+
+/** Discriminated union passed to PaymentStep.onSubmit */
+export type PaymentSubmitValues =
+  | { method: 'card'; paymentMethodId?: string }
+  | { method: 'ach'; accountHolderName: string; routingNumber: string; accountNumber: string; accountType: 'checking' | 'savings' }
+  | { method: 'stripe_link' }
+  | { method: 'invoice'; terms: string; poNumber?: string };
 
 /**
  * Phase 1: hardcoded set for AI Recruitment (until form-builder ships).
@@ -67,6 +74,14 @@ export interface ProductFormSection {
   useCase: string;
   hiringTeamSize?: string;
   goLiveDate?: string;
+}
+
+export interface SavedPaymentMethod {
+  id: string;
+  brand: string;
+  last4: string;
+  expMonth: number;
+  expYear: number;
 }
 
 export interface UserInvite {
@@ -94,6 +109,7 @@ export const WIZARD_STEPS = [
   { key: 'billing', label: 'Billing' },
   { key: 'payment', label: 'Payment' },
   { key: 'productForm', label: 'Forms' },
+  { key: 'users', label: 'Users' },
   { key: 'review', label: 'Activate' },
 ] as const;
 

@@ -2,12 +2,11 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Check } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
 import { Controller, useForm } from 'react-hook-form';
+import { toast } from 'sonner';
 
-import { useAppDispatch } from '@/app/hooks';
 import { AppAlert } from '@/components/AppAlert';
 import { Button } from '@/components/ui/button';
 import { useGetPackagesByProductsQuery, useGetProductsQuery } from '@/features/products/api';
-import { toastPushed } from '@/features/ui/toastSlice';
 import { formatCurrency } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { ProductId } from '@/types/domain';
@@ -42,7 +41,6 @@ const CYCLE_LABEL: Record<BillingCycle, string> = {
 };
 
 export function PlanStep({ initial, productIds: _productIds, backendProductIds, onSubmit, onBack }: PlanStepProps) {
-  const dispatch = useAppDispatch();
   const productType = backendProductIds.length === 1 ? 'INDIVIDUAL' : 'BUNDLED';
 
   const { data: eligiblePackages = [], isLoading: packagesLoading } = useGetPackagesByProductsQuery(
@@ -56,10 +54,9 @@ export function PlanStep({ initial, productIds: _productIds, backendProductIds, 
   useEffect(() => {
     if (!packagesLoading && backendProductIds.length > 0 && eligiblePackages.length === 0 && !redirectedRef.current) {
       redirectedRef.current = true;
-      dispatch(toastPushed({
-        variant: 'warning',
-        message: 'No packages are available for the selected products. Please choose a different product.',
-      }));
+      toast.error('No packages are available for the selected products. Please choose a different product.', {
+        className: 'countdown-toast',
+      });
       onBack();
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps

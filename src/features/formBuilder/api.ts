@@ -60,6 +60,13 @@ interface BackendFormTemplate {
   fields: BackendFormField[];
 }
 
+/**
+ * `GET /onboarding/form-templates` omits the nested `product` relation (the
+ * caller already knows the product it asked for) — everything else matches
+ * `BackendFormTemplate`.
+ */
+type BackendOnboardingFormTemplate = Omit<BackendFormTemplate, 'product'>;
+
 const PRODUCT_CODE_TO_ID: Record<string, ProductId> = {
   MANUAL_RECRUITMENT: 'manual-recruitment',
   AI_RECRUITMENT: 'ai-recruitment',
@@ -97,7 +104,35 @@ function toFrontendTemplate(t: BackendFormTemplate): FormTemplate {
   };
 }
 
+/**
+ * Same shape as `toFrontendTemplate` but for the onboarding route's response,
+ * which carries no `product` relation. `productId`/`productName` aren't known
+ * here — callers of `getFormTemplateByProduct` already have the product id
+ * they queried with and only consume `.fields`.
+ */
+function toFrontendTemplateFromOnboarding(t: BackendOnboardingFormTemplate): FormTemplate {
+  return {
+    id: t.id,
+    name: t.name,
+    productId: 'ai-recruitment' as ProductId,
+    productName: t.name,
+    version: t.version,
+    status: t.status.toLowerCase() as FormTemplateStatus,
+    fields: [...t.fields]
+      .sort((a, b) => a.fieldOrder - b.fieldOrder)
+      .map(toFrontendField),
+    submissionCount: t.submissionCount,
+    updatedAt: t.updatedAt,
+  };
+}
+
 // --- Stats response ----------------------------------------------------------
+
+export interface ProductFormTemplateResult {
+  productId: string;
+  template: FormTemplate | null;
+  error: boolean;
+}
 
 export interface FormTemplateStats {
   total: number;
@@ -252,6 +287,49 @@ const formBuilderApi = baseApi.injectEndpoints({
         { type: 'Feature' as const, id: `dr-${productBackendId}` },
       ],
     }),
+
+    getFormTemplateByProduct: build.query<FormTemplate | null, string>({
+      query: (productId) =>
+        `onboarding/form-templates?productId=${encodeURIComponent(productId)}&status=PUBLISHED`,
+      transformResponse: (raw: BackendOnboardingFormTemplate[]) =>
+        raw.length > 0 ? toFrontendTemplateFromOnboarding(raw[0]!) : null,
+      providesTags: (_r, _e, productId) => [
+        { type: 'FormTemplate' as const, id: `product-${productId}` },
+        { type: 'FormTemplate' as const, id: 'LIST' },
+      ],
+    }),
+
+    /**
+     * Same lookup as getFormTemplateByProduct, batched across every selected
+     * product in one query — lets the onboarding Forms step render every
+     * product's fields as one combined form instead of fetching (and gating
+     * rendering on) them one at a time.
+     */
+    getFormTemplatesByProducts: build.query<ProductFormTemplateResult[], string[]>({
+      queryFn: async (productIds, _api, _extra, fetchWithBQ) => {
+        const results: ProductFormTemplateResult[] = [];
+        for (const productId of productIds) {
+          const result = await fetchWithBQ(
+            `onboarding/form-templates?productId=${encodeURIComponent(productId)}&status=PUBLISHED`,
+          );
+          if (result.error) {
+            results.push({ productId, template: null, error: true });
+            continue;
+          }
+          const raw = result.data as BackendOnboardingFormTemplate[];
+          results.push({
+            productId,
+            template: raw.length > 0 ? toFrontendTemplateFromOnboarding(raw[0]!) : null,
+            error: false,
+          });
+        }
+        return { data: results };
+      },
+      providesTags: (_r, _e, productIds) => [
+        ...productIds.map((id) => ({ type: 'FormTemplate' as const, id: `product-${id}` })),
+        { type: 'FormTemplate' as const, id: 'LIST' },
+      ],
+    }),
   }),
 });
 
@@ -265,4 +343,6 @@ export const {
   useDeleteFieldMutation,
   useSetFormStatusMutation,
   useGetProductDataRequirementsQuery,
+  useGetFormTemplateByProductQuery,
+  useGetFormTemplatesByProductsQuery,
 } = formBuilderApi;

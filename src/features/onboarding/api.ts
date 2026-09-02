@@ -1,4 +1,5 @@
 import { baseApi } from '@/lib/api/baseApi';
+import type { SavedPaymentMethod } from './types';
 
 // ---- Arg types for each onboarding step ------------------------------------
 
@@ -27,6 +28,17 @@ export interface SubmitBillingArgs {
   customerId: string;
   billingEmail: string;
   billingNotes?: string;
+}
+
+export interface PaymentIntentResult {
+  clientSecret: string;
+  amount: number;
+  currency: string;
+}
+
+export interface PaymentLinkResult {
+  invoiceId: string;
+  hostedInvoiceUrl: string;
 }
 
 export interface SubmitFormsArgs {
@@ -73,11 +85,43 @@ const onboardingApi = baseApi.injectEndpoints({
       }),
     }),
 
-    /** Step 5 — records that Stripe payment has been initiated. */
-    recordOnboardingPayment: build.mutation<unknown, { customerId: string }>({
-      query: ({ customerId }) => ({
+    /** Step 5 — records payment; optionally saves PM id as default card on the Stripe Customer. */
+    recordOnboardingPayment: build.mutation<unknown, { customerId: string; paymentMethodId?: string }>({
+      query: ({ customerId, paymentMethodId }) => ({
         url: `onboarding/${customerId}/payment`,
         method: 'PUT',
+        body: paymentMethodId ? { paymentMethodId } : {},
+      }),
+      // A submitted paymentMethodId means a card was just saved on the Stripe
+      // Customer — without this, getSavedPaymentMethods keeps serving its
+      // stale (pre-save) cached result if the admin navigates back to the
+      // Payment step in the same session, and the saved-card picker never
+      // appears.
+      invalidatesTags: (_result, _error, { customerId, paymentMethodId }) =>
+        paymentMethodId ? [{ type: 'Client' as const, id: `pm-${customerId}` }] : [],
+    }),
+
+    /** Step 5a — creates a Stripe PaymentIntent; returns clientSecret for Stripe.js. */
+    createPaymentIntent: build.mutation<PaymentIntentResult, { customerId: string }>({
+      query: ({ customerId }) => ({
+        url: `onboarding/${customerId}/payment-intent`,
+        method: 'POST',
+      }),
+    }),
+
+    /** Step 5 — lists saved Stripe card PMs for the customer (display metadata only). */
+    getSavedPaymentMethods: build.query<SavedPaymentMethod[], { customerId: string }>({
+      query: ({ customerId }) => `onboarding/${customerId}/payment-methods`,
+      providesTags: (_r, _e, { customerId }) => [
+        { type: 'Client' as const, id: `pm-${customerId}` },
+      ],
+    }),
+
+    /** Step 5b — creates and emails a Stripe Invoice; returns hostedInvoiceUrl. */
+    sendPaymentLink: build.mutation<PaymentLinkResult, { customerId: string }>({
+      query: ({ customerId }) => ({
+        url: `onboarding/${customerId}/send-payment-link`,
+        method: 'POST',
       }),
     }),
 
@@ -90,7 +134,12 @@ const onboardingApi = baseApi.injectEndpoints({
       }),
     }),
 
-    /** Step 7 — invite client users for the customer's tenant. */
+    /**
+     * Step 7 — invite client users for the customer's tenant. Writes the
+     * same `ClientUser` rows `OnboardingService.activate()` requires at
+     * least one of before it will activate the customer (the route
+     * delegates server-side to `CustomerService.addUsers`).
+     */
     submitOnboardingUsers: build.mutation<unknown, SubmitUsersArgs>({
       query: ({ customerId, users }) => ({
         url: `onboarding/${customerId}/users`,
@@ -123,4 +172,7 @@ export const {
   useSubmitOnboardingFormsMutation,
   useSubmitOnboardingUsersMutation,
   useActivateOnboardingCustomerMutation,
+  useCreatePaymentIntentMutation,
+  useSendPaymentLinkMutation,
+  useGetSavedPaymentMethodsQuery,
 } = onboardingApi;

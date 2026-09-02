@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { postLogout } from '@/features/auth/api';
 import { selectSession, sessionCleared } from '@/features/auth/authSlice';
+import { clearStoredToken } from '@/features/auth/RequireAuth';
 import { cn } from '@/lib/utils';
 
 interface UserMenuProps {
@@ -25,6 +26,7 @@ export function UserMenu({ collapsed }: UserMenuProps) {
   const [profileOpen, setProfileOpen] = useState(false);
 
   const handleLogout = () => {
+    clearStoredToken();
     postLogout()
       .catch(() => {})
       .finally(() => dispatch(sessionCleared()));

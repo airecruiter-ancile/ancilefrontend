@@ -10,11 +10,27 @@ interface RequireAuthProps {
   children: ReactNode;
 }
 
+// sessionStorage key for the JWT — survives page reloads within the tab but
+// is cleared when the tab closes. Used in ngrok / cross-domain setups where
+// the httpOnly cookie domain differs from the Vite dev-server origin.
+const JWT_KEY = 'ancile_access_token';
+
+export function clearStoredToken() {
+  try { sessionStorage.removeItem(JWT_KEY); } catch { /* ignore */ }
+}
+
 /**
  * Session guard. On first mount it calls GET /auth/me to rehydrate the Redux
  * session from the backend cookie (set after the Azure AD OAuth callback). Once
  * the check resolves, unauthenticated visitors are redirected to /login with
  * the attempted destination preserved in navigation state.
+ *
+ * Cross-domain note: when the OIDC callback runs on a different origin (e.g.
+ * the backend is exposed via ngrok while the frontend runs on localhost), the
+ * httpOnly session cookie is scoped to the ngrok domain and never reaches the
+ * Vite dev server. The backend therefore embeds a short-lived JWT in the
+ * redirect as ?token=<jwt>. We persist that JWT in sessionStorage so it
+ * survives in-tab page reloads without requiring a new sign-in.
  */
 export function RequireAuth({ children }: RequireAuthProps) {
   const authenticated = useAppSelector(selectIsAuthenticated);
@@ -32,9 +48,7 @@ export function RequireAuth({ children }: RequireAuthProps) {
       return;
     }
 
-    // When the OIDC callback runs on a different domain (e.g. ngrok) the session
-    // cookie cannot cross to localhost. The backend embeds a JWT in the redirect
-    // URL as ?token=<jwt> so we can bootstrap auth without a cookie.
+    // Priority 1: fresh JWT from the OAuth redirect (?token=<jwt>)
     const params = new URLSearchParams(window.location.search);
     const urlToken = params.get('token') ?? undefined;
     if (urlToken) {
@@ -42,19 +56,39 @@ export function RequireAuth({ children }: RequireAuthProps) {
       window.history.replaceState({}, '', window.location.pathname + window.location.hash);
     }
 
-    getSession(urlToken)
+    // Priority 2: JWT persisted from a previous load in this tab (page reload case)
+    let storedToken: string | undefined;
+    if (!urlToken) {
+      try { storedToken = sessionStorage.getItem(JWT_KEY) ?? undefined; } catch { /* ignore */ }
+      if (storedToken) dispatch(accessTokenSet(storedToken));
+    }
+
+    const activeToken = urlToken ?? storedToken;
+
+    getSession(activeToken)
       .then(async (session) => {
         if (session) {
           sessionStorage.removeItem('ancile_auth_pending');
+          // Persist the URL token so reloads can reuse it without a new login.
+          if (urlToken) {
+            try { sessionStorage.setItem(JWT_KEY, urlToken); } catch { /* ignore */ }
+          }
           dispatch(sessionEstablished(session));
-          if (!urlToken) {
+          // No JWT at all — fall back to fetching one via the cookie session.
+          if (!activeToken) {
             try {
               const token = await getJwtToken();
-              if (token) dispatch(accessTokenSet(token));
+              if (token) {
+                dispatch(accessTokenSet(token));
+                try { sessionStorage.setItem(JWT_KEY, token); } catch { /* ignore */ }
+              }
             } catch {
-              // Token fetch failed; protected API calls will return 401 until the user re-authenticates
+              // Token fetch failed; protected API calls will return 401.
             }
           }
+        } else {
+          // Session is invalid — drop any stale token so we don't loop.
+          clearStoredToken();
         }
       })
       .catch(() => {
