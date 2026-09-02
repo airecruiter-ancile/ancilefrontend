@@ -20,6 +20,8 @@ import { useGetFormTemplatesByProductsQuery } from '@/features/formBuilder/api';
 import { useGetProductsQuery } from '@/features/products/api';
 import type { FormField } from '@/types/domain';
 
+import { useIsFormValid } from '../useIsFormValid';
+
 export interface ProductFormResponse {
   productId: string;
   responses: Record<string, unknown>;
@@ -31,22 +33,56 @@ interface ProductFormStepProps {
   onBack: () => void;
 }
 
+/**
+ * Text-like field types get format validation matched to their `type`
+ * (email/number/date/phone), not just a generic "non-empty string" check —
+ * a field configured as type "Email" should actually reject a non-email
+ * value, whether the field is required or not.
+ */
+function textFieldValidator(f: FormField): z.ZodTypeAny {
+  const base = z.string().trim();
+  const label = f.label;
+
+  const formatCheck = (v: string): boolean => {
+    if (v === '') return true; // emptiness is handled separately (required vs optional)
+    switch (f.type) {
+      case 'email':
+        return z.string().email().safeParse(v).success;
+      case 'number':
+        return !Number.isNaN(Number(v));
+      case 'date':
+        return !Number.isNaN(Date.parse(v));
+      case 'phone':
+        return v.replace(/\D/g, '').length >= 7;
+      default:
+        return true;
+    }
+  };
+  const formatMessage =
+    f.type === 'email' ? `Enter a valid email for ${label}.` :
+    f.type === 'number' ? `Enter a valid number for ${label}.` :
+    f.type === 'date' ? `Enter a valid date for ${label}.` :
+    f.type === 'phone' ? `Enter a valid phone number for ${label}.` :
+    `Invalid value for ${label}.`;
+
+  if (f.required) {
+    return base.min(1, `${label} is required`).refine(formatCheck, formatMessage);
+  }
+  return base.optional().refine((v) => formatCheck(v ?? ''), formatMessage);
+}
+
 function buildSchema(fields: FormField[]): z.ZodObject<Record<string, z.ZodTypeAny>> {
   const shape: Record<string, z.ZodTypeAny> = {};
   for (const f of fields) {
-    let s: z.ZodTypeAny;
     if (f.type === 'checkbox') {
-      s = z.boolean().optional();
+      shape[f.id] = z.boolean().optional();
     } else if (f.type === 'multiselect') {
-      s = z.array(z.string()).optional();
+      shape[f.id] = z.array(z.string()).optional();
     } else if (f.type === 'file') {
-      s = z.any().optional();
-    } else if (f.required) {
-      s = z.string().min(1, `${f.label} is required`);
+      shape[f.id] = z.any().optional();
     } else {
-      s = z.string().optional();
+      shape[f.id] = textFieldValidator(f);
     }
-    shape[f.id] = s;
   }
   return z.object(shape);
 }
@@ -177,6 +213,7 @@ export function ProductFormStep({ backendProductIds, onSubmit, onBack }: Product
     resolver: zodResolver(schema),
     defaultValues,
   });
+  const isFormValid = useIsFormValid(control, schema);
 
   // Templates load after mount, so the schema/defaultValues computed above
   // arrive later than useForm's initial (empty) snapshot — reset once they do.
@@ -267,7 +304,7 @@ export function ProductFormStep({ backendProductIds, onSubmit, onBack }: Product
             <Button type="button" variant="outline" onClick={onBack} disabled={isSubmitting}>
               Back
             </Button>
-            <Button type="submit" disabled={isSubmitting}>
+            <Button type="submit" disabled={isSubmitting || !isFormValid}>
               {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
               Submit forms
             </Button>

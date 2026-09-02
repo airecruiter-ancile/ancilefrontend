@@ -16,6 +16,7 @@ import {
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
 import { GripVertical, Info, Loader2, Plus, Trash2, X } from 'lucide-react';
+import { FORM_TEMPLATE_STATUS } from '@/components/StatusBadge';
 import {
   Dialog,
   DialogContent,
@@ -391,8 +392,8 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
         <div>
           <div className="flex items-center gap-2">
             <h3 className="text-base font-semibold">{form.name}</h3>
-            <Badge variant={form.status === 'published' ? 'info' : form.status === 'archived' ? 'success' : 'warning'}>
-              {form.status} · {form.version}
+            <Badge variant={FORM_TEMPLATE_STATUS[form.status].variant}>
+              {FORM_TEMPLATE_STATUS[form.status].label} · {form.version}
             </Badge>
           </div>
           <p className="text-xs text-muted-foreground">

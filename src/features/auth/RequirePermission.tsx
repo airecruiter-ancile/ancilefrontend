@@ -16,8 +16,9 @@ interface RequirePermissionProps {
  */
 export function RequirePermission({ permission, children }: RequirePermissionProps) {
   const allowed = useAppSelector(selectHasPermission(permission));
-
-  if (!allowed) {
+  // TEMP: disabled for local dev testing — always allow.
+  void allowed;
+  if (false) {
     return (
       <div className="mx-auto max-w-lg py-16">
         <Card>

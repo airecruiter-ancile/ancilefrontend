@@ -51,10 +51,33 @@ export const billingSchema = z.object({
     .refine(
       (v) => !Number.isNaN(new Date(v).getTime()),
       'Choose a valid date.',
-    ),
+    )
+    .refine((v) => {
+      // String comparison against a local-calendar YYYY-MM-DD, not a Date
+      // object — `<input type="date">` values are timezone-free calendar
+      // dates, and comparing via `new Date(...)` can shift across midnight
+      // in negative-UTC-offset zones and wrongly reject "today".
+      const now = new Date();
+      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+      return v >= todayStr;
+    }, 'First billing date cannot be in the past.'),
   notes: z.string().trim().optional().transform((v) => v || undefined),
 });
 export type BillingFormInput = z.infer<typeof billingSchema>;
+
+export const achSchema = z.object({
+  accountHolderName: z.string().trim().min(2, 'Account holder name is required.'),
+  routingNumber: z
+    .string()
+    .trim()
+    .regex(/^\d{9}$/, 'Routing number must be exactly 9 digits.'),
+  accountNumber: z
+    .string()
+    .trim()
+    .regex(/^\d{4,17}$/, 'Account number must be 4–17 digits.'),
+  accountType: z.enum(['checking', 'savings']),
+});
+export type AchFormInput = z.infer<typeof achSchema>;
 
 export const paymentSchema = z.object({
   method: z.enum(['stripe_link', 'test_paid', 'card']),

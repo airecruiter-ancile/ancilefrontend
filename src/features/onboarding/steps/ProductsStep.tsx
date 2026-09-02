@@ -3,7 +3,6 @@ import { Check } from 'lucide-react';
 import { useMemo } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 
-import { AppAlert } from '@/components/AppAlert';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useGetProductsQuery } from '@/features/products/api';
@@ -11,6 +10,7 @@ import { cn } from '@/lib/utils';
 
 import { productsSchema, type ProductsFormInput } from '../schemas';
 import type { ProductsSection } from '../types';
+import { useIsFormValid } from '../useIsFormValid';
 
 interface ProductsStepProps {
   initial?: ProductsSection;
@@ -38,6 +38,8 @@ export function ProductsStep({ initial, onSubmit, onBack }: ProductsStepProps) {
     control,
     formState: { errors },
   } = form;
+
+  const isFormValid = useIsFormValid(control, productsSchema);
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
@@ -132,16 +134,11 @@ export function ProductsStep({ initial, onSubmit, onBack }: ProductsStepProps) {
         </p>
       ) : null}
 
-      <AppAlert
-        variant="info"
-        description="Funnel is always included and is not a separately purchasable product."
-      />
-
       <div className="flex justify-between">
         <Button type="button" variant="outline" onClick={onBack}>
           Back
         </Button>
-        <Button type="submit" disabled={productsLoading}>
+        <Button type="submit" disabled={productsLoading || !isFormValid}>
           Next
         </Button>
       </div>

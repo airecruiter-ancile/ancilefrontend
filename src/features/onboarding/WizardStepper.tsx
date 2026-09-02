@@ -25,7 +25,14 @@ export function WizardStepper({
 
   return (
     <ol
-      className="mb-8 flex items-start gap-0 overflow-x-auto pt-5 pb-1"
+      // `overflow-x-auto` implicitly forces `overflow-y` to clip too (a
+      // CSS rule: an axis left "visible" while the other is scrollable
+      // gets coerced to `auto`) — the circles sit flush at the top
+      // (items-start) with no room to spare, so the active circle's glow
+      // (extends 12px past its own box) was getting clipped flat by that
+      // implicit vertical clip. Padding gives it somewhere to bleed into
+      // before it ever reaches the scrollport edge.
+      className="flex items-start gap-0 overflow-x-auto px-3 pb-1 pt-3"
       aria-label="Onboarding progress"
     >
       {WIZARD_STEPS.map((step, i) => {
@@ -37,8 +44,17 @@ export function WizardStepper({
 
         const circle = isActive && !isDone ? (
           <div className="relative flex h-8 w-8 items-center justify-center">
-            {/* box-shadow always follows border-radius — guaranteed circle, no blur bleed */}
-            <span className="absolute inset-0 rounded-full animate-pulse shadow-[0_0_0_4px_rgba(37,99,235,0.55),0_0_10px_4px_rgba(37,99,235,0.5)]" />
+            {/* A radial-gradient background is always clipped to border-radius,
+                so this is a mathematically perfect circle on every browser —
+                unlike a stacked box-shadow blur, which can render slightly
+                asymmetric depending on surrounding layout. */}
+            <span
+              className="absolute -inset-3 rounded-full animate-pulse"
+              style={{
+                background:
+                  'radial-gradient(circle, rgba(37,99,235,0.55) 0%, rgba(37,99,235,0.28) 55%, rgba(37,99,235,0) 75%)',
+              }}
+            />
             <span className="relative grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground text-xs font-bold">
               {i + 1}
             </span>

@@ -8,6 +8,7 @@ import { Textarea } from '@/components/ui/textarea';
 
 import { billingSchema, type BillingFormInput } from '../schemas';
 import type { BillingSection } from '../types';
+import { useIsFormValid } from '../useIsFormValid';
 
 interface BillingStepProps {
   initial?: BillingSection;
@@ -35,7 +36,8 @@ export function BillingStep({
     },
   });
 
-  const { register, handleSubmit, formState: { errors } } = form;
+  const { register, handleSubmit, control, formState: { errors } } = form;
+  const isFormValid = useIsFormValid(control, billingSchema);
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
@@ -103,7 +105,7 @@ export function BillingStep({
         <Button type="button" variant="outline" onClick={onBack}>
           Back
         </Button>
-        <Button type="submit">Next</Button>
+        <Button type="submit" disabled={!isFormValid}>Next</Button>
       </div>
     </form>
   );

@@ -1,7 +1,12 @@
 import { Badge, type BadgeProps } from '@/components/ui/badge';
 import type {
   ClientStatus,
+  ClientUserStatus,
+  FormTemplateStatus,
   InvoiceStatus,
+  OnboardingStatus,
+  PackageStatus,
+  StaffStatus,
   SubscriptionStatus,
   WebhookDeliveryStatus,
 } from '@/types/domain';
@@ -72,5 +77,81 @@ const WEBHOOK_STATUS: Record<
 
 export function WebhookStatusBadge({ status }: { status: WebhookDeliveryStatus }) {
   const { label, variant } = WEBHOOK_STATUS[status];
+  return <Badge variant={variant}>{label}</Badge>;
+}
+
+const ONBOARDING_STATUS: Record<
+  OnboardingStatus,
+  { label: string; variant: StatusVariant }
+> = {
+  DRAFT: { label: 'Draft', variant: 'muted' },
+  PENDING_PAYMENT: { label: 'Pending payment', variant: 'warning' },
+  PENDING_FORMS: { label: 'Pending forms', variant: 'warning' },
+  PENDING_ACTIVATION: { label: 'Pending activation', variant: 'warning' },
+  ACTIVE: { label: 'Active', variant: 'success' },
+};
+
+export function OnboardingStatusBadge({ status }: { status: OnboardingStatus }) {
+  const { label, variant } = ONBOARDING_STATUS[status];
+  return <Badge variant={variant}>{label}</Badge>;
+}
+
+// "Invited" reads as another flavour of pending (waiting on the user, not on
+// BM) so it shares the app-wide pending→warning colour; "expired" matches
+// SUBSCRIPTION_STATUS's expired→muted rather than reading as an active error.
+const CLIENT_USER_STATUS: Record<
+  ClientUserStatus,
+  { label: string; variant: StatusVariant }
+> = {
+  active: { label: 'Active', variant: 'success' },
+  invited: { label: 'Invited', variant: 'warning' },
+  inactive: { label: 'Inactive', variant: 'muted' },
+  expired: { label: 'Expired', variant: 'muted' },
+};
+
+export function ClientUserStatusBadge({ status }: { status: ClientUserStatus }) {
+  const { label, variant } = CLIENT_USER_STATUS[status];
+  return <Badge variant={variant}>{label}</Badge>;
+}
+
+const STAFF_STATUS: Record<StaffStatus, { label: string; variant: StatusVariant }> = {
+  active: { label: 'Active', variant: 'success' },
+  suspended: { label: 'Suspended', variant: 'destructive' },
+  pending: { label: 'Pending', variant: 'warning' },
+};
+
+export function StaffStatusBadge({ status }: { status: StaffStatus }) {
+  const { label, variant } = STAFF_STATUS[status];
+  return <Badge variant={variant}>{label}</Badge>;
+}
+
+// "archived" reads the same everywhere it appears (form templates, packages):
+// retired/no-longer-active, same bucket as cancelled/expired/void/draft —
+// muted, not the success or destructive extremes it had drifted to per-page.
+const PACKAGE_STATUS: Record<PackageStatus, { label: string; variant: StatusVariant }> = {
+  active: { label: 'Active', variant: 'success' },
+  inactive: { label: 'Inactive', variant: 'muted' },
+  archived: { label: 'Archived', variant: 'muted' },
+};
+
+export function PackageStatusBadge({ status }: { status: PackageStatus }) {
+  const { label, variant } = PACKAGE_STATUS[status];
+  return <Badge variant={variant}>{label}</Badge>;
+}
+
+// Exported (not just wrapped in a component) because FormEditor.tsx needs the
+// variant alone to build a composite badge — "published · v1.2" — that a
+// plain <FormTemplateStatusBadge> can't express.
+export const FORM_TEMPLATE_STATUS: Record<
+  FormTemplateStatus,
+  { label: string; variant: StatusVariant }
+> = {
+  published: { label: 'Published', variant: 'info' },
+  draft: { label: 'Draft', variant: 'muted' },
+  archived: { label: 'Archived', variant: 'muted' },
+};
+
+export function FormTemplateStatusBadge({ status }: { status: FormTemplateStatus }) {
+  const { label, variant } = FORM_TEMPLATE_STATUS[status];
   return <Badge variant={variant}>{label}</Badge>;
 }

@@ -6,7 +6,7 @@ import { useAppDispatch } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
 import { PageHeader } from '@/components/PageHeader';
 import { TableEmpty, TableError } from '@/components/TableStates';
-import { Badge } from '@/components/ui/badge';
+import { FormTemplateStatusBadge } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -156,17 +156,7 @@ export default function FormBuilderPage() {
                     {f.fields.length}
                   </TableCell>
                   <TableCell className="text-center">
-                    <Badge
-                      variant={
-                        f.status === 'published'
-                          ? 'info'
-                          : f.status === 'draft'
-                            ? 'warning'
-                            : 'success'
-                      }
-                    >
-                      {f.status}
-                    </Badge>
+                    <FormTemplateStatusBadge status={f.status} />
                   </TableCell>
                   <TableCell className="pl-6 text-right">
                     <TooltipProvider delayDuration={300}>

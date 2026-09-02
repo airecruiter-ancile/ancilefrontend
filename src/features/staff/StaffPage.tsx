@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
+import { StaffStatusBadge } from '@/components/StatusBadge';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { PageHeader } from '@/components/PageHeader';
 import { Badge } from '@/components/ui/badge';
@@ -242,17 +243,7 @@ export default function StaffPage() {
                   </Badge>
                 </TableCell>
                 <TableCell className="text-center">
-                  <Badge
-                    variant={
-                      s.status === 'active'
-                        ? 'success'
-                        : s.status === 'suspended'
-                          ? 'warning'
-                          : 'muted'
-                    }
-                  >
-                    {s.status}
-                  </Badge>
+                  <StaffStatusBadge status={s.status} />
                 </TableCell>
                 <TableCell className="text-xs text-muted-foreground">
                   {s.lastLoginAt

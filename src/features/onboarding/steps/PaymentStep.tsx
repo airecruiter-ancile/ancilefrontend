@@ -1,3 +1,4 @@
+import { zodResolver } from '@hookform/resolvers/zod';
 import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
 import { loadStripe } from '@stripe/stripe-js';
 import {
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { Controller, useForm } from 'react-hook-form';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -29,7 +31,9 @@ import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 
 import { useCreatePaymentIntentMutation, useGetSavedPaymentMethodsQuery, useSendPaymentLinkMutation } from '../api';
+import { achSchema, type AchFormInput } from '../schemas';
 import type { PaymentSection, PaymentSubmitValues, SavedPaymentMethod } from '../types';
+import { useIsFormValid } from '../useIsFormValid';
 
 // ── Stripe singleton ───────────────────────────────────────────────────────────
 const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY as string);
@@ -387,13 +391,6 @@ function CardForm({
 }
 
 // ── ACH / Bank Account form ────────────────────────────────────────────────────
-interface AchFields {
-  accountHolderName: string;
-  routingNumber: string;
-  accountNumber: string;
-  accountType: 'checking' | 'savings';
-}
-
 function AchForm({
   onSubmit,
   onBack,
@@ -401,38 +398,32 @@ function AchForm({
   onSubmit: (v: PaymentSubmitValues) => void | Promise<void>;
   onBack: () => void;
 }) {
-  const [form, setForm] = useState<AchFields>({
-    accountHolderName: '',
-    routingNumber: '',
-    accountNumber: '',
-    accountType: 'checking',
-  });
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
 
-  const set = <K extends keyof AchFields>(k: K, v: AchFields[K]) =>
-    setForm((f) => ({ ...f, [k]: v }));
+  const form = useForm<AchFormInput>({
+    resolver: zodResolver(achSchema),
+    defaultValues: {
+      accountHolderName: '',
+      routingNumber: '',
+      accountNumber: '',
+      accountType: 'checking',
+    },
+  });
 
-  const handleSubmit = async () => {
-    if (!form.accountHolderName.trim() || !form.routingNumber || !form.accountNumber) {
-      setError('Please fill in all required fields.');
-      return;
-    }
-    if (!/^\d{9}$/.test(form.routingNumber)) {
-      setError('Routing number must be exactly 9 digits.');
-      return;
-    }
-    setError(null);
+  const { register, control, handleSubmit, setValue, formState: { errors } } = form;
+  const isFormValid = useIsFormValid(control, achSchema);
+
+  const handleFormSubmit = handleSubmit(async (values) => {
     setSubmitting(true);
     try {
-      await onSubmit({ method: 'ach', ...form });
+      await onSubmit({ method: 'ach', ...values });
     } finally {
       setSubmitting(false);
     }
-  };
+  });
 
   return (
-    <div className="space-y-4">
+    <form onSubmit={handleFormSubmit} className="space-y-4">
       <div className="space-y-1.5">
         <Label htmlFor="ach-holder">
           Account Holder Name <span className="text-red-500">*</span>
@@ -440,9 +431,11 @@ function AchForm({
         <Input
           id="ach-holder"
           placeholder="Full legal name on account"
-          value={form.accountHolderName}
-          onChange={(e) => set('accountHolderName', e.target.value)}
+          {...register('accountHolderName')}
         />
+        {errors.accountHolderName ? (
+          <p className="text-xs font-medium text-destructive">{errors.accountHolderName.message}</p>
+        ) : null}
       </div>
 
       <div className="grid grid-cols-2 gap-3">
@@ -454,9 +447,13 @@ function AchForm({
             id="ach-routing"
             placeholder="9-digit ABA number"
             maxLength={9}
-            value={form.routingNumber}
-            onChange={(e) => set('routingNumber', e.target.value.replace(/\D/g, ''))}
+            {...register('routingNumber', {
+              onChange: (e) => setValue('routingNumber', e.target.value.replace(/\D/g, '')),
+            })}
           />
+          {errors.routingNumber ? (
+            <p className="text-xs font-medium text-destructive">{errors.routingNumber.message}</p>
+          ) : null}
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="ach-account">
@@ -466,59 +463,62 @@ function AchForm({
             id="ach-account"
             placeholder="Account number"
             type="password"
-            value={form.accountNumber}
-            onChange={(e) => set('accountNumber', e.target.value.replace(/\D/g, ''))}
+            {...register('accountNumber', {
+              onChange: (e) => setValue('accountNumber', e.target.value.replace(/\D/g, '')),
+            })}
           />
+          {errors.accountNumber ? (
+            <p className="text-xs font-medium text-destructive">{errors.accountNumber.message}</p>
+          ) : null}
         </div>
       </div>
 
       <div className="space-y-2">
         <Label>Account Type</Label>
-        <div className="flex gap-3">
-          {(['checking', 'savings'] as const).map((type) => (
-            <label
-              key={type}
-              className={cn(
-                'flex flex-1 cursor-pointer items-center gap-2.5 rounded-lg border px-4 py-2.5 text-sm font-medium capitalize transition-all',
-                form.accountType === type
-                  ? 'border-indigo-500 bg-indigo-50/50 text-indigo-700'
-                  : 'border-slate-200 text-slate-700 hover:bg-slate-50',
-              )}
-            >
-              <input
-                type="radio"
-                name="ach-account-type"
-                value={type}
-                checked={form.accountType === type}
-                onChange={() => set('accountType', type)}
-                className="sr-only"
-              />
-              <span
-                className={cn(
-                  'h-3.5 w-3.5 rounded-full border-2 transition-colors',
-                  form.accountType === type
-                    ? 'border-indigo-600 bg-indigo-600'
-                    : 'border-slate-300 bg-white',
-                )}
-              />
-              {type}
-            </label>
-          ))}
-        </div>
+        <Controller
+          name="accountType"
+          control={control}
+          render={({ field }) => (
+            <div className="flex gap-3">
+              {(['checking', 'savings'] as const).map((type) => (
+                <label
+                  key={type}
+                  className={cn(
+                    'flex flex-1 cursor-pointer items-center gap-2.5 rounded-lg border px-4 py-2.5 text-sm font-medium capitalize transition-all',
+                    field.value === type
+                      ? 'border-indigo-500 bg-indigo-50/50 text-indigo-700'
+                      : 'border-slate-200 text-slate-700 hover:bg-slate-50',
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="ach-account-type"
+                    value={type}
+                    checked={field.value === type}
+                    onChange={() => field.onChange(type)}
+                    className="sr-only"
+                  />
+                  <span
+                    className={cn(
+                      'h-3.5 w-3.5 rounded-full border-2 transition-colors',
+                      field.value === type
+                        ? 'border-indigo-600 bg-indigo-600'
+                        : 'border-slate-300 bg-white',
+                    )}
+                  />
+                  {type}
+                </label>
+              ))}
+            </div>
+          )}
+        />
       </div>
-
-      {error && (
-        <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          {error}
-        </div>
-      )}
 
       <div className="flex justify-between pt-1">
         <Button type="button" variant="outline" onClick={onBack} disabled={submitting}>
           Back
         </Button>
-        <Button type="button" onClick={handleSubmit} disabled={submitting}>
+        <Button type="submit" disabled={submitting || !isFormValid}>
           {submitting ? (
             <>
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -529,7 +529,7 @@ function AchForm({
           )}
         </Button>
       </div>
-    </div>
+    </form>
   );
 }
 

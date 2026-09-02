@@ -5,6 +5,7 @@ import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
+import { ClientUserStatusBadge } from '@/components/StatusBadge';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Badge, type BadgeProps } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -39,13 +40,6 @@ import {
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatDate } from '@/lib/format';
 import type { ClientUser, ClientUserStatus, FunnelChannel } from '@/types/domain';
-
-const STATUS_LABEL: Record<ClientUserStatus, { label: string; variant: BadgeProps['variant'] }> = {
-  active: { label: 'Active', variant: 'success' },
-  invited: { label: 'Invited', variant: 'warning' },
-  inactive: { label: 'Inactive', variant: 'muted' },
-  expired: { label: 'Expired', variant: 'destructive' },
-};
 
 const FUNNEL_LABEL: Record<FunnelChannel, { label: string; variant: BadgeProps['variant'] }> = {
   both: { label: 'Web + Mobile', variant: 'success' },
@@ -192,7 +186,6 @@ export default function ClientUsersPage() {
             emptyState={<TableEmpty entity="users" filtered={search.length > 0 || status !== 'all' || clientId !== 'all'} onRetry={usersQ.refetch} />}
           >
             {rows.map((u) => {
-              const s = STATUS_LABEL[u.status];
               const f = FUNNEL_LABEL[u.funnelAccess];
               return (
                 <TableRow key={u.id}>
@@ -219,7 +212,7 @@ export default function ClientUsersPage() {
 
                   {/* Status */}
                   <TableCell className="text-center">
-                    <Badge variant={s.variant}>{s.label}</Badge>
+                    <ClientUserStatusBadge status={u.status} />
                   </TableCell>
 
                   {/* Invited */}

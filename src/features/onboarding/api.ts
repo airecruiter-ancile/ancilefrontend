@@ -135,16 +135,34 @@ const onboardingApi = baseApi.injectEndpoints({
     }),
 
     /**
-     * Step 7 — invite client users for the customer's tenant. Writes the
-     * same `ClientUser` rows `OnboardingService.activate()` requires at
-     * least one of before it will activate the customer (the route
-     * delegates server-side to `CustomerService.addUsers`).
+     * Step 7 (bulk) — invite client users for the customer's tenant. Writes
+     * the same `ClientUser` rows `OnboardingService.activate()` requires at
+     * least one of (delegates server-side to `CustomerService.addUsers`).
+     * The onboarding wizard's own "Add" flow uses `addOnboardingUser`
+     * (below) instead — the bulk endpoint now rejects re-submitting an
+     * already-saved email as a 409, so it can't be used for incremental adds.
      */
     submitOnboardingUsers: build.mutation<unknown, SubmitUsersArgs>({
       query: ({ customerId, users }) => ({
         url: `onboarding/${customerId}/users`,
         method: 'PUT',
         body: { users },
+      }),
+    }),
+
+    /**
+     * Step 7 (incremental) — adds exactly one client user per call, used by
+     * the wizard's Add button. 409 USER_ALREADY_EXISTS if that email is
+     * already on this customer.
+     */
+    addOnboardingUser: build.mutation<
+      { id: string },
+      { customerId: string; email: string; name: string; isPrimary?: boolean }
+    >({
+      query: ({ customerId, ...body }) => ({
+        url: `onboarding/${customerId}/users`,
+        method: 'POST',
+        body,
       }),
     }),
 
@@ -171,6 +189,7 @@ export const {
   useRecordOnboardingPaymentMutation,
   useSubmitOnboardingFormsMutation,
   useSubmitOnboardingUsersMutation,
+  useAddOnboardingUserMutation,
   useActivateOnboardingCustomerMutation,
   useCreatePaymentIntentMutation,
   useSendPaymentLinkMutation,

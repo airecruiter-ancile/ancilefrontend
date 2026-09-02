@@ -40,6 +40,12 @@
 
     --radius: 0.6rem;
 
+    /* Single source of truth for the app header's height — TopBar and
+     * <ToastRegion /> (offset, so its notifications clear the header and
+     * never cover the bell icon inside it) both read this instead of each
+     * hardcoding 4rem/h-16 independently and drifting. */
+    --topbar-height: 4rem;
+
     --sidebar: 222 47% 11%;
     --sidebar-foreground: 210 40% 98%;
     --sidebar-muted: 215 20% 65%;
@@ -117,37 +123,15 @@ body > div[style*="position:fixed"]:has(> a[href*="stripe.com"]) {
   display: none !important;
 }
 
-/* ── Sonner countdown bar ─────────────────────────────────────────────────
- * Opt-in per toast via `className: 'countdown-toast'` in the `toast.*()`
- * call. A single bar along the toast's bottom edge shrinks from full width
- * to nothing over its lifetime, giving a visual cue for when it will
- * auto-dismiss.
- *
- * Sonner doesn't expose the toast's remaining/total time as a CSS variable,
- * so the animation duration below (4000ms) must be kept in sync with
- * whatever `duration` the toast call ends up using (Sonner's own default,
- * TOAST_LIFETIME, is also 4000ms) — pass an explicit `duration` on the call
- * if that ever changes.
+/* ── ToastRegion countdown bar ────────────────────────────────────────────
+ * A shrinking bar along each toast's bottom edge showing time left before
+ * auto-dismiss. ToastRegion.tsx sets the animation's `duration` inline per
+ * toast (it varies per call via `durationMs`), so this file only owns the
+ * keyframe itself.
  * ─────────────────────────────────────────────────────────────────────── */
 @keyframes toast-countdown-bar {
   from { transform: scaleX(1); }
   to { transform: scaleX(0); }
-}
-
-[data-sonner-toast].countdown-toast[data-expanded='false']::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 3px;
-  background: currentColor;
-  opacity: 0.55;
-  border-bottom-left-radius: inherit;
-  border-bottom-right-radius: inherit;
-  pointer-events: none;
-  transform-origin: left;
-  animation: toast-countdown-bar 4000ms linear forwards;
 }
 
 @layer utilities {

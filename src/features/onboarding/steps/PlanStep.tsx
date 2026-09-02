@@ -2,17 +2,19 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Check } from 'lucide-react';
 import { useEffect, useMemo, useRef } from 'react';
 import { Controller, useForm } from 'react-hook-form';
-import { toast } from 'sonner';
 
+import { useAppDispatch } from '@/app/hooks';
 import { AppAlert } from '@/components/AppAlert';
 import { Button } from '@/components/ui/button';
 import { useGetPackagesByProductsQuery, useGetProductsQuery } from '@/features/products/api';
+import { toastPushed } from '@/features/ui/toastSlice';
 import { formatCurrency } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { ProductId } from '@/types/domain';
 
 import { planSchema, type PlanFormInput } from '../schemas';
 import type { PlanSection } from '../types';
+import { useIsFormValid } from '../useIsFormValid';
 
 type BillingCycle = 'weekly' | 'monthly' | 'annual';
 
@@ -41,6 +43,7 @@ const CYCLE_LABEL: Record<BillingCycle, string> = {
 };
 
 export function PlanStep({ initial, productIds: _productIds, backendProductIds, onSubmit, onBack }: PlanStepProps) {
+  const dispatch = useAppDispatch();
   const productType = backendProductIds.length === 1 ? 'INDIVIDUAL' : 'BUNDLED';
 
   const { data: eligiblePackages = [], isLoading: packagesLoading } = useGetPackagesByProductsQuery(
@@ -54,10 +57,13 @@ export function PlanStep({ initial, productIds: _productIds, backendProductIds, 
   useEffect(() => {
     if (!packagesLoading && backendProductIds.length > 0 && eligiblePackages.length === 0 && !redirectedRef.current) {
       redirectedRef.current = true;
-      toast.error('No packages are available for the selected products. Please choose a different product.', {
-        className: 'countdown-toast',
-      });
+      // dispatch(toastPushed(...)) goes through the global Redux-backed
+      // ToastRegion, independent of the wizard's own React state — unlike
+      // the old wizard-level banner, it can't be wiped out by goToStep's
+      // setBanner(null) landing in the same batch, so call order here no
+      // longer matters.
       onBack();
+      dispatch(toastPushed({ variant: 'destructive', message: 'No packages are available for the selected products. Please choose a different product.' }));
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [packagesLoading, eligiblePackages.length]);
@@ -102,6 +108,8 @@ export function PlanStep({ initial, productIds: _productIds, backendProductIds, 
   });
 
   const { handleSubmit, control, watch, formState: { errors } } = form;
+
+  const isFormValid = useIsFormValid(control, planSchema);
 
   const selectedKey = watch('planId');
   const selectedOption = packageOptions.find((o) => o.key === selectedKey);
@@ -217,7 +225,7 @@ export function PlanStep({ initial, productIds: _productIds, backendProductIds, 
         <Button type="button" variant="outline" onClick={onBack}>
           Back
         </Button>
-        <Button type="submit" disabled={packagesLoading || packageOptions.length === 0}>
+        <Button type="submit" disabled={packagesLoading || packageOptions.length === 0 || !isFormValid}>
           Next
         </Button>
       </div>

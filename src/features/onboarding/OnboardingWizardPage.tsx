@@ -1,10 +1,11 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ProductId } from '@/types/domain';
 
 import { useAppDispatch } from '@/app/hooks';
 import { PageHeader } from '@/components/PageHeader';
 import { Card, CardContent } from '@/components/ui/card';
 import { toastPushed } from '@/features/ui/toastSlice';
+import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
 
 import {
   useActivateOnboardingCustomerMutation,
@@ -12,7 +13,6 @@ import {
   useRecordOnboardingPaymentMutation,
   useSubmitOnboardingFormsMutation,
   useSubmitOnboardingPlanMutation,
-  useSubmitOnboardingUsersMutation,
 } from './api';
 import { WizardStepper } from './WizardStepper';
 import { BillingStep } from './steps/BillingStep';
@@ -51,11 +51,26 @@ function extractErrorMessage(err: unknown, fallback: string): string {
 export default function OnboardingWizardPage() {
   const dispatch = useAppDispatch();
 
-  const [createCustomer] = useCreateOnboardingCustomerMutation();
+  // Measured (not guessed) so the stepper's sticky offset always clears the
+  // header's actual rendered height, including at breakpoints where the
+  // breadcrumb/description wrap onto extra lines.
+  const headerRef = useRef<HTMLDivElement>(null);
+  const [headerHeight, setHeaderHeight] = useState(0);
+
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const update = () => setHeaderHeight(el.offsetHeight);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const [createCustomer, { isLoading: isCreatingCustomer }] = useCreateOnboardingCustomerMutation();
   const [submitPlan] = useSubmitOnboardingPlanMutation();
   const [recordPayment] = useRecordOnboardingPaymentMutation();
   const [submitForms] = useSubmitOnboardingFormsMutation();
-  const [submitUsers] = useSubmitOnboardingUsersMutation();
   const [activateCustomer, { isLoading: isActivating }] = useActivateOnboardingCustomerMutation();
 
   const [currentStep, setCurrentStep] = useState<WizardStepKey>('company');
@@ -142,6 +157,7 @@ export default function OnboardingWizardPage() {
         return (
           <CompanyStep
             initial={draft.company}
+            isSubmitting={isCreatingCustomer}
             onSubmit={async (values) => {
               setDraft((d) => ({ ...d, company: values }));
               try {
@@ -159,7 +175,15 @@ export default function OnboardingWizardPage() {
                 setCustomerId(res.id);
                 goNext('company');
               } catch (err) {
-                dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to create customer record.') }));
+                const parsed = parseApiError(err, 'Failed to create customer record.');
+                // A duplicate-client conflict or field validation error gets
+                // its own banner/inline message inside CompanyStep — re-throw
+                // so its catch block can render that instead of double
+                // surfacing the same failure as a toast too.
+                if (!isDuplicateConflict(parsed) && !isFieldValidationError(parsed)) {
+                  dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
+                }
+                throw err;
               }
             }}
           />
@@ -267,22 +291,15 @@ export default function OnboardingWizardPage() {
         return (
           <UsersStep
             initial={draft.users}
-            primaryContact={{
-              fullName: draft.company?.contactName ?? '',
-              email: draft.company?.contactEmail ?? '',
-            }}
-            onSubmit={async (users) => {
+            customerId={customerId ?? undefined}
+            onSubmit={(users) => {
+              // Each user was already persisted individually as it was
+              // added (UsersStep's own addOnboardingUser call) — nothing
+              // left to save here, and re-submitting the whole list via the
+              // bulk endpoint would now fail with 409s (every email already
+              // exists). Next just records the final list and advances.
               setDraft((d) => ({ ...d, users }));
-              if (!customerId) return;
-              try {
-                await submitUsers({
-                  customerId,
-                  users: users.map((u) => ({ email: u.email, name: u.fullName, isPrimary: u.isPrimary })),
-                }).unwrap();
-                goNext('users');
-              } catch (err) {
-                dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to save invited users.') }));
-              }
+              goNext('users');
             }}
             onBack={() => goBack('users')}
           />
@@ -312,34 +329,47 @@ export default function OnboardingWizardPage() {
     goNext,
     handleActivate,
     isActivating,
+    isCreatingCustomer,
     recordPayment,
     resetWizard,
     result,
     submitForms,
-    submitUsers,
     submitPlan,
   ]);
 
   return (
     <>
-      <PageHeader
-        title="Onboard new client"
-        description="Internal 8-step client onboarding wizard. All BM data is committed on activation; nothing is written to ATS or Funnel until you finish."
-        breadcrumbs={[
-          { label: 'Dashboard', href: '/' },
-          { label: 'Onboarding Wizard' },
-        ]}
-      />
+      {/* Sticky within <main> (AppShell's scroll container), same as the
+          stepper below it — kept page-scoped rather than changed on the
+          shared PageHeader component, which 17 other pages also use. */}
+      <div ref={headerRef} className="sticky top-0 z-20 -mx-4 bg-background px-4 pb-4 md:-mx-6 md:px-6">
+        <PageHeader
+          title="Onboard new client"
+          description="Internal 8-step client onboarding wizard. All BM data is committed on activation; nothing is written to ATS or Funnel until you finish."
+          breadcrumbs={[
+            { label: 'Dashboard', href: '/' },
+            { label: 'Onboarding Wizard' },
+          ]}
+        />
+      </div>
 
       <Card>
-        <CardContent className="p-6">
-          {result ? null : (
+        {result ? null : (
+          // Sticky right below the header bar above (offset by its measured
+          // height) so the progress indicator stays visible on every step,
+          // however long that step's form runs.
+          <div
+            className="sticky z-10 rounded-t-xl border-b bg-card px-6 py-5"
+            style={{ top: headerHeight }}
+          >
             <WizardStepper
               currentStep={currentStep}
               completedSteps={completedSteps}
               onStepClick={goToStep}
             />
-          )}
+          </div>
+        )}
+        <CardContent className="p-6">
           {stepBody}
         </CardContent>
       </Card>

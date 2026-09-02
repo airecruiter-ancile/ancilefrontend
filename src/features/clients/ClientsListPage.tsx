@@ -5,8 +5,8 @@ import { Link } from 'react-router-dom';
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
+import { ClientStatusBadge, OnboardingStatusBadge } from '@/components/StatusBadge';
 import { TableEmpty, TableError } from '@/components/TableStates';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
@@ -30,46 +30,7 @@ import {
 import { EditCustomerDialog } from '@/features/clients/EditCustomerDialog';
 import { useGetClientsQuery } from '@/features/clients/api';
 import { formatCurrency } from '@/lib/format';
-import type { Client, ClientStatus, ProductId } from '@/types/domain';
-
-const SHORT_STATUS_LABEL: Record<ClientStatus, string> = {
-  active: 'Active',
-  payment_failed: 'Pmt Failed',
-  paused: 'Paused',
-  pending_activation: 'Pending',
-  suspended: 'Suspended',
-  draft: 'Draft',
-};
-
-type BadgeVariant = 'success' | 'destructive' | 'warning' | 'purple' | 'muted' | 'info' | 'default' | 'secondary' | 'outline';
-
-const STATUS_VARIANT: Record<ClientStatus, BadgeVariant> = {
-  active: 'success',
-  payment_failed: 'destructive',
-  paused: 'warning',
-  pending_activation: 'warning',
-  suspended: 'destructive',
-  draft: 'muted',
-};
-
-// Onboarding badge: reflects whether the client is live in the system
-const ONBOARDING_LABEL: Record<ClientStatus, string> = {
-  active: 'Active',
-  payment_failed: 'Active',
-  paused: 'Paused',
-  pending_activation: 'Pending',
-  suspended: 'Suspended',
-  draft: 'Pending',
-};
-
-const ONBOARDING_VARIANT: Record<ClientStatus, BadgeVariant> = {
-  active: 'success',
-  payment_failed: 'success',
-  paused: 'warning',
-  pending_activation: 'warning',
-  suspended: 'destructive',
-  draft: 'muted',
-};
+import type { Client, ProductId } from '@/types/domain';
 
 const PRODUCT_LABEL: Record<ProductId, string> = {
   'manual-recruitment': 'Manual',
@@ -222,8 +183,9 @@ export default function ClientsListPage() {
                 </TableCell>
 
                 {/* ID */}
-                <TableCell className="font-mono text-xs text-muted-foreground">
-                  {c.id}
+                <TableCell className="font-mono text-xs">
+                  <div className="text-foreground">{c.customerCode ?? '—'}</div>
+                  <div className="text-muted-foreground">{c.id}</div>
                 </TableCell>
 
                 {/* Products */}
@@ -248,16 +210,14 @@ export default function ClientsListPage() {
 
                 {/* Onboarding */}
                 <TableCell className="text-center">
-                  <Badge variant={ONBOARDING_VARIANT[c.status]}>
-                    {ONBOARDING_LABEL[c.status]}
-                  </Badge>
+                  {c.onboardingStatus && (
+                    <OnboardingStatusBadge status={c.onboardingStatus} />
+                  )}
                 </TableCell>
 
                 {/* Status */}
                 <TableCell className="text-center">
-                  <Badge variant={STATUS_VARIANT[c.status]}>
-                    {SHORT_STATUS_LABEL[c.status]}
-                  </Badge>
+                  <ClientStatusBadge status={c.status} />
                 </TableCell>
 
                 {/* Actions */}

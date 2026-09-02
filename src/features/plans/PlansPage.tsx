@@ -5,6 +5,7 @@ import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { PageHeader } from '@/components/PageHeader';
+import { PackageStatusBadge } from '@/components/StatusBadge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -224,17 +225,7 @@ export default function PlansPage() {
                     {(() => { const v = pkg.pricing.find((p) => p.priceType === 'YEARLY')?.priceValue ?? 0; return v > 0 ? `${formatCurrency(v)}/yr` : '—'; })()}
                   </TableCell>
                   <TableCell className="text-center">
-                    <Badge
-                      variant={
-                        pkg.status === 'active'
-                          ? 'success'
-                          : pkg.status === 'archived'
-                          ? 'destructive'
-                          : 'muted'
-                      }
-                    >
-                      {pkg.status}
-                    </Badge>
+                    <PackageStatusBadge status={pkg.status} />
                   </TableCell>
                   <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
                     {new Date(pkg.createdAt).toLocaleDateString('en-US', {

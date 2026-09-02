@@ -4,6 +4,12 @@ import { useParams } from 'react-router-dom';
 
 import { EmptyState } from '@/components/EmptyState';
 import {
+  ClientStatusBadge,
+  ClientUserStatusBadge,
+  InvoiceStatusBadge,
+  SubscriptionStatusBadge,
+} from '@/components/StatusBadge';
+import {
   Breadcrumb,
   BreadcrumbItem,
   BreadcrumbLink,
@@ -32,85 +38,6 @@ import { useGetClientByIdQuery } from '@/features/clients/api';
 import { useAppDispatch } from '@/app/hooks';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatCurrency, formatDate } from '@/lib/format';
-import type {
-  ClientStatus,
-  ClientUserStatus,
-  InvoiceStatus,
-  SubscriptionStatus,
-} from '@/types/domain';
-
-// ---- Status helpers -----------------------------------------------
-
-type BadgeVariant = 'success' | 'destructive' | 'warning' | 'purple' | 'muted' | 'info' | 'default' | 'secondary' | 'outline';
-
-const STATUS_VARIANT: Record<ClientStatus, BadgeVariant> = {
-  active: 'success',
-  payment_failed: 'destructive',
-  paused: 'warning',
-  pending_activation: 'warning',
-  suspended: 'destructive',
-  draft: 'muted',
-};
-
-const STATUS_LABEL: Record<ClientStatus, string> = {
-  active: 'Active',
-  paused: 'Paused',
-  payment_failed: 'Payment Failed',
-  pending_activation: 'Pending',
-  suspended: 'Suspended',
-  draft: 'Draft',
-};
-
-const SUB_STATUS_VARIANT: Record<SubscriptionStatus, BadgeVariant> = {
-  active: 'success',
-  paused: 'warning',
-  payment_failed: 'destructive',
-  cancelled: 'muted',
-  expired: 'muted',
-  suspended: 'destructive',
-  pending: 'warning',
-};
-
-const SUB_STATUS_LABEL: Record<SubscriptionStatus, string> = {
-  active: 'Active',
-  paused: 'Paused',
-  payment_failed: 'Payment Failed',
-  cancelled: 'Cancelled',
-  expired: 'Expired',
-  suspended: 'Suspended',
-  pending: 'Pending',
-};
-
-const USER_STATUS_VARIANT: Record<ClientUserStatus, BadgeVariant> = {
-  active: 'success',
-  invited: 'info',
-  inactive: 'muted',
-  expired: 'muted',
-};
-
-const USER_STATUS_LABEL: Record<ClientUserStatus, string> = {
-  active: 'Active',
-  invited: 'Invited',
-  inactive: 'Inactive',
-  expired: 'Expired',
-};
-
-const INVOICE_STATUS_VARIANT: Record<InvoiceStatus, BadgeVariant> = {
-  paid: 'success',
-  open: 'info',
-  failed: 'destructive',
-  refunded: 'muted',
-  void: 'muted',
-};
-
-const INVOICE_STATUS_LABEL: Record<InvoiceStatus, string> = {
-  paid: 'Paid',
-  open: 'Open',
-  failed: 'Failed',
-  refunded: 'Refunded',
-  void: 'Void',
-};
-
 
 // ---- Definition row helper ---------------------------------------------
 
@@ -244,9 +171,7 @@ export default function ClientDetailPage() {
 
       {/* ---- Status badge pills row ---- */}
       <div className="flex flex-wrap items-center gap-2">
-        <Badge variant={STATUS_VARIANT[client.status]}>
-          ● {STATUS_LABEL[client.status]}
-        </Badge>
+        <ClientStatusBadge status={client.status} />
         <Badge variant="info">
           Tenant: {client.tenantId ?? '—'}
         </Badge>
@@ -297,6 +222,7 @@ export default function ClientDetailPage() {
               </CardHeader>
               <CardContent>
                 <DefRow label="Company Name" value={client.companyLegalName ?? client.name} />
+                <DefRow label="Customer Code" value={client.customerCode ?? '—'} />
                 <DefRow label="Registration No." value={client.registrationNo ?? '—'} />
                 <DefRow label="Primary Contact" value={client.contactName} />
                 <DefRow label="Email" value={client.contactEmail} />
@@ -477,9 +403,7 @@ export default function ClientDetailPage() {
                           </span>
                         </TableCell>
                         <TableCell className="text-center">
-                          <Badge variant={SUB_STATUS_VARIANT[sub.status]}>
-                            {SUB_STATUS_LABEL[sub.status]}
-                          </Badge>
+                          <SubscriptionStatusBadge status={sub.status} />
                         </TableCell>
                         <TableCell>
                           <div className="flex items-center gap-1.5 justify-end">
@@ -549,9 +473,7 @@ export default function ClientDetailPage() {
                         <TableCell className="font-semibold">{user.fullName}</TableCell>
                         <TableCell>{user.email}</TableCell>
                         <TableCell className="text-center">
-                          <Badge variant={USER_STATUS_VARIANT[user.status]}>
-                            {USER_STATUS_LABEL[user.status]}
-                          </Badge>
+                          <ClientUserStatusBadge status={user.status} />
                         </TableCell>
                         <TableCell>{formatDate(user.invitedAt)}</TableCell>
                         <TableCell>
@@ -743,9 +665,7 @@ export default function ClientDetailPage() {
                         <TableCell>{inv.period}</TableCell>
                         <TableCell>{formatDate(inv.issuedAt)}</TableCell>
                         <TableCell className="text-center">
-                          <Badge variant={INVOICE_STATUS_VARIANT[inv.status]}>
-                            {INVOICE_STATUS_LABEL[inv.status]}
-                          </Badge>
+                          <InvoiceStatusBadge status={inv.status} />
                         </TableCell>
                         <TableCell>
                           <div className="flex items-center gap-1.5 justify-end">

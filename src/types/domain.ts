@@ -14,6 +14,13 @@ export type ClientStatus =
   | 'suspended'
   | 'draft';
 
+export type OnboardingStatus =
+  | 'DRAFT'
+  | 'PENDING_PAYMENT'
+  | 'PENDING_FORMS'
+  | 'PENDING_ACTIVATION'
+  | 'ACTIVE';
+
 export type Industry =
   | 'Logistics'
   | 'Retail'
@@ -32,6 +39,7 @@ export type CompanySize =
 
 export interface Client {
   id: string;
+  customerCode?: string;
   name: string;
   industry: Industry;
   contactName: string;
@@ -39,6 +47,8 @@ export interface Client {
   contactPhone?: string;
   contactJobTitle?: string;
   status: ClientStatus;
+  onboardingStatus?: OnboardingStatus;
+  customerId?: number;
   productIds: ProductId[];
   mrr: number;
   clientUserCount: number;

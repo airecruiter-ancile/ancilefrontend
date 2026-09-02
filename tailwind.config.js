@@ -15,6 +15,15 @@ export default {
       },
     },
     extend: {
+      // Tailwind's built-in `aria-*` variants (checked/disabled/expanded/
+      // hidden/pressed/readonly/required/selected) don't include `invalid`
+      // by default — without this, `aria-invalid:border-destructive` on
+      // Input/Textarea silently compiles to nothing. No visual effect, no
+      // build error, so it looks like a JS bug (errors.field not being set)
+      // when the actual cause is this one missing config entry.
+      aria: {
+        invalid: 'invalid="true"',
+      },
       colors: {
         border: 'hsl(var(--border))',
         input: 'hsl(var(--input))',

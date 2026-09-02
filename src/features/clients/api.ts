@@ -22,6 +22,7 @@ import type {
   CompanySize,
   Industry,
   Invoice,
+  OnboardingStatus,
   Product,
   ProductId,
   Subscription,
@@ -33,6 +34,8 @@ import type {
 
 interface BackendCustomer {
   id: string;
+  customerId: number;
+  customerCode: string;
   name: string;
   registrationNumber: string | null;
   primaryContactName: string;
@@ -43,11 +46,25 @@ interface BackendCustomer {
   industry: string | null;
   companySize: string | null;
   status: 'DRAFT' | 'ACTIVE' | 'INACTIVE';
-  onboardingStatus: string;
+  onboardingStatus: OnboardingStatus;
   stripeCustomerId: string | null;
+  productId: number | null;
+  subscriptionId: number | null;
+  // Only present on the list endpoint (/customers) — the detail endpoint
+  // (/customers/:id) returns the full clientUsers/subscriptions arrays instead.
+  clientUserCount?: number;
+  subscriptionName?: string | null;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
+}
+
+interface PaginatedResponse<T> {
+  data: T[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
 }
 
 interface BackendSubscription {
@@ -137,11 +154,15 @@ const NUMERIC_PRODUCT_UUID_MAP: Record<number, string> = {
 };
 
 function toFrontendClient(c: BackendCustomer, subs: BackendSubscription[] = [], users: BackendClientUser[] = []): Client {
-  const productIds = [...new Set(subs.map((s) => FRONTEND_PRODUCT_ID_MAP[s.productId]).filter(Boolean) as ProductId[])];
+  const productIds = subs.length > 0
+    ? [...new Set(subs.map((s) => FRONTEND_PRODUCT_ID_MAP[s.productId]).filter(Boolean) as ProductId[])]
+    : (c.productId !== null && FRONTEND_PRODUCT_ID_MAP[c.productId] ? [FRONTEND_PRODUCT_ID_MAP[c.productId]] : []);
   const nextBillingDate = subs.find((s) => s.nextBillingDate)?.nextBillingDate ?? null;
 
   return {
     id: c.id,
+    customerId: c.customerId,
+    customerCode: c.customerCode,
     name: c.name,
     industry: (c.industry as Industry | null) ?? 'Technology',
     contactName: c.primaryContactName,
@@ -149,9 +170,10 @@ function toFrontendClient(c: BackendCustomer, subs: BackendSubscription[] = [], 
     contactEmail: c.primaryEmail,
     contactPhone: c.phone ?? undefined,
     status: CUSTOMER_STATUS_MAP[c.status] ?? 'draft',
+    onboardingStatus: c.onboardingStatus,
     productIds,
     mrr: 0,
-    clientUserCount: users.length,
+    clientUserCount: c.clientUserCount ?? users.length,
     usagePct: 0,
     nextBillingDate: nextBillingDate ? nextBillingDate.slice(0, 10) : null,
     createdAt: c.createdAt.slice(0, 10),
@@ -159,6 +181,7 @@ function toFrontendClient(c: BackendCustomer, subs: BackendSubscription[] = [], 
     companySize: c.companySize as CompanySize | undefined,
     address: c.address ?? undefined,
     stripeCustomerId: c.stripeCustomerId ?? undefined,
+    subscriptionSummary: c.subscriptionName ?? undefined,
   };
 }
 
@@ -275,10 +298,10 @@ export interface CreateSubscriptionPayload {
 const clientsApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     getClients: build.query<Client[], ClientListFilters | void>({
-      query: () => 'customers',
-      transformResponse: (raw: BackendCustomer[], _meta, filters) => {
+      query: () => 'customers?limit=100',
+      transformResponse: (raw: PaginatedResponse<BackendCustomer>, _meta, filters) => {
         const search = (filters as ClientListFilters | void)?.search?.trim().toLowerCase() ?? '';
-        const mapped = raw.map((c) => toFrontendClient(c));
+        const mapped = raw.data.map((c) => toFrontendClient(c));
         return search
           ? mapped.filter(
               (c) =>
