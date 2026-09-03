@@ -66,7 +66,7 @@ interface BackendFormTemplate {
  * caller already knows the product it asked for) — everything else matches
  * `BackendFormTemplate`.
  */
-type BackendOnboardingFormTemplate = Omit<BackendFormTemplate, 'product'>;
+export type BackendOnboardingFormTemplate = Omit<BackendFormTemplate, 'product'>;
 
 const PRODUCT_CODE_TO_ID: Record<string, ProductId> = {
   MANUAL_RECRUITMENT: 'manual-recruitment',
@@ -112,7 +112,7 @@ function toFrontendTemplate(t: BackendFormTemplate): FormTemplate {
  * here — callers of `getFormTemplateByProduct` already have the product id
  * they queried with and only consume `.fields`.
  */
-function toFrontendTemplateFromOnboarding(t: BackendOnboardingFormTemplate): FormTemplate {
+export function toFrontendTemplateFromOnboarding(t: BackendOnboardingFormTemplate): FormTemplate {
   return {
     id: t.id,
     name: t.name,

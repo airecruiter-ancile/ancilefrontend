@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Navigate, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 
 import { useAppSelector } from '@/app/hooks';
 import { Button } from '@/components/ui/button';
@@ -118,12 +118,9 @@ export default function LoginPage() {
 
           <div className="text-center text-sm text-slate-600">
             Prospective client?{' '}
-            <a
-              href="https://ancile.example.com/register"
-              className="font-semibold text-primary hover:underline"
-            >
+            <Link to="/register" className="font-semibold text-primary hover:underline">
               Register your company
-            </a>
+            </Link>
           </div>
         </div>
       </div>

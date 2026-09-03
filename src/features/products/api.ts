@@ -3,7 +3,7 @@ import type { DataRequirement, Feature, LimitRange, Package, PackageProduct, Pac
 
 // ---- Backend response shapes -----------------------------------------------
 
-interface BackendProduct {
+export interface BackendProduct {
   id: string;
   productId: number;
   productCode: string;
@@ -18,7 +18,7 @@ interface BackendProductWithSecret extends BackendProduct {
   productSecret: string;
 }
 
-interface BackendPageResult<T> {
+export interface BackendPageResult<T> {
   data: T[];
   total: number;
   page: number;
@@ -41,10 +41,6 @@ interface BackendPlan {
   usageLimits: Record<string, unknown> | null;
   status: 'ACTIVE' | 'INACTIVE' | 'ARCHIVED';
   planFeatures?: BackendPlanFeature[];
-}
-
-interface BackendPlanWithProduct extends BackendPlan {
-  product: { id: string };
 }
 
 interface BackendFeature {
@@ -72,7 +68,7 @@ interface BackendPackageProduct {
   featureIds: string[];
 }
 
-interface BackendPackage {
+export interface BackendPackage {
   id: string;
   name: string;
   description: string | null;
@@ -89,7 +85,7 @@ interface BackendPackage {
   createdAt: string;
 }
 
-interface BackendPackageListResponse {
+export interface BackendPackageListResponse {
   data: BackendPackage[];
   total: number;
   page: number;
@@ -133,7 +129,7 @@ function toFrontendProductId(backendUuid: string): ProductId {
   return UUID_TO_FRONTEND_PRODUCT_ID[backendUuid] ?? (backendUuid as ProductId);
 }
 
-function toFrontendProduct(p: BackendProduct): Product {
+export function toFrontendProduct(p: BackendProduct): Product {
   return {
     id: toFrontendProductId(p.id),
     backendId: p.id,
@@ -205,7 +201,7 @@ function toFrontendDataRequirement(d: BackendDataRequirement): DataRequirement {
   };
 }
 
-function toFrontendPackage(p: BackendPackage): Package {
+export function toFrontendPackage(p: BackendPackage): Package {
   const products: PackageProduct[] = (p.products ?? []).map((pp) => ({
     productId: pp.productId,
     featureIds: pp.featureIds ?? [],

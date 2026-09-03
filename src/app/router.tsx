@@ -46,6 +46,9 @@ const FormBuilderPage = lazy(
 );
 const NotFoundPage = lazy(() => import('@/features/notfound/NotFoundPage'));
 const LoginPage = lazy(() => import('@/features/auth/LoginPage'));
+const ExternalRegistrationPage = lazy(
+  () => import('@/features/externalRegistration/ExternalRegistrationPage'),
+);
 
 export const router = createBrowserRouter([
   {
@@ -53,6 +56,17 @@ export const router = createBrowserRouter([
     element: (
       <Suspense fallback={<LoginFallback />}>
         <LoginPage />
+      </Suspense>
+    ),
+  },
+  {
+    // Public, unauthenticated self-registration for prospective clients —
+    // outside RequireAuth/AppShell, same tier as /login. See
+    // .ai-context/specs/external-client-registration.spec.md.
+    path: '/register',
+    element: (
+      <Suspense fallback={<LoginFallback />}>
+        <ExternalRegistrationPage />
       </Suspense>
     ),
   },
