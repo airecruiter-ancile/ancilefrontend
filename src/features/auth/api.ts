@@ -1,4 +1,3 @@
-import { PERMISSION_MODULES } from '@/features/auth/authSlice';
 import type { BmSession, Permission } from '@/features/auth/authSlice';
 
 const BASE = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
@@ -45,6 +44,8 @@ interface MeResponse {
   status: string;
   roles: MeResponseRole[];
   lastLoginAt: string | null;
+  permissions: string[];
+  isSuperAdmin: boolean;
 }
 
 // OAuth flow: frontend → GET /auth/login → Azure AD authorize → backend /auth/callback
@@ -68,17 +69,10 @@ export async function getSession(accessToken?: string): Promise<BmSession | null
     .toUpperCase()
     .slice(0, 2);
 
-  // Grant all permissions to Super Admin. Other roles get no client-side permissions
-  // until the backend exposes a granular permissions endpoint.
-  const allPermissions: Permission[] = PERMISSION_MODULES.flatMap((m) =>
-    (['view', 'add', 'edit', 'delete'] as const).map((a) => `${m}:${a}` as Permission),
-  );
-  // `/auth/me` returns `roles` as an array (a user can hold multiple roles) —
-  // matches the actual AuthController.me() response shape, not the
-  // single-string `roleName` this used to (incorrectly) expect, which meant
-  // `raw.roleName === 'Super Admin'` was always false.
-  const isSuperAdmin = raw.roles.some((r) => r.roleCode === 'SUPER_ADMIN');
-  const permissions: Permission[] = isSuperAdmin ? allPermissions : [];
+  // Real effective permissions, computed server-side (rbac-admin.spec.md B1) —
+  // the live union across all of this user's roles, full catalog for Super
+  // Admin. No client-side derivation or hardcoding anymore.
+  const permissions = raw.permissions as Permission[];
 
   return {
     userId: raw.id,

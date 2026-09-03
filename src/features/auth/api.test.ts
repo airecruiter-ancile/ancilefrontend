@@ -52,7 +52,9 @@ describe('getSession — reads the real roles array (bugfix, not Part B)', () =>
     vi.unstubAllGlobals();
   });
 
-  it('grants full permissions when the roles array contains SUPER_ADMIN', async () => {
+  // rbac-admin.spec.md B1 — /auth/me now returns real permissions; getSession()
+  // must pass them through as-is, never derive/hardcode them client-side.
+  it('passes through whatever permissions the backend returns for Super Admin', async () => {
     mockFetchOnce(200, {
       data: {
         id: 'usr-1',
@@ -61,16 +63,18 @@ describe('getSession — reads the real roles array (bugfix, not Part B)', () =>
         status: 'ACTIVE',
         roles: [{ roleCode: 'SUPER_ADMIN', roleName: 'Super Admin' }],
         lastLoginAt: '2026-09-02T09:51:14.314Z',
+        permissions: ['customer:view', 'staff:delete'],
+        isSuperAdmin: true,
       },
     });
 
     const session = await getSession();
 
     expect(session?.roles).toEqual(['Super Admin']);
-    expect(session?.permissions.length).toBeGreaterThan(0);
+    expect(session?.permissions).toEqual(['customer:view', 'staff:delete']);
   });
 
-  it('grants no client-side permissions for a non-Super-Admin role', async () => {
+  it('passes through a non-Super-Admin role\'s real (non-empty) permission set', async () => {
     mockFetchOnce(200, {
       data: {
         id: 'usr-2',
@@ -79,12 +83,14 @@ describe('getSession — reads the real roles array (bugfix, not Part B)', () =>
         status: 'ACTIVE',
         roles: [{ roleCode: 'SALES', roleName: 'Sales' }],
         lastLoginAt: null,
+        permissions: ['customer:view', 'products:view'],
+        isSuperAdmin: false,
       },
     });
 
     const session = await getSession();
 
     expect(session?.roles).toEqual(['Sales']);
-    expect(session?.permissions).toEqual([]);
+    expect(session?.permissions).toEqual(['customer:view', 'products:view']);
   });
 });

@@ -80,7 +80,7 @@ export const router = createBrowserRouter([
       {
         path: 'clients',
         element: (
-          <RequirePermission permission="customer_management:view">
+          <RequirePermission permission="customer:view">
             <ClientsListPage />
           </RequirePermission>
         ),
@@ -88,7 +88,7 @@ export const router = createBrowserRouter([
       {
         path: 'clients/:clientId',
         element: (
-          <RequirePermission permission="customer_management:view">
+          <RequirePermission permission="customer:view">
             <ClientDetailPage />
           </RequirePermission>
         ),
@@ -104,7 +104,7 @@ export const router = createBrowserRouter([
       {
         path: 'products',
         element: (
-          <RequirePermission permission="products_plans:view">
+          <RequirePermission permission="products:view">
             <ProductsPage />
           </RequirePermission>
         ),
@@ -112,7 +112,7 @@ export const router = createBrowserRouter([
       {
         path: 'usage',
         element: (
-          <RequirePermission permission="usage_entitlements:view">
+          <RequirePermission permission="usage:view">
             <UsagePage />
           </RequirePermission>
         ),
@@ -120,7 +120,7 @@ export const router = createBrowserRouter([
       {
         path: 'onboarding',
         element: (
-          <RequirePermission permission="customer_management:add">
+          <RequirePermission permission="customer:add">
             <OnboardingWizardPage />
           </RequirePermission>
         ),
@@ -128,7 +128,7 @@ export const router = createBrowserRouter([
       {
         path: 'billing',
         element: (
-          <RequirePermission permission="billing_payments:view">
+          <RequirePermission permission="billing:view">
             <BillingPage />
           </RequirePermission>
         ),
@@ -136,7 +136,7 @@ export const router = createBrowserRouter([
       {
         path: 'client-users',
         element: (
-          <RequirePermission permission="client_user_management:view">
+          <RequirePermission permission="users:view">
             <ClientUsersPage />
           </RequirePermission>
         ),
@@ -152,7 +152,7 @@ export const router = createBrowserRouter([
       {
         path: 'audit',
         element: (
-          <RequirePermission permission="audit_log:view">
+          <RequirePermission permission="audit-log:view">
             <AuditLogPage />
           </RequirePermission>
         ),
@@ -160,7 +160,7 @@ export const router = createBrowserRouter([
       {
         path: 'registrations',
         element: (
-          <RequirePermission permission="registration_requests:view">
+          <RequirePermission permission="customer:view">
             <RegistrationsPage />
           </RequirePermission>
         ),
@@ -168,7 +168,7 @@ export const router = createBrowserRouter([
       {
         path: 'packages',
         element: (
-          <RequirePermission permission="products_plans:view">
+          <RequirePermission permission="products:view">
             <PlansPage />
           </RequirePermission>
         ),
@@ -176,7 +176,7 @@ export const router = createBrowserRouter([
       {
         path: 'form-builder',
         element: (
-          <RequirePermission permission="dynamic_form_builder:view">
+          <RequirePermission permission="forms:view">
             <FormBuilderPage />
           </RequirePermission>
         ),
@@ -184,7 +184,7 @@ export const router = createBrowserRouter([
       {
         path: 'staff',
         element: (
-          <RequirePermission permission="internal_staff_roles:view">
+          <RequirePermission permission="staff:view">
             <StaffPage />
           </RequirePermission>
         ),
@@ -192,7 +192,7 @@ export const router = createBrowserRouter([
       {
         path: 'roles',
         element: (
-          <RequirePermission permission="internal_staff_roles:view">
+          <RequirePermission permission="staff:view">
             <RolesPage />
           </RequirePermission>
         ),

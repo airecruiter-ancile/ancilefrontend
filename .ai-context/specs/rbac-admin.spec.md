@@ -4,7 +4,7 @@
 rbac-admin
 
 ## Status
-Under Development (Roles Admin persistence revision — see Gate Approvals & History)
+In QA
 
 ## Linked BRD
 .ai-context/BRD.md#BRD-004 (extension) · mirrored note: `ancilebackend/.ai-context/BRD.md#BRD-003`
@@ -22,7 +22,15 @@ Triggered by a live bug report: `roles/api.ts` was still 100% mock-DB, so nothin
 28. **rbac-admin.AC28** — Given the Role editor, when a permission checkbox is toggled and "Save role" is clicked, then the change is persisted via `PUT /api/v1/roles/:id/permissions` (bulk-replace, resolving matrix cells to real permission UUIDs) and survives a page reload.
 29. **rbac-admin.AC29** — Given the Roles list/detail, `roleCode/roleName/description` round-trip via `POST/GET/PATCH /api/v1/roles`; `userCount` reflects real active `UserRole` assignments (not a mock field); `type` (`system`/`standard`/`custom`) is derived client-side from `roleCode` (`SUPER_ADMIN` → system; the 5 seeded role codes → standard; anything else → custom) since the backend has no such column; `status` always displays `active` since the backend has no role-deactivation concept yet.
 30. **rbac-admin.AC30** — Given the Role editor's permission matrix, a "select all" control lets the user check (and uncheck) every cell in one action, and per-column "select all for this action" controls do the same for a single action across all modules.
-31. **rbac-admin.AC31** (explicit non-goal, stated to avoid over-claiming) — This revision does NOT make a role's saved permissions govern actual UI access yet — `/auth/me` still doesn't return real per-user effective permissions and the sidebar still isn't gated by them (that remains this Spec's original, not-yet-built B1/B3/B4 scope).
+31. ~~**rbac-admin.AC31** (explicit non-goal)~~ — **Superseded 2026-09-03, same day:** B1/B3/B4 are now built (see below). A role's saved permissions genuinely govern UI access as of this revision.
+
+### Revision — B1/B3/B4 implemented (2026-09-03, same day as the persistence revision above)
+Triggered live: a Sales+Finance user with every module checked in the Role editor still hit "Permission required" on `/products` — because `/auth/me` never returned real permissions and the route guard was still checking the pre-collapse `products_plans:view` string. This is the Spec's original core Intent (B1/B3/B4), built now rather than deferred further.
+
+32. **rbac-admin.AC32** — `GET /api/v1/auth/me` (internal-auth-sso.spec.md API03) returns `permissions: string[]` (the live union across all the user's roles, computed via the same `EffectivePermissionsService` `PermissionsGuard` uses) and `isSuperAdmin: boolean`. Super Admin gets the full 13-resource x 4-action catalog materialized server-side (`ALL_PERMISSION_CODES`), not an empty stored set.
+33. **rbac-admin.AC33** — `getSession()` (frontend) passes `raw.permissions` through unchanged — no client-side derivation, no hardcoded role-name check.
+34. **rbac-admin.AC34** — Every `RequirePermission` call site in `router.tsx` (16 routes) is repointed at the 13-resource taxonomy, matching exactly what the Role editor's matrix and `/auth/me` now use — `registration_requests`/`onboarding_wizard` collapse onto `customer`, `internal_staff_roles` onto `staff`, etc., per the B2 mapping table.
+35. **rbac-admin.AC35** — `Sidebar.tsx` filters `navGroups` by the session's real permission set (`selectPermissionSet`); a `NavGroup` left with zero visible items doesn't render its heading. Each item's `permission` matches its route's `RequirePermission` grant exactly.
 
 ## Intent
 Make role-based access control actually control what a staff member sees. Today the sidebar shows every module to every authenticated user regardless of role, and any non-Super-Admin user gets an empty permission set client-side — a hardcoded shortcut in `getSession()`, not a deliberate design (`ancilefrontend/src/features/auth/api.ts`: "Other roles get no client-side permissions until the backend exposes a granular permissions endpoint"). This Spec closes that gap: `GET /auth/me` starts returning real effective permissions (reusing the already-built, already-Approved `EffectivePermissionsService`), and the sidebar filters its nav items by them, so a role's granted modules are the only ones a staff member sees.
