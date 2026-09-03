@@ -71,29 +71,6 @@ const externalRegistrationApi = baseApi.injectEndpoints({
       transformResponse: (raw: BackendPackage[]) => raw.map(toFrontendPackage),
     }),
 
-    /**
-     * For the "Select Product" card grid — each product card needs its OWN
-     * individual (single-product) package/price, unlike
-     * getExternalPackagesByProducts, which resolves one combined
-     * package for a whole product SELECTION. Loops fetchWithBQ per product
-     * (same batching pattern as products/api.ts's getFeaturesForProducts)
-     * instead of calling the query hook in a loop, which React forbids.
-     */
-    getExternalProductPricing: build.query<{ productBackendId: string; individualPackage: Package | null }[], string[]>({
-      queryFn: async (productBackendIds, _api, _extra, fetchWithBQ) => {
-        const results: { productBackendId: string; individualPackage: Package | null }[] = [];
-        for (const productBackendId of productBackendIds) {
-          const result = await fetchWithBQ({
-            url: 'external/packages',
-            params: { packageIds: productBackendId, productType: 'INDIVIDUAL' },
-          });
-          const raw = (result.error ? [] : (result.data as BackendPackage[])) ?? [];
-          results.push({ productBackendId, individualPackage: raw[0] ? toFrontendPackage(raw[0]) : null });
-        }
-        return { data: results };
-      },
-    }),
-
     getExternalFormTemplatesByProducts: build.query<ExternalFormTemplateResult[], string[]>({
       queryFn: async (productIds, _api, _extra, fetchWithBQ) => {
         const results: ExternalFormTemplateResult[] = [];
@@ -155,17 +132,29 @@ const externalRegistrationApi = baseApi.injectEndpoints({
         body: { formResponses },
       }),
     }),
+
+    /** Step 6 — add the primary client user. 409 USER_ALREADY_EXISTS if that email is already on this customer. */
+    addExternalUser: build.mutation<
+      { id: string },
+      { customerId: string; email: string; name: string; isPrimary?: boolean }
+    >({
+      query: ({ customerId, ...body }) => ({
+        url: `external/${customerId}/users`,
+        method: 'POST',
+        body,
+      }),
+    }),
   }),
 });
 
 export const {
   useGetExternalProductsQuery,
   useGetExternalPackagesByProductsQuery,
-  useGetExternalProductPricingQuery,
   useGetExternalFormTemplatesByProductsQuery,
   useCreateExternalCustomerMutation,
   useSubmitExternalPlanMutation,
   useCreateExternalPaymentIntentMutation,
   useRecordExternalPaymentMutation,
   useSubmitExternalFormsMutation,
+  useAddExternalUserMutation,
 } = externalRegistrationApi;

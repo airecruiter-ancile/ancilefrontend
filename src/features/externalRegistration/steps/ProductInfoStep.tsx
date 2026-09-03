@@ -5,26 +5,36 @@ import { useForm } from 'react-hook-form';
 
 import { Button } from '@/components/ui/button';
 import { buildDynamicFormSchema, DynamicField, dynamicFieldDefault } from '@/features/formBuilder/dynamicFields';
+import { mergeFieldsAcrossProducts } from '@/features/formBuilder/fieldDedup';
 import { groupFieldsIntoRows } from '@/features/formBuilder/formLayout';
 import { useIsFormValid } from '@/features/onboarding/useIsFormValid';
 
 import { useGetExternalFormTemplatesByProductsQuery } from '../api';
 
 interface ProductInfoStepProps {
-  backendProductId: string;
+  backendProductIds: string[];
   onSubmit: (formResponses: { productId: string; responses: Record<string, unknown> }[]) => Promise<void>;
   onBack: () => void;
 }
 
-export function ProductInfoStep({ backendProductId, onSubmit, onBack }: ProductInfoStepProps) {
-  const { data: results = [], isLoading } = useGetExternalFormTemplatesByProductsQuery([backendProductId]);
+/**
+ * Mirrors the internal onboarding wizard's ProductFormStep.tsx exactly,
+ * including the cross-product field merge (see fieldDedup.ts) — external
+ * registration now allows selecting more than one product, so it faces the
+ * same duplicate-field problem (e.g. one product's "Name" field and
+ * another's "full name" field) the internal wizard already solves.
+ */
+export function ProductInfoStep({ backendProductIds, onSubmit, onBack }: ProductInfoStepProps) {
+  const { data: results = [], isLoading } = useGetExternalFormTemplatesByProductsQuery(backendProductIds);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const allFields = useMemo(() => results.flatMap((r) => r.template?.fields ?? []), [results]);
-  const schema = useMemo(() => buildDynamicFormSchema(allFields), [allFields]);
+  const groups = useMemo(() => mergeFieldsAcrossProducts(results), [results]);
+  const renderFields = useMemo(() => groups.map((g) => ({ ...g.field, id: g.key })), [groups]);
+
+  const schema = useMemo(() => buildDynamicFormSchema(renderFields), [renderFields]);
   const defaultValues = useMemo(
-    () => Object.fromEntries(allFields.map((f) => [f.id, dynamicFieldDefault(f)])),
-    [allFields],
+    () => Object.fromEntries(renderFields.map((f) => [f.id, dynamicFieldDefault(f)])),
+    [renderFields],
   );
 
   const { register, control, handleSubmit, reset, formState: { errors } } = useForm({
@@ -39,12 +49,19 @@ export function ProductInfoStep({ backendProductId, onSubmit, onBack }: ProductI
   }, [results]);
 
   const handleFormSubmit = handleSubmit(async (values) => {
-    const formResponses = results.map((r) => {
-      const fieldIds = r.template?.fields.map((f) => f.id) ?? [];
-      const responses: Record<string, unknown> = {};
-      for (const id of fieldIds) responses[id] = (values as Record<string, unknown>)[id];
-      return { productId: r.productId, responses };
-    });
+    const responsesByProduct = new Map<string, Record<string, unknown>>(
+      results.map((r) => [r.productId, {}]),
+    );
+    for (const g of groups) {
+      const value = (values as Record<string, unknown>)[g.key];
+      for (const member of g.members) {
+        responsesByProduct.get(member.productId)![member.field.id] = value;
+      }
+    }
+    const formResponses = results.map((r) => ({
+      productId: r.productId,
+      responses: responsesByProduct.get(r.productId)!,
+    }));
     setIsSubmitting(true);
     try {
       await onSubmit(formResponses);
@@ -57,7 +74,7 @@ export function ProductInfoStep({ backendProductId, onSubmit, onBack }: ProductI
     <div className="space-y-5">
       <p className="text-sm text-slate-600">
         Please complete the product-specific onboarding information below. These questions are configured by Ancile
-        based on your selected product.
+        based on your selected products.
       </p>
 
       {isLoading ? (
@@ -67,34 +84,34 @@ export function ProductInfoStep({ backendProductId, onSubmit, onBack }: ProductI
         </div>
       ) : (
         <form onSubmit={handleFormSubmit} className="space-y-5">
-          {results.map((r) =>
-            r.error ? (
-              <div key={r.productId} className="flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-destructive">
-                <AlertCircle className="h-4 w-4 shrink-0" />
-                Failed to load the form for this product. It will be submitted with no answers.
-              </div>
-            ) : (
-              <div key={r.productId} className="space-y-4">
-                {groupFieldsIntoRows(r.template?.fields ?? []).map((row, rowIdx) => (
-                  <div key={row.map((f) => f.id).join('-') || rowIdx} className="grid grid-cols-12 gap-4">
-                    {row.map((field) => (
-                      <div key={field.id} style={{ gridColumn: `span ${field.colSpan}` }}>
-                        <DynamicField
-                          field={field}
-                          register={register}
-                          control={control}
-                          error={(errors[field.id] as { message?: string } | undefined)?.message}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                ))}
-              </div>
-            ),
-          )}
+          {results.filter((r) => r.error).map((r) => (
+            <div key={r.productId} className="flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-destructive">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              Failed to load the form template for one of the selected products. It will be submitted with no answers.
+            </div>
+          ))}
+
+          {renderFields.length > 0 ? (
+            <div className="space-y-4">
+              {groupFieldsIntoRows(renderFields).map((row, rowIdx) => (
+                <div key={row.map((f) => f.id).join('-') || rowIdx} className="grid grid-cols-12 gap-4">
+                  {row.map((field) => (
+                    <div key={field.id} style={{ gridColumn: `span ${field.colSpan}` }}>
+                      <DynamicField
+                        field={field}
+                        register={register}
+                        control={control}
+                        error={(errors[field.id] as { message?: string } | undefined)?.message}
+                      />
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          ) : null}
 
           <div className="flex justify-between pt-2">
-            <Button type="button" variant="outline" onClick={onBack} disabled={isSubmitting}>
+            <Button type="button" variant="outline" onClick={onBack}>
               <ArrowLeft className="mr-2 h-4 w-4" />
               Back
             </Button>

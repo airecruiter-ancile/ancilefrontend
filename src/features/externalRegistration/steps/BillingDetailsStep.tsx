@@ -1,81 +1,51 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { useMemo } from 'react';
-import { Controller, useForm, useWatch } from 'react-hook-form';
+import { useForm } from 'react-hook-form';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { useIsFormValid } from '@/features/onboarding/useIsFormValid';
+import { formatCurrency } from '@/lib/format';
 
-import { EXTERNAL_BILLING_CYCLES, externalBillingSchema, type ExternalBillingCycle, type ExternalBillingFormInput } from '../schemas';
-import type { ProductSelection } from '../types';
+import { useGetExternalProductsQuery } from '../api';
+import { externalBillingSchema, type ExternalBillingCycle, type ExternalBillingFormInput } from '../schemas';
+import type { PackageSelection, ProductsSelection } from '../types';
 
 const CYCLE_LABEL: Record<ExternalBillingCycle, string> = {
-  weekly: 'Weekly Billing',
-  monthly: 'Monthly Billing',
-  annual: 'Annual Billing',
-};
-
-const CYCLE_TO_PRICE_TYPE: Record<ExternalBillingCycle, 'WEEKLY' | 'MONTHLY' | 'YEARLY'> = {
-  weekly: 'WEEKLY',
-  monthly: 'MONTHLY',
-  annual: 'YEARLY',
+  weekly: 'Weekly',
+  monthly: 'Monthly',
+  annual: 'Annual',
 };
 
 interface BillingDetailsStepProps {
   initial?: ExternalBillingFormInput;
   defaultBillingEmail?: string;
-  product: ProductSelection;
+  products: ProductsSelection;
+  pkg: PackageSelection;
   onSubmit: (values: ExternalBillingFormInput) => void;
   onBack: () => void;
 }
 
-export function BillingDetailsStep({ initial, defaultBillingEmail, product, onSubmit, onBack }: BillingDetailsStepProps) {
-  const availableCycles = useMemo(
-    () => EXTERNAL_BILLING_CYCLES.filter((c) => product.pricing.some((p) => p.priceType === CYCLE_TO_PRICE_TYPE[c] && p.priceValue > 0)),
-    [product.pricing],
+export function BillingDetailsStep({ initial, defaultBillingEmail, products, pkg, onSubmit, onBack }: BillingDetailsStepProps) {
+  const { data: productsList = [] } = useGetExternalProductsQuery();
+  const productNames = useMemo(
+    () =>
+      products.backendProductIds
+        .map((id) => productsList.find((p) => p.backendId === id)?.name)
+        .filter(Boolean) as string[],
+    [products.backendProductIds, productsList],
   );
 
   const { control, register, handleSubmit, formState: { errors } } = useForm<ExternalBillingFormInput>({
     resolver: zodResolver(externalBillingSchema),
-    defaultValues: initial ?? {
-      billingCycle: availableCycles[0] ?? 'monthly',
-      billingEmail: defaultBillingEmail ?? '',
-    },
+    defaultValues: initial ?? { billingEmail: defaultBillingEmail ?? '' },
   });
   const isFormValid = useIsFormValid(control, externalBillingSchema);
-  const billingCycle = useWatch({ control, name: 'billingCycle' }) as ExternalBillingCycle;
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
-      <div className="space-y-1.5">
-        <Label>Billing Cycle</Label>
-        <Controller
-          name="billingCycle"
-          control={control}
-          render={({ field }) => (
-            <Select value={field.value} onValueChange={field.onChange}>
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {availableCycles.map((c) => (
-                  <SelectItem key={c} value={c}>{CYCLE_LABEL[c]}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          )}
-        />
-      </div>
-
       <div className="space-y-1.5">
         <Label>Billing Email</Label>
         <Input type="email" placeholder="billing@company.com" aria-invalid={!!errors.billingEmail} {...register('billingEmail')} />
@@ -83,8 +53,10 @@ export function BillingDetailsStep({ initial, defaultBillingEmail, product, onSu
       </div>
 
       <div className="rounded-lg border border-slate-200 bg-slate-50 text-sm">
-        <SummaryRow label="Selected Product" value={`${product.productName} + Funnel`} />
-        <SummaryRow label="Billing Cycle" value={CYCLE_LABEL[billingCycle].replace(' Billing', '')} />
+        <SummaryRow label="Selected Products" value={`${productNames.length > 0 ? productNames.join(', ') : '—'} + Funnel`} />
+        <SummaryRow label="Package" value={pkg.packageName} />
+        <SummaryRow label="Billing Cycle" value={CYCLE_LABEL[pkg.billingCycle]} />
+        <SummaryRow label="Price" value={`${formatCurrency(pkg.price)}/${pkg.billingCycle === 'annual' ? 'yr' : pkg.billingCycle === 'weekly' ? 'wk' : 'mo'}`} />
         <SummaryRow label="Payment Provider" value="Stripe" />
         <SummaryRow label="Estimated Start" value="Upon activation" last />
       </div>
@@ -94,7 +66,7 @@ export function BillingDetailsStep({ initial, defaultBillingEmail, product, onSu
           <ArrowLeft className="mr-2 h-4 w-4" />
           Back
         </Button>
-        <Button type="submit" disabled={!isFormValid || availableCycles.length === 0}>
+        <Button type="submit" disabled={!isFormValid}>
           Continue to Payment
           <ArrowRight className="ml-2 h-4 w-4" />
         </Button>

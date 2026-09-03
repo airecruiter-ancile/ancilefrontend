@@ -2,24 +2,44 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowLeft, ArrowRight, Loader2 } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 
+import { useAppDispatch } from '@/app/hooks';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 
 import { useIsFormValid } from '@/features/onboarding/useIsFormValid';
+import { toastPushed } from '@/features/ui/toastSlice';
+import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
 
 import { externalCompanySchema, type ExternalCompanyFormInput } from '../schemas';
 
 interface CompanyDetailsStepProps {
   initial?: ExternalCompanyFormInput;
   isSubmitting?: boolean;
-  onSubmit: (values: ExternalCompanyFormInput) => void;
+  onSubmit: (values: ExternalCompanyFormInput) => Promise<void>;
   onBack: () => void;
 }
 
+/**
+ * The backend's CreateCustomerDto field names don't all match this form's —
+ * `primaryEmail`/`primaryContactName`/`phone` vs `contactEmail`/`contactName`/
+ * `contactPhone` — same translation the internal wizard's CompanyStep.tsx
+ * needs for the same reason (see BACKEND_TO_FORM_FIELD there).
+ */
+const BACKEND_TO_FORM_FIELD: Record<string, keyof ExternalCompanyFormInput> = {
+  name: 'name',
+  registrationNumber: 'registrationNumber',
+  primaryContactName: 'contactName',
+  jobTitle: 'jobTitle',
+  primaryEmail: 'contactEmail',
+  phone: 'contactPhone',
+  address: 'address',
+};
+
 export function CompanyDetailsStep({ initial, isSubmitting = false, onSubmit, onBack }: CompanyDetailsStepProps) {
-  const { register, control, handleSubmit, formState: { errors } } = useForm<ExternalCompanyFormInput>({
+  const dispatch = useAppDispatch();
+  const { register, control, handleSubmit, setError, formState: { errors } } = useForm<ExternalCompanyFormInput>({
     resolver: zodResolver(externalCompanySchema),
     defaultValues: initial ?? {
       name: '',
@@ -33,8 +53,44 @@ export function CompanyDetailsStep({ initial, isSubmitting = false, onSubmit, on
   });
   const isFormValid = useIsFormValid(control, externalCompanySchema);
 
+  // Field-level state is preserved automatically — react-hook-form only
+  // resets values on an explicit reset() call, and neither error path below
+  // calls one, so a rejected submission leaves everything typed as-is.
+  const handleFormSubmit = handleSubmit(async (values) => {
+    try {
+      await onSubmit(values);
+    } catch (err) {
+      const parsed = parseApiError(err, 'Failed to create your registration. Please try again.');
+
+      if (isDuplicateConflict(parsed)) {
+        dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
+        const formField = parsed.field ? BACKEND_TO_FORM_FIELD[parsed.field] : undefined;
+        if (formField) {
+          // No message here — the toast already says it. Setting the error
+          // with no message still marks the field invalid (red border via
+          // aria-invalid) without repeating the same text under the input.
+          setError(formField, { type: 'server' });
+        }
+        return;
+      }
+
+      if (isFieldValidationError(parsed)) {
+        for (const fieldError of parsed.fields!) {
+          const formField = BACKEND_TO_FORM_FIELD[fieldError.field];
+          if (formField) {
+            setError(formField, { type: 'server', message: fieldError.message });
+          }
+        }
+        return;
+      }
+
+      // Anything else (network error, 5xx) is already surfaced by the
+      // parent's toast — nothing further to show inline here.
+    }
+  });
+
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+    <form onSubmit={handleFormSubmit} className="space-y-5">
       <Field label="Company / Organisation" required error={errors.name?.message}>
         <Input
           placeholder="e.g. NovaHire Technologies Pvt Ltd"

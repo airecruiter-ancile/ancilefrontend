@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { useAppDispatch } from '@/app/hooks';
 import { ToastRegion } from '@/components/ToastRegion';
 import { toastPushed } from '@/features/ui/toastSlice';
-import { parseApiError } from '@/lib/api/apiError';
+import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
 
 import {
   useCreateExternalCustomerMutation,
@@ -13,10 +13,12 @@ import {
 } from './api';
 import { ExternalRegistrationChrome } from './ExternalRegistrationChrome';
 import { BillingCycleToBackend } from './schemas';
+import { AddUserStep } from './steps/AddUserStep';
 import { CompanyDetailsStep } from './steps/CompanyDetailsStep';
 import { CompleteStep } from './steps/CompleteStep';
 import { PaymentStep } from './steps/PaymentStep';
 import { ProductInfoStep } from './steps/ProductInfoStep';
+import { SelectPackageStep } from './steps/SelectPackageStep';
 import { SelectProductStep } from './steps/SelectProductStep';
 import { BillingDetailsStep } from './steps/BillingDetailsStep';
 import { EXTERNAL_STEPS, type ExternalDraft, type ExternalStepKey } from './types';
@@ -88,7 +90,15 @@ export default function ExternalRegistrationPage() {
                 goToStep('product');
               } catch (err) {
                 const parsed = parseApiError(err, 'Failed to create your registration. Please try again.');
-                dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
+                // Duplicate-conflict and field-validation errors render their
+                // own inline field highlight inside CompanyDetailsStep — only
+                // toast here for anything else, then re-throw so its catch
+                // block can react instead of double-surfacing the same
+                // failure as a toast too.
+                if (!isDuplicateConflict(parsed) && !isFieldValidationError(parsed)) {
+                  dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
+                }
+                throw err;
               }
             }}
             onBack={() => goBack('company')}
@@ -99,30 +109,45 @@ export default function ExternalRegistrationPage() {
       case 'product':
         body = (
           <SelectProductStep
-            initial={draft.product}
+            initial={draft.products}
             onSubmit={(selection) => {
-              setDraft((d) => ({ ...d, product: selection }));
-              goToStep('billing');
+              setDraft((d) => ({ ...d, products: selection }));
+              goToStep('package');
             }}
             onBack={() => goBack('product')}
           />
         );
         break;
 
+      case 'package':
+        body = draft.products ? (
+          <SelectPackageStep
+            initial={draft.package}
+            products={draft.products}
+            onSubmit={(selection) => {
+              setDraft((d) => ({ ...d, package: selection }));
+              goToStep('billing');
+            }}
+            onBack={() => goBack('package')}
+          />
+        ) : null;
+        break;
+
       case 'billing':
-        body = draft.product ? (
+        body = draft.products && draft.package ? (
           <BillingDetailsStep
             initial={draft.billing}
             defaultBillingEmail={draft.company?.contactEmail}
-            product={draft.product}
+            products={draft.products}
+            pkg={draft.package}
             onSubmit={async (values) => {
               setDraft((d) => ({ ...d, billing: values }));
-              if (!customerId || !draft.product) return;
+              if (!customerId || !draft.package) return;
               try {
                 await submitPlan({
                   customerId,
-                  planId: draft.product.packageId,
-                  billingCycle: BillingCycleToBackend[values.billingCycle],
+                  planId: draft.package.packageId,
+                  billingCycle: BillingCycleToBackend[draft.package.billingCycle],
                   firstBillingDate: tomorrowIso(),
                   billingEmail: values.billingEmail,
                 }).unwrap();
@@ -156,14 +181,14 @@ export default function ExternalRegistrationPage() {
         break;
 
       case 'forms':
-        body = draft.product ? (
+        body = draft.products ? (
           <ProductInfoStep
-            backendProductId={draft.product.backendProductId}
+            backendProductIds={draft.products.backendProductIds}
             onSubmit={async (formResponses) => {
               if (!customerId) return;
               try {
                 await submitForms({ customerId, formResponses }).unwrap();
-                setIsComplete(true);
+                goToStep('users');
               } catch (err) {
                 const parsed = parseApiError(err, 'Failed to save form responses.');
                 dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
@@ -172,6 +197,22 @@ export default function ExternalRegistrationPage() {
             onBack={() => goBack('forms')}
           />
         ) : null;
+        break;
+
+      case 'users':
+        body = (
+          <AddUserStep
+            initial={draft.users}
+            customerId={customerId ?? undefined}
+            defaultFullName={draft.company?.contactName}
+            defaultEmail={draft.company?.contactEmail}
+            onSubmit={(users) => {
+              setDraft((d) => ({ ...d, users }));
+              setIsComplete(true);
+            }}
+            onBack={() => goBack('users')}
+          />
+        );
         break;
 
       default:

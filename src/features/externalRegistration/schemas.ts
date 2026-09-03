@@ -18,11 +18,26 @@ export const externalCompanySchema = z.object({
 });
 export type ExternalCompanyFormInput = z.infer<typeof externalCompanySchema>;
 
+// Mirrors the internal onboarding wizard's productsSchema exactly
+// (onboarding/schemas.ts) — external registration now allows selecting more
+// than one product, same as the internal wizard.
+export const externalProductsSchema = z.object({
+  productIds: z.array(z.string()).min(1, 'Select at least one product.'),
+  backendProductIds: z.array(z.string()),
+});
+export type ExternalProductsFormInput = z.infer<typeof externalProductsSchema>;
+
 export const EXTERNAL_BILLING_CYCLES = ['weekly', 'monthly', 'annual'] as const;
 export type ExternalBillingCycle = (typeof EXTERNAL_BILLING_CYCLES)[number];
 
+// planId stores a composite key: `${packageId}:${'weekly'|'monthly'|'annual'}`,
+// same convention as the internal onboarding wizard's planSchema.
+export const externalPackageSchema = z.object({
+  planId: z.string().min(1, 'Select a package and billing cycle.'),
+});
+export type ExternalPackageFormInput = z.infer<typeof externalPackageSchema>;
+
 export const externalBillingSchema = z.object({
-  billingCycle: z.enum(EXTERNAL_BILLING_CYCLES),
   billingEmail: z.string().trim().email('A valid billing email is required.'),
 });
 export type ExternalBillingFormInput = z.infer<typeof externalBillingSchema>;
@@ -33,3 +48,11 @@ export const BillingCycleToBackend: Record<ExternalBillingCycle, 'WEEKLY' | 'MON
   monthly: 'MONTHLY',
   annual: 'ANNUAL',
 };
+
+// Mirrors the internal onboarding wizard's inviteSchema exactly
+// (onboarding/schemas.ts).
+export const externalInviteSchema = z.object({
+  fullName: z.string().trim().min(2, 'Enter your full name.'),
+  email: z.string().trim().email('A valid email is required.'),
+});
+export type ExternalInviteFormInput = z.infer<typeof externalInviteSchema>;

@@ -65,8 +65,8 @@ export default function ClientsListPage() {
 
   const tableHeader = (
     <TableRow>
-      <TableHead>Customer</TableHead>
       <TableHead>ID</TableHead>
+      <TableHead>Customer</TableHead>
       <TableHead>Products</TableHead>
       <TableHead>Subscriptions</TableHead>
       <TableHead className="text-right">Users</TableHead>
@@ -171,6 +171,11 @@ export default function ClientsListPage() {
           >
             {rows.map((c) => (
               <TableRow key={c.id}>
+                {/* ID */}
+                <TableCell className="font-mono text-xs text-foreground">
+                  {c.customerCode ?? '—'}
+                </TableCell>
+
                 {/* Customer */}
                 <TableCell>
                   <Link
@@ -182,12 +187,6 @@ export default function ClientsListPage() {
                   <div className="text-xs text-muted-foreground">
                     {c.contactName} · {c.contactEmail}
                   </div>
-                </TableCell>
-
-                {/* ID */}
-                <TableCell className="font-mono text-xs">
-                  <div className="text-foreground">{c.customerCode ?? '—'}</div>
-                  <div className="text-muted-foreground">{c.id}</div>
                 </TableCell>
 
                 {/* Products */}
