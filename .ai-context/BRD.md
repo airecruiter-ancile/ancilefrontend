@@ -83,6 +83,9 @@ Plans (real HTTP today — `GET /products/plans`, `POST /products/{id}/plans`, `
 **Decided:** Internal-only BM tool. Named forms, associated with products. Field types (text, number, email, phone, date, dropdown, multi-select, checkbox, file upload, textarea) with per-field validation. Conditional logic, drag-and-drop reorder, versioning (existing onboarding records reference the version used). Draft / Published / Archived states.
 **Notes:** BRD §8. Not client-facing.
 
+**Requested extension — pending Gate 1 (2026-09-03):**
+Client feedback (screenshot of the Form Builder FIELD TYPES palette, Products → Form Builder editor) requests three new layout/display field types: **Heading**, **Sub heading**, **Paragraph**. Unlike the field types decided above, these are presentational rows only — no value captured, no validation, no "Required" toggle, no Data Requirement mapping. Not yet approved — routed through Gate 1 spec review before implementation. Tracked in `.ai-context/specs/form-builder.spec.md` (new — no prior Spec existed for this feature; `status.md` marks form-builder "Released (v0.5.1)" with no backing Spec, a pre-existing traceability gap noted here for visibility, not addressed by this change). See `.ai-context/brd-change-log.md` for the delta record.
+
 ### BRD-009: Client user management via BM + Funnel invitation
 **Raised by:** Ops · **Sponsor:** Head of Ops · **Priority:** Medium
 **Business need:** Client users need Funnel access without giving them BM access. Invitations must be centrally trackable.

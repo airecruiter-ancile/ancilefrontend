@@ -1673,6 +1673,7 @@ export const formTemplates: FormTemplate[] = [
       {
         id: 'fld-1',
         type: 'text',
+        kind: 'input',
         colSpan: 12,
         label: 'Expected Monthly Recruitment Volume',
         placeholder: 'e.g. 2,000 candidates/month',
@@ -1681,6 +1682,7 @@ export const formTemplates: FormTemplate[] = [
       {
         id: 'fld-2',
         type: 'text',
+        kind: 'input',
         colSpan: 12,
         label: 'Operating Regions',
         placeholder: 'e.g. US, Canada, India',
@@ -1689,6 +1691,7 @@ export const formTemplates: FormTemplate[] = [
       {
         id: 'fld-3',
         type: 'dropdown',
+        kind: 'input',
         colSpan: 12,
         label: 'Industry / Sector',
         required: false,
@@ -1704,6 +1707,7 @@ export const formTemplates: FormTemplate[] = [
       {
         id: 'fld-4',
         type: 'text',
+        kind: 'input',
         colSpan: 12,
         label: 'Current ATS System',
         placeholder: 'e.g. Workday, None',
@@ -1712,6 +1716,7 @@ export const formTemplates: FormTemplate[] = [
       {
         id: 'fld-5',
         type: 'textarea',
+        kind: 'input',
         colSpan: 12,
         label: 'AI Recruitment Use Case',
         placeholder: 'Describe the primary hiring use case',
@@ -1720,6 +1725,7 @@ export const formTemplates: FormTemplate[] = [
       {
         id: 'fld-6',
         type: 'number',
+        kind: 'input',
         colSpan: 12,
         label: 'Hiring Team Size',
         required: false,
@@ -1727,6 +1733,7 @@ export const formTemplates: FormTemplate[] = [
       {
         id: 'fld-7',
         type: 'date',
+        kind: 'input',
         colSpan: 12,
         label: 'Go-Live Target Date',
         required: false,
@@ -1746,6 +1753,7 @@ export const formTemplates: FormTemplate[] = [
       {
         id: 'fld-1',
         type: 'number',
+        kind: 'input',
         colSpan: 12,
         label: 'Expected Interviews per Month',
         required: true,
@@ -1753,6 +1761,7 @@ export const formTemplates: FormTemplate[] = [
       {
         id: 'fld-2',
         type: 'multiselect',
+        kind: 'input',
         colSpan: 12,
         label: 'Interview Types',
         required: true,
@@ -1761,6 +1770,7 @@ export const formTemplates: FormTemplate[] = [
       {
         id: 'fld-3',
         type: 'text',
+        kind: 'input',
         colSpan: 12,
         label: 'Preferred Recording Retention (days)',
         required: false,
@@ -1768,6 +1778,7 @@ export const formTemplates: FormTemplate[] = [
       {
         id: 'fld-4',
         type: 'textarea',
+        kind: 'input',
         colSpan: 12,
         label: 'Custom Question Bank',
         required: false,
@@ -1775,6 +1786,7 @@ export const formTemplates: FormTemplate[] = [
       {
         id: 'fld-5',
         type: 'text',
+        kind: 'input',
         colSpan: 12,
         label: 'Operating Regions',
         required: true,
@@ -1794,6 +1806,7 @@ export const formTemplates: FormTemplate[] = [
       {
         id: 'fld-1',
         type: 'number',
+        kind: 'input',
         colSpan: 12,
         label: 'Recruiter Team Size',
         required: true,
@@ -1801,6 +1814,7 @@ export const formTemplates: FormTemplate[] = [
       {
         id: 'fld-2',
         type: 'text',
+        kind: 'input',
         colSpan: 12,
         label: 'Operating Regions',
         required: true,
@@ -1808,6 +1822,7 @@ export const formTemplates: FormTemplate[] = [
       {
         id: 'fld-3',
         type: 'dropdown',
+        kind: 'input',
         colSpan: 12,
         label: 'Preferred ATS Integration',
         required: false,
@@ -1816,6 +1831,7 @@ export const formTemplates: FormTemplate[] = [
       {
         id: 'fld-4',
         type: 'textarea',
+        kind: 'input',
         colSpan: 12,
         label: 'Workflow Notes',
         required: false,

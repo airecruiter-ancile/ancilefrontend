@@ -15,7 +15,7 @@ import {
   useSortable,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { GripVertical, Info, Loader2, Plus, Trash2, X } from 'lucide-react';
+import { GripVertical, Heading1, Heading2, Info, Loader2, Pilcrow, Plus, Trash2, X, type LucideIcon } from 'lucide-react';
 import {
   Dialog,
   DialogContent,
@@ -56,7 +56,7 @@ import {
 import { BACKEND_PRODUCT_IDS } from '@/features/products/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatDate } from '@/lib/format';
-import type { DataRequirement, FormField, FormFieldType, FormTemplate } from '@/types/domain';
+import { getFieldKind, type DataRequirement, type FormField, type FormFieldType, type FormTemplate } from '@/types/domain';
 
 // Keywords added to supplement code/name matching for specific requirements
 const REQ_EXTRA_KEYWORDS: Record<string, string[]> = {
@@ -82,7 +82,11 @@ function suggestRequirements(label: string, reqs: DataRequirement[]): DataRequir
   });
 }
 
-const FIELD_TYPES: { type: FormFieldType; label: string; icon: string }[] = [
+// Existing entries keep their raw-glyph icons (a pre-existing deviation from
+// the lucide-react-only constitution rule — migrating them is deferred, see
+// form-builder.plan.md § Explicitly Deferred). New layout/display entries use
+// real lucide-react icon components.
+export const FIELD_TYPES: { type: FormFieldType; label: string; icon: string | LucideIcon }[] = [
   { type: 'text', label: 'Text input', icon: 'Aa' },
   { type: 'number', label: 'Number', icon: '#' },
   { type: 'email', label: 'Email', icon: '@' },
@@ -93,6 +97,9 @@ const FIELD_TYPES: { type: FormFieldType; label: string; icon: string }[] = [
   { type: 'checkbox', label: 'Checkbox', icon: '☑' },
   { type: 'textarea', label: 'Long text', icon: '¶' },
   { type: 'file', label: 'File upload', icon: '📎' },
+  { type: 'heading', label: 'Heading', icon: Heading1 },
+  { type: 'subheading', label: 'Sub heading', icon: Heading2 },
+  { type: 'paragraph', label: 'Paragraph', icon: Pilcrow },
 ];
 
 // 12-column-grid-style width presets. Adjacent fields whose colSpan sums to
@@ -224,6 +231,11 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
       (r) => r.dataRequirementId !== currentReqId,
     );
   }, [isAddingNew, draft.label, selectedField, availableRequirements, pendingReqId]);
+
+  // Which properties-panel controls to show for the selected/pending type
+  // (form-builder.AC2, AC2_REV1) — input types show everything; Heading/Sub
+  // heading show only Label; Paragraph shows only a multi-line Text field.
+  const visibleControls = getVisibleFieldControls(draft.type);
 
   const hasUnsavedChanges = useMemo(() => {
     if (!selectedField) return false;
@@ -435,25 +447,10 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
           <div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
             Field types
           </div>
-          <ul className="space-y-1">
-            {FIELD_TYPES.map((ft) => {
-              const isActive = (isAddingNew || !!selectedField) && draft.type === ft.type;
-              return (
-                <li key={ft.type}>
-                  <button
-                    type="button"
-                    onClick={() => handleTypeSelect(ft.type)}
-                    className={`flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left text-xs font-medium transition-colors hover:border-primary hover:bg-primary/5 ${
-                      isActive ? 'border-primary bg-primary/5 font-semibold text-primary' : 'bg-background'
-                    }`}
-                  >
-                    <span aria-hidden className="text-sm">{ft.icon}</span>
-                    <span>{ft.label}</span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
+          <FieldTypePalette
+            activeType={(isAddingNew || !!selectedField) ? draft.type : null}
+            onSelect={handleTypeSelect}
+          />
         </aside>
 
         <div className="flex max-h-[60vh] flex-col overflow-y-auto border-b bg-background p-4 md:border-b-0 md:border-r">
@@ -542,39 +539,58 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                   readOnly
                 />
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="fld-label">Label</Label>
-                <Input
-                  id="fld-label"
-                  value={draft.label}
-                  onChange={(e) => setDraft((d) => ({ ...d, label: e.target.value }))}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="fld-placeholder">Placeholder</Label>
-                <Input
-                  id="fld-placeholder"
-                  value={draft.placeholder}
-                  onChange={(e) => setDraft((d) => ({ ...d, placeholder: e.target.value }))}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="fld-help">Help text</Label>
-                <Textarea
-                  id="fld-help"
-                  rows={2}
-                  value={draft.helpText}
-                  onChange={(e) => setDraft((d) => ({ ...d, helpText: e.target.value }))}
-                />
-              </div>
-              <div className="flex items-center justify-between">
-                <Label htmlFor="fld-required">Required</Label>
-                <Switch
-                  id="fld-required"
-                  checked={draft.required}
-                  onCheckedChange={(next) => setDraft((d) => ({ ...d, required: next }))}
-                />
-              </div>
+              {visibleControls.label && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="fld-label">Label</Label>
+                  <Input
+                    id="fld-label"
+                    value={draft.label}
+                    onChange={(e) => setDraft((d) => ({ ...d, label: e.target.value }))}
+                  />
+                </div>
+              )}
+              {visibleControls.text && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="fld-text">Text</Label>
+                  <Textarea
+                    id="fld-text"
+                    rows={3}
+                    value={draft.label}
+                    onChange={(e) => setDraft((d) => ({ ...d, label: e.target.value }))}
+                  />
+                </div>
+              )}
+              {visibleControls.placeholder && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="fld-placeholder">Placeholder</Label>
+                  <Input
+                    id="fld-placeholder"
+                    value={draft.placeholder}
+                    onChange={(e) => setDraft((d) => ({ ...d, placeholder: e.target.value }))}
+                  />
+                </div>
+              )}
+              {visibleControls.helpText && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="fld-help">Help text</Label>
+                  <Textarea
+                    id="fld-help"
+                    rows={2}
+                    value={draft.helpText}
+                    onChange={(e) => setDraft((d) => ({ ...d, helpText: e.target.value }))}
+                  />
+                </div>
+              )}
+              {visibleControls.required && (
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="fld-required">Required</Label>
+                  <Switch
+                    id="fld-required"
+                    checked={draft.required}
+                    onCheckedChange={(next) => setDraft((d) => ({ ...d, required: next }))}
+                  />
+                </div>
+              )}
 
               {selectedField && !isAddingNew && (
                 <div className="flex items-center justify-between">
@@ -587,7 +603,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                 </div>
               )}
 
-              {dataRequirements.length > 0 && (
+              {visibleControls.dataRequirement && dataRequirements.length > 0 && (
                 <TooltipProvider>
                   <div className="space-y-1.5">
                     <Label>Requirement tag</Label>
@@ -752,6 +768,73 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
   );
 }
 
+export interface PropertiesPanelVisibility {
+  /** Single-line "Label" input — the field's own name/title. */
+  label: boolean;
+  /** Multi-line "Text" textarea — paragraph's displayed content, replaces Label. */
+  text: boolean;
+  placeholder: boolean;
+  helpText: boolean;
+  required: boolean;
+  dataRequirement: boolean;
+}
+
+/**
+ * Which properties-panel controls show for a given field type (form-builder.AC2,
+ * AC2_REV1). Input types show every control. Heading/Sub heading show only
+ * Label. Paragraph shows only a multi-line Text field in place of Label.
+ * Placeholder, Help text, Required, and Data Requirement are hidden for all
+ * three display types.
+ */
+export function getVisibleFieldControls(type: FormFieldType): PropertiesPanelVisibility {
+  if (getFieldKind(type) === 'input') {
+    return { label: true, text: false, placeholder: true, helpText: true, required: true, dataRequirement: true };
+  }
+  return {
+    label: type !== 'paragraph',
+    text: type === 'paragraph',
+    placeholder: false,
+    helpText: false,
+    required: false,
+    dataRequirement: false,
+  };
+}
+
+export function FieldTypePalette({
+  activeType,
+  onSelect,
+}: {
+  activeType: FormFieldType | null;
+  onSelect: (type: FormFieldType) => void;
+}) {
+  return (
+    <ul className="space-y-1">
+      {FIELD_TYPES.map((ft) => {
+        const isActive = activeType === ft.type;
+        const Icon = typeof ft.icon === 'string' ? null : ft.icon;
+        return (
+          <li key={ft.type}>
+            <button
+              type="button"
+              onClick={() => onSelect(ft.type)}
+              className={`flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left text-xs font-medium transition-colors hover:border-primary hover:bg-primary/5 ${
+                isActive ? 'border-primary bg-primary/5 font-semibold text-primary' : 'bg-background'
+              }`}
+            >
+              {Icon ? (
+                <Icon className="h-3.5 w-3.5" aria-hidden />
+              ) : (
+                <span aria-hidden className="text-sm">{ft.icon as string}</span>
+              )}
+              <span>{ft.label}</span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 function FieldWidthSelect({
   value,
   onChange,
@@ -841,7 +924,10 @@ function SortableFieldCard({
   );
 }
 
-function PreviewField({ field }: { field: FormField }) {
+export function PreviewField({ field }: { field: FormField }) {
+  if (field.kind === 'display') {
+    return <PreviewDisplayField field={field} />;
+  }
   return (
     <div className="space-y-1.5">
       <Label>
@@ -854,6 +940,21 @@ function PreviewField({ field }: { field: FormField }) {
       <PreviewInput field={field} />
     </div>
   );
+}
+
+// Layout/display types render as plain styled text using `label` as the
+// content — no Label/required-asterisk/help-text wrapper, no input control
+// (form-builder.AC3).
+function PreviewDisplayField({ field }: { field: FormField }) {
+  switch (field.type) {
+    case 'heading':
+      return <h3 className="text-lg font-semibold">{field.label}</h3>;
+    case 'subheading':
+      return <h4 className="text-sm font-medium text-muted-foreground">{field.label}</h4>;
+    case 'paragraph':
+    default:
+      return <p className="text-sm text-muted-foreground">{field.label}</p>;
+  }
 }
 
 function PreviewInput({ field }: { field: FormField }) {

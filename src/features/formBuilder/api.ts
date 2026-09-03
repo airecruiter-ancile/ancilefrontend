@@ -1,11 +1,12 @@
 import { baseApi } from '@/lib/api/baseApi';
-import type {
-  DataRequirement,
-  FormField,
-  FormFieldType,
-  FormTemplate,
-  FormTemplateStatus,
-  ProductId,
+import {
+  getFieldKind,
+  type DataRequirement,
+  type FormField,
+  type FormFieldType,
+  type FormTemplate,
+  type FormTemplateStatus,
+  type ProductId,
 } from '@/types/domain';
 
 // --- Backend response shapes -------------------------------------------------
@@ -38,7 +39,14 @@ function toFrontendDataRequirement(d: BackendDataRequirement): DataRequirement {
 
 interface BackendFormField {
   id: string;
-  type: FormFieldType;
+  /**
+   * The backend's Prisma-generated FormFieldType enum is uppercase on the
+   * wire (e.g. "TEXT", "PARAGRAPH") — @map only renames the underlying DB
+   * enum label, not the value Prisma/JSON actually carries. `string` here
+   * (not the lowercase frontend FormFieldType) keeps that honest; toFrontendField
+   * does the lowercasing (form-builder.T04a).
+   */
+  type: string;
   label: string;
   placeholder?: string | null;
   helpText?: string | null;
@@ -68,10 +76,12 @@ const PRODUCT_CODE_TO_ID: Record<string, ProductId> = {
   COMPLETE_SUITE: 'complete-suite',
 };
 
-function toFrontendField(f: BackendFormField): FormField {
+export function toFrontendField(f: BackendFormField): FormField {
+  const type = f.type.toLowerCase() as FormFieldType;
   return {
     id: f.id,
-    type: f.type,
+    type,
+    kind: getFieldKind(type),
     label: f.label,
     placeholder: f.placeholder ?? undefined,
     helpText: f.helpText ?? undefined,

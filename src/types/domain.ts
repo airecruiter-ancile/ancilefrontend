@@ -571,11 +571,31 @@ export type FormFieldType =
   | 'multiselect'
   | 'checkbox'
   | 'textarea'
-  | 'file';
+  | 'file'
+  // Layout/display-only types (form-builder.spec.md) — presentational rows,
+  // no captured value. See `getFieldKind`.
+  | 'heading'
+  | 'subheading'
+  | 'paragraph';
+
+/** Field types that render as static text on the canvas — no value captured, no validation. */
+const DISPLAY_FIELD_TYPES: ReadonlySet<FormFieldType> = new Set(['heading', 'subheading', 'paragraph']);
+
+/**
+ * `kind` is derived from `type` alone, not a persisted backend column (see
+ * form-builder.spec.md, Explicitly Out of Scope) — every existing input type
+ * defaults to `'input'`, so this is additive and doesn't change behavior for
+ * the 10 pre-existing field types (form-builder.AC4).
+ */
+export function getFieldKind(type: FormFieldType): 'input' | 'display' {
+  return DISPLAY_FIELD_TYPES.has(type) ? 'display' : 'input';
+}
 
 export interface FormField {
   id: string;
   type: FormFieldType;
+  /** Derived from `type` via `getFieldKind` — not sent by the backend. */
+  kind: 'input' | 'display';
   label: string;
   placeholder?: string;
   helpText?: string;
