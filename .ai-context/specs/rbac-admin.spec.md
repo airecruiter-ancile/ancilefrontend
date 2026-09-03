@@ -4,7 +4,7 @@
 rbac-admin
 
 ## Status
-Approved
+Under Development (Roles Admin persistence revision — see Gate Approvals & History)
 
 ## Linked BRD
 .ai-context/BRD.md#BRD-004 (extension) · mirrored note: `ancilebackend/.ai-context/BRD.md#BRD-003`
@@ -13,7 +13,16 @@ Approved
 | Gate | Approver | Date | Outcome | Approval Comment |
 |---|---|---|---|---|
 | Gate 1 (Spec Review) | User | 2026-09-03 | Approved | "Approved as drafted." |
+| Gate 1 (Roles Admin persistence revision — bring forward the roles/api.ts real-HTTP migration + select-all UX, using this Spec's already-approved 13-resource collapse) | User | 2026-09-03 | Approved | Confirmed via live-app "permissions not saved" bug report + follow-up. |
 | Gate 2 (Code Review) | _pending_ | — | — | — |
+
+### Revision — Roles Admin real HTTP + select-all (2026-09-03)
+Triggered by a live bug report: `roles/api.ts` was still 100% mock-DB, so nothing saved in the Role editor ever persisted past a page refresh. Fix requires the 13-resource collapse (already designed in B2 above) since the backend's real permission catalog only has 12/13 resources, not the frontend's old 15/14-key lists. Brought forward from the general Part B sequencing since it's a prerequisite for this fix to be genuine, not just a smaller patch.
+
+28. **rbac-admin.AC28** — Given the Role editor, when a permission checkbox is toggled and "Save role" is clicked, then the change is persisted via `PUT /api/v1/roles/:id/permissions` (bulk-replace, resolving matrix cells to real permission UUIDs) and survives a page reload.
+29. **rbac-admin.AC29** — Given the Roles list/detail, `roleCode/roleName/description` round-trip via `POST/GET/PATCH /api/v1/roles`; `userCount` reflects real active `UserRole` assignments (not a mock field); `type` (`system`/`standard`/`custom`) is derived client-side from `roleCode` (`SUPER_ADMIN` → system; the 5 seeded role codes → standard; anything else → custom) since the backend has no such column; `status` always displays `active` since the backend has no role-deactivation concept yet.
+30. **rbac-admin.AC30** — Given the Role editor's permission matrix, a "select all" control lets the user check (and uncheck) every cell in one action, and per-column "select all for this action" controls do the same for a single action across all modules.
+31. **rbac-admin.AC31** (explicit non-goal, stated to avoid over-claiming) — This revision does NOT make a role's saved permissions govern actual UI access yet — `/auth/me` still doesn't return real per-user effective permissions and the sidebar still isn't gated by them (that remains this Spec's original, not-yet-built B1/B3/B4 scope).
 
 ## Intent
 Make role-based access control actually control what a staff member sees. Today the sidebar shows every module to every authenticated user regardless of role, and any non-Super-Admin user gets an empty permission set client-side — a hardcoded shortcut in `getSession()`, not a deliberate design (`ancilefrontend/src/features/auth/api.ts`: "Other roles get no client-side permissions until the backend exposes a granular permissions endpoint"). This Spec closes that gap: `GET /auth/me` starts returning real effective permissions (reusing the already-built, already-Approved `EffectivePermissionsService`), and the sidebar filters its nav items by them, so a role's granted modules are the only ones a staff member sees.

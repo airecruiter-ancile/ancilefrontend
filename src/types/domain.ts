@@ -504,41 +504,44 @@ export interface StaffUser {
 
 export type RoleType = 'system' | 'standard' | 'custom';
 
+// Matches the backend's PermissionResource enum values exactly (rbac-admin.spec.md
+// B2 taxonomy collapse) — the frontend module key and the backend resource
+// string are now identical, so a matrix cell round-trips to a real
+// `resource:action` permission with no translation table needed. Several
+// prior frontend-only modules collapse onto one shared resource here (e.g.
+// registration_requests/onboarding_wizard -> customer; internal_staff/
+// roles_permissions -> staff) — a deliberate, coarser trade-off, not a bug.
 export const PERMISSION_MODULE_KEYS = [
-  'customer_management',
-  'registration_requests',
-  'onboarding_wizard',
-  'products_plans',
-  'packages',
+  'customer',
+  'tenant',
   'subscriptions',
-  'billing_payments',
-  'usage_entitlements',
-  'client_user_management',
-  'form_builder',
-  'internal_staff',
-  'roles_permissions',
+  'products',
+  'billing',
+  'users',
+  'staff',
+  'forms',
+  'usage',
+  'audit-log',
   'notifications',
-  'audit_log',
+  'reports',
   'settings',
 ] as const;
 
 export type PermissionModuleKey = (typeof PERMISSION_MODULE_KEYS)[number];
 
 export const PERMISSION_MODULE_LABEL: Record<PermissionModuleKey, string> = {
-  customer_management: 'Customer Management',
-  registration_requests: 'Registration Requests',
-  onboarding_wizard: 'Onboarding Wizard',
-  products_plans: 'Products & Plans',
-  packages: 'Packages',
+  customer: 'Customer Management',
+  tenant: 'Tenant Management',
   subscriptions: 'Subscriptions',
-  billing_payments: 'Billing & Stripe',
-  usage_entitlements: 'Usage & Entitlements',
-  client_user_management: 'Client Users',
-  form_builder: 'Form Builder',
-  internal_staff: 'Internal Staff',
-  roles_permissions: 'Roles & Permissions',
+  products: 'Products & Plans',
+  billing: 'Billing & Stripe',
+  users: 'Client Users',
+  staff: 'Internal Staff & Roles',
+  forms: 'Form Builder',
+  usage: 'Usage & Entitlements',
+  'audit-log': 'Audit Log',
   notifications: 'Notifications',
-  audit_log: 'Audit Log',
+  reports: 'Reports',
   settings: 'Settings',
 };
 
