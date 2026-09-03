@@ -4,6 +4,35 @@ Captures change history and impact traceability for revisions to `.ai-context/BR
 
 ---
 
+## CHG-002 — 2026-09-03 — Internal Staff CRUD + role-based UI gating
+
+**Trigger:** Direct feature request — "create internal staff, role-based access, so a role's granted modules are the only ones shown to that staff member."
+
+**Affected BRD entries:** BRD-004 (frontend, Dynamic RBAC) + cross-reference on BRD-005 (frontend, SSO pre-provisioning) · BRD-003 (backend, RBAC) mirrored note.
+
+### Delta analysis
+
+| | Before | After |
+|---|---|---|
+| Added | — | Backend CRUD for `User`/staff records (`POST/GET/PATCH /users`, `PATCH /users/:id/status`); `GET /auth/me` returns real effective permissions; frontend sidebar filters nav items by permission; permission taxonomy collapsed to 13 resources (backend's 12 + new `settings`) |
+| Modified | BRD-004/BRD-003 "Decided" lines scoped to role/permission CRUD only | Unchanged in place (appended dated sub-section instead, per no-silent-edit discipline) |
+| Removed | Frontend's two independent 14/15-entry permission-module lists (`authSlice.PERMISSION_MODULES`, `domain.ts` `PERMISSION_MODULE_KEYS`) | Replaced by one shared 13-entry constant matching the backend |
+| Unchanged | RBAC guard/effective-permissions computation logic (`rbac-permissions.spec.md`, Approved v1.0) | Reused as-is, only its consumption surface (`/auth/me`) changes |
+
+### Impact analysis
+
+- **No existing Spec for either affected feature** — `staff-admin` and `rbac-admin` (the `/roles` UI) are both marked "Released (v0.5.1)" in `status.md` with zero Spec/Plan/Tasks artifact in either repo, same gap pattern as `form-builder` before this session fixed it.
+- **Frontend:** `src/features/staff/api.ts` migrates from mock-DB `queryFn` to real HTTP (pattern already established in `products/api.ts`). `Sidebar.tsx` gains per-item permission gating. `authSlice`/`auth/api.ts` stop hardcoding "Super Admin = everything, everyone else = nothing."
+- **Backend:** `bm-users` module gains its first controller (additive — the module's own doc comment already anticipated this). `EffectivePermissionsService` is reused, not reimplemented, extracted into its own module to avoid a `RbacModule`↔`AuthModule` cycle. One Prisma migration (`department` column on `User`).
+- **Out of scope for this change:** hard-delete of staff (only suspend/reactivate exists today, not extended); server-side audit logging of staff actions (explicit, matches the pre-existing `rbac-permissions.spec.md` audit-log gap); finer-than-12/13-resource permission granularity (explicitly traded for simplicity — see Spec).
+- **Pre-existing gaps surfaced, not fixed here:** neither `staff-admin` nor `rbac-admin` ever had a Spec; the two frontend permission-taxonomy lists never agreed with each other or with the backend even before this change (silently masked because non-Super-Admins got zero permissions regardless).
+
+### Status
+
+BRD.md updated (BRD-004/BRD-005 frontend, BRD-003 backend) — **pending Gate 1 change approval**. New Spec drafts (`staff-admin.spec.md`, `rbac-admin.spec.md`) to follow. No implementation may begin until Gate 1 approves both.
+
+---
+
 ## CHG-001 — 2026-09-03 — Layout/display field types for Form Builder
 
 **Trigger:** Client feedback via screenshot (Products → Form Builder editor), circling the FIELD TYPES palette and requesting three new entries: Heading, Sub heading, Paragraph.

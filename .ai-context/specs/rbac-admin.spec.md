@@ -1,0 +1,75 @@
+# Spec: Role-Based UI Gating
+
+## Spec ID
+rbac-admin
+
+## Status
+Approved
+
+## Linked BRD
+.ai-context/BRD.md#BRD-004 (extension) · mirrored note: `ancilebackend/.ai-context/BRD.md#BRD-003`
+
+## Gate Approvals & History
+| Gate | Approver | Date | Outcome | Approval Comment |
+|---|---|---|---|---|
+| Gate 1 (Spec Review) | User | 2026-09-03 | Approved | "Approved as drafted." |
+| Gate 2 (Code Review) | _pending_ | — | — | — |
+
+## Intent
+Make role-based access control actually control what a staff member sees. Today the sidebar shows every module to every authenticated user regardless of role, and any non-Super-Admin user gets an empty permission set client-side — a hardcoded shortcut in `getSession()`, not a deliberate design (`ancilefrontend/src/features/auth/api.ts`: "Other roles get no client-side permissions until the backend exposes a granular permissions endpoint"). This Spec closes that gap: `GET /auth/me` starts returning real effective permissions (reusing the already-built, already-Approved `EffectivePermissionsService`), and the sidebar filters its nav items by them, so a role's granted modules are the only ones a staff member sees.
+
+## Context
+- Builds on: `ancilebackend/.ai-context/specs/rbac-permissions.spec.md` (Approved v1.0) — reuses `EffectivePermissionsService`/`PermissionsGuard` unchanged; this Spec only changes what `/auth/me` exposes and how the frontend consumes it.
+- Related: `.ai-context/specs/staff-admin.spec.md` (companion Spec, same change set) — that Spec covers the staff record existing; this one covers permissions actually gating the UI once it does.
+- First-ever Spec for this feature — `rbac-admin` (the `/roles` admin page) shipped (per `status.md`, "Released v0.5.1") without ever having one, and the cross-cutting "gate the UI by role" requirement it implies was never specified anywhere either.
+- BRD delta record: `.ai-context/brd-change-log.md` (CHG-002)
+- **Taxonomy finding (not previously documented anywhere):** three permission-module lists exist today and disagree with each other — the backend's 12-entry `PermissionResource` enum, `authSlice.ts`'s 14-entry `PERMISSION_MODULES`, and `domain.ts`'s 15-entry `PERMISSION_MODULE_KEYS` (the Role editor's matrix columns). E.g. `router.tsx` gates `/staff` on `internal_staff_roles:view`, but the Role editor a Super Admin uses to grant that toggles a matrix key literally named `internal_staff` — neither backend resource nor route ever checks that exact key. This was never exercised because non-Super-Admins got zero permissions regardless (the bug this Spec fixes) — real per-role gating makes the mismatch immediately load-bearing, so it must be resolved as part of this change, not after.
+
+## API Contract
+
+### rbac-admin.API01 — `GET /api/v1/auth/me` (existing endpoint, response extended)
+**Success response (200), delta only:**
+```json
+{
+  "id": "...", "email": "...", "displayName": "...", "status": "ACTIVE",
+  "roles": [{ "roleCode": "SALES", "roleName": "Sales" }],
+  "lastLoginAt": "...",
+  "permissions": ["customer:view", "products:view", "..."],
+  "isSuperAdmin": false
+}
+```
+`permissions` is the live union across all the user's roles (same computation `PermissionsGuard` already performs server-side for every API request) — for a Super Admin, the full 13-resource × 4-action set is returned rather than a client-side "if super admin, assume everything" special case.
+
+## Acceptance Criteria
+1. **rbac-admin.AC1** — Given a non-Super-Admin user whose role(s) grant permission set P, when `GET /auth/me` is called, then `permissions` equals exactly P (union across all their roles) — never an empty array by default.
+2. **rbac-admin.AC2** — Given a Super-Admin user, when `GET /auth/me` is called, then `permissions` contains the full known permission set and `isSuperAdmin` is `true`.
+3. **rbac-admin.AC3** — Given the session's `permissions`, when the Sidebar renders, then only nav items whose declared `permission` is present in that set are shown; items with no `permission` field (e.g. Dashboard) always render.
+4. **rbac-admin.AC4** — Given a `NavGroup` whose every item is filtered out by AC3, when the Sidebar renders, then that group's heading does not render either (no empty section headers).
+5. **rbac-admin.AC5** — Given any nav item with a `permission`, when compared against `router.tsx`'s `RequirePermission` guard for the same route, then they reference the identical permission string, sourced from one shared constant — never two independently-typed lists that can drift.
+6. **rbac-admin.AC6** — Given the collapsed 13-resource taxonomy (backend's 12 + new `settings`), when a role is granted `settings:view` in the Role editor, then `/settings` becomes reachable for that role (previously ungoverned — Super-Admin-only with no way to grant it).
+7. **rbac-admin.AC7** — Given the Role editor (`/roles` `RoleEditor` matrix), when its columns are rendered, then they are the same 13-resource list the sidebar and backend use — not the old independent 15-entry `PERMISSION_MODULE_KEYS`.
+
+## Unit Test Cases (spec-derived)
+| Test ID | Maps to AC | Scenario | Expected |
+|---|---|---|---|
+| rbac-admin.UT01 | AC1 | `AuthController.me()` with a mocked `EffectivePermissionsService` returning a scoped set | Response `permissions` matches exactly, not empty |
+| rbac-admin.UT02 | AC2 | Same, for a super-admin user | Full permission set + `isSuperAdmin: true` |
+| rbac-admin.UT03 | AC1-AC2 | Full existing RBAC Jest suite (`permissions.guard.spec.ts`, `effective-permissions.*.spec.ts`) after extracting `EffectivePermissionsModule` | All still pass — pure regression check on the module-cycle fix |
+| rbac-admin.UT04 | AC3 | `getSession()` (frontend) given a fixture `/auth/me` response | Returns `raw.permissions` directly, no role-based branching |
+| rbac-admin.UT05 | AC3, AC4 | `Sidebar` rendered with a mocked Redux store holding only `['customer:view']` | Only Dashboard + Customers nav items render; "Administration" group heading does not render at all |
+| rbac-admin.UT06 | AC3 | `Sidebar` rendered with an empty permission set | Only permission-less items (Dashboard) render |
+
+Note: unlike `form-builder`'s properties panel (which needed the full Redux+RTK-Query store), `Sidebar.tsx` only reads plain Redux state (no RTK Query hooks) — so UT05/UT06 are genuine, full RTL render tests with a minimal mock `Provider`, not a disclosed coverage gap.
+
+## Explicitly Out of Scope
+- Row-level/data-level authorization (e.g. "can see Customer A but not Customer B") — matches the existing backend Spec's own scoping (`rbac-permissions.spec.md`).
+- Any change to `PermissionsGuard`'s server-side enforcement — it already works correctly; this Spec only changes what `/auth/me` exposes and how the frontend reads it.
+- Finer-than-13-resource permission granularity — several current frontend "modules" (e.g. `registration_requests`, `onboarding_wizard`) collapse onto one backend resource (`customer`); a role can no longer grant one without the other. Accepted trade-off per this Spec, not a future promise to restore finer granularity.
+- Audit logging of role/permission-taxonomy changes — same pre-existing gap already documented in `rbac-permissions.spec.md`.
+- Migrating every other one-off UI permission check to `<Can>` — only the Sidebar (data-driven, needs array filtering, not `<Can>`'s JSX-wrapping shape) and one flagged example (`StaffPage`'s "Add Internal Staff" button) are in scope; a full audit of every button in the app is not.
+
+## Non-Functional Constraints (from constitution.md)
+- **RBAC checked declaratively, not imperatively** — the constitution's rule is satisfied via a `selectPermissionSet` selector + declared `permission` field per nav item (data, not imperative store-reads scattered through render logic); `<Can>` itself is reserved for wrapping fixed JSX subtrees (e.g. a single button), not for filtering an array — this is a deliberate, documented deviation from "always use `<Can>`," justified because `<Can>`'s shape doesn't fit a data-driven list with group-collapse behavior (AC4).
+- **No new module cycle (backend):** `EffectivePermissionsRepository`/`Service` extracted into their own module, imported independently by both `AuthModule` and `RbacModule` — neither imports the other.
+- **No stale permissions:** matches the existing guard design — `/auth/me` always live-queries `EffectivePermissionsService`, never embeds permissions in the JWT.
+- **Testing discipline:** Vitest/RTL for `Sidebar`/`getSession()`, Jest for the backend `auth.controller` change plus a full regression run of the existing RBAC suite after the module extraction.

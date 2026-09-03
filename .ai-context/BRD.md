@@ -31,12 +31,17 @@ Format per SDD §7: `BRD-NNN: <title>` · Raised by · Business need · Sponsor 
 **Decided:** Fully dynamic RBAC. No hardcoded roles. Admin defines role names + assigns module-level permissions (View / Add / Edit / Delete). Users can hold multiple roles; permissions are additive. Only Super Admin can create/edit/delete roles. Roles cannot be deleted while users are assigned. All changes audit-logged.
 **Notes:** BRD §6.3. Suggested default roles (Super Admin, Ops, Sales, Finance, Renewal Manager, Product Manager, Support) are starting templates only.
 
+**Requested extension — pending Gate 1 (2026-09-03):**
+Two gaps found while implementing this decision: (1) there is no way to actually create/manage the individual staff user accounts a role gets assigned to — the `/staff` page exists but is mock-data-only, no backend module backs it; (2) "different teams need different views" (this entry's own business need) has never been enforced — the sidebar shows every module to every authenticated user regardless of role, and non-Super-Admin users get zero permissions client-side today (a hardcoded gap in `getSession()`, not a deliberate design). This extension: (a) real backend CRUD for internal staff (create/edit/suspend/reactivate, role assignment via the existing `PUT /users/:id/roles`); (b) `GET /auth/me` starts returning the user's real effective permissions (reusing the already-built `EffectivePermissionsService`); (c) the frontend sidebar filters its nav items by those permissions, so a role's grants determine which modules actually show. Also collapses three currently-disagreeing frontend permission-module lists (14 in `authSlice.ts`, 15 in the Role editor) down to the backend's 12-resource taxonomy plus one addition (`settings`, previously ungoverned). Tracked in `.ai-context/specs/staff-admin.spec.md` and `.ai-context/specs/rbac-admin.spec.md` (both new — neither `staff-admin` nor `rbac-admin` ever had a Spec despite being marked "Released" in `status.md`, the same pre-existing traceability gap pattern already flagged and fixed once for `form-builder`). See `.ai-context/brd-change-log.md` CHG-002.
+
 ### BRD-005: Microsoft SSO for internal auth
 **Raised by:** Security · **Sponsor:** CISO · **Priority:** High
 **Business need:** Ancile staff already live in Microsoft Entra ID. Local passwords would create a second identity surface and duplicate MFA policy.
 **Decided:** OIDC over OAuth 2.0 against Azure AD / Entra ID. Multiple Azure AD tenants supported. Users must be pre-provisioned in BM before first login. MFA enforced at Microsoft, not in BM.
 **Open at BRD stage:** JIT provisioning — **deferred to phase 2** (BRD §17). Phase 1 requires pre-provisioning.
 **Notes:** BRD §6.1.
+
+**Cross-reference (2026-09-03):** "Pre-provisioned" has had no concrete mechanism until now — see the BRD-004 extension above (Internal Staff CRUD) for how a staff record actually gets created ahead of a person's first SSO login.
 
 ### BRD-006: Product, plan, and package catalogue
 **Raised by:** Product · **Sponsor:** Head of Product · **Priority:** High
