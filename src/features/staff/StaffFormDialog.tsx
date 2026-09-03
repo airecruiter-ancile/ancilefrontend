@@ -39,12 +39,12 @@ const DEPARTMENTS: StaffDepartment[] = [
 
 const STATUSES: StaffStatus[] = ['active', 'suspended', 'pending'];
 
-const schema = z.object({
+// No domain restriction on email (staff-admin.spec.md AC3_REV1) — any
+// structurally valid address is accepted. Legitimacy is gated by Azure AD
+// pre-provisioning + first SSO login, not an email string's domain.
+export const schema = z.object({
   fullName: z.string().min(2, 'Full name is required'),
-  email: z
-    .string()
-    .email('Enter a valid email address')
-    .refine((v) => v.endsWith('@ancile.com'), 'Must be an @ancile.com address'),
+  email: z.string().email('Enter a valid email address'),
   department: z.enum(['Sales', 'Finance', 'Operations', 'Product', 'IT', 'HR']),
   roles: z.array(z.string()).min(1, 'Assign at least one role'),
   status: z.enum(['active', 'suspended', 'pending']),
