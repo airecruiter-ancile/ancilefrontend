@@ -26,6 +26,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useAppDispatch } from '@/app/hooks';
+import { Can } from '@/features/auth/Can';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -419,9 +420,11 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
           >
             Preview
           </Button>
-          <Button size="sm" onClick={handlePublish} disabled={isPublishing}>
-            {isPublishing ? 'Publishing…' : 'Publish new version'}
-          </Button>
+          <Can permission="forms:edit">
+            <Button size="sm" onClick={handlePublish} disabled={isPublishing}>
+              {isPublishing ? 'Publishing…' : 'Publish new version'}
+            </Button>
+          </Can>
         </div>
       </div>
 
@@ -458,28 +461,32 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
             <span className="text-xs font-semibold text-muted-foreground">
               Form canvas — click a field to edit
             </span>
-            <button
-              type="button"
-              aria-label="Add field"
-              onClick={() => startAddingField('text')}
-              className="flex h-6 w-6 items-center justify-center rounded-md border text-muted-foreground hover:border-primary hover:text-primary transition-colors"
-            >
-              <Plus className="h-3.5 w-3.5" aria-hidden />
-            </button>
+            <Can permission="forms:add">
+              <button
+                type="button"
+                aria-label="Add field"
+                onClick={() => startAddingField('text')}
+                className="flex h-6 w-6 items-center justify-center rounded-md border text-muted-foreground hover:border-primary hover:text-primary transition-colors"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden />
+              </button>
+            </Can>
           </div>
 
           {form.fields.length === 0 && !isAddingNew ? (
             <div className="flex flex-col items-center rounded-md border border-dashed p-8 text-center">
               <p className="text-sm text-muted-foreground">No fields yet — start building your form.</p>
-              <Button
-                variant="outline"
-                size="sm"
-                className="mt-3"
-                onClick={() => startAddingField('text')}
-              >
-                <Plus className="mr-1.5 h-4 w-4" aria-hidden />
-                Add Field
-              </Button>
+              <Can permission="forms:add">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="mt-3"
+                  onClick={() => startAddingField('text')}
+                >
+                  <Plus className="mr-1.5 h-4 w-4" aria-hidden />
+                  Add Field
+                </Button>
+              </Can>
             </div>
           ) : (
             <div className="space-y-2">
@@ -698,33 +705,40 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                 </TooltipProvider>
               )}
 
-              <Button
-                size="sm"
-                className="w-full"
-                disabled={isAddingNew ? isCreating : (isUpdating || !hasUnsavedChanges)}
-                onClick={handleSaveField}
-              >
-                {isAddingNew ? (
-                  isCreating ? (
-                    <><Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />Saving…</>
-                  ) : 'Save field'
-                ) : (
-                  isUpdating ? (
-                    <><Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />Updating…</>
-                  ) : 'Update Field'
-                )}
-              </Button>
+              {/* Save creates a field when isAddingNew, otherwise updates one —
+                  gated on forms:add vs forms:edit to match which action it
+                  actually performs. */}
+              <Can permission={isAddingNew ? 'forms:add' : 'forms:edit'}>
+                <Button
+                  size="sm"
+                  className="w-full"
+                  disabled={isAddingNew ? isCreating : (isUpdating || !hasUnsavedChanges)}
+                  onClick={handleSaveField}
+                >
+                  {isAddingNew ? (
+                    isCreating ? (
+                      <><Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />Saving…</>
+                    ) : 'Save field'
+                  ) : (
+                    isUpdating ? (
+                      <><Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />Updating…</>
+                    ) : 'Update Field'
+                  )}
+                </Button>
+              </Can>
 
               {!isAddingNew && (
-              <Button
-                variant="destructive"
-                size="sm"
-                className="w-full"
-                onClick={handleDeleteField}
-              >
-                <Trash2 className="mr-2 h-4 w-4" aria-hidden />
-                Delete field
-              </Button>
+              <Can permission="forms:delete">
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  className="w-full"
+                  onClick={handleDeleteField}
+                >
+                  <Trash2 className="mr-2 h-4 w-4" aria-hidden />
+                  Delete field
+                </Button>
+              </Can>
               )}
             </div>
           ) : (
