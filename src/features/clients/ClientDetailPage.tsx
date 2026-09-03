@@ -7,6 +7,7 @@ import {
   ClientStatusBadge,
   ClientUserStatusBadge,
   InvoiceStatusBadge,
+  RegistrationSourceBadge,
   SubscriptionStatusBadge,
 } from '@/components/StatusBadge';
 import {
@@ -131,8 +132,11 @@ export default function ClientDetailPage() {
     ? formatDate(client.nextBillingDate)
     : '—';
 
-  // Active subscriptions count
-  const activeSubCount = subscriptions.filter((s) => s.status === 'active').length;
+  // Subscriptions count — total subscriptions on this customer, any status
+  // (a freshly self-registered customer's one subscription sits at `pending`
+  // until BM staff activates it, so filtering to status === 'active' here
+  // would always read 0 even though the subscription genuinely exists).
+  const activeSubCount = subscriptions.length;
 
   function handleStub(label: string) {
     dispatch(toastPushed({ message: `${label} — coming soon`, variant: 'info' }));
@@ -172,11 +176,9 @@ export default function ClientDetailPage() {
       {/* ---- Status badge pills row ---- */}
       <div className="flex flex-wrap items-center gap-2">
         <ClientStatusBadge status={client.status} />
-        <Badge variant="info">
-          Tenant: {client.tenantId ?? '—'}
-        </Badge>
+        <RegistrationSourceBadge source={client.registrationSource} />
         <Badge variant="muted">
-          Stripe: {client.stripeCustomerId ?? '—'}
+          Customer ID: {client.customerCode ?? '—'}
         </Badge>
         <Badge variant="muted">
           {client.clientUserCount} Users

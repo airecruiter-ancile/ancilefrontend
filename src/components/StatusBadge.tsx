@@ -101,7 +101,7 @@ const REGISTRATION_SOURCE: Record<
   RegistrationSource,
   { label: string; variant: StatusVariant }
 > = {
-  INTERNAL: { label: 'Internal', variant: 'muted' },
+  INTERNAL: { label: 'Internal', variant: 'purple' },
   EXTERNAL: { label: 'Self-Registered', variant: 'info' },
 };
 
