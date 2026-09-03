@@ -33,13 +33,18 @@ export async function devLogin(email: string, password: string): Promise<string>
   return body.data.accessToken;
 }
 
+interface MeResponseRole {
+  roleCode: string;
+  roleName: string;
+}
+
 interface MeResponse {
   id: string;
   email: string;
   displayName: string;
   status: string;
-  roleName: string;
-  lastLoginAt: string;
+  roles: MeResponseRole[];
+  lastLoginAt: string | null;
 }
 
 // OAuth flow: frontend → GET /auth/login → Azure AD authorize → backend /auth/callback
@@ -68,16 +73,21 @@ export async function getSession(accessToken?: string): Promise<BmSession | null
   const allPermissions: Permission[] = PERMISSION_MODULES.flatMap((m) =>
     (['view', 'add', 'edit', 'delete'] as const).map((a) => `${m}:${a}` as Permission),
   );
-  const permissions: Permission[] = raw.roleName === 'Super Admin' ? allPermissions : [];
+  // `/auth/me` returns `roles` as an array (a user can hold multiple roles) —
+  // matches the actual AuthController.me() response shape, not the
+  // single-string `roleName` this used to (incorrectly) expect, which meant
+  // `raw.roleName === 'Super Admin'` was always false.
+  const isSuperAdmin = raw.roles.some((r) => r.roleCode === 'SUPER_ADMIN');
+  const permissions: Permission[] = isSuperAdmin ? allPermissions : [];
 
   return {
     userId: raw.id,
     displayName: raw.displayName,
     email: raw.email,
     initials,
-    roles: [raw.roleName],
+    roles: raw.roles.map((r) => r.roleName),
     permissions,
-    lastLoginAt: raw.lastLoginAt,
+    lastLoginAt: raw.lastLoginAt ?? undefined,
   };
 }
 

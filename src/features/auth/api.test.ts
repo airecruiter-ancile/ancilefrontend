@@ -5,7 +5,7 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { devLogin } from './api';
+import { devLogin, getSession } from './api';
 
 function mockFetchOnce(status: number, body: unknown) {
   const fetchMock = vi.fn().mockResolvedValue({
@@ -38,5 +38,53 @@ describe('devLogin (Local Dev Bypass Login revision)', () => {
     mockFetchOnce(401, { message: 'Invalid credentials' });
 
     await expect(devLogin('alice@ancile.com', 'wrong')).rejects.toThrow('Invalid credentials');
+  });
+});
+
+// Bug: `/auth/me` actually returns `roles: [{roleCode, roleName}]` (an array —
+// see AuthController.me() / internal-auth-sso.spec.md API03), but getSession()
+// was reading a nonexistent singular `raw.roleName`, so `raw.roleName ===
+// 'Super Admin'` was always false and every user, including Super Admin, got
+// zero client-side permissions. Found live: a real Super Admin session hit
+// "Permission required" on every RequirePermission-gated page.
+describe('getSession — reads the real roles array (bugfix, not Part B)', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('grants full permissions when the roles array contains SUPER_ADMIN', async () => {
+    mockFetchOnce(200, {
+      data: {
+        id: 'usr-1',
+        email: 'raunok@ancile.com',
+        displayName: 'Raunok Mukherjee',
+        status: 'ACTIVE',
+        roles: [{ roleCode: 'SUPER_ADMIN', roleName: 'Super Admin' }],
+        lastLoginAt: '2026-09-02T09:51:14.314Z',
+      },
+    });
+
+    const session = await getSession();
+
+    expect(session?.roles).toEqual(['Super Admin']);
+    expect(session?.permissions.length).toBeGreaterThan(0);
+  });
+
+  it('grants no client-side permissions for a non-Super-Admin role', async () => {
+    mockFetchOnce(200, {
+      data: {
+        id: 'usr-2',
+        email: 'sales@ancile.com',
+        displayName: 'Sales Person',
+        status: 'ACTIVE',
+        roles: [{ roleCode: 'SALES', roleName: 'Sales' }],
+        lastLoginAt: null,
+      },
+    });
+
+    const session = await getSession();
+
+    expect(session?.roles).toEqual(['Sales']);
+    expect(session?.permissions).toEqual([]);
   });
 });
