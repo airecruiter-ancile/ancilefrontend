@@ -36,7 +36,7 @@ import {
 } from '@/features/products/api';
 import type { PricingEntry } from '@/features/products/api';
 import { toastPushed } from '@/features/ui/toastSlice';
-import type { Feature, Package, PackageProduct, Product } from '@/types/domain';
+import type { Feature, Package, Product } from '@/types/domain';
 
 // ---- Helpers ---------------------------------------------------------------
 
@@ -610,7 +610,6 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
               register={register}
               watch={watch}
               setValue={setValue}
-              errors={errors}
             />
 
             {/* ---- Status ------------------------------------------------- */}
@@ -651,12 +650,10 @@ function UsageLimitsSection({
   register,
   watch,
   setValue,
-  errors,
 }: {
   register: ReturnType<typeof useForm<FormValues>>['register'];
   watch: ReturnType<typeof useForm<FormValues>>['watch'];
   setValue: ReturnType<typeof useForm<FormValues>>['setValue'];
-  errors: ReturnType<typeof useForm<FormValues>>['formState']['errors'];
 }) {
   const [expanded, setExpanded] = useState(false);
 

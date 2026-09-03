@@ -72,9 +72,8 @@ export default function PackagesPage() {
     return map;
   }, [subsQ.data]);
 
-  const allRows = packagesQ.data ?? [];
-
   const filteredRows = useMemo(() => {
+    const allRows = packagesQ.data ?? [];
     return allRows.filter((pkg) => {
       if (search.trim() && !pkg.name.toLowerCase().includes(search.toLowerCase())) {
         return false;
@@ -84,7 +83,7 @@ export default function PackagesPage() {
       }
       return true;
     });
-  }, [allRows, search, productFilter]);
+  }, [packagesQ.data, search, productFilter]);
 
   const isLoading = packagesQ.isLoading || productsQ.isLoading;
   const isError = packagesQ.isError;

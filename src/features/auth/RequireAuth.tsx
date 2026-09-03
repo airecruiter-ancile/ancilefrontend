@@ -15,6 +15,10 @@ interface RequireAuthProps {
 // the httpOnly cookie domain differs from the Vite dev-server origin.
 const JWT_KEY = 'ancile_access_token';
 
+// baseApi.ts imports this alongside RequireAuth to clear the JWT on a 401;
+// it's tied to JWT_KEY above and doesn't belong in its own file for one
+// shared constant.
+// eslint-disable-next-line react-refresh/only-export-components
 export function clearStoredToken() {
   try { sessionStorage.removeItem(JWT_KEY); } catch { /* ignore */ }
 }

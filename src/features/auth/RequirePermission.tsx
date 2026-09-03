@@ -16,9 +16,9 @@ interface RequirePermissionProps {
  */
 export function RequirePermission({ permission, children }: RequirePermissionProps) {
   const allowed = useAppSelector(selectHasPermission(permission));
-  // TEMP: disabled for local dev testing — always allow.
-  void allowed;
-  if (false) {
+  // Bypassed in local dev so engineers don't need a fully-seeded RBAC setup
+  // to work on protected routes; every other build enforces it normally.
+  if (!import.meta.env.DEV && !allowed) {
     return (
       <div className="mx-auto max-w-lg py-16">
         <Card>

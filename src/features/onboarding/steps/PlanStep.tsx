@@ -42,7 +42,7 @@ const CYCLE_LABEL: Record<BillingCycle, string> = {
   annual: 'yr',
 };
 
-export function PlanStep({ initial, productIds: _productIds, backendProductIds, onSubmit, onBack }: PlanStepProps) {
+export function PlanStep({ initial, backendProductIds, onSubmit, onBack }: PlanStepProps) {
   const dispatch = useAppDispatch();
   const productType = backendProductIds.length === 1 ? 'INDIVIDUAL' : 'BUNDLED';
 

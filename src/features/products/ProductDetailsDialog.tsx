@@ -74,7 +74,6 @@ function IconButton({
 function CredentialRow({
   label,
   value,
-  isNew,
   onRegenerate,
   isRegenerating,
 }: {

@@ -319,7 +319,6 @@ export default function OnboardingWizardPage() {
         return null;
     }
   }, [
-    activateCustomer,
     createCustomer,
     currentStep,
     customerId,

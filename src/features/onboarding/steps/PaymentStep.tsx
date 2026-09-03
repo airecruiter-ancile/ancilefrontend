@@ -713,7 +713,6 @@ interface PaymentStepProps {
 }
 
 export function PaymentStep({
-  initial: _initial,
   customerId,
   clientEmail,
   clientName,
