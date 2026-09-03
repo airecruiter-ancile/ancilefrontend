@@ -54,6 +54,7 @@ import {
   useSetFormStatusMutation,
   useUpdateFieldMutation,
 } from '@/features/formBuilder/api';
+import { groupFieldsIntoRows } from '@/features/formBuilder/formLayout';
 import { BACKEND_PRODUCT_IDS } from '@/features/products/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatDate } from '@/lib/format';
@@ -75,7 +76,7 @@ function getReqKeywords(req: DataRequirement): string[] {
 }
 
 function suggestRequirements(label: string, reqs: DataRequirement[]): DataRequirement[] {
-  const words = label.toLowerCase().split(/[\s_\-]+/).filter((w) => w.length > 1);
+  const words = label.toLowerCase().split(/[\s_-]+/).filter((w) => w.length > 1);
   if (words.length === 0) return [];
   return reqs.filter((req) => {
     const keywords = getReqKeywords(req);
@@ -104,27 +105,6 @@ const WIDTH_OPTIONS: { label: string; value: number }[] = [
   { label: 'Half', value: 6 },
   { label: 'Third', value: 4 },
 ];
-
-// Groups an ordered field list into visual rows purely from cumulative
-// colSpan — no separate row id is persisted. A new row starts once adding
-// the next field's width would exceed 12.
-function groupFieldsIntoRows(fields: FormField[]): FormField[][] {
-  const rows: FormField[][] = [];
-  let current: FormField[] = [];
-  let currentSum = 0;
-  for (const field of fields) {
-    const span = field.colSpan ?? 12;
-    if (current.length > 0 && currentSum + span > 12) {
-      rows.push(current);
-      current = [];
-      currentSum = 0;
-    }
-    current.push(field);
-    currentSum += span;
-  }
-  if (current.length > 0) rows.push(current);
-  return rows;
-}
 
 interface FormEditorProps {
   form: FormTemplate;

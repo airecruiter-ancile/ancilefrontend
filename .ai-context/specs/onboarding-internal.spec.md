@@ -37,7 +37,7 @@ V2 prototype defines the eight-step wizard shape. This spec covers the **interna
 
 1. As a Sales user, I can walk through eight explicit steps and see my progress on a stepper.
 2. As a Sales user, I can go back to a prior step and my earlier answers are still there.
-3. As a Sales user, I can add multiple users (with primary contact pre-filled) and remove non-primary users before activation.
+3. As a Sales user, I add exactly one primary client user before activation; the form locks once they're added. Additional users are invited afterwards from the client's user management page, not during onboarding.
 4. As a Sales user, I can send the client a Stripe payment link instead of ever asking them for card details.
 5. As a Super Admin, I can activate the client from the review step and land on the new customer's detail page with a success toast.
 
@@ -80,7 +80,7 @@ Phase 1 does all of the above against the mock DB in-process so the app is coher
 - Plan step derives eligible plans from selected products; if none exist, offers to go back rather than dead-ending.
 - Billing defaults `billingEmail` to the primary contact email and `firstBillingDate` to tomorrow.
 - Payment step is deliberately austere — a big affordance clarifies that BM never handles card details.
-- Users step keeps primary contact undeletable; blocks duplicate emails inline.
+- Users step accepts exactly one user (the primary contact); the Add form is replaced with a locked confirmation once they're saved, and "Next" is blocked until then.
 - Success screen is a hard reset — a new draft starts blank.
 
 ## Non-goals / anti-patterns

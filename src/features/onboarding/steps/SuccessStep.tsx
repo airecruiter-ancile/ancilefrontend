@@ -1,4 +1,4 @@
-import { CheckCircle2 } from 'lucide-react';
+import { CheckCircle2, Eye } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
@@ -32,7 +32,10 @@ export function SuccessStep({
           Onboard another
         </Button>
         <Button asChild>
-          <Link to={`/clients/${clientId}`}>View customer →</Link>
+          <Link to={`/clients/${clientId}`}>
+            <Eye className="mr-2 h-4 w-4" />
+            View customer
+          </Link>
         </Button>
       </div>
     </div>
