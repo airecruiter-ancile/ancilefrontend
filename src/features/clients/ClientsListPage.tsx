@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
-import { ClientStatusBadge, OnboardingStatusBadge } from '@/components/StatusBadge';
+import { ClientStatusBadge, OnboardingStatusBadge, RegistrationSourceBadge } from '@/components/StatusBadge';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -29,7 +29,6 @@ import {
 } from '@/components/ui/table';
 import { EditCustomerDialog } from '@/features/clients/EditCustomerDialog';
 import { useGetClientsQuery } from '@/features/clients/api';
-import { formatCurrency } from '@/lib/format';
 import type { Client, ProductId } from '@/types/domain';
 
 const PRODUCT_LABEL: Record<ProductId, string> = {
@@ -71,10 +70,12 @@ export default function ClientsListPage() {
       <TableHead>Products</TableHead>
       <TableHead>Subscriptions</TableHead>
       <TableHead className="text-right">Users</TableHead>
-      <TableHead className="text-right">MRR</TableHead>
+      <TableHead className="text-center">Registration Source</TableHead>
       <TableHead className="text-center">Onboarding</TableHead>
       <TableHead className="text-center">Status</TableHead>
-      <TableHead className="text-right">Actions</TableHead>
+      <TableHead className="sticky right-0 z-20 border-l bg-card text-right shadow-[-4px_0_6px_-4px_rgba(0,0,0,0.1)]">
+        Actions
+      </TableHead>
     </TableRow>
   );
 
@@ -166,6 +167,7 @@ export default function ClientsListPage() {
             errorState={<TableError entity="customers" onRetry={refetch} />}
             isEmpty={rows.length === 0}
             emptyState={<TableEmpty entity="customers" filtered={search.length > 0} onRetry={refetch} />}
+            hideScrollbar={false}
           >
             {rows.map((c) => (
               <TableRow key={c.id}>
@@ -203,9 +205,9 @@ export default function ClientsListPage() {
                   {c.clientUserCount}
                 </TableCell>
 
-                {/* MRR */}
-                <TableCell className="text-right tabular-nums">
-                  {formatCurrency(c.mrr)}
+                {/* Registration Source */}
+                <TableCell className="text-center">
+                  <RegistrationSourceBadge source={c.registrationSource} />
                 </TableCell>
 
                 {/* Onboarding */}
@@ -221,7 +223,7 @@ export default function ClientsListPage() {
                 </TableCell>
 
                 {/* Actions */}
-                <TableCell className="text-right">
+                <TableCell className="sticky right-0 z-10 border-l bg-card text-right shadow-[-4px_0_6px_-4px_rgba(0,0,0,0.1)]">
                   <TooltipProvider delayDuration={300}>
                     <div className="flex items-center justify-end gap-1">
                       {/* Fixed-width slot: always occupies space so Eye icon never shifts */}

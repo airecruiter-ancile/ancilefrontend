@@ -6,7 +6,6 @@ import { Sidebar } from '@/app/layout/Sidebar';
 import { TopBar } from '@/app/layout/TopBar';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { RouteFallback } from '@/components/RouteFallback';
-import { ToastRegion } from '@/components/ToastRegion';
 import { selectSidebarCollapsed } from '@/features/ui/uiSlice';
 import { cn } from '@/lib/utils';
 
@@ -35,7 +34,6 @@ export function AppShell() {
           </main>
         </div>
       </div>
-      <ToastRegion />
     </div>
   );
 }

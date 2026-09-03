@@ -6,8 +6,9 @@ import type { RootState } from '@/app/store';
  * BM users (INT SDD constitution: SSO via Microsoft Azure AD / Entra ID only).
  *
  * The real session comes from the backend's `/auth/me` endpoint after the
- * Azure AD OIDC redirect completes (see RequireAuth.tsx / api.ts). `stubSession`
- * below remains only as a fixture for local UI development without a backend.
+ * Azure AD OIDC redirect completes (see RequireAuth.tsx / api.ts). There is
+ * no local stand-in session — if the backend can't be reached, RequireAuth
+ * surfaces that and sends the visitor to /login rather than fabricating one.
  */
 
 export const PERMISSION_MODULES = [
@@ -45,20 +46,6 @@ interface AuthState {
   session: BmSession | null;
   accessToken: string | null;
 }
-
-// Full-access stub — every module × every action.
-const stubPermissions: Permission[] = PERMISSION_MODULES.flatMap((m) =>
-  (['view', 'add', 'edit', 'delete'] as const).map((a) => `${m}:${a}` as Permission),
-);
-
-export const stubSession: BmSession = {
-  userId: 'BM-USR-0001',
-  displayName: 'Soumyadeep Adhikary',
-  email: 'soumyadeep@ancile.com',
-  initials: 'SA',
-  roles: ['Super Admin'],
-  permissions: stubPermissions,
-};
 
 const initialState: AuthState = {
   session: null,

@@ -23,7 +23,15 @@ export function ExternalRegistrationChrome({
   const currentIndex = EXTERNAL_STEPS.findIndex((s) => s.key === currentStep);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
+    // h-screen + overflow-y-auto (not min-h-screen) because index.css sets
+    // `html, body, #root { height: 100%; overflow: hidden }` for the
+    // internal dashboard shell's own scroll container — that rule applies
+    // globally, so this public page needs its own scrollable region or a
+    // form taller than the viewport (e.g. Company Details) just gets
+    // clipped with no way to reach the rest of it. items-start (not
+    // items-center) so a tall step opens at its own top instead of
+    // centered with its top half already scrolled past.
+    <div className="flex h-screen items-start justify-center overflow-y-auto bg-slate-50 p-4 py-8">
       <div className="w-full max-w-2xl overflow-hidden rounded-2xl bg-white shadow-xl ring-1 ring-slate-200">
         <div className="bg-slate-900 px-8 py-8 text-white">
           <div className="text-xs font-semibold uppercase tracking-widest text-sky-400">

@@ -25,6 +25,7 @@ import type {
   OnboardingStatus,
   Product,
   ProductId,
+  RegistrationSource,
   Subscription,
   SubscriptionStatus,
   UsageRow,
@@ -47,6 +48,7 @@ interface BackendCustomer {
   companySize: string | null;
   status: 'DRAFT' | 'ACTIVE' | 'INACTIVE';
   onboardingStatus: OnboardingStatus;
+  registrationSource: RegistrationSource;
   stripeCustomerId: string | null;
   productId: number | null;
   subscriptionId: number | null;
@@ -171,6 +173,7 @@ function toFrontendClient(c: BackendCustomer, subs: BackendSubscription[] = [], 
     contactPhone: c.phone ?? undefined,
     status: CUSTOMER_STATUS_MAP[c.status] ?? 'draft',
     onboardingStatus: c.onboardingStatus,
+    registrationSource: c.registrationSource,
     productIds,
     mrr: 0,
     clientUserCount: c.clientUserCount ?? users.length,

@@ -6,6 +6,7 @@ import type {
   InvoiceStatus,
   OnboardingStatus,
   PackageStatus,
+  RegistrationSource,
   StaffStatus,
   SubscriptionStatus,
   WebhookDeliveryStatus,
@@ -93,6 +94,19 @@ const ONBOARDING_STATUS: Record<
 
 export function OnboardingStatusBadge({ status }: { status: OnboardingStatus }) {
   const { label, variant } = ONBOARDING_STATUS[status];
+  return <Badge variant={variant}>{label}</Badge>;
+}
+
+const REGISTRATION_SOURCE: Record<
+  RegistrationSource,
+  { label: string; variant: StatusVariant }
+> = {
+  INTERNAL: { label: 'Internal', variant: 'muted' },
+  EXTERNAL: { label: 'Self-Registered', variant: 'info' },
+};
+
+export function RegistrationSourceBadge({ source }: { source: RegistrationSource }) {
+  const { label, variant } = REGISTRATION_SOURCE[source];
   return <Badge variant={variant}>{label}</Badge>;
 }
 

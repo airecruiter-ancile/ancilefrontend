@@ -4,7 +4,8 @@ import { Navigate, useLocation } from 'react-router-dom';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { getJwtToken, getSession } from '@/features/auth/api';
-import { accessTokenSet, selectIsAuthenticated, sessionEstablished, stubSession } from '@/features/auth/authSlice';
+import { accessTokenSet, selectIsAuthenticated, sessionEstablished } from '@/features/auth/authSlice';
+import { toastPushed } from '@/features/ui/toastSlice';
 
 interface RequireAuthProps {
   children: ReactNode;
@@ -96,11 +97,16 @@ export function RequireAuth({ children }: RequireAuthProps) {
         }
       })
       .catch(() => {
-        // Backend unreachable in local dev — use the stub session so the full
-        // UI is testable without a running backend (Phase 1 mock-DB mode).
-        if (import.meta.env.DEV) {
-          dispatch(sessionEstablished(stubSession));
-        }
+        // Backend unreachable — never fabricate a session. Leaving
+        // `authenticated` false sends the visitor to /login the same as any
+        // other unauthenticated visit; the toast just explains why.
+        dispatch(
+          toastPushed({
+            variant: 'destructive',
+            message: 'Could not reach the server. Make sure the backend is running and try again.',
+            durationMs: 6000,
+          }),
+        );
       })
       .finally(() => setReady(true));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps

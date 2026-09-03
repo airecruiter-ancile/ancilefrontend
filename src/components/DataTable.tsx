@@ -30,6 +30,13 @@ export interface DataTableProps {
    * Use "max-h-[...]" for tables that live inside non-fixed-height containers.
    */
   wrapperClassName?: string;
+  /**
+   * Hides the horizontal/vertical scrollbar (still scrollable, just no visual
+   * track). Defaults to true, matching every existing table's look. Set to
+   * false for a table wide enough that a visible scrollbar is the only hint
+   * a viewer has that there's more to scroll to.
+   */
+  hideScrollbar?: boolean;
 }
 
 export function DataTable({
@@ -42,6 +49,7 @@ export function DataTable({
   isError = false,
   errorState,
   wrapperClassName = 'h-full',
+  hideScrollbar = true,
 }: DataTableProps) {
   const renderBody = () => {
     if (isLoading) {
@@ -86,7 +94,7 @@ export function DataTable({
   };
 
   return (
-    <Table wrapperClassName={`${wrapperClassName} scrollbar-hide`}>
+    <Table wrapperClassName={`${wrapperClassName} ${hideScrollbar ? 'scrollbar-hide' : 'scrollbar-thin'}`}>
       <TableHeader className="sticky top-0 z-10 bg-card">{header}</TableHeader>
       {renderBody()}
     </Table>

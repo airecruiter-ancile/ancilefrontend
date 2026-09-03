@@ -13,6 +13,12 @@ Format per SDD §7: `BRD-NNN: <title>` · Raised by · Business need · Sponsor 
 **Open at BRD stage:** Whether self-service portal is same repo or a separate marketing-adjacent app — deferred to architecture (`architecture.md`).
 **Notes:** BRD §7. Onboarding status model has 6 states (draft, pending_payment, pending_forms, pending_activation, active, suspended).
 
+**Frontend implementation (v0.9.x — 2026-09-03):**
+
+Self-service portal decided as **same repo** — new public route `/register` (`src/features/externalRegistration/`), outside `RequireAuth`/`AppShell` entirely, same tier as `/login`. Reachable from the login page's "Register your company" link (previously a dead placeholder URL). Five steps (company details, product/package selection, billing, Stripe card payment, product-specific onboarding form) against the backend's new unauthenticated `/api/v1/external/*` API — see `ancilebackend` BRD-006 for what that flow does and does not cover yet (no email verification, not resumable, no BM Admin visibility into abandoned attempts).
+
+Backend added a `registrationSource` (`INTERNAL` / `EXTERNAL`) field on the customer record; surfaced as a "Registration Source" column (badges: "Internal" / "Self-Registered") on the Customers list (`ClientsListPage.tsx`) so BM staff can tell which path a given customer came through.
+
 ### BRD-002: Subscription lifecycle management
 **Raised by:** Finance · **Sponsor:** CFO · **Priority:** High
 **Business need:** No formal subscription lifecycle system exists. Pausing, resuming, cancelling, and renewal follow-up are ad hoc, which creates billing disputes and revenue leakage.

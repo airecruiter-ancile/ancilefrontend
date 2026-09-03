@@ -21,6 +21,11 @@ export type OnboardingStatus =
   | 'PENDING_ACTIVATION'
   | 'ACTIVE';
 
+/** How the customer record was created — a BM staff member walking them
+ * through the internal onboarding wizard, or the prospective client filling
+ * out the public self-registration form themselves. */
+export type RegistrationSource = 'INTERNAL' | 'EXTERNAL';
+
 export type Industry =
   | 'Logistics'
   | 'Retail'
@@ -48,6 +53,7 @@ export interface Client {
   contactJobTitle?: string;
   status: ClientStatus;
   onboardingStatus?: OnboardingStatus;
+  registrationSource: RegistrationSource;
   customerId?: number;
   productIds: ProductId[];
   mrr: number;
