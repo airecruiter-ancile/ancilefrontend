@@ -173,6 +173,15 @@ export default function OnboardingWizardPage() {
                   ...(values.companySize !== undefined && { companySize: values.companySize }),
                 }).unwrap();
                 setCustomerId(res.id);
+                // The backend creates the primary ClientUser row atomically
+                // with the customer (from this same contact info) — seed the
+                // wizard's local draft to match, so the Users step shows the
+                // primary as already added instead of prompting to re-add
+                // the same email (which would now 409 as a duplicate).
+                setDraft((d) => ({
+                  ...d,
+                  users: [{ id: crypto.randomUUID(), fullName: values.contactName, email: values.contactEmail, isPrimary: true }],
+                }));
                 goNext('company');
               } catch (err) {
                 const parsed = parseApiError(err, 'Failed to create customer record.');

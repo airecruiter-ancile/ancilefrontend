@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 
-import { useCreateExternalPaymentIntentMutation } from '../api';
+import { useCreateExternalPaymentIntentMutation, useCreateExternalSetupIntentMutation } from '../api';
 
 const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY as string);
 
@@ -17,14 +17,24 @@ interface PaymentStepProps {
 
 export function PaymentStep({ customerId, onSubmit, onBack }: PaymentStepProps) {
   const [createIntent, { isLoading: isCreatingIntent, error: intentError }] = useCreateExternalPaymentIntentMutation();
-  const [clientSecret, setClientSecret] = useState<string | null>(null);
+  const [createSetupIntent, { isLoading: isCreatingSetupIntent, error: setupIntentError }] =
+    useCreateExternalSetupIntentMutation();
+  const [paymentClientSecret, setPaymentClientSecret] = useState<string | null>(null);
+  // Elements mounts with this (SetupIntent-mode) secret — the card is saved
+  // via confirmSetup first, then charged separately against
+  // paymentClientSecret, so a declined charge never loses the entered card.
+  const [setupClientSecret, setSetupClientSecret] = useState<string | null>(null);
 
   useEffect(() => {
     createIntent({ customerId })
       .unwrap()
-      .then((res) => setClientSecret(res.clientSecret))
+      .then((res) => setPaymentClientSecret(res.clientSecret))
       .catch(() => {});
-  }, [customerId, createIntent]);
+    createSetupIntent({ customerId })
+      .unwrap()
+      .then((res) => setSetupClientSecret(res.clientSecret))
+      .catch(() => {});
+  }, [customerId, createIntent, createSetupIntent]);
 
   return (
     <div className="space-y-4">
@@ -33,9 +43,9 @@ export function PaymentStep({ customerId, onSubmit, onBack }: PaymentStepProps) 
           <span className="text-xl font-bold tracking-tight text-[#635bff]">stripe</span>
         </div>
         <div className="px-5 py-5">
-          {isCreatingIntent || !clientSecret ? (
+          {isCreatingIntent || isCreatingSetupIntent || !paymentClientSecret || !setupClientSecret ? (
             <div className="flex h-32 items-center justify-center">
-              {intentError ? (
+              {intentError || setupIntentError ? (
                 <div className="flex items-center gap-2 text-sm text-red-600">
                   <AlertCircle className="h-4 w-4" />
                   Failed to initialise payment. Please go back and try again.
@@ -45,8 +55,8 @@ export function PaymentStep({ customerId, onSubmit, onBack }: PaymentStepProps) 
               )}
             </div>
           ) : (
-            <Elements stripe={stripePromise} options={{ clientSecret, appearance: { theme: 'stripe' } }}>
-              <CardForm onSubmit={onSubmit} />
+            <Elements stripe={stripePromise} options={{ clientSecret: setupClientSecret, appearance: { theme: 'stripe' } }}>
+              <CardForm onSubmit={onSubmit} paymentClientSecret={paymentClientSecret} />
             </Elements>
           )}
         </div>
@@ -66,29 +76,56 @@ export function PaymentStep({ customerId, onSubmit, onBack }: PaymentStepProps) 
   );
 }
 
-function CardForm({ onSubmit }: { onSubmit: (paymentMethodId?: string) => Promise<void> }) {
+function CardForm({
+  onSubmit,
+  paymentClientSecret,
+}: {
+  onSubmit: (paymentMethodId?: string) => Promise<void>;
+  paymentClientSecret: string;
+}) {
   const stripe = useStripe();
   const elements = useElements();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Set once the card is saved via SetupIntent — kept across a failed charge
+  // so a retry click re-charges the same already-saved card instead of
+  // re-running confirmSetup (a SetupIntent can only be confirmed once).
+  const [savedPmId, setSavedPmId] = useState<string | null>(null);
 
   const handleSubmit = async () => {
-    if (!stripe || !elements) return;
     setSubmitting(true);
     setError(null);
     try {
-      const { error: stripeError, paymentIntent } = await stripe.confirmPayment({
-        elements,
-        confirmParams: { return_url: window.location.href },
-        redirect: 'if_required',
+      let pmId = savedPmId;
+      if (!pmId) {
+        if (!stripe || !elements) return;
+        const { error: setupError, setupIntent } = await stripe.confirmSetup({
+          elements,
+          confirmParams: { return_url: window.location.href },
+          redirect: 'if_required',
+        });
+        if (setupError) {
+          setError(setupError.message ?? 'Could not save card. Please try again.');
+          return;
+        }
+        pmId = typeof setupIntent?.payment_method === 'string' ? setupIntent.payment_method : null;
+        if (!pmId) {
+          setError('Could not save card. Please try again.');
+          return;
+        }
+        setSavedPmId(pmId);
+      }
+
+      if (!stripe) return;
+      const { error: chargeError, paymentIntent } = await stripe.confirmCardPayment(paymentClientSecret, {
+        payment_method: pmId,
       });
-      if (stripeError) {
-        setError(stripeError.message ?? 'Payment failed. Please try again.');
+      if (chargeError) {
+        setError(`${chargeError.message ?? 'Payment failed.'} Your card has been saved — click Pay to try again.`);
         return;
       }
-      const paymentMethodId =
-        typeof paymentIntent?.payment_method === 'string' ? paymentIntent.payment_method : undefined;
-      await onSubmit(paymentMethodId);
+      const finalPmId = typeof paymentIntent?.payment_method === 'string' ? paymentIntent.payment_method : pmId;
+      await onSubmit(finalPmId);
     } finally {
       setSubmitting(false);
     }

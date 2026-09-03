@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 
 import { useAppDispatch } from '@/app/hooks';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -18,28 +19,26 @@ import type { UserInvite } from '../types';
 interface AddUserStepProps {
   initial?: UserInvite[];
   customerId?: string;
-  defaultFullName?: string;
-  defaultEmail?: string;
   onSubmit: (users: UserInvite[]) => void;
   onBack: () => void;
 }
 
 /**
- * Mirrors the internal onboarding wizard's UsersStep.tsx: one primary
- * client user, added via a single-user mutation and locked once saved.
- * Unlike the internal step (which starts blank — an admin adding it on a
- * client's behalf), this pre-fills from the company step's own contact
- * details, since here the person filling this in *is* that contact and
- * re-typing their own name/email a second time would be pure friction.
+ * Mirrors the internal onboarding wizard's UsersStep.tsx: the primary
+ * contact from the company step already exists as a ClientUser row (created
+ * atomically with the customer — see CustomerRepository.createWithPrimaryUser)
+ * and is pre-seeded into `initial` by ExternalRegistrationPage, so this step
+ * shows it as already added and only needs to offer an optional secondary
+ * user, not ask the registrant to re-type their own details a second time.
  */
-export function AddUserStep({ initial, customerId, defaultFullName, defaultEmail, onSubmit, onBack }: AddUserStepProps) {
+export function AddUserStep({ initial, customerId, onSubmit, onBack }: AddUserStepProps) {
   const dispatch = useAppDispatch();
   const [addUserMutation, { isLoading: isSaving }] = useAddExternalUserMutation();
   const [users, setUsers] = useState<UserInvite[]>(() => initial ?? []);
 
   const { register, handleSubmit, control, reset, setError, formState: { errors } } = useForm<ExternalInviteFormInput>({
     resolver: zodResolver(externalInviteSchema),
-    defaultValues: { fullName: defaultFullName ?? '', email: defaultEmail ?? '' },
+    defaultValues: { fullName: '', email: '' },
   });
   const isAddFormValid = useIsFormValid(control, externalInviteSchema);
 
@@ -49,17 +48,15 @@ export function AddUserStep({ initial, customerId, defaultFullName, defaultEmail
       return;
     }
 
-    const isPrimary = users.length === 0;
-
     if (!customerId) {
-      setUsers((prev) => [...prev, { id: crypto.randomUUID(), fullName: values.fullName, email: values.email, isPrimary }]);
+      setUsers((prev) => [...prev, { id: crypto.randomUUID(), fullName: values.fullName, email: values.email, isPrimary: false }]);
       reset({ fullName: '', email: '' });
       return;
     }
 
     try {
-      const created = await addUserMutation({ customerId, email: values.email, name: values.fullName, isPrimary }).unwrap();
-      setUsers((prev) => [...prev, { id: created.id, fullName: values.fullName, email: values.email, isPrimary }]);
+      const created = await addUserMutation({ customerId, email: values.email, name: values.fullName, isPrimary: false }).unwrap();
+      setUsers((prev) => [...prev, { id: created.id, fullName: values.fullName, email: values.email, isPrimary: false }]);
       reset({ fullName: '', email: '' });
       dispatch(toastPushed({ variant: 'success', message: `${values.fullName} added.` }));
     } catch (err) {
@@ -84,60 +81,68 @@ export function AddUserStep({ initial, customerId, defaultFullName, defaultEmail
     }
   };
 
-  const primaryUser = users[0];
-
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="text-base font-semibold">Add primary client user</h2>
+        <h2 className="text-base font-semibold">Account users</h2>
         <p className="text-sm text-slate-600">
-          This is the one client user created during registration — they receive an email invitation to activate
-          their Funnel account once your registration is approved, and are marked primary. Additional users can be
-          invited afterwards from the client's user management page.
+          Your primary contact receives an email invitation to activate their Funnel account once your registration
+          is approved. Optionally add a secondary user too — they can also be invited afterwards from the client's
+          user management page.
         </p>
       </div>
 
-      {primaryUser ? (
-        <div className="flex items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
-          <CheckCircle2 className="h-4 w-4 shrink-0" />
-          <div className="flex-1">
-            <div className="font-medium">{primaryUser.fullName} (Primary)</div>
-            <div className="text-emerald-700/80">{primaryUser.email}</div>
+      {users.length > 0 ? (
+        <div className="space-y-2">
+          {users.map((u) => (
+            <div
+              key={u.id}
+              className="flex items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700"
+            >
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <div className="flex-1">
+                <div className="font-medium">{u.fullName}</div>
+                <div className="text-emerald-700/80">{u.email}</div>
+              </div>
+              <Badge variant={u.isPrimary ? 'info' : 'muted'}>
+                {u.isPrimary ? 'Primary' : 'Secondary'}
+              </Badge>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      <form onSubmit={handleSubmit(addUser)} className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_1fr_auto]">
+          <div className="space-y-1.5">
+            <Label>Full name *</Label>
+            <Input
+              placeholder="User full name"
+              disabled={isSaving}
+              aria-invalid={!!errors.fullName}
+              {...register('fullName')}
+            />
+            {errors.fullName ? <p className="text-xs font-medium text-destructive">{errors.fullName.message}</p> : null}
+          </div>
+          <div className="space-y-1.5">
+            <Label>Email *</Label>
+            <Input
+              type="email"
+              placeholder="user@company.com"
+              disabled={isSaving}
+              aria-invalid={!!errors.email}
+              {...register('email')}
+            />
+            {errors.email ? <p className="text-xs font-medium text-destructive">{errors.email.message}</p> : null}
+          </div>
+          <div className="flex items-end">
+            <Button type="submit" disabled={isSaving || !isAddFormValid}>
+              {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <UserPlus className="mr-2 h-4 w-4" />}
+              Add secondary
+            </Button>
           </div>
         </div>
-      ) : (
-        <form onSubmit={handleSubmit(addUser)} className="rounded-lg border bg-slate-50 p-4">
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_1fr_auto]">
-            <div className="space-y-1.5">
-              <Label>Full name *</Label>
-              <Input
-                placeholder="User full name"
-                disabled={isSaving}
-                aria-invalid={!!errors.fullName}
-                {...register('fullName')}
-              />
-              {errors.fullName ? <p className="text-xs font-medium text-destructive">{errors.fullName.message}</p> : null}
-            </div>
-            <div className="space-y-1.5">
-              <Label>Email *</Label>
-              <Input
-                type="email"
-                placeholder="user@company.com"
-                disabled={isSaving}
-                aria-invalid={!!errors.email}
-                {...register('email')}
-              />
-              {errors.email ? <p className="text-xs font-medium text-destructive">{errors.email.message}</p> : null}
-            </div>
-            <div className="flex items-end">
-              <Button type="submit" disabled={isSaving || !isAddFormValid}>
-                {isSaving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <UserPlus className="mr-2 h-4 w-4" />}
-                Add
-              </Button>
-            </div>
-          </div>
-        </form>
-      )}
+      </form>
 
       <div className="flex justify-between pt-2">
         <Button type="button" variant="outline" onClick={onBack} disabled={isSaving}>

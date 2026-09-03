@@ -87,6 +87,15 @@ export default function ExternalRegistrationPage() {
                   ...(values.address !== undefined && { address: values.address }),
                 }).unwrap();
                 setCustomerId(res.id);
+                // The backend creates the primary ClientUser row atomically
+                // with the customer (from this same contact info) — seed the
+                // draft to match, so the Users step shows the primary as
+                // already added instead of prompting to re-add the same
+                // email (which would now 409 as a duplicate).
+                setDraft((d) => ({
+                  ...d,
+                  users: [{ id: crypto.randomUUID(), fullName: values.contactName, email: values.contactEmail, isPrimary: true }],
+                }));
                 goToStep('product');
               } catch (err) {
                 const parsed = parseApiError(err, 'Failed to create your registration. Please try again.');
@@ -204,8 +213,6 @@ export default function ExternalRegistrationPage() {
           <AddUserStep
             initial={draft.users}
             customerId={customerId ?? undefined}
-            defaultFullName={draft.company?.contactName}
-            defaultEmail={draft.company?.contactEmail}
             onSubmit={(users) => {
               setDraft((d) => ({ ...d, users }));
               setIsComplete(true);

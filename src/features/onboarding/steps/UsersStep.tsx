@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 
 import { useAppDispatch } from '@/app/hooks';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -121,97 +122,113 @@ export function UsersStep({
   return (
     <div className="space-y-5">
       <div>
-        <h2 className="text-base font-semibold">Add primary client user</h2>
+        <h2 className="text-base font-semibold">Add client users</h2>
         <p className="text-sm text-muted-foreground">
-          This is the one client user created during onboarding — they receive
-          an email invitation to activate their Funnel account (BRD §13) and
-          are marked primary. Additional users can be invited afterwards from
-          the client's user management page.
+          The first user added is marked primary and receives an email
+          invitation to activate their Funnel account (BRD §13). Optionally
+          add a secondary user too — both can be invited now, or you can skip
+          this step and invite users afterwards from the client's user
+          management page.
         </p>
       </div>
 
-      {primaryUser ? (
-        <div className="flex items-center gap-3 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700">
-          <CheckCircle2 className="h-4 w-4 shrink-0" />
-          <div className="flex-1">
-            <div className="font-medium">{primaryUser.fullName} (Primary)</div>
-            <div className="text-green-700/80">{primaryUser.email}</div>
+      {users.length > 0 ? (
+        <div className="space-y-2">
+          {users.map((u) => (
+            <div
+              key={u.id}
+              className="flex items-center gap-3 rounded-lg border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700"
+            >
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              <div className="flex-1">
+                <div className="font-medium">{u.fullName}</div>
+                <div className="text-green-700/80">{u.email}</div>
+              </div>
+              <Badge variant={u.isPrimary ? 'info' : 'muted'}>
+                {u.isPrimary ? 'Primary' : 'Secondary'}
+              </Badge>
+            </div>
+          ))}
+        </div>
+      ) : null}
+
+      <form
+        onSubmit={handleSubmit(addUser)}
+        className="rounded-lg border bg-muted/30 p-4"
+      >
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_1fr_auto]">
+          <div className="space-y-1.5">
+            <Label htmlFor="u-name">Full name *</Label>
+            <Input
+              id="u-name"
+              placeholder="User full name"
+              disabled={isSaving}
+              aria-invalid={!!errors.fullName}
+              {...register('fullName')}
+            />
+            {errors.fullName ? (
+              <p className="text-xs font-medium text-destructive">
+                {errors.fullName.message}
+              </p>
+            ) : null}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="u-email">Email *</Label>
+            <Input
+              id="u-email"
+              type="email"
+              placeholder="user@company.com"
+              disabled={isSaving}
+              aria-invalid={!!errors.email}
+              {...register('email')}
+            />
+            {errors.email ? (
+              <p className="text-xs font-medium text-destructive">
+                {errors.email.message}
+              </p>
+            ) : null}
+          </div>
+          <div className="flex items-end">
+            <TooltipProvider delayDuration={300}>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button type="submit" disabled={isSaving || !isAddFormValid}>
+                    {isSaving ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <UserPlus className="mr-2 h-4 w-4" />
+                    )}
+                    {primaryUser ? 'Add secondary' : 'Add'}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>{primaryUser ? 'Add a secondary user' : 'Add this user as primary'}</TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
           </div>
         </div>
-      ) : (
-        <form
-          onSubmit={handleSubmit(addUser)}
-          className="rounded-lg border bg-muted/30 p-4"
-        >
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_1fr_auto]">
-            <div className="space-y-1.5">
-              <Label htmlFor="u-name">Full name *</Label>
-              <Input
-                id="u-name"
-                placeholder="User full name"
-                disabled={isSaving}
-                aria-invalid={!!errors.fullName}
-                {...register('fullName')}
-              />
-              {errors.fullName ? (
-                <p className="text-xs font-medium text-destructive">
-                  {errors.fullName.message}
-                </p>
-              ) : null}
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="u-email">Email *</Label>
-              <Input
-                id="u-email"
-                type="email"
-                placeholder="user@company.com"
-                disabled={isSaving}
-                aria-invalid={!!errors.email}
-                {...register('email')}
-              />
-              {errors.email ? (
-                <p className="text-xs font-medium text-destructive">
-                  {errors.email.message}
-                </p>
-              ) : null}
-            </div>
-            <div className="flex items-end">
-              <TooltipProvider delayDuration={300}>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button type="submit" disabled={isSaving || !isAddFormValid}>
-                      {isSaving ? (
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      ) : (
-                        <UserPlus className="mr-2 h-4 w-4" />
-                      )}
-                      Add
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>Add this user</TooltipContent>
-                </Tooltip>
-              </TooltipProvider>
-            </div>
-          </div>
-        </form>
-      )}
+      </form>
 
       <div className="flex justify-between">
         <Button type="button" variant="outline" onClick={onBack}>
           Back
         </Button>
-        <Button
-          type="button"
-          onClick={() => {
-            if (users.length === 0) {
-              dispatch(toastPushed({ variant: 'destructive', message: 'Add at least one user before continuing.' }));
-              return;
-            }
-            onSubmit(users);
-          }}
-        >
-          Next
-        </Button>
+        <div className="flex gap-2">
+          <Button type="button" variant="outline" onClick={() => onSubmit(users)}>
+            Skip
+          </Button>
+          <Button
+            type="button"
+            onClick={() => {
+              if (users.length === 0) {
+                dispatch(toastPushed({ variant: 'destructive', message: 'Add at least one user before continuing.' }));
+                return;
+              }
+              onSubmit(users);
+            }}
+          >
+            Next
+          </Button>
+        </div>
       </div>
     </div>
   );

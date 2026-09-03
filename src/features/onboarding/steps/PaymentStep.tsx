@@ -30,7 +30,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
 
-import { useCreatePaymentIntentMutation, useGetSavedPaymentMethodsQuery, useSendPaymentLinkMutation } from '../api';
+import {
+  useCreatePaymentIntentMutation,
+  useCreateSetupIntentMutation,
+  useGetSavedPaymentMethodsQuery,
+  useSendPaymentLinkMutation,
+} from '../api';
 import { achSchema, type AchFormInput } from '../schemas';
 import type { PaymentSection, PaymentSubmitValues, SavedPaymentMethod } from '../types';
 import { useIsFormValid } from '../useIsFormValid';
@@ -222,13 +227,13 @@ function CardForm({
   onSubmit,
   onBack,
   customerId,
-  clientSecret,
+  paymentClientSecret,
   clientName,
 }: {
   onSubmit: (v: PaymentSubmitValues) => void | Promise<void>;
   onBack: () => void;
   customerId?: string;
-  clientSecret: string;
+  paymentClientSecret: string;
   clientName?: string;
 }) {
   useHideStripeBadge();
@@ -238,39 +243,58 @@ function CardForm({
   const [error, setError] = useState<string | null>(null);
   const [useNewCard, setUseNewCard] = useState(false);
   const [confirmSaveOpen, setConfirmSaveOpen] = useState(false);
+  // Set once a new card's SetupIntent confirms (attached to the Customer),
+  // independent of whether the charge below then succeeds — a declined
+  // charge keeps this so a retry reuses the already-saved card instead of
+  // asking to re-enter it.
+  const [justSavedPmId, setJustSavedPmId] = useState<string | null>(null);
 
-  const { data: savedCards, isLoading: isLoadingCards } = useGetSavedPaymentMethodsQuery(
+  const { data: savedCards, isLoading: isLoadingCards, refetch: refetchSavedCards } = useGetSavedPaymentMethodsQuery(
     { customerId: customerId! },
     { skip: !customerId },
   );
 
-  const hasSavedCards = (savedCards?.length ?? 0) > 0;
+  const hasSavedCards = (savedCards?.length ?? 0) > 0 || justSavedPmId !== null;
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
 
-  // Pre-select first saved card once loaded
+  // Pre-select first saved card once loaded, or the card just saved above
   const firstCardId = savedCards?.[0]?.id ?? null;
-  const effectiveSelected = selectedCardId ?? firstCardId;
+  const effectiveSelected = selectedCardId ?? justSavedPmId ?? firstCardId;
 
   const showPicker = hasSavedCards && !useNewCard;
+
+  const chargeWithPaymentMethod = async (pmId: string, wasJustSaved: boolean) => {
+    const { error: stripeError, paymentIntent } = await stripe!.confirmCardPayment(
+      paymentClientSecret,
+      { payment_method: pmId },
+    );
+    if (stripeError) {
+      // The card is already saved on the Customer (SetupIntent already
+      // confirmed, or it was a pre-existing saved card) — only the charge
+      // failed, so surface that distinction rather than a generic error.
+      setError(
+        wasJustSaved
+          ? `${stripeError.message ?? 'Payment failed.'} Your card has been saved — select it below to try again.`
+          : stripeError.message ?? 'Payment failed. Please try again.',
+      );
+      if (wasJustSaved) {
+        setUseNewCard(false);
+        setSelectedCardId(pmId);
+        void refetchSavedCards();
+      }
+      return;
+    }
+    const finalPmId =
+      typeof paymentIntent?.payment_method === 'string' ? paymentIntent.payment_method : pmId;
+    await onSubmit({ method: 'card', paymentMethodId: finalPmId });
+  };
 
   const handleSubmitSaved = async () => {
     if (!stripe || !effectiveSelected) return;
     setSubmitting(true);
     setError(null);
     try {
-      const { error: stripeError, paymentIntent } = await stripe.confirmCardPayment(
-        clientSecret,
-        { payment_method: effectiveSelected },
-      );
-      if (stripeError) {
-        setError(stripeError.message ?? 'Payment failed. Please try again.');
-        return;
-      }
-      const pmId =
-        typeof paymentIntent?.payment_method === 'string'
-          ? paymentIntent.payment_method
-          : effectiveSelected;
-      await onSubmit({ method: 'card', paymentMethodId: pmId });
+      await chargeWithPaymentMethod(effectiveSelected, effectiveSelected === justSavedPmId);
     } finally {
       setSubmitting(false);
     }
@@ -281,20 +305,26 @@ function CardForm({
     setSubmitting(true);
     setError(null);
     try {
-      const { error: stripeError, paymentIntent } = await stripe.confirmPayment({
+      // Step 1: save the card via a SetupIntent — this succeeds/attaches to
+      // the Customer independent of whether the charge below succeeds, so a
+      // declined payment never forces re-entering card details.
+      const { error: setupError, setupIntent } = await stripe.confirmSetup({
         elements,
         confirmParams: { return_url: window.location.href },
         redirect: 'if_required',
       });
-      if (stripeError) {
-        setError(stripeError.message ?? 'Payment failed. Please try again.');
+      if (setupError) {
+        setError(setupError.message ?? 'Could not save card. Please try again.');
         return;
       }
-      const paymentMethodId =
-        typeof paymentIntent?.payment_method === 'string'
-          ? paymentIntent.payment_method
-          : undefined;
-      await onSubmit({ method: 'card', paymentMethodId });
+      const pmId = typeof setupIntent?.payment_method === 'string' ? setupIntent.payment_method : undefined;
+      if (!pmId) {
+        setError('Could not save card. Please try again.');
+        return;
+      }
+      setJustSavedPmId(pmId);
+      // Step 2: charge the now-saved card.
+      await chargeWithPaymentMethod(pmId, true);
     } finally {
       setSubmitting(false);
     }
@@ -722,22 +752,33 @@ export function PaymentStep({
   const [activeTab, setActiveTab] = useState<ActiveTab>('card');
   const [createIntent, { isLoading: isCreatingIntent, error: intentError }] =
     useCreatePaymentIntentMutation();
-  const [clientSecret, setClientSecret] = useState<string | null>(null);
+  const [createSetupIntent, { isLoading: isCreatingSetupIntent, error: setupIntentError }] =
+    useCreateSetupIntentMutation();
+  const [paymentClientSecret, setPaymentClientSecret] = useState<string | null>(null);
+  // Elements is initialized with this (SetupIntent-mode) secret, not the
+  // PaymentIntent's — a new card is saved via confirmSetup first, then
+  // charged separately against paymentClientSecret via confirmCardPayment
+  // (see CardForm), so a declined charge never loses the just-entered card.
+  const [setupClientSecret, setSetupClientSecret] = useState<string | null>(null);
 
   useEffect(() => {
     if (!customerId) return;
     createIntent({ customerId })
       .unwrap()
-      .then((res) => setClientSecret(res.clientSecret))
+      .then((res) => setPaymentClientSecret(res.clientSecret))
       .catch(() => {});
-  }, [customerId, createIntent]);
+    createSetupIntent({ customerId })
+      .unwrap()
+      .then((res) => setSetupClientSecret(res.clientSecret))
+      .catch(() => {});
+  }, [customerId, createIntent, createSetupIntent]);
 
   const renderCardTab = () => {
-    if (!customerId || isCreatingIntent || !clientSecret) {
+    if (!customerId || isCreatingIntent || isCreatingSetupIntent || !paymentClientSecret || !setupClientSecret) {
       return (
         <div>
           <div className="flex h-32 items-center justify-center">
-            {intentError ? (
+            {intentError || setupIntentError ? (
               <div className="flex items-center gap-2 text-sm text-red-600">
                 <AlertCircle className="h-4 w-4" />
                 Failed to initialise payment. Please go back and try again.
@@ -757,13 +798,13 @@ export function PaymentStep({
     return (
       <Elements
         stripe={stripePromise}
-        options={{ clientSecret, appearance: { theme: 'stripe' } }}
+        options={{ clientSecret: setupClientSecret, appearance: { theme: 'stripe' } }}
       >
         <CardForm
           onSubmit={onSubmit}
           onBack={onBack}
           customerId={customerId}
-          clientSecret={clientSecret}
+          paymentClientSecret={paymentClientSecret}
           clientName={clientName}
         />
       </Elements>

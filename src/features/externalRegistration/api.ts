@@ -115,6 +115,18 @@ const externalRegistrationApi = baseApi.injectEndpoints({
       }),
     }),
 
+    /**
+     * Step 4a (save-card) — creates a Stripe SetupIntent; confirming it
+     * client-side saves a new card independent of any subsequent charge, so
+     * a declined payment doesn't lose the card the registrant just entered.
+     */
+    createExternalSetupIntent: build.mutation<{ clientSecret: string }, { customerId: string }>({
+      query: ({ customerId }) => ({
+        url: `external/${customerId}/setup-intent`,
+        method: 'POST',
+      }),
+    }),
+
     /** Step 4 — records the confirmed payment. */
     recordExternalPayment: build.mutation<unknown, { customerId: string; paymentMethodId?: string }>({
       query: ({ customerId, paymentMethodId }) => ({
@@ -154,6 +166,7 @@ export const {
   useCreateExternalCustomerMutation,
   useSubmitExternalPlanMutation,
   useCreateExternalPaymentIntentMutation,
+  useCreateExternalSetupIntentMutation,
   useRecordExternalPaymentMutation,
   useSubmitExternalFormsMutation,
   useAddExternalUserMutation,

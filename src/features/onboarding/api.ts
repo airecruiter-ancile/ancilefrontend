@@ -109,6 +109,19 @@ const onboardingApi = baseApi.injectEndpoints({
       }),
     }),
 
+    /**
+     * Step 5a (save-card) — creates a Stripe SetupIntent; confirming it
+     * client-side (stripe.confirmSetup) saves a new card to the Customer
+     * independent of any subsequent charge, so a declined payment right
+     * after doesn't lose the card the admin just entered.
+     */
+    createSetupIntent: build.mutation<{ clientSecret: string }, { customerId: string }>({
+      query: ({ customerId }) => ({
+        url: `onboarding/${customerId}/setup-intent`,
+        method: 'POST',
+      }),
+    }),
+
     /** Step 5 — lists saved Stripe card PMs for the customer (display metadata only). */
     getSavedPaymentMethods: build.query<SavedPaymentMethod[], { customerId: string }>({
       query: ({ customerId }) => `onboarding/${customerId}/payment-methods`,
@@ -192,6 +205,7 @@ export const {
   useAddOnboardingUserMutation,
   useActivateOnboardingCustomerMutation,
   useCreatePaymentIntentMutation,
+  useCreateSetupIntentMutation,
   useSendPaymentLinkMutation,
   useGetSavedPaymentMethodsQuery,
 } = onboardingApi;
