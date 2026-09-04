@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { selectSession } from '@/features/auth/authSlice';
-import { useUpdateRoleMutation } from '@/features/roles/api';
+import { useGetRoleByIdQuery, useUpdateRoleMutation } from '@/features/roles/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import {
   PERMISSION_MODULE_KEYS,
@@ -18,6 +18,22 @@ import {
 
 const ACTIONS: RoleActionKey[] = ['view', 'add', 'edit', 'delete'];
 
+function allTrue(): RolePermissionMatrix {
+  const out = {} as RolePermissionMatrix;
+  for (const module of PERMISSION_MODULE_KEYS) {
+    out[module] = { view: true, add: true, edit: true, delete: true };
+  }
+  return out;
+}
+
+function allFalse(): RolePermissionMatrix {
+  const out = {} as RolePermissionMatrix;
+  for (const module of PERMISSION_MODULE_KEYS) {
+    out[module] = { view: false, add: false, edit: false, delete: false };
+  }
+  return out;
+}
+
 interface RoleEditorProps {
   role: Role;
 }
@@ -26,6 +42,9 @@ export function RoleEditor({ role }: RoleEditorProps) {
   const dispatch = useAppDispatch();
   const session = useAppSelector(selectSession);
   const [updateRole, { isLoading }] = useUpdateRoleMutation();
+  // The roles LIST doesn't carry permission grants (rbac-admin.spec.md AC28) —
+  // fetch the real matrix for whichever role is selected.
+  const detailQ = useGetRoleByIdQuery(role.id);
 
   const [name, setName] = useState(role.name);
   const [description, setDescription] = useState(role.description);
@@ -36,8 +55,11 @@ export function RoleEditor({ role }: RoleEditorProps) {
   useEffect(() => {
     setName(role.name);
     setDescription(role.description);
-    setMatrix(role.permissions);
   }, [role]);
+
+  useEffect(() => {
+    if (detailQ.data) setMatrix(detailQ.data.permissions);
+  }, [detailQ.data]);
 
   const toggle = (module: keyof RolePermissionMatrix, action: RoleActionKey) => {
     if (readOnly) return;
@@ -45,6 +67,29 @@ export function RoleEditor({ role }: RoleEditorProps) {
       ...prev,
       [module]: { ...prev[module], [action]: !prev[module][action] },
     }));
+  };
+
+  // Every cell checked (any module/action) drives the master checkbox's
+  // indeterminate/checked state (rbac-admin.AC30).
+  const allCells = PERMISSION_MODULE_KEYS.flatMap((m) => ACTIONS.map((a) => matrix[m][a]));
+  const allChecked = allCells.every(Boolean);
+  const someChecked = allCells.some(Boolean);
+
+  const toggleAll = () => {
+    if (readOnly) return;
+    setMatrix(allChecked ? allFalse() : allTrue());
+  };
+
+  const toggleColumn = (action: RoleActionKey) => {
+    if (readOnly) return;
+    const columnAllChecked = PERMISSION_MODULE_KEYS.every((m) => matrix[m][action]);
+    setMatrix((prev) => {
+      const next = { ...prev };
+      for (const module of PERMISSION_MODULE_KEYS) {
+        next[module] = { ...next[module], [action]: !columnAllChecked };
+      }
+      return next;
+    });
   };
 
   const handleSave = async () => {
@@ -75,7 +120,9 @@ export function RoleEditor({ role }: RoleEditorProps) {
   const handleReset = () => {
     setName(role.name);
     setDescription(role.description);
-    setMatrix(role.permissions);
+    // `role.permissions` (the list-row prop) is always empty — the real
+    // saved matrix only exists on the detail query's data.
+    setMatrix(detailQ.data?.permissions ?? role.permissions);
     dispatch(
       toastPushed({
         variant: 'info',
@@ -117,10 +164,35 @@ export function RoleEditor({ role }: RoleEditorProps) {
             <table className="w-full text-sm">
               <thead className="bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
                 <tr>
-                  <th className="px-3 py-2 text-left">Module</th>
+                  <th className="px-3 py-2 text-left">
+                    <label className="inline-flex items-center gap-1.5 normal-case tracking-normal text-foreground">
+                      <input
+                        type="checkbox"
+                        aria-label="Select all permissions"
+                        className="h-4 w-4 accent-primary disabled:cursor-not-allowed"
+                        checked={allChecked}
+                        ref={(el) => {
+                          if (el) el.indeterminate = someChecked && !allChecked;
+                        }}
+                        disabled={readOnly}
+                        onChange={toggleAll}
+                      />
+                      Module
+                    </label>
+                  </th>
                   {ACTIONS.map((a) => (
                     <th key={a} className="px-3 py-2 text-center">
-                      {a}
+                      <label className="inline-flex items-center gap-1.5 normal-case tracking-normal">
+                        <input
+                          type="checkbox"
+                          aria-label={`Select all ${a}`}
+                          className="h-4 w-4 accent-primary disabled:cursor-not-allowed"
+                          checked={PERMISSION_MODULE_KEYS.every((m) => matrix[m][a])}
+                          disabled={readOnly}
+                          onChange={() => toggleColumn(a)}
+                        />
+                        {a}
+                      </label>
                     </th>
                   ))}
                 </tr>

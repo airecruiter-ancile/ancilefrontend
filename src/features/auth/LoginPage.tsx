@@ -122,6 +122,14 @@ export default function LoginPage() {
               Register your company
             </Link>
           </div>
+
+          {import.meta.env.DEV && (
+            <div className="text-center text-xs text-slate-400">
+              <a href="/dev-login" className="hover:underline">
+                Dev bypass login (local only)
+              </a>
+            </div>
+          )}
         </div>
       </div>
     </div>

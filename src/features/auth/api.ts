@@ -1,4 +1,3 @@
-import { PERMISSION_MODULES } from '@/features/auth/authSlice';
 import type { BmSession, Permission } from '@/features/auth/authSlice';
 
 const BASE = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
@@ -15,13 +14,38 @@ export async function postLogout(): Promise<void> {
   await fetch(`${BASE}/auth/logout`, { method: 'POST', credentials: 'include' });
 }
 
+// Local-dev-only bypass for the Azure AD OIDC handshake (internal-auth-sso.spec.md,
+// "Local Dev Bypass Login" revision). Backend returns 404 whenever
+// NODE_ENV !== 'development', so this only ever works against a dev backend.
+export async function devLogin(email: string, password: string): Promise<string> {
+  const res = await fetch(`${BASE}/auth/dev-login`, {
+    method: 'POST',
+    credentials: 'include', // backend also sets the real session cookie — needed for getSession()/GET /auth/me to authenticate afterward
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { message?: string } | null;
+    throw new Error(body?.message ?? 'Dev login failed');
+  }
+  const body = (await res.json()) as { data: { accessToken: string } };
+  return body.data.accessToken;
+}
+
+interface MeResponseRole {
+  roleCode: string;
+  roleName: string;
+}
+
 interface MeResponse {
   id: string;
   email: string;
   displayName: string;
   status: string;
-  roleName: string;
-  lastLoginAt: string;
+  roles: MeResponseRole[];
+  lastLoginAt: string | null;
+  permissions: string[];
+  isSuperAdmin: boolean;
 }
 
 // OAuth flow: frontend → GET /auth/login → Azure AD authorize → backend /auth/callback
@@ -45,21 +69,19 @@ export async function getSession(accessToken?: string): Promise<BmSession | null
     .toUpperCase()
     .slice(0, 2);
 
-  // Grant all permissions to Super Admin. Other roles get no client-side permissions
-  // until the backend exposes a granular permissions endpoint.
-  const allPermissions: Permission[] = PERMISSION_MODULES.flatMap((m) =>
-    (['view', 'add', 'edit', 'delete'] as const).map((a) => `${m}:${a}` as Permission),
-  );
-  const permissions: Permission[] = raw.roleName === 'Super Admin' ? allPermissions : [];
+  // Real effective permissions, computed server-side (rbac-admin.spec.md B1) —
+  // the live union across all of this user's roles, full catalog for Super
+  // Admin. No client-side derivation or hardcoding anymore.
+  const permissions = raw.permissions as Permission[];
 
   return {
     userId: raw.id,
     displayName: raw.displayName,
     email: raw.email,
     initials,
-    roles: [raw.roleName],
+    roles: raw.roles.map((r) => r.roleName),
     permissions,
-    lastLoginAt: raw.lastLoginAt,
+    lastLoginAt: raw.lastLoginAt ?? undefined,
   };
 }
 

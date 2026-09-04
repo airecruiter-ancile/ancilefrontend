@@ -1,18 +1,84 @@
-import { baseApi, withLatency } from '@/lib/api/baseApi';
-import {
-  addStaffUser,
-  mutateStaffUser,
-  nextStaffId,
-  pushAuditEntry,
-  staffUsers,
-} from '@/lib/api/mockDb';
+import { baseApi } from '@/lib/api/baseApi';
 import type { StaffDepartment, StaffStatus, StaffUser } from '@/types/domain';
 
 /**
  * Internal (BM) staff users. Backed by Microsoft Entra SSO — record must exist
- * in BM before the first login is permitted (V2 prototype note). Roles are
- * assigned by name here; matrix-level permissions live on the Role entity.
+ * in BM before the first login is permitted. Roles are assigned by name here;
+ * matrix-level permissions live on the Role entity.
+ *
+ * Migrated from the mock DB to real HTTP against the `bm-users` backend module
+ * (staff-admin.spec.md). Role assignment still goes through the existing
+ * `PUT /api/v1/users/:id/roles` endpoint (rbac/user-role) — not reimplemented
+ * here.
  */
+
+// --- Backend response shapes -------------------------------------------------
+
+interface BackendStaffRole {
+  id: string;
+  roleCode: string;
+  roleName: string;
+}
+
+interface BackendStaffUser {
+  id: string;
+  email: string;
+  displayName: string;
+  department: string; // Prisma enum member, e.g. "SALES"
+  status: 'ACTIVE' | 'INACTIVE';
+  azureAdStatus: 'verified' | 'pending' | 'not_linked';
+  lastLoginAt: string | null;
+  roles: BackendStaffRole[];
+}
+
+interface BackendPageResult<T> {
+  data: T[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+const DEPARTMENT_TO_FRONTEND: Record<string, StaffDepartment> = {
+  SALES: 'Sales',
+  FINANCE: 'Finance',
+  OPERATIONS: 'Operations',
+  PRODUCT: 'Product',
+  IT: 'IT',
+  HR: 'HR',
+};
+
+const DEPARTMENT_TO_BACKEND: Record<StaffDepartment, string> = {
+  Sales: 'SALES',
+  Finance: 'FINANCE',
+  Operations: 'OPERATIONS',
+  Product: 'PRODUCT',
+  IT: 'IT',
+  HR: 'HR',
+};
+
+// `pending` is never sent to the backend and never stored — it's a derived
+// display state (staff-admin.spec.md, Explicitly Out of Scope): ACTIVE but
+// not yet verified via Azure AD reads as "pending" here.
+function toFrontendStatus(status: BackendStaffUser['status'], azureAdStatus: BackendStaffUser['azureAdStatus']): StaffStatus {
+  if (status === 'INACTIVE') return 'suspended';
+  return azureAdStatus === 'verified' ? 'active' : 'pending';
+}
+
+export function toFrontendStaffUser(u: BackendStaffUser): StaffUser {
+  return {
+    id: u.id,
+    fullName: u.displayName,
+    email: u.email,
+    department: DEPARTMENT_TO_FRONTEND[u.department] ?? 'Sales',
+    roles: u.roles.map((r) => r.roleName),
+    azureAd: u.azureAdStatus,
+    status: toFrontendStatus(u.status, u.azureAdStatus),
+    ...(u.lastLoginAt !== null && { lastLoginAt: u.lastLoginAt }),
+  };
+}
+
+// --- Arg types ---------------------------------------------------------------
 
 export interface StaffFilters {
   status?: StaffStatus | 'all';
@@ -39,29 +105,21 @@ interface StaffStatusArgs {
   actor: string;
 }
 
+// --- API slice ---------------------------------------------------------------
+
 const staffApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     getStaff: build.query<StaffUser[], StaffFilters | void>({
-      queryFn: (filters) => {
-        const status = filters?.status;
-        const department = filters?.department;
-        const search = filters?.search?.trim().toLowerCase() ?? '';
-        const rows = staffUsers.filter((s) => {
-          if (status && status !== 'all' && s.status !== status) return false;
-          if (department && department !== 'all' && s.department !== department) {
-            return false;
-          }
-          if (search) {
-            return (
-              s.fullName.toLowerCase().includes(search) ||
-              s.email.toLowerCase().includes(search) ||
-              s.department.toLowerCase().includes(search)
-            );
-          }
-          return true;
-        });
-        return withLatency([...rows]);
-      },
+      query: (filters) => ({
+        url: 'users',
+        params: {
+          limit: 100,
+          ...(filters?.status && filters.status !== 'all' && { status: filters.status === 'suspended' ? 'INACTIVE' : 'ACTIVE' }),
+          ...(filters?.department && filters.department !== 'all' && { department: DEPARTMENT_TO_BACKEND[filters.department] }),
+          ...(filters?.search && { search: filters.search }),
+        },
+      }),
+      transformResponse: (raw: BackendPageResult<BackendStaffUser>) => raw.data.map(toFrontendStaffUser),
       providesTags: (result) =>
         result
           ? [
@@ -71,33 +129,50 @@ const staffApi = baseApi.injectEndpoints({
           : [{ type: 'BmUser' as const, id: 'LIST' }],
     }),
 
+    // Two-call sequence: (1) create/update the base user record, (2) set
+    // status if it differs from the default, (3) resolve role names -> real
+    // backend role UUIDs (fetched directly from GET /roles — this endpoint
+    // doesn't depend on the separate, still-mock-backed roles/api.ts) and
+    // PUT /users/:id/roles. staff-admin.spec.md AC7 — no StaffFormDialog /
+    // StaffPage changes required for any of this.
     upsertStaff: build.mutation<StaffUser, UpsertStaffArgs>({
-      queryFn: ({ id, actor, ...input }) => {
-        if (id) {
-          const updated = mutateStaffUser(id, (s) => ({ ...s, ...input }));
-          if (!updated) {
-            return Promise.resolve({
-              error: { status: 404, data: { message: `Staff ${id} not found` } },
-            });
-          }
-          return withLatency(updated);
+      queryFn: async ({ id, actor: _actor, ...input }, _api, _extra, fetchWithBQ) => {
+        const body = { displayName: input.fullName, department: DEPARTMENT_TO_BACKEND[input.department] };
+        const baseResult = id
+          ? await fetchWithBQ({ url: `users/${id}`, method: 'PATCH', body })
+          : await fetchWithBQ({ url: 'users', method: 'POST', body: { ...body, email: input.email } });
+        if (baseResult.error) return { error: baseResult.error };
+
+        let staff = baseResult.data as BackendStaffUser;
+        const backendStatus = input.status === 'suspended' ? 'INACTIVE' : 'ACTIVE';
+        if (staff.status !== backendStatus) {
+          const statusResult = await fetchWithBQ({
+            url: `users/${staff.id}/status`,
+            method: 'PATCH',
+            body: { status: backendStatus },
+          });
+          if (statusResult.error) return { error: statusResult.error };
+          staff = statusResult.data as BackendStaffUser;
         }
-        const created: StaffUser = {
-          id: nextStaffId(),
-          ...input,
-          azureAd: 'pending',
-        };
-        addStaffUser(created);
-        pushAuditEntry({
-          id: crypto.randomUUID(),
-          action: 'staff.created',
-          entity: created.id,
-          summary: `${created.fullName} added to ${created.department}`,
-          actor,
-          actorKind: 'staff',
-          occurredAt: new Date().toISOString(),
+
+        const rolesResult = await fetchWithBQ('roles?limit=100');
+        if (rolesResult.error) return { error: rolesResult.error };
+        const roleIdByName = new Map(
+          (rolesResult.data as BackendPageResult<{ id: string; roleName: string }>).data.map((r) => [r.roleName, r.id]),
+        );
+        const roleIds = input.roles.map((name) => roleIdByName.get(name)).filter((v): v is string => v !== undefined);
+
+        const rolesAssignResult = await fetchWithBQ({
+          url: `users/${staff.id}/roles`,
+          method: 'PUT',
+          body: { roleIds },
         });
-        return withLatency(created);
+        if (rolesAssignResult.error) return { error: rolesAssignResult.error };
+
+        // Re-fetch the staff record so the response reflects the roles just assigned.
+        const finalResult = await fetchWithBQ(`users/${staff.id}`);
+        if (finalResult.error) return { error: finalResult.error };
+        return { data: toFrontendStaffUser(finalResult.data as BackendStaffUser) };
       },
       invalidatesTags: (_r, _e, arg) =>
         arg.id
@@ -105,37 +180,19 @@ const staffApi = baseApi.injectEndpoints({
               { type: 'BmUser', id: arg.id },
               { type: 'BmUser', id: 'LIST' },
             ]
-          : [
-              { type: 'BmUser', id: 'LIST' },
-              { type: 'AuditLog', id: 'LIST' },
-            ],
+          : [{ type: 'BmUser', id: 'LIST' }],
     }),
 
     setStaffStatus: build.mutation<StaffUser, StaffStatusArgs>({
-      queryFn: ({ id, status, actor }) => {
-        const updated = mutateStaffUser(id, (s) => ({ ...s, status }));
-        if (!updated) {
-          return Promise.resolve({
-            error: { status: 404, data: { message: `Staff ${id} not found` } },
-          });
-        }
-        if (status === 'suspended') {
-          pushAuditEntry({
-            id: crypto.randomUUID(),
-            action: 'staff.suspended',
-            entity: updated.id,
-            summary: `${updated.fullName} · ${updated.department} suspended`,
-            actor,
-            actorKind: 'staff',
-            occurredAt: new Date().toISOString(),
-          });
-        }
-        return withLatency(updated);
-      },
+      query: ({ id, status }) => ({
+        url: `users/${id}/status`,
+        method: 'PATCH',
+        body: { status: status === 'suspended' ? 'INACTIVE' : 'ACTIVE' },
+      }),
+      transformResponse: (raw: BackendStaffUser) => toFrontendStaffUser(raw),
       invalidatesTags: (_r, _e, arg) => [
         { type: 'BmUser', id: arg.id },
         { type: 'BmUser', id: 'LIST' },
-        { type: 'AuditLog', id: 'LIST' },
       ],
     }),
   }),

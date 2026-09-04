@@ -1,17 +1,70 @@
-import { baseApi, withLatency } from '@/lib/api/baseApi';
-import {
-  addRole,
-  mutateRole,
-  nextRoleId,
-  pushAuditEntry,
-  removeRole,
-  roles,
-} from '@/lib/api/mockDb';
+import { baseApi } from '@/lib/api/baseApi';
 import {
   PERMISSION_MODULE_KEYS,
+  type PermissionModuleKey,
   type Role,
+  type RoleActionKey,
   type RolePermissionMatrix,
+  type RoleType,
 } from '@/types/domain';
+
+/**
+ * Roles & Permissions admin. Migrated from the mock DB to real HTTP against
+ * the already-built, already-Approved `rbac` backend module
+ * (rbac-permissions.spec.md) — rbac-admin.spec.md's "Roles Admin real HTTP"
+ * revision. `PERMISSION_MODULE_KEYS` (domain.ts) now matches the backend's
+ * `PermissionResource` values exactly, so a matrix cell maps straight onto a
+ * real `resource:action` permission with no translation table.
+ */
+
+// --- Backend response shapes -------------------------------------------------
+
+interface BackendRole {
+  id: string;
+  roleCode: string;
+  roleName: string;
+  description: string | null;
+  userCount?: number; // only present on the enriched list/detail responses
+}
+
+interface BackendRolePermission {
+  permission: { id: string; resource: string; action: string };
+}
+
+interface BackendRoleWithPermissions extends BackendRole {
+  rolePermissions: BackendRolePermission[];
+}
+
+interface BackendPermission {
+  id: string;
+  resource: string;
+  action: string;
+}
+
+interface BackendPageResult<T> {
+  data: T[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+// Roles seeded by seed-rbac.ts's DEFAULT_ROLE_GRANTS — everything else
+// (including SUPER_ADMIN, handled separately) is a runtime-created custom role.
+const SEEDED_STANDARD_ROLE_CODES = new Set([
+  'SALES',
+  'FINANCE',
+  'OPERATIONS',
+  'RENEWAL_MANAGER',
+  'PRODUCT_MANAGER',
+]);
+
+// `Role.type` has no backend column — derived from roleCode (rbac-admin.AC29).
+export function roleType(roleCode: string): RoleType {
+  if (roleCode === 'SUPER_ADMIN') return 'system';
+  if (SEEDED_STANDARD_ROLE_CODES.has(roleCode)) return 'standard';
+  return 'custom';
+}
 
 /** Full permission matrix, initialised to all-false — safe default for new roles. */
 function emptyMatrix(): RolePermissionMatrix {
@@ -21,6 +74,45 @@ function emptyMatrix(): RolePermissionMatrix {
   }
   return out;
 }
+
+// Builds a full matrix from a role's granted (resource, action) pairs —
+// anything not granted defaults to false (rbac-admin.AC28).
+export function toFrontendMatrix(rolePermissions: BackendRolePermission[]): RolePermissionMatrix {
+  const matrix = emptyMatrix();
+  for (const { permission } of rolePermissions) {
+    const module = permission.resource as PermissionModuleKey;
+    const action = permission.action as RoleActionKey;
+    if (module in matrix && action in matrix[module]) {
+      matrix[module][action] = true;
+    }
+  }
+  return matrix;
+}
+
+export function toFrontendRole(r: BackendRole, matrix: RolePermissionMatrix): Role {
+  return {
+    id: r.id,
+    name: r.roleName,
+    description: r.description ?? '',
+    type: roleType(r.roleCode),
+    userCount: r.userCount ?? 0,
+    // `Role.status` has no backend column either — the backend has no
+    // role-deactivation concept yet, so every role reads as active
+    // (rbac-admin.AC29).
+    status: 'active',
+    permissions: matrix,
+  };
+}
+
+function toRoleCode(name: string): string {
+  return name
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+}
+
+// --- Arg types ---------------------------------------------------------------
 
 interface CreateRoleArgs {
   name: string;
@@ -41,10 +133,17 @@ interface DeleteRoleArgs {
   actor: string;
 }
 
+// --- API slice ---------------------------------------------------------------
+
 const rolesApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     getRoles: build.query<Role[], void>({
-      queryFn: () => withLatency([...roles]),
+      // List endpoint doesn't include permission grants (a role's matrix is
+      // only fetched, per role, by getRoleById) — list rows carry an empty
+      // matrix; RoleEditor loads the real one for whichever role is selected.
+      query: () => ({ url: 'roles', params: { limit: 100 } }),
+      transformResponse: (raw: BackendPageResult<BackendRole>) =>
+        raw.data.map((r) => toFrontendRole(r, emptyMatrix())),
       providesTags: (result) =>
         result
           ? [
@@ -54,80 +153,77 @@ const rolesApi = baseApi.injectEndpoints({
           : [{ type: 'Role' as const, id: 'LIST' }],
     }),
 
-    createRole: build.mutation<Role, CreateRoleArgs>({
-      queryFn: ({ name, description, actor }) => {
-        const role: Role = {
-          id: nextRoleId(name),
-          name,
-          description,
-          type: 'custom',
-          userCount: 0,
-          status: 'active',
-          permissions: emptyMatrix(),
-        };
-        addRole(role);
-        pushAuditEntry({
-          id: crypto.randomUUID(),
-          action: 'role.created',
-          entity: role.id,
-          summary: `Custom role "${role.name}" created`,
-          actor,
-          actorKind: 'staff',
-          occurredAt: new Date().toISOString(),
-        });
-        return withLatency(role);
-      },
-      invalidatesTags: [
-        { type: 'Role', id: 'LIST' },
-        { type: 'AuditLog', id: 'LIST' },
-      ],
+    getRoleById: build.query<Role, string>({
+      query: (id) => `roles/${id}`,
+      transformResponse: (raw: BackendRoleWithPermissions) =>
+        toFrontendRole(raw, toFrontendMatrix(raw.rolePermissions)),
+      providesTags: (_r, _e, id) => [{ type: 'Role', id }],
     }),
 
+    createRole: build.mutation<Role, CreateRoleArgs>({
+      query: ({ name, description }) => ({
+        url: 'roles',
+        method: 'POST',
+        body: { roleCode: toRoleCode(name), roleName: name, description },
+      }),
+      transformResponse: (raw: BackendRole) => toFrontendRole(raw, emptyMatrix()),
+      invalidatesTags: [{ type: 'Role', id: 'LIST' }],
+    }),
+
+    // Bulk-replace semantics for permissions (matches the backend's PUT
+    // .../permissions contract) — up to 3 sequential calls: rename/describe,
+    // resolve the matrix's checked cells to real permission UUIDs (fetched
+    // from the shared catalog) and replace the grant set, then re-fetch the
+    // role so the response reflects everything just written.
     updateRole: build.mutation<Role, UpdateRoleArgs>({
-      queryFn: ({ id, actor, ...patch }) => {
-        const updated = mutateRole(id, (r) => ({
-          ...r,
-          ...(patch.name !== undefined ? { name: patch.name } : {}),
-          ...(patch.description !== undefined
-            ? { description: patch.description }
-            : {}),
-          ...(patch.permissions ? { permissions: patch.permissions } : {}),
-        }));
-        if (!updated) {
-          return Promise.resolve({
-            error: { status: 404, data: { message: `Role ${id} not found` } },
+      queryFn: async ({ id, name, description, permissions }, _api, _extra, fetchWithBQ) => {
+        if (name !== undefined || description !== undefined) {
+          const patchResult = await fetchWithBQ({
+            url: `roles/${id}`,
+            method: 'PATCH',
+            body: { ...(name !== undefined && { roleName: name }), ...(description !== undefined && { description }) },
           });
+          if (patchResult.error) return { error: patchResult.error };
         }
-        if (patch.permissions) {
-          pushAuditEntry({
-            id: crypto.randomUUID(),
-            action: 'role.permission_changed',
-            entity: updated.id,
-            summary: `Permissions updated for ${updated.name}`,
-            actor,
-            actorKind: 'staff',
-            occurredAt: new Date().toISOString(),
+
+        if (permissions !== undefined) {
+          const catalogResult = await fetchWithBQ('permissions?limit=100');
+          if (catalogResult.error) return { error: catalogResult.error };
+          const catalog = (catalogResult.data as BackendPageResult<BackendPermission>).data;
+          const idFor = new Map(catalog.map((p) => [`${p.resource}:${p.action}`, p.id]));
+
+          const permissionIds: string[] = [];
+          for (const module of PERMISSION_MODULE_KEYS) {
+            for (const action of ['view', 'add', 'edit', 'delete'] as const) {
+              if (permissions[module][action]) {
+                const permId = idFor.get(`${module}:${action}`);
+                if (permId) permissionIds.push(permId);
+              }
+            }
+          }
+
+          const putResult = await fetchWithBQ({
+            url: `roles/${id}/permissions`,
+            method: 'PUT',
+            body: { permissionIds },
           });
+          if (putResult.error) return { error: putResult.error };
         }
-        return withLatency(updated);
+
+        const finalResult = await fetchWithBQ(`roles/${id}`);
+        if (finalResult.error) return { error: finalResult.error };
+        const raw = finalResult.data as BackendRoleWithPermissions;
+        return { data: toFrontendRole(raw, toFrontendMatrix(raw.rolePermissions)) };
       },
       invalidatesTags: (_r, _e, arg) => [
         { type: 'Role', id: arg.id },
         { type: 'Role', id: 'LIST' },
-        { type: 'AuditLog', id: 'LIST' },
       ],
     }),
 
     deleteRole: build.mutation<{ ok: true }, DeleteRoleArgs>({
-      queryFn: ({ id }) => {
-        const ok = removeRole(id);
-        if (!ok) {
-          return Promise.resolve({
-            error: { status: 404, data: { message: `Role ${id} not found` } },
-          });
-        }
-        return withLatency({ ok: true as const });
-      },
+      query: ({ id }) => ({ url: `roles/${id}`, method: 'DELETE' }),
+      transformResponse: () => ({ ok: true as const }),
       invalidatesTags: [{ type: 'Role', id: 'LIST' }],
     }),
   }),
@@ -135,6 +231,7 @@ const rolesApi = baseApi.injectEndpoints({
 
 export const {
   useGetRolesQuery,
+  useGetRoleByIdQuery,
   useCreateRoleMutation,
   useUpdateRoleMutation,
   useDeleteRoleMutation,

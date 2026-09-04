@@ -22,6 +22,7 @@ import { NavLink } from 'react-router-dom';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { UserMenu } from '@/app/layout/UserMenu';
+import { selectPermissionSet, type Permission } from '@/features/auth/authSlice';
 import {
   mobileSidebarClosed,
   selectMobileSidebarOpen,
@@ -36,6 +37,10 @@ interface NavItem {
   label: string;
   icon: IconType;
   disabled?: boolean;
+  /** Omitted = always visible (e.g. Dashboard). Must match the route's own
+   * RequirePermission grant (router.tsx) so the sidebar never shows a link
+   * the route then blocks, or hides one reachable directly by URL. */
+  permission?: Permission;
 }
 
 interface NavGroup {
@@ -56,40 +61,41 @@ const navGroups: NavGroup[] = [
   {
     heading: 'Clients',
     items: [
-      { to: '/clients', label: 'Customers', icon: Building2 },
+      { to: '/clients', label: 'Customers', icon: Building2, permission: 'customer:view' },
       {
         to: '/registrations',
         label: 'Registration Requests',
         icon: ClipboardList,
+        permission: 'customer:view',
       },
-      { to: '/onboarding', label: 'Onboard Client', icon: ClipboardCheck },
-      { to: '/client-users', label: 'Client Users', icon: Users },
+      { to: '/onboarding', label: 'Onboard Client', icon: ClipboardCheck, permission: 'customer:add' },
+      { to: '/client-users', label: 'Client Users', icon: Users, permission: 'users:view' },
     ],
   },
   {
     heading: 'Commercial',
     items: [
-      { to: '/products', label: 'Products', icon: PackageIcon },
-      { to: '/packages', label: 'Packages', icon: DollarSign },
-      { to: '/subscriptions', label: 'Subscriptions', icon: RefreshCcw },
-      { to: '/billing', label: 'Billing & Stripe', icon: CreditCard },
+      { to: '/products', label: 'Products', icon: PackageIcon, permission: 'products:view' },
+      { to: '/packages', label: 'Packages', icon: DollarSign, permission: 'products:view' },
+      { to: '/subscriptions', label: 'Subscriptions', icon: RefreshCcw, permission: 'subscriptions:view' },
+      { to: '/billing', label: 'Billing & Stripe', icon: CreditCard, permission: 'billing:view' },
     ],
   },
   {
     heading: 'Operations',
     items: [
-      { to: '/usage', label: 'Usage & Entitlements', icon: Gauge },
-      { to: '/notifications', label: 'Notifications', icon: Bell },
-      { to: '/form-builder', label: 'Form Builder', icon: FormInput },
+      { to: '/usage', label: 'Usage & Entitlements', icon: Gauge, permission: 'usage:view' },
+      { to: '/notifications', label: 'Notifications', icon: Bell, permission: 'notifications:view' },
+      { to: '/form-builder', label: 'Form Builder', icon: FormInput, permission: 'forms:view' },
     ],
   },
   {
     heading: 'Administration',
     items: [
-      { to: '/staff', label: 'Internal Staff', icon: UsersRound },
-      { to: '/roles', label: 'Roles & Permissions', icon: Shield },
-      { to: '/audit', label: 'Audit Log', icon: FileStack },
-      { to: '/settings', label: 'Settings', icon: SettingsIcon },
+      { to: '/staff', label: 'Internal Staff', icon: UsersRound, permission: 'staff:view' },
+      { to: '/roles', label: 'Roles & Permissions', icon: Shield, permission: 'staff:view' },
+      { to: '/audit', label: 'Audit Log', icon: FileStack, permission: 'audit-log:view' },
+      { to: '/settings', label: 'Settings', icon: SettingsIcon, permission: 'settings:view' },
     ],
   },
 ];
@@ -97,7 +103,17 @@ const navGroups: NavGroup[] = [
 export function Sidebar() {
   const mobileOpen = useAppSelector(selectMobileSidebarOpen);
   const collapsed = useAppSelector(selectSidebarCollapsed);
+  const permissionSet = useAppSelector(selectPermissionSet);
   const dispatch = useAppDispatch();
+
+  // Filter by permission (rbac-admin.spec.md B4), then drop any group left
+  // with zero visible items so no empty section heading renders.
+  const visibleGroups = navGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => !item.permission || permissionSet.has(item.permission)),
+    }))
+    .filter((group) => group.items.length > 0);
 
   return (
     <>
@@ -141,7 +157,7 @@ export function Sidebar() {
         </div>
 
         <nav className={cn('flex-1 overflow-y-auto scrollbar-thin space-y-6', collapsed ? 'md:p-2 p-3' : 'p-3')}>
-          {navGroups.map((group) => (
+          {visibleGroups.map((group) => (
             <div key={group.heading}>
               <div
                 className={cn(

@@ -41,12 +41,17 @@ Backend added a `registrationSource` (`INTERNAL` / `EXTERNAL`) field on the cust
 **Decided:** Fully dynamic RBAC. No hardcoded roles. Admin defines role names + assigns module-level permissions (View / Add / Edit / Delete). Users can hold multiple roles; permissions are additive. Only Super Admin can create/edit/delete roles. Roles cannot be deleted while users are assigned. All changes audit-logged.
 **Notes:** BRD §6.3. Suggested default roles (Super Admin, Ops, Sales, Finance, Renewal Manager, Product Manager, Support) are starting templates only.
 
+**Requested extension — pending Gate 1 (2026-09-03):**
+Two gaps found while implementing this decision: (1) there is no way to actually create/manage the individual staff user accounts a role gets assigned to — the `/staff` page exists but is mock-data-only, no backend module backs it; (2) "different teams need different views" (this entry's own business need) has never been enforced — the sidebar shows every module to every authenticated user regardless of role, and non-Super-Admin users get zero permissions client-side today (a hardcoded gap in `getSession()`, not a deliberate design). This extension: (a) real backend CRUD for internal staff (create/edit/suspend/reactivate, role assignment via the existing `PUT /users/:id/roles`); (b) `GET /auth/me` starts returning the user's real effective permissions (reusing the already-built `EffectivePermissionsService`); (c) the frontend sidebar filters its nav items by those permissions, so a role's grants determine which modules actually show. Also collapses three currently-disagreeing frontend permission-module lists (14 in `authSlice.ts`, 15 in the Role editor) down to the backend's 12-resource taxonomy plus one addition (`settings`, previously ungoverned). Tracked in `.ai-context/specs/staff-admin.spec.md` and `.ai-context/specs/rbac-admin.spec.md` (both new — neither `staff-admin` nor `rbac-admin` ever had a Spec despite being marked "Released" in `status.md`, the same pre-existing traceability gap pattern already flagged and fixed once for `form-builder`). See `.ai-context/brd-change-log.md` CHG-002.
+
 ### BRD-005: Microsoft SSO for internal auth
 **Raised by:** Security · **Sponsor:** CISO · **Priority:** High
 **Business need:** Ancile staff already live in Microsoft Entra ID. Local passwords would create a second identity surface and duplicate MFA policy.
 **Decided:** OIDC over OAuth 2.0 against Azure AD / Entra ID. Multiple Azure AD tenants supported. Users must be pre-provisioned in BM before first login. MFA enforced at Microsoft, not in BM.
 **Open at BRD stage:** JIT provisioning — **deferred to phase 2** (BRD §17). Phase 1 requires pre-provisioning.
 **Notes:** BRD §6.1.
+
+**Cross-reference (2026-09-03):** "Pre-provisioned" has had no concrete mechanism until now — see the BRD-004 extension above (Internal Staff CRUD) for how a staff record actually gets created ahead of a person's first SSO login.
 
 ### BRD-006: Product, plan, and package catalogue
 **Raised by:** Product · **Sponsor:** Head of Product · **Priority:** High
@@ -93,6 +98,9 @@ Plans (real HTTP today — `GET /products/plans`, `POST /products/{id}/plans`, `
 **Decided:** Internal-only BM tool. Named forms, associated with products. Field types (text, number, email, phone, date, dropdown, multi-select, checkbox, file upload, textarea) with per-field validation. Conditional logic, drag-and-drop reorder, versioning (existing onboarding records reference the version used). Draft / Published / Archived states.
 **Notes:** BRD §8. Not client-facing.
 **Addendum (2026-09-03):** When a Sales user selects 2+ products during onboarding, each selected product's published form is combined into one Forms step. Fields asking the same real-world question across independently-authored templates (e.g. one product's "Name" and another's "full name") are deduplicated to a single input rather than shown twice — matched via the field's `dataRequirementId`/`requirementCode` when an admin has explicitly linked one, else via a fixed synonym table for the small set of near-universal contact/identity concepts (name, email, phone, company, address). See `.ai-context/specs/onboarding-multi-product-form-merge.spec.md`. Known limitation: the synonym table is fixed and label-exact (no fuzzy matching) — a product needing two genuinely distinct "name"-shaped fields on the same combined form should differentiate them via an explicit shared `dataRequirementId` rather than relying on label text, since two same-labeled fields across products always merge.
+
+**Requested extension — pending Gate 1 (2026-09-03):**
+Client feedback (screenshot of the Form Builder FIELD TYPES palette, Products → Form Builder editor) requests three new layout/display field types: **Heading**, **Sub heading**, **Paragraph**. Unlike the field types decided above, these are presentational rows only — no value captured, no validation, no "Required" toggle, no Data Requirement mapping. Not yet approved — routed through Gate 1 spec review before implementation. Tracked in `.ai-context/specs/form-builder.spec.md` (new — no prior Spec existed for this feature; `status.md` marks form-builder "Released (v0.5.1)" with no backing Spec, a pre-existing traceability gap noted here for visibility, not addressed by this change). See `.ai-context/brd-change-log.md` for the delta record.
 
 ### BRD-009: Client user management via BM + Funnel invitation
 **Raised by:** Ops · **Sponsor:** Head of Ops · **Priority:** Medium

@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import type { FormTemplate } from '@/types/domain';
 
 import { useAppDispatch } from '@/app/hooks';
+import { Can } from '@/features/auth/Can';
 import { DataTable } from '@/components/DataTable';
 import { PageHeader } from '@/components/PageHeader';
 import { TableEmpty, TableError } from '@/components/TableStates';
@@ -107,10 +108,12 @@ export default function FormBuilderPage() {
           { label: 'Form Builder' },
         ]}
         actions={
-          <Button onClick={() => setNewFormOpen(true)}>
-            <Plus className="mr-2 h-4 w-4" aria-hidden />
-            Add Form
-          </Button>
+          <Can permission="forms:add">
+            <Button onClick={() => setNewFormOpen(true)}>
+              <Plus className="mr-2 h-4 w-4" aria-hidden />
+              Add Form
+            </Button>
+          </Can>
         }
       />
 
@@ -161,6 +164,10 @@ export default function FormBuilderPage() {
                   <TableCell className="pl-6 text-right">
                     <TooltipProvider delayDuration={300}>
                       <div className="flex items-center justify-end gap-1">
+                        {/* Not <Can>-gated on purpose — opening the editor is a
+                            view action (forms:view already gates the whole page);
+                            the editor's own Add/Save/Publish/Delete buttons are
+                            what actually require forms:add/edit/delete. */}
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <Button
@@ -182,35 +189,39 @@ export default function FormBuilderPage() {
                         {f.status !== 'archived' && (
                           <>
                             {f.status === 'draft' && (
+                              <Can permission="forms:edit">
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <Button
+                                      size="icon"
+                                      variant="ghost"
+                                      className="h-8 w-8"
+                                      onClick={() => handlePublish(f.id)}
+                                    >
+                                      <Rss className="h-5 w-5" />
+                                      <span className="sr-only">Publish</span>
+                                    </Button>
+                                  </TooltipTrigger>
+                                  <TooltipContent>Publish</TooltipContent>
+                                </Tooltip>
+                              </Can>
+                            )}
+                            <Can permission="forms:delete">
                               <Tooltip>
                                 <TooltipTrigger asChild>
                                   <Button
                                     size="icon"
                                     variant="ghost"
-                                    className="h-8 w-8"
-                                    onClick={() => handlePublish(f.id)}
+                                    className="h-8 w-8 text-destructive hover:text-destructive"
+                                    onClick={() => handleArchive(f.id)}
                                   >
-                                    <Rss className="h-5 w-5" />
-                                    <span className="sr-only">Publish</span>
+                                    <Archive className="h-5 w-5" />
+                                    <span className="sr-only">Archive</span>
                                   </Button>
                                 </TooltipTrigger>
-                                <TooltipContent>Publish</TooltipContent>
+                                <TooltipContent>Archive</TooltipContent>
                               </Tooltip>
-                            )}
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  size="icon"
-                                  variant="ghost"
-                                  className="h-8 w-8 text-destructive hover:text-destructive"
-                                  onClick={() => handleArchive(f.id)}
-                                >
-                                  <Archive className="h-5 w-5" />
-                                  <span className="sr-only">Archive</span>
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>Archive</TooltipContent>
-                            </Tooltip>
+                            </Can>
                           </>
                         )}
                       </div>

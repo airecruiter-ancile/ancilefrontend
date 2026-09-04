@@ -1,6 +1,7 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 
 import type { RootState } from '@/app/store';
+import { PERMISSION_MODULE_KEYS, type PermissionModuleKey, type RoleActionKey } from '@/types/domain';
 
 /**
  * BM users (INT SDD constitution: SSO via Microsoft Azure AD / Entra ID only).
@@ -11,25 +12,14 @@ import type { RootState } from '@/app/store';
  * surfaces that and sends the visitor to /login rather than fabricating one.
  */
 
-export const PERMISSION_MODULES = [
-  'customer_management',
-  'registration_requests',
-  'tenant_management',
-  'subscriptions',
-  'products_plans',
-  'billing_payments',
-  'client_user_management',
-  'internal_staff_roles',
-  'dynamic_form_builder',
-  'usage_entitlements',
-  'audit_log',
-  'notifications',
-  'settings',
-  'reports',
-] as const;
-
-export type PermissionModule = (typeof PERMISSION_MODULES)[number];
-export type PermissionAction = 'view' | 'add' | 'edit' | 'delete';
+// Single source of truth, shared with the Role editor's matrix
+// (rbac-admin.spec.md B2) — this used to be a second, independently-typed
+// 14-entry list here that quietly disagreed with domain.ts's 15 and the
+// backend's 12/13 real resources. `PermissionModule`/`PermissionAction` stay
+// as local aliases so every existing `Permission`-typed call site is unaffected.
+export const PERMISSION_MODULES = PERMISSION_MODULE_KEYS;
+export type PermissionModule = PermissionModuleKey;
+export type PermissionAction = RoleActionKey;
 export type Permission = `${PermissionModule}:${PermissionAction}`;
 
 export interface BmSession {
@@ -87,3 +77,10 @@ export const selectHasPermission =
   (permission: Permission) =>
   (state: RootState): boolean =>
     state.auth.session?.permissions.includes(permission) ?? false;
+
+// A Set (not the selector-factory above) so Sidebar.tsx can filter a
+// data-driven nav array with one hook call instead of one per item
+// (rbac-admin.spec.md B4 — calling a hook inside .filter()/.map() would
+// violate the Rules of Hooks).
+export const selectPermissionSet = (state: RootState): Set<Permission> =>
+  new Set(state.auth.session?.permissions ?? []);
