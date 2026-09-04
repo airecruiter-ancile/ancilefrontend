@@ -24,6 +24,16 @@ export function clearStoredToken() {
   try { sessionStorage.removeItem(JWT_KEY); } catch { /* ignore */ }
 }
 
+// Counterpart to clearStoredToken — any login path that mints a JWT outside
+// this component's own OAuth-redirect handling (e.g. LoginPage's dev-bypass
+// form) must call this too, or a page refresh loses the in-memory Redux
+// token entirely (Redux resets on reload; this sessionStorage copy is what
+// Priority 2 below rehydrates from).
+// eslint-disable-next-line react-refresh/only-export-components
+export function storeToken(token: string) {
+  try { sessionStorage.setItem(JWT_KEY, token); } catch { /* ignore */ }
+}
+
 /**
  * Session guard. On first mount it calls GET /auth/me to rehydrate the Redux
  * session from the backend cookie (set after the Azure AD OAuth callback). Once

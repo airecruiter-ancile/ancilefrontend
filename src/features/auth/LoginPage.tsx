@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { devLogin, getAuthorizationUrl, getSession } from '@/features/auth/api';
+import { storeToken } from '@/features/auth/RequireAuth';
 import { accessTokenSet, selectIsAuthenticated, sessionEstablished } from '@/features/auth/authSlice';
 
 const AUTH_PENDING_KEY = 'ancile_auth_pending';
@@ -169,6 +170,10 @@ function DevLoginForm() {
       const session = await getSession(accessToken);
       if (!session) throw new Error('Could not establish a session for that user');
       dispatch(sessionEstablished(session));
+      // Redux resets on a page reload — without this, refreshing the app
+      // immediately logs you back out. RequireAuth's own rehydration reads
+      // from this same sessionStorage key.
+      storeToken(accessToken);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Dev login failed');
     } finally {
@@ -179,7 +184,7 @@ function DevLoginForm() {
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div className="space-y-1.5">
-        <Label htmlFor="dev-login-email">Staff email (must already exist in the DB)</Label>
+        <Label htmlFor="dev-login-email">Email</Label>
         <Input
           id="dev-login-email"
           type="email"
@@ -190,7 +195,7 @@ function DevLoginForm() {
         />
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="dev-login-password">Dev password</Label>
+        <Label htmlFor="dev-login-password">Password</Label>
         <Input
           id="dev-login-password"
           type="password"
