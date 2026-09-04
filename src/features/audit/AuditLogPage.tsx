@@ -1,12 +1,12 @@
 import { Bot, ChevronLeft, ChevronRight, Download, FileText, User } from 'lucide-react';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
-import { EmptyState } from '@/components/EmptyState';
+import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
-import { Badge, type BadgeProps } from '@/components/ui/badge';
+import { TableEmpty, TableError } from '@/components/TableStates';
+import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -17,7 +17,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Skeleton } from '@/components/ui/skeleton';
+import { TableCell, TableHead, TableRow } from '@/components/ui/table';
+import { AuditDetailsDialog } from '@/features/audit/AuditDetailsDialog';
 import {
   AUDIT_LOG_DEFAULT_PAGE_SIZE,
   AUDIT_LOG_PAGE_SIZE_OPTIONS,
@@ -63,17 +64,40 @@ const ACTOR_OPTIONS: { value: AuditActorKind | 'all'; label: string }[] = [
   { value: 'automated', label: 'Automated' },
 ];
 
-const ACTOR_VARIANT: Record<AuditActorKind, BadgeProps['variant']> = {
-  staff: 'info',
-  system: 'purple',
-  automated: 'muted',
-};
-
 const ACTOR_ICON: Record<AuditActorKind, React.ComponentType<{ className?: string }>> = {
   staff: User,
   system: FileText,
   automated: Bot,
 };
+
+const ACTOR_AVATAR_CLASS: Record<AuditActorKind, string> = {
+  staff: 'bg-blue-100 text-blue-700',
+  system: 'bg-purple-100 text-purple-700',
+  automated: 'bg-gray-200 text-gray-600',
+};
+
+// Action codes are "<entity>.<verb>" — the verb drives the color, matching
+// the reference table's plain-colored-text action column (no chip/badge).
+// Unrecognized verbs (new action codes land here as the backlog in
+// audit-log.spec.md grows) fall back to the neutral foreground color rather
+// than guessing.
+const ACTION_VERB_CLASS: Record<string, string> = {
+  created: 'text-emerald-600',
+  reactivated: 'text-emerald-600',
+  published: 'text-emerald-600',
+  updated: 'text-blue-600',
+  permission_changed: 'text-blue-600',
+  role_assigned: 'text-blue-600',
+  suspended: 'text-red-600',
+  deleted: 'text-red-600',
+  archived: 'text-amber-600',
+  paused: 'text-amber-600',
+};
+
+function actionColorClass(action: string): string {
+  const verb = action.split('.').pop() ?? '';
+  return ACTION_VERB_CLASS[verb] ?? 'text-foreground';
+}
 
 export default function AuditLogPage() {
   const dispatch = useAppDispatch();
@@ -86,6 +110,7 @@ export default function AuditLogPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(AUDIT_LOG_DEFAULT_PAGE_SIZE);
   const [isExporting, setIsExporting] = useState(false);
+  const [detailsTarget, setDetailsTarget] = useState<AuditLogEntry | null>(null);
 
   // Any filter (or page size) change re-queries page 1 — a stale page 3 for
   // an old filter set / page size would otherwise silently show "no
@@ -235,35 +260,28 @@ export default function AuditLogPage() {
       </Card>
 
       <Card className="flex h-[calc(100vh-20rem)] flex-col">
-        <CardContent className="flex-1 overflow-auto p-0">
-          {auditQ.isLoading ? (
-            <div className="space-y-3 p-4">
-              {Array.from({ length: 6 }).map((_, i) => (
-                <Skeleton key={i} className="h-14" />
-              ))}
-            </div>
-          ) : auditQ.isError ? (
-            <EmptyState
-              title="Couldn't load audit log"
-              action={
-                <Button variant="outline" onClick={() => auditQ.refetch()}>
-                  Retry
-                </Button>
-              }
-            />
-          ) : rows.length === 0 ? (
-            <EmptyState
-              icon={<FileText className="h-6 w-6" />}
-              title="No entries match those filters"
-              description="Try widening the date range or clearing the action filter."
-            />
-          ) : (
-            <ul className="divide-y">
-              {rows.map((entry) => (
-                <AuditRow key={entry.id} entry={entry} />
-              ))}
-            </ul>
-          )}
+        <CardContent className="flex-1 overflow-hidden p-0">
+          <DataTable
+            header={
+              <TableRow>
+                <TableHead>User</TableHead>
+                <TableHead>Entity Id</TableHead>
+                <TableHead>Action</TableHead>
+                <TableHead>Type</TableHead>
+                <TableHead>Occurred</TableHead>
+                <TableHead className="text-right">Details</TableHead>
+              </TableRow>
+            }
+            isLoading={auditQ.isLoading}
+            isError={auditQ.isError}
+            errorState={<TableError entity="audit log" onRetry={() => auditQ.refetch()} />}
+            isEmpty={rows.length === 0}
+            emptyState={<TableEmpty entity="audit log entries" filtered={Boolean(hasActiveFilters)} />}
+          >
+            {rows.map((entry) => (
+              <AuditTableRow key={entry.id} entry={entry} onViewDetails={setDetailsTarget} />
+            ))}
+          </DataTable>
         </CardContent>
         {!auditQ.isLoading && !auditQ.isError && rows.length > 0 ? (
           <div className="flex items-center justify-between border-t px-4 py-2 text-xs text-muted-foreground">
@@ -310,66 +328,61 @@ export default function AuditLogPage() {
           </div>
         ) : null}
       </Card>
+
+      <AuditDetailsDialog
+        entry={detailsTarget}
+        open={detailsTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setDetailsTarget(null);
+        }}
+      />
     </>
   );
 }
 
-function AuditRow({ entry }: { entry: AuditLogEntry }) {
+function AuditTableRow({
+  entry,
+  onViewDetails,
+}: {
+  entry: AuditLogEntry;
+  onViewDetails: (entry: AuditLogEntry) => void;
+}) {
   const ActorIcon = ACTOR_ICON[entry.actorKind];
   return (
-    <li className="flex items-start justify-between gap-4 p-4">
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <code className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium">
-            {entry.action}
-          </code>
-          <span className="text-xs font-medium text-muted-foreground">
-            {entry.entity}
-          </span>
-          <Badge variant={ACTOR_VARIANT[entry.actorKind]}>
-            <ActorIcon className="mr-1 h-3 w-3" />
-            {entry.actorKind}
-          </Badge>
-          {entry.clientId ? (
-            <Link
-              to={`/clients/${entry.clientId}`}
-              className="text-xs font-medium text-primary hover:underline"
-            >
-              {entry.clientName ?? entry.clientId}
-            </Link>
-          ) : null}
-        </div>
-        <div className="mt-1 text-sm">{entry.summary}</div>
-        {entry.before || entry.after ? (
-          <div className="mt-1 text-xs text-muted-foreground">
-            {entry.before ? (
-              <>
-                Before:{' '}
-                <code className="rounded bg-muted px-1 py-0.5">
-                  {entry.before}
-                </code>{' '}
-              </>
-            ) : null}
-            {entry.after ? (
-              <>
-                → After:{' '}
-                <code className="rounded bg-muted px-1 py-0.5">
-                  {entry.after}
-                </code>
-              </>
-            ) : null}
+    <TableRow>
+      <TableCell>
+        <div className="flex items-center gap-2.5">
+          <Avatar className="h-8 w-8">
+            <AvatarFallback className={ACTOR_AVATAR_CLASS[entry.actorKind]}>
+              <ActorIcon className="h-4 w-4" />
+            </AvatarFallback>
+          </Avatar>
+          <div className="min-w-0">
+            <div className="truncate text-[13px] font-medium">{entry.actor}</div>
+            <div className="text-[11px] capitalize text-muted-foreground">{entry.actorKind}</div>
           </div>
-        ) : null}
-        <div className="mt-1 text-xs text-muted-foreground">
-          {entry.actor}
-          {entry.ip ? ` · ${entry.ip}` : ''}
         </div>
-      </div>
-      <div className="shrink-0 text-right text-xs text-muted-foreground">
-        {formatDate(entry.occurredAt, 'dd MMM yyyy')}
-        <br />
-        {formatDate(entry.occurredAt, 'HH:mm')}
-      </div>
-    </li>
+      </TableCell>
+      <TableCell>
+        <code className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+          {entry.entityId ?? '—'}
+        </code>
+      </TableCell>
+      <TableCell>
+        <span className={`text-[13px] font-medium ${actionColorClass(entry.action)}`}>
+          {entry.action}
+        </span>
+      </TableCell>
+      <TableCell className="text-muted-foreground">{entry.entity}</TableCell>
+      <TableCell className="whitespace-nowrap text-muted-foreground">
+        <div className="text-[13px]">{formatDate(entry.occurredAt, 'dd MMM yyyy')}</div>
+        <div className="text-[11px]">{formatDate(entry.occurredAt, 'HH:mm')}</div>
+      </TableCell>
+      <TableCell className="text-right">
+        <Button variant="link" size="sm" className="h-auto p-0" onClick={() => onViewDetails(entry)}>
+          View detail
+        </Button>
+      </TableCell>
+    </TableRow>
   );
 }

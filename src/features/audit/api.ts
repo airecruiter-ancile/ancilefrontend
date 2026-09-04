@@ -66,6 +66,7 @@ function toFrontendEntry(e: BackendAuditLogEntry): AuditLogEntry {
     // endpoints are instrumented, see audit-log.spec.md's Backlog).
     action: e.action as AuditActionCode,
     entity: e.entityType,
+    entityId: e.entityId ?? undefined,
     summary: e.summary,
     actor: e.actorEmail ?? 'system',
     actorKind: e.actorKind,

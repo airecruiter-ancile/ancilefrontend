@@ -405,6 +405,7 @@ export interface AuditLogEntry {
   id: string;
   action: AuditActionCode;
   entity: string;
+  entityId?: string;
   summary: string;
   actor: string;
   actorKind: AuditActorKind;
