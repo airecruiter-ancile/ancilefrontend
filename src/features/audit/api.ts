@@ -2,6 +2,7 @@ import { baseApi } from '@/lib/api/baseApi';
 import type {
   AuditActionCode,
   AuditActorKind,
+  AuditChangeEntry,
   AuditLogEntry,
 } from '@/types/domain';
 
@@ -36,6 +37,8 @@ export interface AuditLogPageResult {
 interface BackendAuditLogEntry {
   id: string;
   action: string;
+  actionLabel: string;
+  changes: AuditChangeEntry[];
   entityType: string;
   entityId: string | null;
   summary: string;
@@ -65,6 +68,8 @@ function toFrontendEntry(e: BackendAuditLogEntry): AuditLogEntry {
     // (the backend's action-code catalog grows independently as more
     // endpoints are instrumented, see audit-log.spec.md's Backlog).
     action: e.action as AuditActionCode,
+    actionLabel: e.actionLabel,
+    changes: e.changes,
     entity: e.entityType,
     entityId: e.entityId ?? undefined,
     summary: e.summary,

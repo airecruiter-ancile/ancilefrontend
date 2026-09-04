@@ -263,11 +263,9 @@ export default function AuditLogPage() {
             header={
               <TableRow>
                 <TableHead>User</TableHead>
-                <TableHead>Entity Id</TableHead>
                 <TableHead>Action</TableHead>
                 <TableHead>Summary</TableHead>
-                <TableHead>Before</TableHead>
-                <TableHead>After</TableHead>
+                <TableHead>Changes</TableHead>
                 <TableHead>Occurred</TableHead>
               </TableRow>
             }
@@ -333,29 +331,39 @@ export default function AuditLogPage() {
   );
 }
 
-// entry.before/after are already-JSON.stringify'd strings (see
-// features/audit/api.ts's toFrontendEntry) — re-parse + re-indent just for
-// display. Falls back to the raw string if it's ever not valid JSON.
-function prettyJson(value: string | undefined): string | null {
-  if (value === undefined) return null;
-  try {
-    return JSON.stringify(JSON.parse(value), null, 2);
-  } catch {
-    return value;
+// entry.changes is already computed server-side (ancilebackend's
+// AuditService.toView() / computeChanges()) — this just renders it, no
+// JSON parsing or diffing on the frontend.
+function ChangesCell({ entry }: { entry: AuditLogEntry }) {
+  const changes = entry.changes ?? [];
+  if (changes.length === 0) {
+    return <TableCell className="text-muted-foreground">—</TableCell>;
   }
-}
 
-function DiffCell({ value }: { value: string | undefined }) {
-  const pretty = prettyJson(value);
-  if (pretty === null) return <TableCell className="text-muted-foreground">—</TableCell>;
   return (
-    <TableCell>
-      <pre
-        className="max-w-[280px] whitespace-pre-wrap break-words rounded bg-muted p-1.5 text-[11px] text-muted-foreground"
-        title={pretty}
-      >
-        {pretty}
-      </pre>
+    <TableCell className="max-w-[320px] text-[12px]">
+      {changes.map((change) => (
+        <div key={change.field}>
+          <span className="font-medium">{change.field}:</span>{' '}
+          {change.type === 'list' ? (
+            <>
+              {change.added && change.added.length > 0 && (
+                <span className="text-emerald-600">+{change.added.join(', ')}</span>
+              )}
+              {change.added && change.added.length > 0 && change.removed && change.removed.length > 0 && ' '}
+              {change.removed && change.removed.length > 0 && (
+                <span className="text-red-600">−{change.removed.join(', ')}</span>
+              )}
+            </>
+          ) : change.before !== undefined ? (
+            <>
+              {change.before} <span className="text-muted-foreground">→</span> {change.after}
+            </>
+          ) : (
+            change.after
+          )}
+        </div>
+      ))}
     </TableCell>
   );
 }
@@ -378,23 +386,17 @@ function AuditTableRow({ entry }: { entry: AuditLogEntry }) {
         </div>
       </TableCell>
       <TableCell>
-        <code className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
-          {entry.entityId ?? '—'}
-        </code>
-      </TableCell>
-      <TableCell>
         <span className={`text-[13px] font-medium ${actionColorClass(entry.action)}`}>
-          {entry.action}
+          {entry.actionLabel ?? entry.action}
         </span>
-        <div className="text-[11px] text-muted-foreground">{entry.entity}</div>
+        <div className="text-[11px] capitalize text-muted-foreground">{entry.entity}</div>
       </TableCell>
       <TableCell className="max-w-[220px]">
         <div className="truncate text-[13px]" title={entry.summary}>
           {entry.summary}
         </div>
       </TableCell>
-      <DiffCell value={entry.before} />
-      <DiffCell value={entry.after} />
+      <ChangesCell entry={entry} />
       <TableCell className="whitespace-nowrap text-muted-foreground">
         <div className="text-[13px]">{formatDate(entry.occurredAt, 'dd MMM yyyy')}</div>
         <div className="text-[11px]">{formatDate(entry.occurredAt, 'HH:mm')}</div>

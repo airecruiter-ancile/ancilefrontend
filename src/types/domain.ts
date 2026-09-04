@@ -401,9 +401,31 @@ export type AuditActionCode =
 
 export type AuditActorKind = 'staff' | 'system' | 'automated';
 
+/** A single before -> after (or list add/remove) change line — computed
+ * server-side (`ancilebackend`'s `AuditService.toView()`), not derived here.
+ * `type: 'value'` uses before/after; `type: 'list'` uses added/removed. */
+export interface AuditChangeEntry {
+  field: string;
+  type: 'value' | 'list';
+  before?: string;
+  after?: string;
+  added?: string[];
+  removed?: string[];
+}
+
 export interface AuditLogEntry {
   id: string;
   action: AuditActionCode;
+  /** Plain-English action label, e.g. "Role Permission Changed" —
+   * server-computed, render this rather than `action` in the UI. Optional:
+   * the still-mock-backed audit echoes in `clients/api.ts`/
+   * `registrations/api.ts`/`mockDb.ts` don't set it; only the real
+   * `GET /audit-logs` response (`features/audit/api.ts`) always does. */
+  actionLabel?: string;
+  /** Plain-English before/after diff — server-computed, render this rather
+   * than parsing `before`/`after` JSON. Optional, same reason as
+   * `actionLabel` above. */
+  changes?: AuditChangeEntry[];
   entity: string;
   entityId?: string;
   summary: string;
