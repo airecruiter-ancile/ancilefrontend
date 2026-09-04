@@ -1,5 +1,4 @@
-import { baseApi, withLatency } from '@/lib/api/baseApi';
-import { auditLog } from '@/lib/api/mockDb';
+import { baseApi } from '@/lib/api/baseApi';
 import type {
   AuditActionCode,
   AuditActorKind,
@@ -7,12 +6,11 @@ import type {
 } from '@/types/domain';
 
 /**
- * Audit log = BRD-011: tamper-proof, non-editable, non-deletable. In Phase 1
- * this is read-only + filterable against the in-memory `auditLog` array.
- * Real writes happen only as side-effects of other mutations (subscription
- * paused/cancelled, refund issued, staff suspended, etc.) — the audit
- * surface itself never accepts direct create/update/delete traffic. This
- * matches the constitution: "Non-editable, non-deletable — even by Super Admin."
+ * Audit log = BRD-015: tamper-proof, non-editable, non-deletable, real
+ * backend-persisted rows (audit-log.spec.md, `ancilebackend`). Read-only from
+ * the frontend's perspective — every write happens server-side as a
+ * side-effect of another mutation (see `AuditService.record()` in the
+ * backend), never through this API surface directly.
  */
 
 export interface AuditLogFilters {
@@ -23,38 +21,70 @@ export interface AuditLogFilters {
   toDate?: string;
 }
 
+interface BackendAuditLogEntry {
+  id: string;
+  action: string;
+  entityType: string;
+  entityId: string | null;
+  summary: string;
+  actorId: string | null;
+  actorEmail: string | null;
+  actorKind: AuditActorKind;
+  ip: string | null;
+  before: unknown;
+  after: unknown;
+  occurredAt: string;
+}
+
+interface BackendAuditLogPage {
+  data: BackendAuditLogEntry[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+function toFrontendEntry(e: BackendAuditLogEntry): AuditLogEntry {
+  return {
+    id: e.id,
+    // Cast, not validated at runtime — the badge/label lookups in
+    // AuditLogPage already fall back gracefully to the raw string for any
+    // action code the frontend's ACTION_OPTIONS list doesn't know about yet
+    // (the backend's action-code catalog grows independently as more
+    // endpoints are instrumented, see audit-log.spec.md's Backlog).
+    action: e.action as AuditActionCode,
+    entity: e.entityType,
+    summary: e.summary,
+    actor: e.actorEmail ?? 'system',
+    actorKind: e.actorKind,
+    ip: e.ip ?? undefined,
+    // clientId/clientName (the "jump to this customer" link) intentionally
+    // left unset — the backend's `entityId` is generic across every entity
+    // type (role/staff/form/...), not customer-specific, so mapping it here
+    // would produce a broken link for every non-customer row. Wiring this
+    // up for customer.* actions specifically is a Backlog item.
+    before: e.before !== null && e.before !== undefined ? JSON.stringify(e.before) : undefined,
+    after: e.after !== null && e.after !== undefined ? JSON.stringify(e.after) : undefined,
+    occurredAt: e.occurredAt,
+  };
+}
+
+function toQueryParams(filters: AuditLogFilters | void): Record<string, string> {
+  const params: Record<string, string> = { limit: '200' };
+  if (!filters) return params;
+  if (filters.action && filters.action !== 'all') params.action = filters.action;
+  if (filters.actorKind && filters.actorKind !== 'all') params.actorKind = filters.actorKind;
+  if (filters.search) params.search = filters.search;
+  if (filters.fromDate) params.fromDate = filters.fromDate;
+  if (filters.toDate) params.toDate = filters.toDate;
+  return params;
+}
+
 const auditApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     getAuditLog: build.query<AuditLogEntry[], AuditLogFilters | void>({
-      queryFn: (filters) => {
-        const action = filters?.action;
-        const actorKind = filters?.actorKind;
-        const search = filters?.search?.trim().toLowerCase() ?? '';
-        const from = filters?.fromDate ? new Date(filters.fromDate).getTime() : null;
-        const to = filters?.toDate ? new Date(filters.toDate).getTime() : null;
-        const rows = auditLog.filter((e) => {
-          if (action && action !== 'all' && e.action !== action) return false;
-          if (actorKind && actorKind !== 'all' && e.actorKind !== actorKind) {
-            return false;
-          }
-          if (search) {
-            const hay = `${e.action} ${e.entity} ${e.summary} ${e.actor} ${
-              e.clientName ?? ''
-            }`.toLowerCase();
-            if (!hay.includes(search)) return false;
-          }
-          if (from) {
-            if (new Date(e.occurredAt).getTime() < from) return false;
-          }
-          if (to) {
-            // Inclusive of the to-date (end of day)
-            const toEnd = to + 24 * 60 * 60 * 1000 - 1;
-            if (new Date(e.occurredAt).getTime() > toEnd) return false;
-          }
-          return true;
-        });
-        return withLatency([...rows]);
-      },
+      query: (filters) => ({ url: 'audit-logs', params: toQueryParams(filters) }),
+      transformResponse: (response: BackendAuditLogPage) => response.data.map(toFrontendEntry),
       providesTags: (result) =>
         result
           ? [
@@ -67,3 +97,27 @@ const auditApi = baseApi.injectEndpoints({
 });
 
 export const { useGetAuditLogQuery } = auditApi;
+
+/**
+ * Not an RTK Query endpoint — the response is a binary .xlsx file, not JSON,
+ * so it can't go through `baseQueryWithEnvelopeUnwrap` (which expects a
+ * `{ data }` JSON envelope). Plain authenticated fetch, mirroring how
+ * `features/auth/api.ts` already does one-off plain fetches outside RTK
+ * Query for non-standard response shapes. Caller supplies the access token
+ * (from `selectAccessToken`) since this lives outside the RTK Query
+ * lifecycle that would otherwise inject it via `prepareHeaders`.
+ */
+export async function exportAuditLog(
+  accessToken: string | null,
+  filters: AuditLogFilters,
+): Promise<Blob> {
+  const base = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
+  const params = new URLSearchParams(toQueryParams(filters));
+  const res = await fetch(`${base}/audit-logs/export?${params.toString()}`, {
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+  });
+  if (!res.ok) {
+    throw new Error(`Export failed (${res.status})`);
+  }
+  return res.blob();
+}

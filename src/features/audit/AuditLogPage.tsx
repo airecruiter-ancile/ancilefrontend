@@ -2,7 +2,7 @@ import { Bot, Download, FileText, User } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { useAppDispatch } from '@/app/hooks';
+import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { EmptyState } from '@/components/EmptyState';
 import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
@@ -18,7 +18,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useGetAuditLogQuery } from '@/features/audit/api';
+import { exportAuditLog, useGetAuditLogQuery } from '@/features/audit/api';
+import { selectAccessToken } from '@/features/auth/authSlice';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatDate } from '@/lib/format';
 import type {
@@ -38,7 +39,13 @@ const ACTION_OPTIONS: { value: AuditActionCode | 'all'; label: string }[] = [
   { value: 'payment.failed', label: 'Payment failed' },
   { value: 'payment.refunded', label: 'Payment refunded' },
   { value: 'user.created', label: 'User created' },
+  { value: 'staff.created', label: 'Staff created' },
+  { value: 'staff.updated', label: 'Staff updated' },
   { value: 'staff.suspended', label: 'Staff suspended' },
+  { value: 'staff.reactivated', label: 'Staff reactivated' },
+  { value: 'role.created', label: 'Role created' },
+  { value: 'role.updated', label: 'Role updated' },
+  { value: 'role.deleted', label: 'Role deleted' },
   { value: 'role.permission_changed', label: 'Permission changed' },
   { value: 'login.success', label: 'Login success' },
   { value: 'webhook.retried', label: 'Webhook retried' },
@@ -65,24 +72,48 @@ const ACTOR_ICON: Record<AuditActorKind, React.ComponentType<{ className?: strin
 
 export default function AuditLogPage() {
   const dispatch = useAppDispatch();
+  const accessToken = useAppSelector(selectAccessToken);
   const [action, setAction] = useState<AuditActionCode | 'all'>('all');
   const [actorKind, setActorKind] = useState<AuditActorKind | 'all'>('all');
   const [search, setSearch] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const [isExporting, setIsExporting] = useState(false);
 
-  const auditQ = useGetAuditLogQuery({
+  const filters = {
     action,
     actorKind,
     search,
     fromDate: fromDate || undefined,
     toDate: toDate || undefined,
-  });
+  };
+  const auditQ = useGetAuditLogQuery(filters);
 
   const rows = auditQ.data ?? [];
 
   const hasActiveFilters =
     search || action !== 'all' || actorKind !== 'all' || fromDate || toDate;
+
+  const handleExport = async () => {
+    setIsExporting(true);
+    try {
+      const blob = await exportAuditLog(accessToken, filters);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `audit-log-${new Date().toISOString().slice(0, 10)}.xlsx`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch {
+      dispatch(
+        toastPushed({ variant: 'destructive', message: 'Could not export the audit log.' }),
+      );
+    } finally {
+      setIsExporting(false);
+    }
+  };
 
   return (
     <>
@@ -94,20 +125,9 @@ export default function AuditLogPage() {
           { label: 'Audit Log' },
         ]}
         actions={
-          <Button
-            variant="outline"
-            onClick={() =>
-              dispatch(
-                toastPushed({
-                  variant: 'info',
-                  message:
-                    'CSV export is served by the backend audit-stream endpoint in Phase 2.',
-                }),
-              )
-            }
-          >
+          <Button variant="outline" onClick={handleExport} disabled={isExporting}>
             <Download className="h-4 w-4" />
-            Export CSV
+            {isExporting ? 'Exporting…' : 'Export'}
           </Button>
         }
       />
