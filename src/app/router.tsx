@@ -49,8 +49,6 @@ const LoginPage = lazy(() => import('@/features/auth/LoginPage'));
 const ExternalRegistrationPage = lazy(
   () => import('@/features/externalRegistration/ExternalRegistrationPage'),
 );
-const DevLoginPage = lazy(() => import('@/features/auth/DevLoginPage'));
-
 export const router = createBrowserRouter([
   {
     path: '/login',
@@ -68,16 +66,6 @@ export const router = createBrowserRouter([
     element: (
       <Suspense fallback={<LoginFallback />}>
         <ExternalRegistrationPage />
-      </Suspense>
-    ),
-  },
-  {
-    // Local-dev-only bypass (internal-auth-sso.spec.md, "Local Dev Bypass
-    // Login" revision) — the page itself redirects away when !import.meta.env.DEV.
-    path: '/dev-login',
-    element: (
-      <Suspense fallback={<LoginFallback />}>
-        <DevLoginPage />
       </Suspense>
     ),
   },

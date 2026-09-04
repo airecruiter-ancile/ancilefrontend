@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 
-import { useAppSelector } from '@/app/hooks';
+import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { Button } from '@/components/ui/button';
-import { getAuthorizationUrl } from '@/features/auth/api';
-import { selectIsAuthenticated } from '@/features/auth/authSlice';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { devLogin, getAuthorizationUrl, getSession } from '@/features/auth/api';
+import { accessTokenSet, selectIsAuthenticated, sessionEstablished } from '@/features/auth/authSlice';
 
 const AUTH_PENDING_KEY = 'ancile_auth_pending';
 
@@ -62,9 +64,9 @@ export default function LoginPage() {
     if (!errorCode) sessionStorage.removeItem(AUTH_PENDING_KEY);
   }, [errorCode]);
 
-  // Auto-initiate SSO on mount — skip in development (RequireAuth injects the
-  // stub session when the backend is unreachable, so this page is never reached
-  // in local dev) and skip when returning from a failed OAuth attempt.
+  // Auto-initiate SSO on mount — skip in development (this page shows the
+  // dev-bypass form there instead, see DevLoginForm below) and skip when
+  // returning from a failed OAuth attempt.
   useEffect(() => {
     if (import.meta.env.DEV) return;
     if (errorCode) return;
@@ -89,32 +91,38 @@ export default function LoginPage() {
         </div>
 
         <div className="space-y-6 px-8 py-8">
-          <Button
-            type="button"
-            variant="outline"
-            className="h-12 w-full gap-3 text-base font-medium"
-            onClick={handleSignIn}
-            disabled={loading}
-          >
-            {loading ? (
-              <span className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent" />
-            ) : (
-              <MicrosoftLogo className="h-5 w-5" />
-            )}
-            {loading ? 'Redirecting to sign-in…' : 'Sign in with Microsoft'}
-          </Button>
+          {import.meta.env.DEV ? (
+            <DevLoginForm />
+          ) : (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-12 w-full gap-3 text-base font-medium"
+                onClick={handleSignIn}
+                disabled={loading}
+              >
+                {loading ? (
+                  <span className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                ) : (
+                  <MicrosoftLogo className="h-5 w-5" />
+                )}
+                {loading ? 'Redirecting to sign-in…' : 'Sign in with Microsoft'}
+              </Button>
 
-          {(errorMessage ?? apiError) !== null && (
-            <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-              {errorMessage ?? apiError}
-            </div>
+              {(errorMessage ?? apiError) !== null && (
+                <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                  {errorMessage ?? apiError}
+                </div>
+              )}
+
+              <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
+                Internal Ancile users only. Authentication is managed via Microsoft
+                Azure Active Directory. Client users access the Funnel application
+                separately and do not log in here.
+              </div>
+            </>
           )}
-
-          <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
-            Internal Ancile users only. Authentication is managed via Microsoft
-            Azure Active Directory. Client users access the Funnel application
-            separately and do not log in here.
-          </div>
 
           <div className="text-center text-sm text-slate-600">
             Prospective client?{' '}
@@ -122,17 +130,86 @@ export default function LoginPage() {
               Register your company
             </Link>
           </div>
-
-          {import.meta.env.DEV && (
-            <div className="text-center text-xs text-slate-400">
-              <a href="/dev-login" className="hover:underline">
-                Dev bypass login (local only)
-              </a>
-            </div>
-          )}
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Local-development-only bypass for the Azure AD OIDC handshake
+ * (internal-auth-sso.spec.md, "Local Dev Bypass Login" revision). Enter any
+ * existing bm_user's email + the fixed dev password to sign in as that user
+ * without a real Microsoft sign-in — avoids needing every test account
+ * invited as an Azure AD tenant guest just to exercise the app locally.
+ *
+ * Merged directly into `/login` (was a separate `/dev-login` route) per
+ * explicit user request — "Sign in with Microsoft" doesn't work for their
+ * test accounts (AADSTS50020, personal accounts outside the tenant) and
+ * this is the only login path that does. Gated by `import.meta.env.DEV`
+ * in the parent `LoginPage` above — belt-and-suspenders alongside the
+ * backend's own hard NODE_ENV=development check (404 in every other
+ * environment), so a production build still only ever shows the real
+ * Microsoft sign-in button.
+ */
+function DevLoginForm() {
+  const dispatch = useAppDispatch();
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+    try {
+      const accessToken = await devLogin(email, password);
+      dispatch(accessTokenSet(accessToken));
+      const session = await getSession(accessToken);
+      if (!session) throw new Error('Could not establish a session for that user');
+      dispatch(sessionEstablished(session));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Dev login failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-4">
+      <div className="space-y-1.5">
+        <Label htmlFor="dev-login-email">Staff email (must already exist in the DB)</Label>
+        <Input
+          id="dev-login-email"
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          required
+          autoFocus
+        />
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="dev-login-password">Dev password</Label>
+        <Input
+          id="dev-login-password"
+          type="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          required
+        />
+      </div>
+
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          {error}
+        </div>
+      )}
+
+      <Button type="submit" className="w-full" disabled={loading}>
+        {loading ? 'Signing in…' : 'Sign in'}
+      </Button>
+    </form>
   );
 }
 
