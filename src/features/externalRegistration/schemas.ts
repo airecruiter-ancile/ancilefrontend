@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { ADDRESS_MAX_LENGTH, addressMaxLengthMessage, optionalPhoneSchema } from '@/lib/validation';
+
 /**
  * A trimmed-down subset of `onboarding/schemas.ts`'s companySchema — the
  * approved external design has no Industry/Company size fields (optional
@@ -13,8 +15,8 @@ export const externalCompanySchema = z.object({
   contactName: z.string().trim().min(2, 'Contact name is required.'),
   jobTitle: z.string().trim().optional().transform((v) => v || undefined),
   contactEmail: z.string().trim().email('A valid email is required.'),
-  contactPhone: z.string().trim().optional().transform((v) => v || undefined),
-  address: z.string().trim().optional().transform((v) => v || undefined),
+  contactPhone: optionalPhoneSchema,
+  address: z.string().trim().max(ADDRESS_MAX_LENGTH, addressMaxLengthMessage).optional().transform((v) => v || undefined),
 });
 export type ExternalCompanyFormInput = z.infer<typeof externalCompanySchema>;
 

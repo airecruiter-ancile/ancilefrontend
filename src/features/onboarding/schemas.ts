@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { ADDRESS_MAX_LENGTH, addressMaxLengthMessage, optionalPhoneSchema } from '@/lib/validation';
+
 /**
  * Per-step Zod schemas. Each step's form uses its own resolver so the user
  * only sees validation errors for the section they're on.
@@ -23,8 +25,8 @@ export const companySchema = z.object({
   contactName: z.string().trim().min(2, 'Contact name is required.'),
   jobTitle: z.string().trim().optional().transform((v) => v || undefined),
   contactEmail: z.string().trim().email('A valid email is required.'),
-  contactPhone: z.string().trim().optional().transform((v) => v || undefined),
-  address: z.string().trim().min(6, 'Address is required.'),
+  contactPhone: optionalPhoneSchema,
+  address: z.string().trim().min(6, 'Address is required.').max(ADDRESS_MAX_LENGTH, addressMaxLengthMessage),
   industry: z.enum(INDUSTRIES),
   companySize: z.enum(COMPANY_SIZES),
 });

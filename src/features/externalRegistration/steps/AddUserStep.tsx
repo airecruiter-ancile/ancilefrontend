@@ -149,19 +149,30 @@ export function AddUserStep({ initial, customerId, onSubmit, onBack }: AddUserSt
           <ArrowLeft className="mr-2 h-4 w-4" />
           Back
         </Button>
-        <Button
-          type="button"
-          onClick={() => {
-            if (users.length === 0) {
-              dispatch(toastPushed({ variant: 'destructive', message: 'Add the primary user before continuing.' }));
-              return;
-            }
-            onSubmit(users);
-          }}
-        >
-          Continue
-          <ArrowRight className="ml-2 h-4 w-4" />
-        </Button>
+        <div className="flex gap-2">
+          {/* Mirrors the internal wizard's UsersStep.tsx footer: the primary
+              contact is already saved by this point (pre-seeded from the
+              Company step), so the only thing left to optionally skip is the
+              secondary user — Skip and Continue are otherwise equivalent here,
+              kept as two buttons purely for the same familiar layout. */}
+          <Button type="button" variant="outline" onClick={() => onSubmit(users)} disabled={isSaving}>
+            Skip
+          </Button>
+          <Button
+            type="button"
+            disabled={isSaving}
+            onClick={() => {
+              if (users.length === 0) {
+                dispatch(toastPushed({ variant: 'destructive', message: 'Add the primary user before continuing.' }));
+                return;
+              }
+              onSubmit(users);
+            }}
+          >
+            Continue
+            <ArrowRight className="ml-2 h-4 w-4" />
+          </Button>
+        </div>
       </div>
     </div>
   );

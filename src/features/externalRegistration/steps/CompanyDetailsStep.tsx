@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowLeft, ArrowRight, Loader2 } from 'lucide-react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 
 import { useAppDispatch } from '@/app/hooks';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useIsFormValid } from '@/features/onboarding/useIsFormValid';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
+import { ADDRESS_MAX_LENGTH } from '@/lib/validation';
 
 import { externalCompanySchema, type ExternalCompanyFormInput } from '../schemas';
 
@@ -41,6 +42,7 @@ export function CompanyDetailsStep({ initial, isSubmitting = false, onSubmit, on
   const dispatch = useAppDispatch();
   const { register, control, handleSubmit, setError, formState: { errors } } = useForm<ExternalCompanyFormInput>({
     resolver: zodResolver(externalCompanySchema),
+    mode: 'onChange',
     defaultValues: initial ?? {
       name: '',
       registrationNumber: '',
@@ -52,6 +54,11 @@ export function CompanyDetailsStep({ initial, isSubmitting = false, onSubmit, on
     },
   });
   const isFormValid = useIsFormValid(control, externalCompanySchema);
+
+  // Live remaining-character count for the address field — same pattern as
+  // the internal wizard's CompanyStep.tsx.
+  const addressValue = useWatch({ control, name: 'address' }) ?? '';
+  const addressRemaining = ADDRESS_MAX_LENGTH - addressValue.length;
 
   // Field-level state is preserved automatically — react-hook-form only
   // resets values on an explicit reset() call, and neither error path below
@@ -129,11 +136,29 @@ export function CompanyDetailsStep({ initial, isSubmitting = false, onSubmit, on
       </Field>
 
       <Field label="Phone Number" error={errors.contactPhone?.message}>
-        <Input placeholder="+1 (555) 000-0000" disabled={isSubmitting} {...register('contactPhone')} />
+        <Input
+          type="tel"
+          placeholder="+1 (555) 000-0000"
+          disabled={isSubmitting}
+          aria-invalid={!!errors.contactPhone}
+          {...register('contactPhone')}
+        />
       </Field>
 
-      <Field label="Company Address" error={errors.address?.message}>
-        <Textarea rows={3} placeholder="Street, City, State, Country" disabled={isSubmitting} {...register('address')} />
+      <Field
+        label="Company Address"
+        error={errors.address?.message}
+        hint={`${addressRemaining} characters left`}
+        hintClassName={addressRemaining <= 10 ? 'text-destructive' : 'text-muted-foreground'}
+      >
+        <Textarea
+          rows={3}
+          maxLength={ADDRESS_MAX_LENGTH}
+          placeholder="Street, City, State, Country"
+          disabled={isSubmitting}
+          aria-invalid={!!errors.address}
+          {...register('address')}
+        />
       </Field>
 
       <div className="flex justify-between pt-2">
@@ -155,19 +180,26 @@ function Field({
   label,
   required,
   error,
+  hint,
+  hintClassName,
   children,
 }: {
   label: string;
   required?: boolean;
   error?: string;
+  hint?: string;
+  hintClassName?: string;
   children: React.ReactNode;
 }) {
   return (
     <div className="space-y-1.5">
-      <Label>
-        {label}
-        {required ? ' *' : ''}
-      </Label>
+      <div className="flex items-center justify-between">
+        <Label>
+          {label}
+          {required ? ' *' : ''}
+        </Label>
+        {hint ? <span className={`text-xs ${hintClassName ?? 'text-muted-foreground'}`}>{hint}</span> : null}
+      </div>
       {children}
       {error ? <p className="text-xs font-medium text-destructive">{error}</p> : null}
     </div>
