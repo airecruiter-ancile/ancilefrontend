@@ -13,12 +13,24 @@ import type {
  * backend), never through this API surface directly.
  */
 
+export const AUDIT_LOG_PAGE_SIZE_OPTIONS = [10, 20, 30, 50, 100] as const;
+export const AUDIT_LOG_DEFAULT_PAGE_SIZE = 10;
+
 export interface AuditLogFilters {
   action?: AuditActionCode | 'all';
   actorKind?: AuditActorKind | 'all';
   search?: string;
   fromDate?: string;
   toDate?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface AuditLogPageResult {
+  rows: AuditLogEntry[];
+  page: number;
+  totalPages: number;
+  total: number;
 }
 
 interface BackendAuditLogEntry {
@@ -70,10 +82,10 @@ function toFrontendEntry(e: BackendAuditLogEntry): AuditLogEntry {
 }
 
 function toQueryParams(filters: AuditLogFilters | void): Record<string, string> {
-  // Backend's PaginationQueryDto caps limit at 100 (@Max(100)) — this page
-  // has no pager UI yet (audit-log.spec.md's Explicitly Out of Scope), so it
-  // just requests the largest page the backend will accept.
-  const params: Record<string, string> = { limit: '100' };
+  const params: Record<string, string> = {
+    limit: String(filters?.pageSize ?? AUDIT_LOG_DEFAULT_PAGE_SIZE),
+    page: String(filters?.page ?? 1),
+  };
   if (!filters) return params;
   if (filters.action && filters.action !== 'all') params.action = filters.action;
   if (filters.actorKind && filters.actorKind !== 'all') params.actorKind = filters.actorKind;
@@ -85,13 +97,18 @@ function toQueryParams(filters: AuditLogFilters | void): Record<string, string> 
 
 const auditApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
-    getAuditLog: build.query<AuditLogEntry[], AuditLogFilters | void>({
+    getAuditLog: build.query<AuditLogPageResult, AuditLogFilters | void>({
       query: (filters) => ({ url: 'audit-logs', params: toQueryParams(filters) }),
-      transformResponse: (response: BackendAuditLogPage) => response.data.map(toFrontendEntry),
+      transformResponse: (response: BackendAuditLogPage): AuditLogPageResult => ({
+        rows: response.data.map(toFrontendEntry),
+        page: response.page,
+        totalPages: response.totalPages,
+        total: response.total,
+      }),
       providesTags: (result) =>
         result
           ? [
-              ...result.map((e) => ({ type: 'AuditLog' as const, id: e.id })),
+              ...result.rows.map((e) => ({ type: 'AuditLog' as const, id: e.id })),
               { type: 'AuditLog' as const, id: 'LIST' },
             ]
           : [{ type: 'AuditLog' as const, id: 'LIST' }],

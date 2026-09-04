@@ -1,4 +1,4 @@
-import { Bot, Download, FileText, User } from 'lucide-react';
+import { Bot, ChevronLeft, ChevronRight, Download, FileText, User } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -18,7 +18,12 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { exportAuditLog, useGetAuditLogQuery } from '@/features/audit/api';
+import {
+  AUDIT_LOG_DEFAULT_PAGE_SIZE,
+  AUDIT_LOG_PAGE_SIZE_OPTIONS,
+  exportAuditLog,
+  useGetAuditLogQuery,
+} from '@/features/audit/api';
 import { selectAccessToken } from '@/features/auth/authSlice';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatDate } from '@/lib/format';
@@ -78,7 +83,17 @@ export default function AuditLogPage() {
   const [search, setSearch] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(AUDIT_LOG_DEFAULT_PAGE_SIZE);
   const [isExporting, setIsExporting] = useState(false);
+
+  // Any filter (or page size) change re-queries page 1 — a stale page 3 for
+  // an old filter set / page size would otherwise silently show "no
+  // results" or the wrong rows.
+  const resetToFirstPage = <T,>(setter: (value: T) => void) => (value: T) => {
+    setter(value);
+    setPage(1);
+  };
 
   const filters = {
     action,
@@ -86,10 +101,14 @@ export default function AuditLogPage() {
     search,
     fromDate: fromDate || undefined,
     toDate: toDate || undefined,
+    page,
+    pageSize,
   };
   const auditQ = useGetAuditLogQuery(filters);
 
-  const rows = auditQ.data ?? [];
+  const rows = auditQ.data?.rows ?? [];
+  const totalPages = auditQ.data?.totalPages ?? 1;
+  const total = auditQ.data?.total ?? 0;
 
   const hasActiveFilters =
     search || action !== 'all' || actorKind !== 'all' || fromDate || toDate;
@@ -137,7 +156,7 @@ export default function AuditLogPage() {
           <FilterBar
             search={{
               value: search,
-              onChange: setSearch,
+              onChange: resetToFirstPage(setSearch),
               placeholder: 'Search action, entity, actor…',
               width: 'w-[260px]',
             }}
@@ -145,7 +164,7 @@ export default function AuditLogPage() {
               <>
                 <Select
                   value={action}
-                  onValueChange={(v) => setAction(v as AuditActionCode | 'all')}
+                  onValueChange={resetToFirstPage((v: string) => setAction(v as AuditActionCode | 'all'))}
                 >
                   <SelectTrigger className="w-[200px]">
                     <SelectValue />
@@ -161,7 +180,7 @@ export default function AuditLogPage() {
 
                 <Select
                   value={actorKind}
-                  onValueChange={(v) => setActorKind(v as AuditActorKind | 'all')}
+                  onValueChange={resetToFirstPage((v: string) => setActorKind(v as AuditActorKind | 'all'))}
                 >
                   <SelectTrigger className="w-[140px]">
                     <SelectValue />
@@ -179,7 +198,7 @@ export default function AuditLogPage() {
                   <Input
                     type="date"
                     value={fromDate}
-                    onChange={(e) => setFromDate(e.target.value)}
+                    onChange={(e) => resetToFirstPage(setFromDate)(e.target.value)}
                     className="h-9 w-[150px]"
                     aria-label="From date"
                   />
@@ -187,7 +206,7 @@ export default function AuditLogPage() {
                   <Input
                     type="date"
                     value={toDate}
-                    onChange={(e) => setToDate(e.target.value)}
+                    onChange={(e) => resetToFirstPage(setToDate)(e.target.value)}
                     className="h-9 w-[150px]"
                     aria-label="To date"
                   />
@@ -203,6 +222,7 @@ export default function AuditLogPage() {
                       setActorKind('all');
                       setFromDate('');
                       setToDate('');
+                      setPage(1);
                     }}
                   >
                     Clear
@@ -245,6 +265,50 @@ export default function AuditLogPage() {
             </ul>
           )}
         </CardContent>
+        {!auditQ.isLoading && !auditQ.isError && rows.length > 0 ? (
+          <div className="flex items-center justify-between border-t px-4 py-2 text-xs text-muted-foreground">
+            <div className="flex items-center gap-2">
+              <span>
+                Page {page} of {totalPages} · {total.toLocaleString('en-US')} total
+              </span>
+              <Select
+                value={String(pageSize)}
+                onValueChange={resetToFirstPage((v: string) => setPageSize(Number(v)))}
+              >
+                <SelectTrigger className="h-7 w-[110px] text-xs" aria-label="Rows per page">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {AUDIT_LOG_PAGE_SIZE_OPTIONS.map((size) => (
+                    <SelectItem key={size} value={String(size)}>
+                      {size} / page
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="flex items-center gap-1">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page <= 1}
+              >
+                <ChevronLeft className="h-4 w-4" />
+                Prev
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={page >= totalPages}
+              >
+                Next
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </div>
+          </div>
+        ) : null}
       </Card>
     </>
   );
