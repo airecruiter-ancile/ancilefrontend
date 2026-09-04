@@ -275,13 +275,13 @@ export default function AuditLogPage() {
                 value={String(pageSize)}
                 onValueChange={resetToFirstPage((v: string) => setPageSize(Number(v)))}
               >
-                <SelectTrigger className="h-7 w-[110px] text-xs" aria-label="Rows per page">
+                <SelectTrigger className="h-7 w-[70px] text-xs" aria-label="Rows per page">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   {AUDIT_LOG_PAGE_SIZE_OPTIONS.map((size) => (
                     <SelectItem key={size} value={String(size)}>
-                      {size} / page
+                      {size}
                     </SelectItem>
                   ))}
                 </SelectContent>
