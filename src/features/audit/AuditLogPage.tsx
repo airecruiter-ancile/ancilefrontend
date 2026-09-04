@@ -266,7 +266,7 @@ export default function AuditLogPage() {
                 <TableHead>Action</TableHead>
                 <TableHead>Summary</TableHead>
                 <TableHead>Changes</TableHead>
-                <TableHead>Occurred</TableHead>
+                <TableHead>Updated At</TableHead>
               </TableRow>
             }
             isLoading={auditQ.isLoading}
