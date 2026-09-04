@@ -399,7 +399,7 @@ function AuditTableRow({ entry }: { entry: AuditLogEntry }) {
       <ChangesCell entry={entry} />
       <TableCell className="whitespace-nowrap text-muted-foreground">
         <div className="text-[13px]">{formatDate(entry.occurredAt, 'dd MMM yyyy')}</div>
-        <div className="text-[11px]">{formatDate(entry.occurredAt, 'HH:mm')}</div>
+        <div className="text-[11px]">{formatDate(entry.occurredAt, 'hh:mm a')}</div>
       </TableCell>
     </TableRow>
   );
