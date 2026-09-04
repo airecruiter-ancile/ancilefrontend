@@ -18,7 +18,6 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { TableCell, TableHead, TableRow } from '@/components/ui/table';
-import { AuditDetailsDialog } from '@/features/audit/AuditDetailsDialog';
 import {
   AUDIT_LOG_DEFAULT_PAGE_SIZE,
   AUDIT_LOG_PAGE_SIZE_OPTIONS,
@@ -110,7 +109,6 @@ export default function AuditLogPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(AUDIT_LOG_DEFAULT_PAGE_SIZE);
   const [isExporting, setIsExporting] = useState(false);
-  const [detailsTarget, setDetailsTarget] = useState<AuditLogEntry | null>(null);
 
   // Any filter (or page size) change re-queries page 1 — a stale page 3 for
   // an old filter set / page size would otherwise silently show "no
@@ -267,9 +265,10 @@ export default function AuditLogPage() {
                 <TableHead>User</TableHead>
                 <TableHead>Entity Id</TableHead>
                 <TableHead>Action</TableHead>
-                <TableHead>Type</TableHead>
+                <TableHead>Summary</TableHead>
+                <TableHead>Before</TableHead>
+                <TableHead>After</TableHead>
                 <TableHead>Occurred</TableHead>
-                <TableHead className="text-right">Details</TableHead>
               </TableRow>
             }
             isLoading={auditQ.isLoading}
@@ -277,9 +276,11 @@ export default function AuditLogPage() {
             errorState={<TableError entity="audit log" onRetry={() => auditQ.refetch()} />}
             isEmpty={rows.length === 0}
             emptyState={<TableEmpty entity="audit log entries" filtered={Boolean(hasActiveFilters)} />}
+            wrapperClassName="h-full"
+            hideScrollbar={false}
           >
             {rows.map((entry) => (
-              <AuditTableRow key={entry.id} entry={entry} onViewDetails={setDetailsTarget} />
+              <AuditTableRow key={entry.id} entry={entry} />
             ))}
           </DataTable>
         </CardContent>
@@ -328,25 +329,38 @@ export default function AuditLogPage() {
           </div>
         ) : null}
       </Card>
-
-      <AuditDetailsDialog
-        entry={detailsTarget}
-        open={detailsTarget !== null}
-        onOpenChange={(open) => {
-          if (!open) setDetailsTarget(null);
-        }}
-      />
     </>
   );
 }
 
-function AuditTableRow({
-  entry,
-  onViewDetails,
-}: {
-  entry: AuditLogEntry;
-  onViewDetails: (entry: AuditLogEntry) => void;
-}) {
+// entry.before/after are already-JSON.stringify'd strings (see
+// features/audit/api.ts's toFrontendEntry) — re-parse + re-indent just for
+// display. Falls back to the raw string if it's ever not valid JSON.
+function prettyJson(value: string | undefined): string | null {
+  if (value === undefined) return null;
+  try {
+    return JSON.stringify(JSON.parse(value), null, 2);
+  } catch {
+    return value;
+  }
+}
+
+function DiffCell({ value }: { value: string | undefined }) {
+  const pretty = prettyJson(value);
+  if (pretty === null) return <TableCell className="text-muted-foreground">—</TableCell>;
+  return (
+    <TableCell>
+      <pre
+        className="max-w-[280px] whitespace-pre-wrap break-words rounded bg-muted p-1.5 text-[11px] text-muted-foreground"
+        title={pretty}
+      >
+        {pretty}
+      </pre>
+    </TableCell>
+  );
+}
+
+function AuditTableRow({ entry }: { entry: AuditLogEntry }) {
   const ActorIcon = ACTOR_ICON[entry.actorKind];
   return (
     <TableRow>
@@ -372,16 +386,18 @@ function AuditTableRow({
         <span className={`text-[13px] font-medium ${actionColorClass(entry.action)}`}>
           {entry.action}
         </span>
+        <div className="text-[11px] text-muted-foreground">{entry.entity}</div>
       </TableCell>
-      <TableCell className="text-muted-foreground">{entry.entity}</TableCell>
+      <TableCell className="max-w-[220px]">
+        <div className="truncate text-[13px]" title={entry.summary}>
+          {entry.summary}
+        </div>
+      </TableCell>
+      <DiffCell value={entry.before} />
+      <DiffCell value={entry.after} />
       <TableCell className="whitespace-nowrap text-muted-foreground">
         <div className="text-[13px]">{formatDate(entry.occurredAt, 'dd MMM yyyy')}</div>
         <div className="text-[11px]">{formatDate(entry.occurredAt, 'HH:mm')}</div>
-      </TableCell>
-      <TableCell className="text-right">
-        <Button variant="link" size="sm" className="h-auto p-0" onClick={() => onViewDetails(entry)}>
-          View detail
-        </Button>
       </TableCell>
     </TableRow>
   );
