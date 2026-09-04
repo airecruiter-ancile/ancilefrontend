@@ -70,7 +70,10 @@ function toFrontendEntry(e: BackendAuditLogEntry): AuditLogEntry {
 }
 
 function toQueryParams(filters: AuditLogFilters | void): Record<string, string> {
-  const params: Record<string, string> = { limit: '200' };
+  // Backend's PaginationQueryDto caps limit at 100 (@Max(100)) — this page
+  // has no pager UI yet (audit-log.spec.md's Explicitly Out of Scope), so it
+  // just requests the largest page the backend will accept.
+  const params: Record<string, string> = { limit: '100' };
   if (!filters) return params;
   if (filters.action && filters.action !== 'all') params.action = filters.action;
   if (filters.actorKind && filters.actorKind !== 'all') params.actorKind = filters.actorKind;
