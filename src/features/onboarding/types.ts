@@ -5,42 +5,35 @@
  * Persistence for resumable onboarding (BRD-001) is a Phase 2 backend concern.
  */
 
-export type IndustryOption =
-  | 'Technology'
-  | 'Healthcare'
-  | 'Financial Services'
-  | 'Retail'
-  | 'Manufacturing'
-  | 'Services'
-  | 'Other';
-
-export type CompanySizeOption =
-  | '1-50'
-  | '51-200'
-  | '201-500'
-  | '501-2000'
-  | '2000+';
-
+/**
+ * `companyMode` decides whether `name` was typed fresh ("new") or copied
+ * from a picked `companyId`'s own companyName ("existing") — see
+ * `CompanyStep.tsx`. Either way `name` always carries the resolved company
+ * name, so every downstream consumer (Customer.name, duplicate-name check,
+ * customerCode generation) stays unaware of which mode produced it.
+ */
 export interface CompanySection {
+  companyMode: 'existing' | 'new';
+  companyId?: number;
   name: string;
-  registrationNumber?: string;
+  clientName?: string;
   contactName: string;
-  jobTitle?: string;
   contactEmail: string;
   contactPhone?: string;
-  address: string;
-  industry: IndustryOption;
-  companySize: CompanySizeOption;
 }
 
-export interface ProductsSection {
-  productIds: string[];
-  backendProductIds: string[];
-}
-
-export interface PlanSection {
+/**
+ * Package selection replaces the old separate "select products, then find a
+ * matching package" flow — an admin now picks a package directly (each one
+ * bundles a fixed set of products, shown alongside its own pricing), so
+ * productIds/backendProductIds are derived from the chosen package's own
+ * product bundle rather than captured as an independent step.
+ */
+export interface PackageSection {
   planId: string;
   planType: 'weekly' | 'monthly' | 'annual';
+  productIds: string[];
+  backendProductIds: string[];
   notes?: string;
 }
 
@@ -93,24 +86,26 @@ export interface UserInvite {
 
 export interface OnboardingDraft {
   company?: CompanySection;
-  products?: ProductsSection;
-  plan?: PlanSection;
+  package?: PackageSection;
   billing?: BillingSection;
   payment?: PaymentSection;
   productForm?: ProductFormSection;
   users?: UserInvite[];
 }
 
-/** The eight explicit steps, ordered. */
+/**
+ * The five explicit steps, ordered. Users + Activate are no longer separate
+ * steps — the primary contact captured in Company is already seeded into
+ * `draft.users`, so submitting Forms activates the customer immediately
+ * (see OnboardingWizardPage's 'productForm' case). Additional users are
+ * added afterwards from the client's detail page, not during onboarding.
+ */
 export const WIZARD_STEPS = [
   { key: 'company', label: 'Company' },
-  { key: 'products', label: 'Products' },
-  { key: 'plan', label: 'Plan' },
+  { key: 'package', label: 'Package' },
   { key: 'billing', label: 'Billing' },
   { key: 'payment', label: 'Payment' },
   { key: 'productForm', label: 'Forms' },
-  { key: 'users', label: 'Users' },
-  { key: 'review', label: 'Activate' },
 ] as const;
 
 export type WizardStepKey = (typeof WIZARD_STEPS)[number]['key'];

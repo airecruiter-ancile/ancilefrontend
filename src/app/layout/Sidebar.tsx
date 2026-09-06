@@ -2,7 +2,7 @@ import {
   Bell,
   Building2,
   ClipboardCheck,
-  ClipboardList,
+  Contact,
   CreditCard,
   DollarSign,
   FileStack,
@@ -61,15 +61,10 @@ const navGroups: NavGroup[] = [
   {
     heading: 'Clients',
     items: [
-      { to: '/clients', label: 'Customers', icon: Building2, permission: 'customer:view' },
-      {
-        to: '/registrations',
-        label: 'Registration Requests',
-        icon: ClipboardList,
-        permission: 'customer:view',
-      },
-      { to: '/onboarding', label: 'Onboard Client', icon: ClipboardCheck, permission: 'customer:add' },
+      { to: '/clients', label: 'Companies', icon: Building2, permission: 'customer:view' },
+      { to: '/client-contacts', label: 'Clients', icon: Contact, permission: 'customer:view' },
       { to: '/client-users', label: 'Client Users', icon: Users, permission: 'users:view' },
+      { to: '/onboarding', label: 'Onboarding Request', icon: ClipboardCheck, permission: 'customer:add' },
     ],
   },
   {

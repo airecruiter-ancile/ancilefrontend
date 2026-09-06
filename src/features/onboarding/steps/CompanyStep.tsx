@@ -12,11 +12,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
+import { useGetCompaniesDropdownQuery } from '@/features/clients/directoryApi';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
-
-import { ADDRESS_MAX_LENGTH } from '@/lib/validation';
+import { cn } from '@/lib/utils';
 
 import { companySchema, type CompanyFormInput } from '../schemas';
 import type { CompanySection } from '../types';
@@ -28,58 +27,47 @@ interface CompanyStepProps {
   onSubmit: (values: CompanyFormInput) => Promise<void>;
 }
 
-const INDUSTRIES: CompanyFormInput['industry'][] = [
-  'Technology',
-  'Healthcare',
-  'Financial Services',
-  'Retail',
-  'Manufacturing',
-  'Services',
-  'Other',
-];
-
-const SIZES: CompanyFormInput['companySize'][] = [
-  '1-50',
-  '51-200',
-  '201-500',
-  '501-2000',
-  '2000+',
-];
-
 /**
  * The backend's CreateCustomerDto field names don't all match this form's —
  * `primaryEmail`/`primaryContactName`/`phone` vs `contactEmail`/`contactName`/
  * `contactPhone` — so a server-reported field name has to be translated
  * before it can be used with `setError`, or the highlight silently lands on
- * nothing.
+ * nothing. `companyName` is CompanyService's own duplicate-name conflict
+ * field (thrown when "new company" collides with an existing one) — it maps
+ * to `name`, the only visible input in "new" mode.
  */
 const BACKEND_TO_FORM_FIELD: Record<string, keyof CompanyFormInput> = {
   name: 'name',
-  registrationNumber: 'registrationNumber',
+  clientName: 'clientName',
   primaryContactName: 'contactName',
-  jobTitle: 'jobTitle',
   primaryEmail: 'contactEmail',
   phone: 'contactPhone',
-  address: 'address',
-  industry: 'industry',
-  companySize: 'companySize',
+  companyId: 'companyId',
+  newCompanyName: 'name',
+  companyName: 'name',
 };
 
 export function CompanyStep({ initial, isSubmitting = false, onSubmit }: CompanyStepProps) {
   const dispatch = useAppDispatch();
+  const { data: companies = [], isLoading: companiesLoading } = useGetCompaniesDropdownQuery();
+
   const form = useForm<CompanyFormInput>({
     resolver: zodResolver(companySchema),
     mode: 'onChange',
     defaultValues: initial ?? {
+      // No mode pre-selected — the admin must explicitly choose Existing or
+      // New before the company field becomes usable. Cast is needed because
+      // the field itself is typed as a required enum; leaving it unset here
+      // is what drives "neither chip selected, field disabled" on first
+      // render, and the schema already fails validation (Next stays
+      // disabled) until a real choice is made.
+      companyMode: undefined as unknown as CompanyFormInput['companyMode'],
+      companyId: undefined,
       name: '',
-      registrationNumber: '',
+      clientName: '',
       contactName: '',
-      jobTitle: '',
       contactEmail: '',
       contactPhone: '',
-      address: '',
-      industry: 'Technology',
-      companySize: '51-200',
     },
   });
 
@@ -87,17 +75,15 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit }: Company
     register,
     handleSubmit,
     control,
+    setValue,
     setError,
     formState: { errors },
   } = form;
 
-  const isFormValid = useIsFormValid(control, companySchema);
+  const companyMode = useWatch({ control, name: 'companyMode' });
+  const hasChosenMode = companyMode === 'existing' || companyMode === 'new';
 
-  // Live remaining-character count for the address field — decrements on
-  // every keystroke, independent of the "onChange" validation-error timing
-  // above (this is a hint, not an error, so it should always be current).
-  const addressValue = useWatch({ control, name: 'address' }) ?? '';
-  const addressRemaining = ADDRESS_MAX_LENGTH - addressValue.length;
+  const isFormValid = useIsFormValid(control, companySchema);
 
   // Field-level state is preserved automatically — react-hook-form only
   // resets values on an explicit reset() call, and neither the duplicate
@@ -142,35 +128,114 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit }: Company
       <div>
         <h2 className="text-base font-semibold">Company details</h2>
         <p className="text-sm text-muted-foreground">
-          Basic company + primary-contact information. Written to the customer
-          record on activation.
+          Basic company information. Written to the customer record on
+          activation.
+        </p>
+      </div>
+
+      <div className="space-y-4">
+        <div className="space-y-1.5">
+          <Label htmlFor="f-company-mode">Company / Organisation *</Label>
+          <Select
+            value={companyMode ?? undefined}
+            onValueChange={(v) => {
+              const mode = v as CompanyFormInput['companyMode'];
+              // Not validated on selection alone — switching modes shouldn't
+              // flash a "required" error on the field it just revealed
+              // before the admin has had a chance to fill it in. It'll
+              // validate normally once they type, or on Next.
+              setValue('companyMode', mode);
+              setValue('companyId', undefined);
+              setValue('name', '');
+            }}
+            disabled={isSubmitting}
+          >
+            <SelectTrigger id="f-company-mode">
+              <SelectValue placeholder="Select Existing or New Company" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="existing">Existing Company</SelectItem>
+              <SelectItem value="new">New Company</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        {!hasChosenMode ? (
+          <p className="rounded-md border border-dashed border-border bg-muted/30 px-3.5 py-2.5 text-sm text-muted-foreground">
+            Choose "Existing Company" or "New Company" above to continue.
+          </p>
+        ) : companyMode === 'existing' ? (
+          <div className="space-y-1.5">
+            <Label htmlFor="f-company-existing">Select company *</Label>
+            <Controller
+              name="companyId"
+              control={control}
+              render={({ field }) => (
+                <Select
+                  value={field.value !== undefined ? String(field.value) : undefined}
+                  onValueChange={(v) => {
+                    const id = Number(v);
+                    field.onChange(id);
+                    const picked = companies.find((c) => c.companyId === id);
+                    setValue('name', picked?.companyName ?? '', { shouldValidate: true });
+                  }}
+                  disabled={isSubmitting || companiesLoading}
+                >
+                  <SelectTrigger id="f-company-existing" aria-invalid={!!errors.companyId}>
+                    <SelectValue
+                      placeholder={companiesLoading ? 'Loading companies…' : 'Select a company'}
+                    />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {companies.map((c) => (
+                      <SelectItem key={c.companyId} value={String(c.companyId)}>
+                        {c.companyName}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
+            {errors.companyId ? (
+              <p className="text-xs font-medium text-destructive">{errors.companyId.message}</p>
+            ) : null}
+          </div>
+        ) : (
+          <div className="space-y-1.5">
+            <Label htmlFor="f-company-new">Company name *</Label>
+            <Input
+              id="f-company-new"
+              placeholder="Legal company name"
+              disabled={isSubmitting}
+              aria-invalid={!!errors.name}
+              {...register('name')}
+            />
+            {errors.name ? (
+              <p className="text-xs font-medium text-destructive">{errors.name.message}</p>
+            ) : null}
+          </div>
+        )}
+
+        <FieldRow label="Client" error={errors.clientName?.message}>
+          <Input
+            placeholder="Client name"
+            disabled={isSubmitting}
+            aria-invalid={!!errors.clientName}
+            {...register('clientName')}
+          />
+        </FieldRow>
+      </div>
+
+      <div>
+        <h2 className="text-base font-semibold">Primary User Details</h2>
+        <p className="text-sm text-muted-foreground">
+          The main contact for this client — seeded as the primary client
+          user on activation.
         </p>
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <FieldRow label="Company / Organisation *" error={errors.name?.message}>
-          <Input
-            placeholder="Legal company name"
-            disabled={isSubmitting}
-            aria-invalid={!!errors.name}
-            {...register('name')}
-          />
-        </FieldRow>
-        <FieldRow
-          label="Registration number"
-          error={errors.registrationNumber?.message}
-        >
-          <Input
-            placeholder="Company registration number"
-            disabled={isSubmitting}
-            aria-invalid={!!errors.registrationNumber}
-            {...register('registrationNumber')}
-          />
-        </FieldRow>
-        <FieldRow
-          label="Primary contact name *"
-          error={errors.contactName?.message}
-        >
+        <FieldRow label="User Name *" error={errors.contactName?.message}>
           <Input
             placeholder="Full name"
             disabled={isSubmitting}
@@ -178,15 +243,7 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit }: Company
             {...register('contactName')}
           />
         </FieldRow>
-        <FieldRow label="Job title" error={errors.jobTitle?.message}>
-          <Input
-            placeholder="e.g. HR Director"
-            disabled={isSubmitting}
-            aria-invalid={!!errors.jobTitle}
-            {...register('jobTitle')}
-          />
-        </FieldRow>
-        <FieldRow label="Primary email *" error={errors.contactEmail?.message}>
+        <FieldRow label="User Email *" error={errors.contactEmail?.message}>
           <Input
             type="email"
             placeholder="name@company.com"
@@ -195,7 +252,7 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit }: Company
             {...register('contactEmail')}
           />
         </FieldRow>
-        <FieldRow label="Phone" error={errors.contactPhone?.message}>
+        <FieldRow className="md:col-span-2" label="User Phone Number" error={errors.contactPhone?.message}>
           <Input
             type="tel"
             placeholder="+1 (555) 000-0000"
@@ -204,66 +261,9 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit }: Company
             {...register('contactPhone')}
           />
         </FieldRow>
-        <div className="md:col-span-2">
-          <FieldRow
-            label="Company address *"
-            error={errors.address?.message}
-            hint={`${addressRemaining} characters left`}
-            hintClassName={addressRemaining <= 10 ? 'text-destructive' : 'text-muted-foreground'}
-          >
-            <Textarea
-              rows={3}
-              maxLength={ADDRESS_MAX_LENGTH}
-              placeholder="Street, City, State, ZIP, Country"
-              disabled={isSubmitting}
-              aria-invalid={!!errors.address}
-              {...register('address')}
-            />
-          </FieldRow>
-        </div>
-        <FieldRow label="Industry" error={errors.industry?.message}>
-          <Controller
-            name="industry"
-            control={control}
-            render={({ field }) => (
-              <Select value={field.value} onValueChange={field.onChange} disabled={isSubmitting}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {INDUSTRIES.map((v) => (
-                    <SelectItem key={v} value={v}>
-                      {v}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          />
-        </FieldRow>
-        <FieldRow label="Company size" error={errors.companySize?.message}>
-          <Controller
-            name="companySize"
-            control={control}
-            render={({ field }) => (
-              <Select value={field.value} onValueChange={field.onChange} disabled={isSubmitting}>
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {SIZES.map((v) => (
-                    <SelectItem key={v} value={v}>
-                      {v}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            )}
-          />
-        </FieldRow>
       </div>
 
-      <div className="flex justify-end">
+      <div className="flex justify-end border-t border-border pt-5">
         <Button type="submit" disabled={isSubmitting || !isFormValid}>
           {isSubmitting ? 'Creating…' : 'Next'}
         </Button>
@@ -277,17 +277,19 @@ function FieldRow({
   error,
   hint,
   hintClassName,
+  className,
   children,
 }: {
   label: string;
   error?: string;
   hint?: string;
   hintClassName?: string;
+  className?: string;
   children: React.ReactNode;
 }) {
   const id = `f-${label.replace(/[^a-z0-9]/gi, '').toLowerCase()}`;
   return (
-    <div className="space-y-1.5">
+    <div className={cn('space-y-1.5', className)}>
       <div className="flex items-center justify-between">
         <Label htmlFor={id}>{label}</Label>
         {hint ? <span className={`text-xs ${hintClassName ?? 'text-muted-foreground'}`}>{hint}</span> : null}

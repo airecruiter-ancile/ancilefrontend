@@ -372,7 +372,7 @@ export default function ClientDetailPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Plan</TableHead>
+                    <TableHead>Subscription ID</TableHead>
                     <TableHead>Product</TableHead>
                     <TableHead>Cycle</TableHead>
                     <TableHead className="text-right">Price</TableHead>
@@ -392,7 +392,7 @@ export default function ClientDetailPage() {
                   ) : (
                     subscriptions.map((sub) => (
                       <TableRow key={sub.id}>
-                        <TableCell className="font-semibold">{sub.planName}</TableCell>
+                        <TableCell className="font-mono text-xs font-semibold">{`SUB-${sub.subscriptionId}`}</TableCell>
                         <TableCell>{sub.productOrPackage}</TableCell>
                         <TableCell className="capitalize">{sub.billingCycle}</TableCell>
                         <TableCell className="text-right tabular-nums">{formatCurrency(sub.amount)}/mo</TableCell>
@@ -481,7 +481,7 @@ export default function ClientDetailPage() {
                         <TableCell>
                           {user.activatedAt ? formatDate(user.activatedAt) : '—'}
                         </TableCell>
-                        <TableCell>{user.createdBy}</TableCell>
+                        <TableCell>{user.createdByName ?? '—'}</TableCell>
                         <TableCell>
                           <div className="flex items-center gap-1.5 justify-end">
                             {user.status === 'invited' && (

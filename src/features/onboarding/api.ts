@@ -4,15 +4,12 @@ import type { SavedPaymentMethod } from './types';
 // ---- Arg types for each onboarding step ------------------------------------
 
 export interface CreateCustomerArgs {
-  name: string;
   primaryContactName: string;
   primaryEmail: string;
-  registrationNumber?: string;
-  jobTitle?: string;
+  clientName?: string;
   phone?: string;
-  address?: string;
-  industry?: string;
-  companySize?: string;
+  companyId?: number;
+  newCompanyName?: string;
 }
 
 export interface SubmitPlanArgs {

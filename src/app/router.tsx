@@ -17,6 +17,7 @@ import { RequirePermission } from '@/features/auth/RequirePermission';
 
 const DashboardPage = lazy(() => import('@/features/dashboard/DashboardPage'));
 const ClientsListPage = lazy(() => import('@/features/clients/ClientsListPage'));
+const ClientsPage = lazy(() => import('@/features/clients/ClientsPage'));
 const ClientDetailPage = lazy(() => import('@/features/clients/ClientDetailPage'));
 const SubscriptionsListPage = lazy(
   () => import('@/features/subscriptions/SubscriptionsListPage'),
@@ -38,9 +39,6 @@ const PlansPage = lazy(() => import('@/features/plans/PlansPage'));
 const SettingsPage = lazy(() => import('@/features/settings/SettingsPage'));
 const StaffPage = lazy(() => import('@/features/staff/StaffPage'));
 const RolesPage = lazy(() => import('@/features/roles/RolesPage'));
-const RegistrationsPage = lazy(
-  () => import('@/features/registrations/RegistrationsPage'),
-);
 const FormBuilderPage = lazy(
   () => import('@/features/formBuilder/FormBuilderPage'),
 );
@@ -96,6 +94,14 @@ export const router = createBrowserRouter([
         element: (
           <RequirePermission permission="customer:view">
             <ClientsListPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        path: 'client-contacts',
+        element: (
+          <RequirePermission permission="customer:view">
+            <ClientsPage />
           </RequirePermission>
         ),
       },
@@ -168,14 +174,6 @@ export const router = createBrowserRouter([
         element: (
           <RequirePermission permission="audit-log:view">
             <AuditLogPage />
-          </RequirePermission>
-        ),
-      },
-      {
-        path: 'registrations',
-        element: (
-          <RequirePermission permission="customer:view">
-            <RegistrationsPage />
           </RequirePermission>
         ),
       },

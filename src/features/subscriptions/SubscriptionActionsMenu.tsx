@@ -1,6 +1,6 @@
 import { MoreHorizontal, PauseCircle, PlayCircle, XCircle } from 'lucide-react';
 
-import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { useAppDispatch } from '@/app/hooks';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -10,7 +10,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { selectSession } from '@/features/auth/authSlice';
 import { useResumeSubscriptionMutation } from '@/features/subscriptions/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import type { Subscription } from '@/types/domain';
@@ -32,7 +31,6 @@ export function SubscriptionActionsMenu({
   onCancelRequested,
 }: SubscriptionActionsMenuProps) {
   const dispatch = useAppDispatch();
-  const session = useAppSelector(selectSession);
   const [resumeSubscription, { isLoading: resuming }] =
     useResumeSubscriptionMutation();
 
@@ -45,10 +43,7 @@ export function SubscriptionActionsMenu({
 
   const handleResume = async () => {
     try {
-      await resumeSubscription({
-        id: subscription.id,
-        actor: session?.displayName ?? 'Unknown user',
-      }).unwrap();
+      await resumeSubscription({ id: subscription.id }).unwrap();
       dispatch(
         toastPushed({
           variant: 'success',

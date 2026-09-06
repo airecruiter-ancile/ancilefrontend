@@ -1,16 +1,13 @@
-import { baseApi, withLatency } from '@/lib/api/baseApi';
-import {
-  clientUsers,
-  mutateClientUser,
-  pushActivity,
-} from '@/lib/api/mockDb';
+import { baseApi } from '@/lib/api/baseApi';
 import type { ClientUser, ClientUserStatus } from '@/types/domain';
 
 /**
- * Funnel users across all customers (BRD §13). Read model = filtered list;
- * writes = resend invite (bump `invitedAt`) or deactivate. Real invitation
- * dispatch happens on the backend in Phase 2 — Phase 1 just moves state and
- * fires an activity entry.
+ * Client Users page (BRD §13) — every ClientUser across every customer.
+ * Real backend endpoints (`ancilebackend`'s ClientUsersController):
+ * list/resend-invite/deactivate/reactivate all mutate real rows. Actual
+ * Funnel invitation email dispatch is still Phase 1 scope-deferred
+ * (BRD-013) — these calls re-stamp timestamps/status honestly without
+ * pretending an email went out.
  */
 
 export interface ClientUserFilters {
@@ -19,37 +16,62 @@ export interface ClientUserFilters {
   search?: string;
 }
 
-interface ResendInviteArgs {
+interface ActionArgs {
   id: string;
-  actor: string;
 }
 
-interface DeactivateUserArgs {
+// --- Backend response shape ---------------------------------------------
+
+interface BackendClientUserListItem {
   id: string;
-  actor: string;
+  clientUserId: number;
+  clientId: string;
+  clientName: string;
+  companyName: string;
+  name: string;
+  email: string;
+  status: 'INVITED' | 'ACTIVE' | 'INACTIVE';
+  isPrimary: boolean;
+  invitedAt: string | null;
+  activatedAt: string | null;
+  createdBy: string;
+  createdByName: string | null;
+  createdAt: string;
+}
+
+function toFrontendClientUser(u: BackendClientUserListItem): ClientUser {
+  return {
+    id: u.id,
+    fullName: u.name,
+    email: u.email,
+    clientId: u.clientId,
+    clientName: u.clientName,
+    companyName: u.companyName,
+    status: u.status.toLowerCase() as ClientUserStatus,
+    invitedAt: u.invitedAt ?? u.createdAt,
+    activatedAt: u.activatedAt ?? undefined,
+    createdBy: u.createdBy,
+    createdByName: u.createdByName,
+    isPrimary: u.isPrimary,
+    // No real Funnel integration data exists yet (BRD-014 is push-only,
+    // status-derived) — 'pending' is a display placeholder, not a claim
+    // about real Funnel state.
+    funnelAccess: 'pending',
+  };
 }
 
 const clientUsersApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     getClientUsers: build.query<ClientUser[], ClientUserFilters | void>({
-      queryFn: (filters) => {
-        const status = filters?.status;
-        const clientId = filters?.clientId;
-        const search = filters?.search?.trim().toLowerCase() ?? '';
-        const rows = clientUsers.filter((u) => {
-          if (status && status !== 'all' && u.status !== status) return false;
-          if (clientId && u.clientId !== clientId) return false;
-          if (search) {
-            return (
-              u.fullName.toLowerCase().includes(search) ||
-              u.email.toLowerCase().includes(search) ||
-              u.clientName.toLowerCase().includes(search)
-            );
-          }
-          return true;
-        });
-        return withLatency([...rows]);
-      },
+      query: (filters) => ({
+        url: 'client-users',
+        params: {
+          ...(filters?.status && filters.status !== 'all' && { status: filters.status.toUpperCase() }),
+          ...(filters?.clientId && { clientId: filters.clientId }),
+          ...(filters?.search && { search: filters.search }),
+        },
+      }),
+      transformResponse: (raw: BackendClientUserListItem[]) => raw.map(toFrontendClientUser),
       providesTags: (result) =>
         result
           ? [
@@ -59,95 +81,27 @@ const clientUsersApi = baseApi.injectEndpoints({
           : [{ type: 'ClientUser' as const, id: 'LIST' }],
     }),
 
-    resendClientUserInvite: build.mutation<ClientUser, ResendInviteArgs>({
-      queryFn: ({ id, actor }) => {
-        const updated = mutateClientUser(id, (u) => ({
-          ...u,
-          invitedAt: new Date().toISOString(),
-          status: u.status === 'inactive' ? 'invited' : u.status,
-        }));
-        if (!updated) {
-          return Promise.resolve({
-            error: { status: 404, data: { message: `User ${id} not found` } },
-          });
-        }
-        pushActivity({
-          id: crypto.randomUUID(),
-          timestamp: updated.invitedAt,
-          actor,
-          kind: 'client.user.invited',
-          targetClientId: updated.clientId,
-          targetClientName: updated.clientName,
-          note: `Resent invitation to ${updated.email}`,
-        });
-        return withLatency(updated);
-      },
-      invalidatesTags: (_r, _e, arg) => [
-        { type: 'ClientUser', id: arg.id },
+    resendClientUserInvite: build.mutation<{ id: string }, ActionArgs>({
+      query: ({ id }) => ({ url: `client-users/${id}/resend-invite`, method: 'PATCH' }),
+      invalidatesTags: (_r, _e, { id }) => [
+        { type: 'ClientUser', id },
         { type: 'ClientUser', id: 'LIST' },
-        { type: 'Activity', id: 'LIST' },
       ],
     }),
 
-    deactivateClientUser: build.mutation<ClientUser, DeactivateUserArgs>({
-      queryFn: ({ id, actor }) => {
-        const updated = mutateClientUser(id, (u) => ({
-          ...u,
-          status: 'inactive',
-          funnelAccess: 'none',
-        }));
-        if (!updated) {
-          return Promise.resolve({
-            error: { status: 404, data: { message: `User ${id} not found` } },
-          });
-        }
-        pushActivity({
-          id: crypto.randomUUID(),
-          timestamp: new Date().toISOString(),
-          actor,
-          kind: 'client.user.deactivated',
-          targetClientId: updated.clientId,
-          targetClientName: updated.clientName,
-          note: `Deactivated ${updated.email}`,
-        });
-        return withLatency(updated);
-      },
-      invalidatesTags: (_r, _e, arg) => [
-        { type: 'ClientUser', id: arg.id },
+    deactivateClientUser: build.mutation<{ id: string }, ActionArgs>({
+      query: ({ id }) => ({ url: `client-users/${id}/deactivate`, method: 'PATCH' }),
+      invalidatesTags: (_r, _e, { id }) => [
+        { type: 'ClientUser', id },
         { type: 'ClientUser', id: 'LIST' },
-        { type: 'Activity', id: 'LIST' },
       ],
     }),
 
-    reactivateClientUser: build.mutation<ClientUser, ResendInviteArgs>({
-      queryFn: ({ id, actor }) => {
-        const updated = mutateClientUser(id, (u) => ({
-          ...u,
-          status: 'invited',
-          funnelAccess: 'pending',
-          invitedAt: new Date().toISOString(),
-          activatedAt: undefined,
-        }));
-        if (!updated) {
-          return Promise.resolve({
-            error: { status: 404, data: { message: `User ${id} not found` } },
-          });
-        }
-        pushActivity({
-          id: crypto.randomUUID(),
-          timestamp: new Date().toISOString(),
-          actor,
-          kind: 'client.user.invited',
-          targetClientId: updated.clientId,
-          targetClientName: updated.clientName,
-          note: `Reactivated ${updated.email} — invitation resent`,
-        });
-        return withLatency(updated);
-      },
-      invalidatesTags: (_r, _e, arg) => [
-        { type: 'ClientUser', id: arg.id },
+    reactivateClientUser: build.mutation<{ id: string }, ActionArgs>({
+      query: ({ id }) => ({ url: `client-users/${id}/reactivate`, method: 'PATCH' }),
+      invalidatesTags: (_r, _e, { id }) => [
+        { type: 'ClientUser', id },
         { type: 'ClientUser', id: 'LIST' },
-        { type: 'Activity', id: 'LIST' },
       ],
     }),
   }),

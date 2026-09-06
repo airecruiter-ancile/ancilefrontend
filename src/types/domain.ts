@@ -61,6 +61,8 @@ export interface Client {
   usagePct: number;
   nextBillingDate: string | null;
   createdAt: string;
+  /** Resolved server-side from the raw creating-staff-user id — null when unresolvable. Never render a raw uuid in the UI. */
+  createdByName: string | null;
   companyLegalName?: string;
   registrationNo?: string;
   companySize?: CompanySize;
@@ -136,6 +138,31 @@ export interface Plan {
 
 export type PackageStatus = 'active' | 'inactive' | 'archived';
 
+// ------------------------------------------------------------ Company / Client directory
+// Separate from Client/ClientUser above (which model the Customer/onboarding
+// domain) — a lightweight company/client directory backed by
+// /api/v1/companies and /api/v1/clients.
+
+export type CompanyStatus = 'active' | 'inactive';
+
+export interface CompanyRow {
+  id: string;
+  companyName: string;
+  status: CompanyStatus;
+  clientCount: number;
+  createdByName: string | null;
+  createdAt: string;
+}
+
+export interface DirectoryClientRow {
+  id: string;
+  clientName: string;
+  companyName: string;
+  userCount: number;
+  createdByName: string | null;
+  createdAt: string;
+}
+
 export interface PackageProduct {
   productId: string;   // backend UUID
   featureIds: string[];
@@ -205,6 +232,8 @@ export interface SubscriptionLifecycleEntry {
 
 export interface Subscription {
   id: string;
+  /** The internal numeric Subscription id (`ancile_subscription.subscription_id`) — distinct from `stripeSubscriptionId`, which is Stripe's own id for the recurring object. */
+  subscriptionId: number;
   clientId: string;
   clientName: string;
   productOrPackage: string;
@@ -331,10 +360,13 @@ export interface ClientUser {
   email: string;
   clientId: string;
   clientName: string;
+  companyName: string;
   status: ClientUserStatus;
   invitedAt: string;
   activatedAt?: string;
   createdBy: string;
+  /** The creating staff member's display name, resolved server-side — null when unresolvable (e.g. a deactivated/deleted staff account). Never render `createdBy` (a raw uuid) directly in the UI; use this instead. */
+  createdByName: string | null;
   funnelAccess: FunnelChannel;
   isPrimary?: boolean;
 }

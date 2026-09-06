@@ -14,7 +14,8 @@ interface BillingStepProps {
   initial?: BillingSection;
   defaultBillingEmail?: string;
   planType?: 'weekly' | 'monthly' | 'annual';
-  onSubmit: (values: BillingFormInput) => void;
+  isSubmitting?: boolean;
+  onSubmit: (values: BillingFormInput) => Promise<void>;
   onBack: () => void;
 }
 
@@ -22,6 +23,7 @@ export function BillingStep({
   initial,
   defaultBillingEmail,
   planType,
+  isSubmitting = false,
   onSubmit,
   onBack,
 }: BillingStepProps) {
@@ -66,6 +68,7 @@ export function BillingStep({
             id="billing-email"
             type="email"
             placeholder="billing@company.com"
+            disabled={isSubmitting}
             {...register('billingEmail')}
           />
           {errors.billingEmail ? (
@@ -77,7 +80,7 @@ export function BillingStep({
 
         <div className="space-y-1.5">
           <Label htmlFor="first-date">First billing date *</Label>
-          <Input id="first-date" type="date" {...register('firstBillingDate')} />
+          <Input id="first-date" type="date" disabled={isSubmitting} {...register('firstBillingDate')} />
           {errors.firstBillingDate ? (
             <p className="text-xs font-medium text-destructive">
               {errors.firstBillingDate.message}
@@ -96,16 +99,19 @@ export function BillingStep({
             id="billing-notes"
             rows={3}
             placeholder="Any special billing instructions"
+            disabled={isSubmitting}
             {...register('notes')}
           />
         </div>
       </div>
 
       <div className="flex justify-between">
-        <Button type="button" variant="outline" onClick={onBack}>
+        <Button type="button" variant="outline" onClick={onBack} disabled={isSubmitting}>
           Back
         </Button>
-        <Button type="submit" disabled={!isFormValid}>Next</Button>
+        <Button type="submit" disabled={isSubmitting || !isFormValid}>
+          {isSubmitting ? 'Saving…' : 'Next'}
+        </Button>
       </div>
     </form>
   );

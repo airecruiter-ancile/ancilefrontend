@@ -141,7 +141,7 @@ export function ProductFormStep({ backendProductIds, onSubmit, onBack }: Product
             </Button>
             <Button type="submit" disabled={isSubmitting || !isFormValid}>
               {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-              Submit forms
+              {isSubmitting ? 'Activating…' : 'Submit & activate'}
             </Button>
           </div>
         </form>

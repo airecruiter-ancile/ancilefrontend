@@ -2,6 +2,7 @@ import { Badge, type BadgeProps } from '@/components/ui/badge';
 import type {
   ClientStatus,
   ClientUserStatus,
+  CompanyStatus,
   FormTemplateStatus,
   InvoiceStatus,
   OnboardingStatus,
@@ -113,13 +114,16 @@ export function RegistrationSourceBadge({ source }: { source: RegistrationSource
 // "Invited" reads as another flavour of pending (waiting on the user, not on
 // BM) so it shares the app-wide pending→warning colour; "expired" matches
 // SUBSCRIPTION_STATUS's expired→muted rather than reading as an active error.
+// "active"/"inactive" use the app-wide green/red pair — same rule as
+// COMPANY_STATUS below — since those two are the ones read as a direct
+// on/off toggle, unlike "invited"/"expired" which are lifecycle states.
 const CLIENT_USER_STATUS: Record<
   ClientUserStatus,
   { label: string; variant: StatusVariant }
 > = {
   active: { label: 'Active', variant: 'success' },
   invited: { label: 'Invited', variant: 'warning' },
-  inactive: { label: 'Inactive', variant: 'muted' },
+  inactive: { label: 'Inactive', variant: 'destructive' },
   expired: { label: 'Expired', variant: 'muted' },
 };
 
@@ -150,6 +154,16 @@ const PACKAGE_STATUS: Record<PackageStatus, { label: string; variant: StatusVari
 
 export function PackageStatusBadge({ status }: { status: PackageStatus }) {
   const { label, variant } = PACKAGE_STATUS[status];
+  return <Badge variant={variant}>{label}</Badge>;
+}
+
+const COMPANY_STATUS: Record<CompanyStatus, { label: string; variant: StatusVariant }> = {
+  active: { label: 'Active', variant: 'success' },
+  inactive: { label: 'Inactive', variant: 'destructive' },
+};
+
+export function CompanyStatusBadge({ status }: { status: CompanyStatus }) {
+  const { label, variant } = COMPANY_STATUS[status];
   return <Badge variant={variant}>{label}</Badge>;
 }
 

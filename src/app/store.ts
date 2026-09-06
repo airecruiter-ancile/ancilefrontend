@@ -21,7 +21,6 @@ import '@/features/audit/api';
 import '@/features/settings/api';
 import '@/features/staff/api';
 import '@/features/roles/api';
-import '@/features/registrations/api';
 import '@/features/formBuilder/api';
 
 export const store = configureStore({

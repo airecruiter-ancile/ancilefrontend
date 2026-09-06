@@ -488,7 +488,7 @@ const productsApi = baseApi.injectEndpoints({
         url: 'packages',
         params: {
           page: 1,
-          limit: 50,
+          limit: 10,
           ...(args.search ? { search: args.search } : {}),
           ...(args.include_inactive ? { include_inactive: true } : {}),
         },

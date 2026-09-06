@@ -87,6 +87,8 @@ export const baseApi = createApi({
     'FormTemplate',
     'Feature',
     'Settings',
+    'Company',
+    'DirectoryClient',
   ],
   endpoints: () => ({}),
 });

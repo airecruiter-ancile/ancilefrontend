@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ProductId } from '@/types/domain';
 
 import { useAppDispatch } from '@/app/hooks';
 import { PageHeader } from '@/components/PageHeader';
@@ -17,13 +16,10 @@ import {
 import { WizardStepper } from './WizardStepper';
 import { BillingStep } from './steps/BillingStep';
 import { CompanyStep } from './steps/CompanyStep';
+import { PackageStep } from './steps/PackageStep';
 import { PaymentStep } from './steps/PaymentStep';
-import { PlanStep } from './steps/PlanStep';
 import { ProductFormStep } from './steps/ProductFormStep';
-import { ProductsStep } from './steps/ProductsStep';
-import { ReviewStep } from './steps/ReviewStep';
 import { SuccessStep } from './steps/SuccessStep';
-import { UsersStep } from './steps/UsersStep';
 import type { OnboardingDraft, WizardStepKey } from './types';
 import { WIZARD_STEPS } from './types';
 
@@ -68,10 +64,10 @@ export default function OnboardingWizardPage() {
   }, []);
 
   const [createCustomer, { isLoading: isCreatingCustomer }] = useCreateOnboardingCustomerMutation();
-  const [submitPlan] = useSubmitOnboardingPlanMutation();
+  const [submitPlan, { isLoading: isSubmittingPlan }] = useSubmitOnboardingPlanMutation();
   const [recordPayment] = useRecordOnboardingPaymentMutation();
   const [submitForms] = useSubmitOnboardingFormsMutation();
-  const [activateCustomer, { isLoading: isActivating }] = useActivateOnboardingCustomerMutation();
+  const [activateCustomer] = useActivateOnboardingCustomerMutation();
 
   const [currentStep, setCurrentStep] = useState<WizardStepKey>('company');
   const [draft, setDraft] = useState<OnboardingDraft>({});
@@ -79,10 +75,29 @@ export default function OnboardingWizardPage() {
   const [completedSteps, setCompletedSteps] = useState<WizardStepKey[]>([]);
   const [result, setResult] = useState<ActivationResult | null>(null);
 
-  const goToStep = useCallback((step: WizardStepKey) => {
-    setCurrentStep(step);
-    if (typeof window !== 'undefined') window.scrollTo({ top: 0 });
-  }, []);
+  const goToStep = useCallback(
+    (step: WizardStepKey) => {
+      // Payment is a one-way door once recorded: PaymentStep mounts a fresh
+      // Stripe PaymentIntent and lets the admin confirm it against a saved
+      // card, so re-entering it after recordPayment already succeeded could
+      // trigger a second real charge. The stepper only makes completed steps
+      // clickable (WizardStepper.tsx), and "Back" from Forms would otherwise
+      // land here too, so this needs to intercept both paths in one place.
+      if (step === 'payment' && completedSteps.includes('payment')) {
+        dispatch(
+          toastPushed({
+            variant: 'info',
+            message: 'Payment has already been recorded for this customer — continuing to the next step.',
+          }),
+        );
+        setCurrentStep('productForm');
+      } else {
+        setCurrentStep(step);
+      }
+      if (typeof window !== 'undefined') window.scrollTo({ top: 0 });
+    },
+    [completedSteps, dispatch],
+  );
 
   const markCompleted = useCallback((step: WizardStepKey) => {
     setCompletedSteps((prev) => (prev.includes(step) ? prev : [...prev, step]));
@@ -119,7 +134,6 @@ export default function OnboardingWizardPage() {
         clientName: draft.company?.name ?? 'Customer',
         usersInvited: draft.users?.length ?? 0,
       });
-      markCompleted('review');
       dispatch(
         toastPushed({
           variant: 'success',
@@ -129,7 +143,7 @@ export default function OnboardingWizardPage() {
     } catch (err) {
       dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Could not activate. Please try again.') }));
     }
-  }, [activateCustomer, customerId, dispatch, draft, markCompleted]);
+  }, [activateCustomer, customerId, dispatch, draft]);
 
   const resetWizard = useCallback(() => {
     setDraft({});
@@ -157,71 +171,27 @@ export default function OnboardingWizardPage() {
         return (
           <CompanyStep
             initial={draft.company}
-            isSubmitting={isCreatingCustomer}
             onSubmit={async (values) => {
+              // No API call here — Company and Package are pure local-state
+              // steps now. Nothing is persisted until Billing's "Next", the
+              // first point the flow actually needs a real backend record
+              // (Payment requires a live Stripe Customer tied to a real
+              // Client row, so it can't be deferred any further than that).
               setDraft((d) => ({ ...d, company: values }));
-              try {
-                const res = await createCustomer({
-                  name: values.name,
-                  primaryContactName: values.contactName,
-                  primaryEmail: values.contactEmail,
-                  ...(values.registrationNumber !== undefined && { registrationNumber: values.registrationNumber }),
-                  ...(values.jobTitle !== undefined && { jobTitle: values.jobTitle }),
-                  ...(values.contactPhone !== undefined && { phone: values.contactPhone }),
-                  ...(values.address !== undefined && { address: values.address }),
-                  ...(values.industry !== undefined && { industry: values.industry }),
-                  ...(values.companySize !== undefined && { companySize: values.companySize }),
-                }).unwrap();
-                setCustomerId(res.id);
-                // The backend creates the primary ClientUser row atomically
-                // with the customer (from this same contact info) — seed the
-                // wizard's local draft to match, so the Users step shows the
-                // primary as already added instead of prompting to re-add
-                // the same email (which would now 409 as a duplicate).
-                setDraft((d) => ({
-                  ...d,
-                  users: [{ id: crypto.randomUUID(), fullName: values.contactName, email: values.contactEmail, isPrimary: true }],
-                }));
-                goNext('company');
-              } catch (err) {
-                const parsed = parseApiError(err, 'Failed to create customer record.');
-                // A duplicate-client conflict or field validation error gets
-                // its own banner/inline message inside CompanyStep — re-throw
-                // so its catch block can render that instead of double
-                // surfacing the same failure as a toast too.
-                if (!isDuplicateConflict(parsed) && !isFieldValidationError(parsed)) {
-                  dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
-                }
-                throw err;
-              }
+              goNext('company');
             }}
           />
         );
 
-      case 'products':
+      case 'package':
         return (
-          <ProductsStep
-            initial={draft.products}
+          <PackageStep
+            initial={draft.package}
             onSubmit={(values) => {
-              setDraft((d) => ({ ...d, products: values }));
-              goNext('products');
+              setDraft((d) => ({ ...d, package: values }));
+              goNext('package');
             }}
-            onBack={() => goBack('products')}
-          />
-        );
-
-      case 'plan':
-        return (
-          <PlanStep
-            initial={draft.plan}
-            productIds={(draft.products?.productIds ?? []) as ProductId[]}
-            backendProductIds={draft.products?.backendProductIds ?? []}
-            onSubmit={(values) => {
-              const [pkgId] = values.planId.split(':');
-              setDraft((d) => ({ ...d, plan: { planId: pkgId, planType: values.planType, notes: values.notes } }));
-              goNext('plan');
-            }}
-            onBack={() => goBack('plan')}
+            onBack={() => goBack('package')}
           />
         );
 
@@ -230,18 +200,63 @@ export default function OnboardingWizardPage() {
           <BillingStep
             initial={draft.billing}
             defaultBillingEmail={draft.company?.contactEmail}
-            planType={draft.plan?.planType}
+            planType={draft.package?.planType}
+            isSubmitting={isCreatingCustomer || isSubmittingPlan}
             onSubmit={async (values) => {
               setDraft((d) => ({ ...d, billing: values }));
-              if (!customerId || !draft.plan) {
+              if (!draft.company || !draft.package) {
                 dispatch(toastPushed({ variant: 'destructive', message: 'Previous steps incomplete.' }));
                 return;
               }
+
+              // The onboarding request (and the primary ClientUser it seeds)
+              // is only created here, lazily, the first time Billing is
+              // submitted — Company/Package clicks never hit the network.
+              let resolvedCustomerId = customerId;
+              if (!resolvedCustomerId) {
+                const company = draft.company;
+                try {
+                  const res = await createCustomer({
+                    primaryContactName: company.contactName,
+                    primaryEmail: company.contactEmail,
+                    ...(company.clientName !== undefined && { clientName: company.clientName }),
+                    ...(company.contactPhone !== undefined && { phone: company.contactPhone }),
+                    ...(company.companyMode === 'existing'
+                      ? { companyId: company.companyId }
+                      : { newCompanyName: company.name }),
+                  }).unwrap();
+                  resolvedCustomerId = res.id;
+                  setCustomerId(res.id);
+                  // The backend creates the primary ClientUser row atomically
+                  // with the customer (from this same contact info) — seed
+                  // the wizard's local draft to match, so the Users step
+                  // shows the primary as already added instead of prompting
+                  // to re-add the same email (which would now 409).
+                  setDraft((d) => ({
+                    ...d,
+                    users: [{ id: crypto.randomUUID(), fullName: company.contactName, email: company.contactEmail, isPrimary: true }],
+                  }));
+                } catch (err) {
+                  const parsed = parseApiError(err, 'Failed to create customer record.');
+                  if (isDuplicateConflict(parsed) || isFieldValidationError(parsed)) {
+                    dispatch(
+                      toastPushed({
+                        variant: 'destructive',
+                        message: `${parsed.message} Go back to the Company step to fix this.`,
+                      }),
+                    );
+                  } else {
+                    dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
+                  }
+                  return;
+                }
+              }
+
               try {
                 await submitPlan({
-                  customerId,
-                  planId: draft.plan.planId,
-                  billingCycle: draft.plan.planType === 'annual' ? 'ANNUAL' : draft.plan.planType === 'weekly' ? 'WEEKLY' : 'MONTHLY',
+                  customerId: resolvedCustomerId,
+                  planId: draft.package.planId,
+                  billingCycle: draft.package.planType === 'annual' ? 'ANNUAL' : draft.package.planType === 'weekly' ? 'WEEKLY' : 'MONTHLY',
                   firstBillingDate: values.firstBillingDate,
                   billingEmail: values.billingEmail,
                   ...(values.notes !== undefined && { planNotes: values.notes }),
@@ -282,45 +297,23 @@ export default function OnboardingWizardPage() {
       case 'productForm':
         return (
           <ProductFormStep
-            backendProductIds={draft.products?.backendProductIds ?? []}
+            backendProductIds={draft.package?.backendProductIds ?? []}
             onSubmit={async (formResponses) => {
               if (!customerId) return;
               try {
                 await submitForms({ customerId, formResponses }).unwrap();
+                // Forms is the last step — no separate Users/Activate steps
+                // (the primary contact was already seeded into draft.users
+                // when Company was submitted). Submitting here activates the
+                // customer immediately; additional users are added afterwards
+                // from the client's detail page, not during onboarding.
                 goNext('productForm');
+                await handleActivate();
               } catch (err) {
                 dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to save form responses.') }));
               }
             }}
             onBack={() => goBack('productForm')}
-          />
-        );
-
-      case 'users':
-        return (
-          <UsersStep
-            initial={draft.users}
-            customerId={customerId ?? undefined}
-            onSubmit={(users) => {
-              // Each user was already persisted individually as it was
-              // added (UsersStep's own addOnboardingUser call) — nothing
-              // left to save here, and re-submitting the whole list via the
-              // bulk endpoint would now fail with 409s (every email already
-              // exists). Next just records the final list and advances.
-              setDraft((d) => ({ ...d, users }));
-              goNext('users');
-            }}
-            onBack={() => goBack('users')}
-          />
-        );
-
-      case 'review':
-        return (
-          <ReviewStep
-            draft={draft}
-            isActivating={isActivating}
-            onActivate={handleActivate}
-            onBack={() => goBack('review')}
           />
         );
 
@@ -336,8 +329,8 @@ export default function OnboardingWizardPage() {
     goBack,
     goNext,
     handleActivate,
-    isActivating,
     isCreatingCustomer,
+    isSubmittingPlan,
     recordPayment,
     resetWizard,
     result,
@@ -353,7 +346,7 @@ export default function OnboardingWizardPage() {
       <div ref={headerRef} className="sticky top-0 z-20 -mx-4 bg-background px-4 pb-4 md:-mx-6 md:px-6">
         <PageHeader
           title="Onboard new client"
-          description="Internal 8-step client onboarding wizard. All BM data is committed on activation; nothing is written to ATS or Funnel until you finish."
+          description="Internal 5-step client onboarding wizard. Submitting the Forms step activates the customer immediately; nothing is written to ATS or Funnel until then."
           breadcrumbs={[
             { label: 'Dashboard', href: '/' },
             { label: 'Onboarding Wizard' },
