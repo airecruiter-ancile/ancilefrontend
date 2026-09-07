@@ -60,6 +60,7 @@ interface BackendClientRow {
   clientName: string;
   companyId: number;
   phone: string | null;
+  email: string | null;
   stripeCustomerId: string | null;
   company: { id: string; companyId: number; companyName: string };
   users: BackendClientUserRow[];
@@ -216,6 +217,7 @@ function toFrontendClient(c: BackendCustomer | BackendCustomerDetail, subs: Back
     createdAt: c.createdAt.slice(0, 10),
     createdByName: c.createdByName ?? null,
     stripeCustomerId: (hasDetail ? c.client.stripeCustomerId : undefined) ?? undefined,
+    clientEmail: (hasDetail ? c.client.email : undefined) ?? undefined,
     subscriptionSummary: c.subscriptionName ?? undefined,
   };
 }
@@ -341,7 +343,10 @@ export interface CreateSubscriptionPayload {
 const clientsApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     getClients: build.query<Client[], ClientListFilters | void>({
-      query: () => 'onboarding-requests?limit=10',
+      // No pagination UI exists in this app yet (every list page fetches one
+      // batch and filters/searches client-side) — 100 comfortably covers
+      // real usage today without adding pagination just for this page.
+      query: () => 'onboarding-requests?limit=100',
       transformResponse: (raw: PaginatedResponse<BackendCustomer>, _meta, filters) => {
         const search = (filters as ClientListFilters | void)?.search?.trim().toLowerCase() ?? '';
         const mapped = raw.data.map((c) => toFrontendClient(c));

@@ -37,10 +37,11 @@ export default function ClientsPage() {
 
   const tableHeader = (
     <TableRow>
-      <TableHead className="w-[28%]">Client name</TableHead>
-      <TableHead className="w-[28%]">Company name</TableHead>
-      <TableHead className="w-[12%] text-right">Users</TableHead>
-      <TableHead className="w-[18%]">Created by</TableHead>
+      <TableHead className="w-[22%]">Client name</TableHead>
+      <TableHead className="w-[16%]">Code</TableHead>
+      <TableHead className="w-[22%]">Company name</TableHead>
+      <TableHead className="w-[10%] text-right">Users</TableHead>
+      <TableHead className="w-[16%]">Created by</TableHead>
       <TableHead className="w-[14%]">Created on</TableHead>
     </TableRow>
   );
@@ -92,6 +93,9 @@ export default function ClientsPage() {
               <TableRow key={c.id}>
                 {/* Client name */}
                 <TableCell className="font-medium">{c.clientName}</TableCell>
+
+                {/* Code */}
+                <TableCell className="font-mono text-xs text-muted-foreground">{c.clientCode}</TableCell>
 
                 {/* Company name */}
                 <TableCell className="font-semibold">{c.companyName}</TableCell>

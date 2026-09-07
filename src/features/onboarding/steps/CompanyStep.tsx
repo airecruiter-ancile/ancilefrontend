@@ -25,6 +25,12 @@ interface CompanyStepProps {
   initial?: CompanySection;
   isSubmitting?: boolean;
   onSubmit: (values: CompanyFormInput) => Promise<void>;
+  /** Persists the current form values without advancing to the next step —
+   * same backend write as `onSubmit`, just no navigation afterward. */
+  onSaveDraft: (values: CompanyFormInput) => Promise<void>;
+  /** Abandons the wizard entirely — Company is step 1, so there's no prior
+   * step to go "Back" to; this is the wizard's own exit instead. */
+  onCancel: () => void;
 }
 
 /**
@@ -39,6 +45,7 @@ interface CompanyStepProps {
 const BACKEND_TO_FORM_FIELD: Record<string, keyof CompanyFormInput> = {
   name: 'name',
   clientName: 'clientName',
+  clientEmail: 'clientEmail',
   primaryContactName: 'contactName',
   primaryEmail: 'contactEmail',
   phone: 'contactPhone',
@@ -47,7 +54,7 @@ const BACKEND_TO_FORM_FIELD: Record<string, keyof CompanyFormInput> = {
   companyName: 'name',
 };
 
-export function CompanyStep({ initial, isSubmitting = false, onSubmit }: CompanyStepProps) {
+export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDraft, onCancel }: CompanyStepProps) {
   const dispatch = useAppDispatch();
   const { data: companies = [], isLoading: companiesLoading } = useGetCompaniesDropdownQuery();
 
@@ -89,39 +96,46 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit }: Company
   // resets values on an explicit reset() call, and neither the duplicate
   // nor validation error paths below ever call one, so a rejected
   // submission leaves everything the admin typed exactly as it was.
-  const handleFormSubmit = handleSubmit(async (values) => {
-    try {
-      await onSubmit(values);
-    } catch (err) {
-      const parsed = parseApiError(err, 'Failed to create customer record.');
+  // Shared by both "Next" and "Save Draft" — the only difference between
+  // them is which callback runs (advance vs. stay), the persistence and
+  // server-error handling underneath is identical either way.
+  const buildSubmitHandler = (cb: (values: CompanyFormInput) => Promise<void>) =>
+    handleSubmit(async (values) => {
+      try {
+        await cb(values);
+      } catch (err) {
+        const parsed = parseApiError(err, 'Failed to create customer record.');
 
-      if (isDuplicateConflict(parsed)) {
-        dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
-        const formField = parsed.field ? BACKEND_TO_FORM_FIELD[parsed.field] : undefined;
-        if (formField) {
-          // No message here — the banner above already says it. Setting the
-          // error with an empty message still marks the field invalid (red
-          // border via aria-invalid), it just skips the redundant repeat
-          // underneath the input.
-          setError(formField, { type: 'server' });
-        }
-        return;
-      }
-
-      if (isFieldValidationError(parsed)) {
-        for (const fieldError of parsed.fields!) {
-          const formField = BACKEND_TO_FORM_FIELD[fieldError.field];
+        if (isDuplicateConflict(parsed)) {
+          dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
+          const formField = parsed.field ? BACKEND_TO_FORM_FIELD[parsed.field] : undefined;
           if (formField) {
-            setError(formField, { type: 'server', message: fieldError.message });
+            // No message here — the banner above already says it. Setting the
+            // error with an empty message still marks the field invalid (red
+            // border via aria-invalid), it just skips the redundant repeat
+            // underneath the input.
+            setError(formField, { type: 'server' });
           }
+          return;
         }
-        return;
-      }
 
-      // Anything else (network error, 5xx) is already surfaced by the
-      // parent's toast — nothing further to show inline here.
-    }
-  });
+        if (isFieldValidationError(parsed)) {
+          for (const fieldError of parsed.fields!) {
+            const formField = BACKEND_TO_FORM_FIELD[fieldError.field];
+            if (formField) {
+              setError(formField, { type: 'server', message: fieldError.message });
+            }
+          }
+          return;
+        }
+
+        // Anything else (network error, 5xx) is already surfaced by the
+        // parent's toast — nothing further to show inline here.
+      }
+    });
+
+  const handleFormSubmit = buildSubmitHandler(onSubmit);
+  const handleSaveDraft = buildSubmitHandler(onSaveDraft);
 
   return (
     <form onSubmit={handleFormSubmit} className="space-y-5">
@@ -224,6 +238,16 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit }: Company
             {...register('clientName')}
           />
         </FieldRow>
+
+        <FieldRow label="Client Email Address" error={errors.clientEmail?.message}>
+          <Input
+            type="email"
+            placeholder="client@company.com"
+            disabled={isSubmitting}
+            aria-invalid={!!errors.clientEmail}
+            {...register('clientEmail')}
+          />
+        </FieldRow>
       </div>
 
       <div>
@@ -263,10 +287,23 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit }: Company
         </FieldRow>
       </div>
 
-      <div className="flex justify-end border-t border-border pt-5">
-        <Button type="submit" disabled={isSubmitting || !isFormValid}>
-          {isSubmitting ? 'Creating…' : 'Next'}
+      <div className="flex items-center justify-between border-t border-border pt-5">
+        <Button type="button" variant="outline" onClick={onCancel} disabled={isSubmitting}>
+          Cancel
         </Button>
+        <div className="flex gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={isSubmitting || !isFormValid}
+            onClick={handleSaveDraft}
+          >
+            {isSubmitting ? 'Saving…' : 'Save Draft'}
+          </Button>
+          <Button type="submit" disabled={isSubmitting || !isFormValid}>
+            {isSubmitting ? 'Creating…' : 'Next'}
+          </Button>
+        </div>
       </div>
     </form>
   );

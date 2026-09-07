@@ -19,3 +19,13 @@ export const optionalPhoneSchema = z
 
 export const ADDRESS_MAX_LENGTH = 100;
 export const addressMaxLengthMessage = `Address must be at most ${ADDRESS_MAX_LENGTH} characters.`;
+
+/** Shared by every optional email field where the entity itself (e.g. a Client) may not always have one on file, distinct from a required contact email. */
+export const optionalEmailSchema = z
+  .string()
+  .trim()
+  .optional()
+  .transform((v) => (v ? v : undefined))
+  .refine((v) => v === undefined || z.string().email().safeParse(v).success, {
+    message: 'Enter a valid email address.',
+  });

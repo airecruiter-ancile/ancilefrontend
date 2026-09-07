@@ -13,6 +13,7 @@ import type { CompanyRow, CompanyStatus, DirectoryClientRow } from '@/types/doma
 interface BackendCompany {
   id: string;
   companyId: number;
+  companyCode: string;
   companyName: string;
   status: 'ACTIVE' | 'INACTIVE';
   createdBy: string;
@@ -25,6 +26,7 @@ interface BackendCompany {
 interface BackendDirectoryClient {
   id: string;
   clientId: number;
+  clientCode: string;
   clientName: string;
   companyId: number;
   company: { id: string; companyId: number; companyName: string };
@@ -63,6 +65,7 @@ const COMPANY_STATUS_TO_FRONTEND: Record<BackendCompany['status'], CompanyStatus
 function toFrontendCompany(c: BackendCompany): CompanyRow {
   return {
     id: c.id,
+    companyCode: c.companyCode,
     companyName: c.companyName,
     status: COMPANY_STATUS_TO_FRONTEND[c.status],
     clientCount: c.clientCount,
@@ -74,6 +77,7 @@ function toFrontendCompany(c: BackendCompany): CompanyRow {
 function toFrontendDirectoryClient(c: BackendDirectoryClient): DirectoryClientRow {
   return {
     id: c.id,
+    clientCode: c.clientCode,
     clientName: c.clientName,
     companyName: c.company.companyName,
     userCount: c.userCount,

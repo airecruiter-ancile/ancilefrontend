@@ -8,6 +8,7 @@ import {
   pushWebhookEvent,
   webhookEvents,
 } from '@/lib/api/mockDb';
+import { formatDate } from '@/lib/format';
 import type {
   BillingKpis,
   Invoice,
@@ -18,11 +19,14 @@ import type {
 } from '@/types/domain';
 
 /**
- * Billing / Stripe surface. Read model = KPIs + invoice list + webhook event
- * log. Writes = refund an invoice, retry a failed payment, retry a failed
- * webhook delivery. In Phase 2 all three writes proxy to Stripe on the
- * backend (BM never talks to Stripe directly from the browser — the
- * constitution's PCI clause forbids it).
+ * Billing / Stripe surface. Invoice list + refund hit the real backend
+ * (`ancilebackend`'s BillingInvoicesController, backed by `SubscriptionInvoice`
+ * — recurring-billing-cycle-2-onward rows written by StripeWebhookProcessor).
+ * KPIs, the webhook event log, and payment/webhook retry remain mock —
+ * BM never talks to Stripe directly from the browser either way (the
+ * constitution's PCI clause forbids it); refunds proxy through the backend,
+ * which resolves the invoice's PaymentIntent from Stripe and calls
+ * stripe.refunds.create server-side.
  */
 
 export interface InvoiceFilters {
@@ -44,6 +48,87 @@ interface RefundArgs {
   actor: string;
 }
 
+// ---- Backend response shapes ------------------------------------------------
+
+type BackendInvoiceStatus = 'PAID' | 'FAILED' | 'OPEN' | 'VOID' | 'REFUNDED';
+
+interface BackendInvoiceRefund {
+  amountCents: number;
+  reason: string;
+  notes: string | null;
+  at: string;
+  by: string;
+}
+
+interface BackendInvoice {
+  id: string;
+  clientId: string;
+  clientName: string;
+  amountCents: number;
+  currency: string;
+  periodStart: string;
+  periodEnd: string;
+  issuedAt: string;
+  status: BackendInvoiceStatus;
+  stripePaymentIntentId: string | null;
+  refund: BackendInvoiceRefund | null;
+}
+
+interface BackendPaginatedResponse<T> {
+  data: T[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+const INVOICE_STATUS_MAP: Record<BackendInvoiceStatus, InvoiceStatus> = {
+  PAID: 'paid',
+  FAILED: 'failed',
+  OPEN: 'open',
+  VOID: 'void',
+  REFUNDED: 'refunded',
+};
+
+const INVOICE_STATUS_TO_BACKEND: Record<InvoiceStatus, BackendInvoiceStatus> = {
+  paid: 'PAID',
+  failed: 'FAILED',
+  open: 'OPEN',
+  void: 'VOID',
+  refunded: 'REFUNDED',
+};
+
+/** Only 'duplicate' has a real backend/Stripe equivalent — the rest are business-only reasons the backend simply doesn't forward to Stripe. */
+const REFUND_REASON_TO_BACKEND: Record<RefundReason, string> = {
+  duplicate: 'duplicate',
+  service_not_delivered: 'service_not_delivered',
+  client_request: 'client_request',
+  error: 'error',
+};
+
+function toFrontendInvoice(raw: BackendInvoice): Invoice {
+  return {
+    id: raw.id,
+    clientId: raw.clientId,
+    clientName: raw.clientName,
+    amount: raw.amountCents / 100,
+    currency: 'USD',
+    period: `${formatDate(raw.periodStart, 'dd MMM')} – ${formatDate(raw.periodEnd, 'dd MMM yyyy')}`,
+    issuedAt: raw.issuedAt,
+    status: INVOICE_STATUS_MAP[raw.status] ?? 'open',
+    ...(raw.stripePaymentIntentId !== null && { stripePaymentIntentId: raw.stripePaymentIntentId }),
+    ...(raw.refund && {
+      refund: {
+        amount: raw.refund.amountCents / 100,
+        reason: (raw.refund.reason as RefundReason) || 'client_request',
+        ...(raw.refund.notes !== null && { notes: raw.refund.notes }),
+        at: raw.refund.at,
+        actor: raw.refund.by,
+      },
+    }),
+  };
+}
+
 interface RetryPaymentArgs {
   invoiceId: string;
   actor: string;
@@ -61,23 +146,16 @@ const billingApi = baseApi.injectEndpoints({
     }),
 
     getInvoices: build.query<Invoice[], InvoiceFilters | void>({
-      queryFn: (filters) => {
-        const status = filters?.status;
-        const clientId = filters?.clientId;
-        const search = filters?.search?.trim().toLowerCase() ?? '';
-        const rows = invoices.filter((inv) => {
-          if (status && status !== 'all' && inv.status !== status) return false;
-          if (clientId && inv.clientId !== clientId) return false;
-          if (search) {
-            return (
-              inv.id.toLowerCase().includes(search) ||
-              inv.clientName.toLowerCase().includes(search)
-            );
-          }
-          return true;
-        });
-        return withLatency([...rows]);
+      query: (filters) => {
+        const params = new URLSearchParams({ limit: '10' });
+        if (filters?.status && filters.status !== 'all') {
+          params.set('status', INVOICE_STATUS_TO_BACKEND[filters.status]);
+        }
+        if (filters?.clientId) params.set('clientId', filters.clientId);
+        if (filters?.search) params.set('search', filters.search);
+        return `billing/invoices?${params}`;
       },
+      transformResponse: (raw: BackendPaginatedResponse<BackendInvoice>) => raw.data.map(toFrontendInvoice),
       providesTags: (result) =>
         result
           ? [
@@ -108,51 +186,16 @@ const billingApi = baseApi.injectEndpoints({
     }),
 
     refundInvoice: build.mutation<Invoice, RefundArgs>({
-      queryFn: ({ invoiceId, amount, reason, notes, actor }) => {
-        const target = invoices.find((i) => i.id === invoiceId);
-        if (!target) {
-          return Promise.resolve({
-            error: { status: 404, data: { message: `Invoice ${invoiceId} not found` } },
-          });
-        }
-        if (target.status !== 'paid') {
-          return Promise.resolve({
-            error: {
-              status: 400,
-              data: { message: 'Only paid invoices can be refunded.' },
-            },
-          });
-        }
-        if (amount > target.amount) {
-          return Promise.resolve({
-            error: {
-              status: 400,
-              data: { message: 'Refund amount cannot exceed the invoice total.' },
-            },
-          });
-        }
-        const at = new Date().toISOString();
-        const updated = mutateInvoice(invoiceId, (i) => ({
-          ...i,
-          status: 'refunded',
-          refund: { amount, reason, notes, at, actor },
-        }));
-        if (!updated) {
-          return Promise.resolve({
-            error: { status: 500, data: { message: 'Refund failed to persist.' } },
-          });
-        }
-        pushActivity({
-          id: crypto.randomUUID(),
-          timestamp: at,
-          actor,
-          kind: 'payment.refunded',
-          targetClientId: updated.clientId,
-          targetClientName: updated.clientName,
-          note: `Refunded ${updated.id} — ${reason}`,
-        });
-        return withLatency(updated);
-      },
+      query: ({ invoiceId, amount, reason, notes }) => ({
+        url: `billing/invoices/${invoiceId}/refund`,
+        method: 'POST',
+        body: {
+          amountCents: Math.round(amount * 100),
+          reason: REFUND_REASON_TO_BACKEND[reason],
+          ...(notes !== undefined && { notes }),
+        },
+      }),
+      transformResponse: (raw: BackendInvoice) => toFrontendInvoice(raw),
       invalidatesTags: (_r, _e, arg) => [
         { type: 'Invoice', id: arg.invoiceId },
         { type: 'Invoice', id: 'LIST' },

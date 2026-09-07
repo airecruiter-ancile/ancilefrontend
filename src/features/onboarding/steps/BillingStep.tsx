@@ -12,51 +12,60 @@ import { useIsFormValid } from '../useIsFormValid';
 
 interface BillingStepProps {
   initial?: BillingSection;
+  chargeCycle?: 'weekly' | 'monthly';
+  /** The Client's own email, captured on the Company step — the correct
+   * default for billing email (distinct from the primary contact's email,
+   * which this is deliberately never defaulted from). */
   defaultBillingEmail?: string;
-  planType?: 'weekly' | 'monthly' | 'annual';
   isSubmitting?: boolean;
+  /** Pure local-state save — advances to Payment without writing anything
+   * to the backend. The customer + plan are created lazily right before
+   * Payment starts, not here. */
   onSubmit: (values: BillingFormInput) => Promise<void>;
+  /** Persists the current form values immediately (creates the customer +
+   * submits the plan if not already done), without advancing. */
+  onSaveDraft: (values: BillingFormInput) => Promise<void>;
   onBack: () => void;
 }
 
 export function BillingStep({
   initial,
+  chargeCycle,
   defaultBillingEmail,
-  planType,
   isSubmitting = false,
   onSubmit,
+  onSaveDraft,
   onBack,
 }: BillingStepProps) {
   const form = useForm<BillingFormInput>({
     resolver: zodResolver(billingSchema),
     defaultValues: {
       billingEmail: initial?.billingEmail ?? defaultBillingEmail ?? '',
-      firstBillingDate:
-        initial?.firstBillingDate ??
-        new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
       notes: initial?.notes ?? '',
     },
   });
 
   const { register, handleSubmit, control, formState: { errors } } = form;
   const isFormValid = useIsFormValid(control, billingSchema);
+  const handleSaveDraft = handleSubmit(onSaveDraft);
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
       <div>
         <h2 className="text-base font-semibold">Billing configuration</h2>
         <p className="text-sm text-muted-foreground">
-          Billing cycle is determined by the plan selected in the previous step.
+          Billing cycle is determined by the plan selected in the previous step. The first billing
+          date is set automatically once payment is completed.
         </p>
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {planType ? (
+        {chargeCycle ? (
           <div className="space-y-1.5">
             <Label>Billing cycle</Label>
             <Input
               readOnly
-              value={planType === 'annual' ? 'Annual' : planType === 'weekly' ? 'Weekly' : 'Monthly'}
+              value={chargeCycle === 'weekly' ? 'Weekly' : 'Monthly'}
               className="bg-muted"
             />
           </div>
@@ -79,16 +88,6 @@ export function BillingStep({
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor="first-date">First billing date *</Label>
-          <Input id="first-date" type="date" disabled={isSubmitting} {...register('firstBillingDate')} />
-          {errors.firstBillingDate ? (
-            <p className="text-xs font-medium text-destructive">
-              {errors.firstBillingDate.message}
-            </p>
-          ) : null}
-        </div>
-
-        <div className="space-y-1.5">
           <Label htmlFor="currency">Currency</Label>
           <Input id="currency" readOnly value="USD — US Dollar" className="bg-muted" />
         </div>
@@ -105,13 +104,18 @@ export function BillingStep({
         </div>
       </div>
 
-      <div className="flex justify-between">
+      <div className="flex items-center justify-between">
         <Button type="button" variant="outline" onClick={onBack} disabled={isSubmitting}>
           Back
         </Button>
-        <Button type="submit" disabled={isSubmitting || !isFormValid}>
-          {isSubmitting ? 'Saving…' : 'Next'}
-        </Button>
+        <div className="flex gap-2">
+          <Button type="button" variant="outline" disabled={isSubmitting || !isFormValid} onClick={handleSaveDraft}>
+            {isSubmitting ? 'Saving…' : 'Save Draft'}
+          </Button>
+          <Button type="submit" disabled={isSubmitting || !isFormValid}>
+            {isSubmitting ? 'Saving…' : 'Next'}
+          </Button>
+        </div>
       </div>
     </form>
   );

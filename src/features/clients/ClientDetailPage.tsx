@@ -1,6 +1,6 @@
 import { FileText, Plus, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 
 import { EmptyState } from '@/components/EmptyState';
 import {
@@ -36,9 +36,23 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AddClientUserDialog } from '@/features/clients/AddClientUserDialog';
 import { AddSubscriptionDialog } from '@/features/clients/AddSubscriptionDialog';
 import { useGetClientByIdQuery } from '@/features/clients/api';
+import { useActivateOnboardingCustomerMutation } from '@/features/onboarding/api';
 import { useAppDispatch } from '@/app/hooks';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatCurrency, formatDate } from '@/lib/format';
+
+function extractErrorMessage(err: unknown, fallback: string): string {
+  if (err && typeof err === 'object' && 'message' in err) {
+    return String((err as { message: unknown }).message);
+  }
+  if (err && typeof err === 'object' && 'data' in err) {
+    const data = (err as { data: unknown }).data;
+    if (data && typeof data === 'object' && 'message' in data) {
+      return String((data as { message: unknown }).message);
+    }
+  }
+  return fallback;
+}
 
 // ---- Definition row helper ---------------------------------------------
 
@@ -59,6 +73,7 @@ export default function ClientDetailPage() {
   const dispatch = useAppDispatch();
   const [addUserOpen, setAddUserOpen] = useState(false);
   const [addSubOpen, setAddSubOpen] = useState(false);
+  const [activate, { isLoading: isActivating }] = useActivateOnboardingCustomerMutation();
 
   // --- Loading skeleton ---
   if (isLoading) {
@@ -142,6 +157,30 @@ export default function ClientDetailPage() {
     dispatch(toastPushed({ message: `${label} — coming soon`, variant: 'info' }));
   }
 
+  // Creates the real recurring Stripe Subscription (OnboardingService.activate,
+  // recurring-subscription-billing.spec.md) — the only step that does. Until
+  // this runs, the customer only has the one-off Payment-step charge; nothing
+  // auto-bills them going forward. Self-registered clients (registrationSource
+  // EXTERNAL) land in pending_activation with no other UI path to this step.
+  async function handleActivate() {
+    try {
+      await activate({ customerId: client.id }).unwrap();
+      dispatch(
+        toastPushed({
+          variant: 'success',
+          message: `${client.name} activated — recurring billing is now live in Stripe.`,
+        }),
+      );
+    } catch (err) {
+      dispatch(
+        toastPushed({
+          variant: 'destructive',
+          message: extractErrorMessage(err, 'Could not activate. Please try again.'),
+        }),
+      );
+    }
+  }
+
   return (
     <>
     <AddClientUserDialog defaultClientId={client.id} open={addUserOpen} onOpenChange={setAddUserOpen} />
@@ -171,6 +210,11 @@ export default function ClientDetailPage() {
           <p className="mt-1 page-desc">{subtitle}</p>
         </div>
 
+        {client.status === 'pending_activation' && (
+          <Button onClick={handleActivate} disabled={isActivating}>
+            {isActivating ? 'Activating…' : 'Activate'}
+          </Button>
+        )}
       </div>
 
       {/* ---- Status badge pills row ---- */}

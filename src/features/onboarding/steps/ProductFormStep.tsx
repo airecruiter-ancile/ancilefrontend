@@ -19,10 +19,13 @@ export interface ProductFormResponse {
 interface ProductFormStepProps {
   backendProductIds: string[];
   onSubmit: (formResponses: ProductFormResponse[]) => Promise<void>;
+  /** Persists the current answers without activating the customer — unlike
+   * `onSubmit` ("Submit & activate"), this just saves progress. */
+  onSaveDraft: (formResponses: ProductFormResponse[]) => Promise<void>;
   onBack: () => void;
 }
 
-export function ProductFormStep({ backendProductIds, onSubmit, onBack }: ProductFormStepProps) {
+export function ProductFormStep({ backendProductIds, onSubmit, onSaveDraft, onBack }: ProductFormStepProps) {
   const { data: results = [], isLoading } = useGetFormTemplatesByProductsQuery(backendProductIds, {
     skip: backendProductIds.length === 0,
   });
@@ -61,23 +64,35 @@ export function ProductFormStep({ backendProductIds, onSubmit, onBack }: Product
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [results]);
 
-  const handleFormSubmit = handleSubmit(async (values) => {
+  const toFormResponses = (values: Record<string, unknown>): ProductFormResponse[] => {
     const responsesByProduct = new Map<string, Record<string, unknown>>(
       results.map((r) => [r.productId, {}]),
     );
     for (const g of groups) {
-      const value = (values as Record<string, unknown>)[g.key];
+      const value = values[g.key];
       for (const member of g.members) {
         responsesByProduct.get(member.productId)![member.field.id] = value;
       }
     }
-    const formResponses: ProductFormResponse[] = results.map((r) => ({
+    return results.map((r) => ({
       productId: r.productId,
       responses: responsesByProduct.get(r.productId)!,
     }));
+  };
+
+  const handleFormSubmit = handleSubmit(async (values) => {
     setIsSubmitting(true);
     try {
-      await onSubmit(formResponses);
+      await onSubmit(toFormResponses(values as Record<string, unknown>));
+    } finally {
+      setIsSubmitting(false);
+    }
+  });
+
+  const handleSaveDraft = handleSubmit(async (values) => {
+    setIsSubmitting(true);
+    try {
+      await onSaveDraft(toFormResponses(values as Record<string, unknown>));
     } finally {
       setIsSubmitting(false);
     }
@@ -135,14 +150,19 @@ export function ProductFormStep({ backendProductIds, onSubmit, onBack }: Product
             </div>
           ) : null}
 
-          <div className="flex justify-between pt-2">
+          <div className="flex items-center justify-between pt-2">
             <Button type="button" variant="outline" onClick={onBack} disabled={isSubmitting}>
               Back
             </Button>
-            <Button type="submit" disabled={isSubmitting || !isFormValid}>
-              {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-              {isSubmitting ? 'Activating…' : 'Submit & activate'}
-            </Button>
+            <div className="flex gap-2">
+              <Button type="button" variant="outline" disabled={isSubmitting || !isFormValid} onClick={handleSaveDraft}>
+                Save Draft
+              </Button>
+              <Button type="submit" disabled={isSubmitting || !isFormValid}>
+                {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                {isSubmitting ? 'Activating…' : 'Submit & activate'}
+              </Button>
+            </div>
           </div>
         </form>
       )}

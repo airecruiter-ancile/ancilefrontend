@@ -64,7 +64,7 @@ const navGroups: NavGroup[] = [
       { to: '/clients', label: 'Companies', icon: Building2, permission: 'customer:view' },
       { to: '/client-contacts', label: 'Clients', icon: Contact, permission: 'customer:view' },
       { to: '/client-users', label: 'Client Users', icon: Users, permission: 'users:view' },
-      { to: '/onboarding', label: 'Onboarding Request', icon: ClipboardCheck, permission: 'customer:add' },
+      { to: '/onboarding-requests', label: 'Onboarding Requests', icon: ClipboardCheck, permission: 'customer:view' },
     ],
   },
   {

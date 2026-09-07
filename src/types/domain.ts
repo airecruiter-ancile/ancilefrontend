@@ -51,6 +51,8 @@ export interface Client {
   contactEmail: string;
   contactPhone?: string;
   contactJobTitle?: string;
+  /** The client's own email — distinct from `contactEmail` (the primary contact's). */
+  clientEmail?: string;
   status: ClientStatus;
   onboardingStatus?: OnboardingStatus;
   registrationSource: RegistrationSource;
@@ -147,6 +149,7 @@ export type CompanyStatus = 'active' | 'inactive';
 
 export interface CompanyRow {
   id: string;
+  companyCode: string;
   companyName: string;
   status: CompanyStatus;
   clientCount: number;
@@ -156,6 +159,7 @@ export interface CompanyRow {
 
 export interface DirectoryClientRow {
   id: string;
+  clientCode: string;
   clientName: string;
   companyName: string;
   userCount: number;
@@ -165,6 +169,8 @@ export interface DirectoryClientRow {
 
 export interface PackageProduct {
   productId: string;   // backend UUID
+  name: string;
+  productCode: string;
   featureIds: string[];
 }
 

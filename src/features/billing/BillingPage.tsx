@@ -3,12 +3,14 @@ import {
   CalendarClock,
   CheckCircle2,
   CreditCard,
+  Link2,
   Search,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { PageHeader } from '@/components/PageHeader';
 import { StatCard } from '@/components/StatCard';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import {
@@ -24,6 +26,7 @@ import {
   useGetBillingKpisQuery,
   useGetInvoicesQuery,
 } from '@/features/billing/api';
+import { CreatePaymentLinkDialog } from '@/features/billing/CreatePaymentLinkDialog';
 import { InvoicesTable } from '@/features/billing/InvoicesTable';
 import { WebhookStatusPanel } from '@/features/billing/WebhookStatusPanel';
 import { formatCurrency, formatPercent } from '@/lib/format';
@@ -40,6 +43,7 @@ export default function BillingPage() {
   const kpisQ = useGetBillingKpisQuery();
   const [status, setStatus] = useState<InvoiceStatus | 'all'>('all');
   const [search, setSearch] = useState('');
+  const [paymentLinkOpen, setPaymentLinkOpen] = useState(false);
 
   const invoicesQ = useGetInvoicesQuery({ status, search });
   const rows = useMemo(() => invoicesQ.data ?? [], [invoicesQ.data]);
@@ -53,7 +57,15 @@ export default function BillingPage() {
           { label: 'Dashboard', href: '/' },
           { label: 'Billing & Payments' },
         ]}
+        actions={
+          <Button onClick={() => setPaymentLinkOpen(true)}>
+            <Link2 className="mr-2 h-4 w-4" />
+            Create Payment Link
+          </Button>
+        }
       />
+
+      <CreatePaymentLinkDialog open={paymentLinkOpen} onOpenChange={setPaymentLinkOpen} />
 
       <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {kpisQ.isLoading || !kpisQ.data ? (

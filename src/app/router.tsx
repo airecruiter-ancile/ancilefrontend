@@ -27,6 +27,9 @@ const UsagePage = lazy(() => import('@/features/usage/UsagePage'));
 const OnboardingWizardPage = lazy(
   () => import('@/features/onboarding/OnboardingWizardPage'),
 );
+const OnboardingRequestsListPage = lazy(
+  () => import('@/features/onboarding/OnboardingRequestsListPage'),
+);
 const BillingPage = lazy(() => import('@/features/billing/BillingPage'));
 const ClientUsersPage = lazy(
   () => import('@/features/clientUsers/ClientUsersPage'),
@@ -47,6 +50,9 @@ const LoginPage = lazy(() => import('@/features/auth/LoginPage'));
 const ExternalRegistrationPage = lazy(
   () => import('@/features/externalRegistration/ExternalRegistrationPage'),
 );
+const ClientResumePage = lazy(
+  () => import('@/features/externalRegistration/ClientResumePage'),
+);
 const DevLoginPage = lazy(() => import('@/features/auth/DevLoginPage'));
 
 export const router = createBrowserRouter([
@@ -66,6 +72,17 @@ export const router = createBrowserRouter([
     element: (
       <Suspense fallback={<LoginFallback />}>
         <ExternalRegistrationPage />
+      </Suspense>
+    ),
+  },
+  {
+    // Public, unauthenticated landing for the "continue your onboarding"
+    // client emails — same tier as /register, but resolves a signed token
+    // instead of starting a fresh registration.
+    path: '/resume/:token',
+    element: (
+      <Suspense fallback={<LoginFallback />}>
+        <ClientResumePage />
       </Suspense>
     ),
   },
@@ -138,10 +155,22 @@ export const router = createBrowserRouter([
         ),
       },
       {
+        // The wizard/creation form — reached via the "New Onboarding Request"
+        // button on the list below, not directly from the sidebar.
         path: 'onboarding',
         element: (
           <RequirePermission permission="customer:add">
             <OnboardingWizardPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        // The list — what the sidebar's "Onboarding Request" nav item
+        // actually links to; a view permission since it's read-only.
+        path: 'onboarding-requests',
+        element: (
+          <RequirePermission permission="customer:view">
+            <OnboardingRequestsListPage />
           </RequirePermission>
         ),
       },

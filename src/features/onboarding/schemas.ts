@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { optionalPhoneSchema } from '@/lib/validation';
+import { optionalEmailSchema, optionalPhoneSchema } from '@/lib/validation';
 
 /**
  * Per-step Zod schemas. Each step's form uses its own resolver so the user
@@ -13,6 +13,7 @@ export const companySchema = z
     companyId: z.number().int().positive().optional(),
     name: z.string().trim().min(2, 'Company name is required.'),
     clientName: z.string().trim().optional().transform((v) => v || undefined),
+    clientEmail: optionalEmailSchema,
     contactName: z.string().trim().min(2, 'Contact name is required.'),
     contactEmail: z.string().trim().email('A valid email is required.'),
     contactPhone: optionalPhoneSchema,
@@ -41,22 +42,6 @@ export type PackageFormInput = z.infer<typeof packageSchema>;
 
 export const billingSchema = z.object({
   billingEmail: z.string().trim().email('A valid billing email is required.'),
-  firstBillingDate: z
-    .string()
-    .min(1, 'Choose a first billing date.')
-    .refine(
-      (v) => !Number.isNaN(new Date(v).getTime()),
-      'Choose a valid date.',
-    )
-    .refine((v) => {
-      // String comparison against a local-calendar YYYY-MM-DD, not a Date
-      // object — `<input type="date">` values are timezone-free calendar
-      // dates, and comparing via `new Date(...)` can shift across midnight
-      // in negative-UTC-offset zones and wrongly reject "today".
-      const now = new Date();
-      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-      return v >= todayStr;
-    }, 'First billing date cannot be in the past.'),
   notes: z.string().trim().optional().transform((v) => v || undefined),
 });
 export type BillingFormInput = z.infer<typeof billingSchema>;

@@ -6,15 +6,13 @@ import { Controller, useForm } from 'react-hook-form';
 import { AppAlert } from '@/components/AppAlert';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useGetPackagesQuery, useGetProductsQuery } from '@/features/products/api';
+import { useGetPackagesQuery } from '@/features/products/api';
 import { formatCurrency } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 import { packageSchema, type PackageFormInput } from '../schemas';
 import type { PackageSection } from '../types';
 import { useIsFormValid } from '../useIsFormValid';
-
-import type { ProductId } from '@/types/domain';
 
 type BillingCycle = 'weekly' | 'monthly' | 'annual';
 
@@ -27,7 +25,10 @@ interface CycleOption {
 
 interface PackageStepProps {
   initial?: PackageSection;
+  isSubmitting?: boolean;
   onSubmit: (values: PackageSection) => void;
+  /** Persists the current selection without advancing — same shape as `onSubmit`. */
+  onSaveDraft: (values: PackageSection) => void;
   onBack: () => void;
 }
 
@@ -49,14 +50,8 @@ const PRICE_TYPE_TO_LABEL: Record<string, string> = {
   YEARLY: 'Yearly',
 };
 
-export function PackageStep({ initial, onSubmit, onBack }: PackageStepProps) {
+export function PackageStep({ initial, isSubmitting = false, onSubmit, onSaveDraft, onBack }: PackageStepProps) {
   const { data: packages = [], isLoading: packagesLoading } = useGetPackagesQuery({});
-  const { data: products = [] } = useGetProductsQuery();
-
-  const productsByBackendId = useMemo(
-    () => new Map(products.map((p) => [p.backendId, p])),
-    [products],
-  );
 
   // Only packages with at least one priced cycle are selectable — one with
   // none has nothing an admin could actually choose to bill.
@@ -91,21 +86,22 @@ export function PackageStep({ initial, onSubmit, onBack }: PackageStepProps) {
   const { handleSubmit, control, formState: { errors } } = form;
   const isFormValid = useIsFormValid(control, packageSchema);
 
-  const handleFormSubmit = handleSubmit((values) => {
+  const toPackageSection = (values: PackageFormInput): PackageSection => {
     const [pkgId, planType] = values.planId.split(':') as [string, BillingCycle];
     const selected = availablePackages.find((e) => e.pkg.id === pkgId);
     const backendProductIds = selected?.pkg.products.map((p) => p.productId) ?? [];
-    const productIds = backendProductIds
-      .map((id) => productsByBackendId.get(id)?.id)
-      .filter((id): id is ProductId => Boolean(id));
-    onSubmit({
+    const chargeCycle = selected?.pkg.chargeCycle === 'WEEKLY' ? 'weekly' : 'monthly';
+    return {
       planId: pkgId,
       planType,
-      productIds,
+      chargeCycle,
       backendProductIds,
       ...(values.notes !== undefined && { notes: values.notes }),
-    });
-  });
+    };
+  };
+
+  const handleFormSubmit = handleSubmit((values) => onSubmit(toPackageSection(values)));
+  const handleSaveDraft = handleSubmit((values) => onSaveDraft(toPackageSection(values)));
 
   return (
     <form onSubmit={handleFormSubmit} className="space-y-5">
@@ -140,9 +136,7 @@ export function PackageStep({ initial, onSubmit, onBack }: PackageStepProps) {
           render={({ field }) => (
             <div className="space-y-3" role="radiogroup" aria-label="Package options">
               {availablePackages.map(({ pkg, cycles }) => {
-                const productNames = pkg.products
-                  .map((p) => productsByBackendId.get(p.productId)?.name)
-                  .filter(Boolean) as string[];
+                const productNames = pkg.products.map((p) => p.name);
                 const isPackageSelected = cycles.some((c) => c.key === field.value);
 
                 return (
@@ -223,13 +217,23 @@ export function PackageStep({ initial, onSubmit, onBack }: PackageStepProps) {
         <p className="text-xs font-medium text-destructive">{errors.planId.message}</p>
       ) : null}
 
-      <div className="flex justify-between">
-        <Button type="button" variant="outline" onClick={onBack}>
+      <div className="flex items-center justify-between">
+        <Button type="button" variant="outline" onClick={onBack} disabled={isSubmitting}>
           Back
         </Button>
-        <Button type="submit" disabled={packagesLoading || !isFormValid}>
-          Next
-        </Button>
+        <div className="flex gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={packagesLoading || !isFormValid || isSubmitting}
+            onClick={handleSaveDraft}
+          >
+            {isSubmitting ? 'Saving…' : 'Save Draft'}
+          </Button>
+          <Button type="submit" disabled={packagesLoading || !isFormValid || isSubmitting}>
+            {isSubmitting ? 'Creating…' : 'Next'}
+          </Button>
+        </div>
       </div>
     </form>
   );

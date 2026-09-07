@@ -127,7 +127,7 @@ Top-level routes are lazy-loaded and rendered inside `<AppShell />`:
 | `/products`                      | Products catalogue                        | `products_plans`      |
 | `/usage`                         | Usage + entitlements                      | `usage_entitlements`  |
 
-Routes to be added in later specs (out of scope for Option 2 build): `/onboarding`, `/billing`, `/users`, `/staff`, `/roles`, `/notifications`, `/audit`, `/integrations`.
+Routes to be added in later specs (out of scope for Option 2 build): `/billing`, `/users`, `/staff`, `/roles`, `/notifications`, `/audit`, `/integrations`. (This list has drifted from `router.tsx`, which is the source of truth for what's actually live — most of these already exist. `/onboarding` — the creation wizard — and `/onboarding-requests` — the list landing page added 2026-09-08, gated `customer:view` — are both live; see `onboarding-internal.spec.md`.)
 
 RBAC guarding is handled at the route element via `<RequirePermission />` wrapping the lazy component. Unauthorized users see a permission-denied panel — never a blank page or a redirect loop.
 

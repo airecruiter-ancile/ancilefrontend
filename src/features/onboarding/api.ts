@@ -1,5 +1,5 @@
 import { baseApi } from '@/lib/api/baseApi';
-import type { SavedPaymentMethod } from './types';
+import type { OnboardingDraft, SavedPaymentMethod, WizardStepKey } from './types';
 
 // ---- Arg types for each onboarding step ------------------------------------
 
@@ -7,16 +7,77 @@ export interface CreateCustomerArgs {
   primaryContactName: string;
   primaryEmail: string;
   clientName?: string;
+  clientEmail?: string;
   phone?: string;
   companyId?: number;
   newCompanyName?: string;
+}
+
+export interface CheckCompanyNameAvailableArgs {
+  companyId?: number;
+  newCompanyName?: string;
+}
+
+export interface CompanyNameAvailability {
+  available: boolean;
+  message?: string;
+}
+
+export interface GuestCustomerResult {
+  stripeCustomerId: string;
+}
+
+export interface GuestPaymentIntentArgs {
+  stripeCustomerId: string;
+  planId: string;
+  billingCycle: 'WEEKLY' | 'MONTHLY' | 'ANNUAL';
+}
+
+/**
+ * The Step 5 "commit everything" payload for the deferred Card/ACH default
+ * path (2026-09-07) — assembled by OnboardingWizardPage from the whole
+ * accumulated `OnboardingDraft` right before calling `commitOnboarding`.
+ */
+export interface CommitOnboardingArgs {
+  company: {
+    companyId?: number;
+    newCompanyName?: string;
+    clientName?: string;
+    clientEmail?: string;
+    primaryContactName: string;
+    primaryEmail: string;
+    phone?: string;
+  };
+  subscription: {
+    planId: string;
+    billingCycle: 'WEEKLY' | 'MONTHLY' | 'ANNUAL';
+    billingEmail: string;
+    planNotes?: string;
+    billingNotes?: string;
+  };
+  payment:
+    | { method: 'card'; stripeCustomerId: string; paymentMethodId: string }
+    | { method: 'ach'; accountHolderName: string; routingNumber: string; accountNumber: string; accountType: 'checking' | 'savings' };
+  formResponses: { productId: string; responses: Record<string, unknown> }[];
+  draftId?: string;
+}
+
+export interface UpsertOnboardingDraftArgs {
+  id?: string;
+  currentStep: WizardStepKey;
+  payload: OnboardingDraft;
+}
+
+export interface OnboardingDraftResult {
+  id: string;
+  currentStep: WizardStepKey;
+  payload: OnboardingDraft;
 }
 
 export interface SubmitPlanArgs {
   customerId: string;
   planId: string;
   billingCycle: 'WEEKLY' | 'MONTHLY' | 'ANNUAL';
-  firstBillingDate: string;
   billingEmail: string;
   planNotes?: string;
 }
@@ -59,9 +120,62 @@ export interface SubmitUsersArgs {
 
 const onboardingApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
-    /** Step 1 — create the customer record (DRAFT status). Returns the new customer ID. */
+    /** Step 1 — create the customer record (DRAFT status). Returns the new customer ID.
+     * Only reached now via the Payment-Link/Manual-Invoice carve-out — the
+     * Card/ACH default path defers this all the way to `commitOnboarding`. */
     createOnboardingCustomer: build.mutation<{ id: string }, CreateCustomerArgs>({
-      query: (body) => ({ url: 'onboarding/customers', method: 'POST', body }),
+      query: (body) => ({ url: 'onboarding/request', method: 'POST', body }),
+    }),
+
+    /** Step 1 pre-check — is this company/client name available? Read-only,
+     * creates nothing. Replaces the immediate duplicate-check that used to
+     * come for free from createOnboardingCustomer firing at Step 1. */
+    checkCompanyNameAvailable: build.query<CompanyNameAvailability, CheckCompanyNameAvailableArgs>({
+      query: (params) => ({ url: 'onboarding/company-name-available', params }),
+    }),
+
+    /** Deferred-commit Card checkout — creates a Stripe Customer with no DB record behind it yet. */
+    guestCreateCustomer: build.mutation<GuestCustomerResult, { name: string; email: string }>({
+      query: (body) => ({ url: 'onboarding/guest/customer', method: 'POST', body }),
+    }),
+
+    /** Deferred-commit Card checkout — PaymentIntent priced from catalog data (no Subscription exists yet). */
+    guestCreatePaymentIntent: build.mutation<PaymentIntentResult, GuestPaymentIntentArgs>({
+      query: (body) => ({ url: 'onboarding/guest/payment-intent', method: 'POST', body }),
+    }),
+
+    /** Deferred-commit Card checkout — SetupIntent to save the card. */
+    guestCreateSetupIntent: build.mutation<{ clientSecret: string }, { stripeCustomerId: string }>({
+      query: (body) => ({ url: 'onboarding/guest/setup-intent', method: 'POST', body }),
+    }),
+
+    /** Step 5 commit — creates and activates the full onboarding request in
+     * one shot (Card/ACH default path only; Link/Invoice never call this). */
+    commitOnboarding: build.mutation<{ id: string }, CommitOnboardingArgs>({
+      query: (body) => ({ url: 'onboarding/commit', method: 'POST', body }),
+      invalidatesTags: [
+        { type: 'Client', id: 'LIST' },
+        { type: 'Subscription', id: 'LIST' },
+        { type: 'Activity', id: 'LIST' },
+        { type: 'Dashboard', id: 'LIST' },
+      ],
+    }),
+
+    /** Save Draft's real backend target for the Card/ACH default path — a
+     * plain JSON-blob snapshot, not a real Client/OnboardingRequest. */
+    upsertOnboardingDraft: build.mutation<{ id: string }, UpsertOnboardingDraftArgs>({
+      query: (body) => ({ url: 'onboarding/draft', method: 'POST', body }),
+    }),
+
+    /** Resolves a saved draft — used by the wizard's `?draftId=` resume link. */
+    getOnboardingDraft: build.query<OnboardingDraftResult, string>({
+      query: (id) => `onboarding/draft/${id}`,
+    }),
+
+    /** Payment-Link/Manual-Invoice carve-out's "Save Draft" — the record
+     * already exists by this point, so this just sends the resume emails. */
+    sendResumeEmailForDraft: build.mutation<unknown, { customerId: string }>({
+      query: ({ customerId }) => ({ url: `onboarding/${customerId}/save-draft`, method: 'POST' }),
     }),
 
     /** Step 3+4 — plan selection is submitted together with billing at the billing step. */
@@ -182,8 +296,9 @@ const onboardingApi = baseApi.injectEndpoints({
         url: `onboarding/${customerId}/activate`,
         method: 'POST',
       }),
-      invalidatesTags: [
+      invalidatesTags: (_result, _error, { customerId }) => [
         { type: 'Client', id: 'LIST' },
+        { type: 'Client', id: customerId },
         { type: 'Subscription', id: 'LIST' },
         { type: 'Activity', id: 'LIST' },
         { type: 'Dashboard', id: 'LIST' },
@@ -194,6 +309,15 @@ const onboardingApi = baseApi.injectEndpoints({
 
 export const {
   useCreateOnboardingCustomerMutation,
+  useCheckCompanyNameAvailableQuery,
+  useLazyCheckCompanyNameAvailableQuery,
+  useGuestCreateCustomerMutation,
+  useGuestCreatePaymentIntentMutation,
+  useGuestCreateSetupIntentMutation,
+  useCommitOnboardingMutation,
+  useUpsertOnboardingDraftMutation,
+  useGetOnboardingDraftQuery,
+  useSendResumeEmailForDraftMutation,
   useSubmitOnboardingPlanMutation,
   useSubmitOnboardingBillingMutation,
   useRecordOnboardingPaymentMutation,

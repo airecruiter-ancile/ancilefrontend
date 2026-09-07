@@ -32,7 +32,6 @@ export interface SubmitExternalPlanArgs {
   customerId: string;
   planId: string;
   billingCycle: 'WEEKLY' | 'MONTHLY' | 'ANNUAL';
-  firstBillingDate: string;
   billingEmail: string;
 }
 
@@ -51,6 +50,15 @@ export interface ExternalFormTemplateResult {
   productId: string;
   template: ReturnType<typeof toFrontendTemplateFromOnboarding> | null;
   error: boolean;
+}
+
+export type ResumeOnboardingStatus = 'DRAFT' | 'PENDING_PAYMENT' | 'PENDING_FORMS' | 'PENDING_ACTIVATION' | 'ACTIVE';
+
+export interface ExternalResumeInfo {
+  customerId: string;
+  clientName: string;
+  status: ResumeOnboardingStatus;
+  backendProductIds: string[];
 }
 
 const externalRegistrationApi = baseApi.injectEndpoints({
@@ -145,6 +153,16 @@ const externalRegistrationApi = baseApi.injectEndpoints({
       }),
     }),
 
+    /**
+     * Resolves a client-facing "continue your onboarding" email link
+     * (`/resume/:token`) into enough state to render the resume page — no
+     * auth beyond the token itself. Returns `null` (via a 404) when the
+     * token is invalid or expired.
+     */
+    getExternalResumeInfo: build.query<ExternalResumeInfo, string>({
+      query: (token) => `external/resume/${token}`,
+    }),
+
     /** Step 6 — add the primary client user. 409 USER_ALREADY_EXISTS if that email is already on this customer. */
     addExternalUser: build.mutation<
       { id: string },
@@ -170,4 +188,5 @@ export const {
   useRecordExternalPaymentMutation,
   useSubmitExternalFormsMutation,
   useAddExternalUserMutation,
+  useGetExternalResumeInfoQuery,
 } = externalRegistrationApi;

@@ -65,6 +65,8 @@ interface BackendDataRequirement {
 
 interface BackendPackageProduct {
   productId: string;
+  name: string;
+  productCode: string;
   featureIds: string[];
 }
 
@@ -204,6 +206,8 @@ function toFrontendDataRequirement(d: BackendDataRequirement): DataRequirement {
 export function toFrontendPackage(p: BackendPackage): Package {
   const products: PackageProduct[] = (p.products ?? []).map((pp) => ({
     productId: pp.productId,
+    name: pp.name,
+    productCode: pp.productCode,
     featureIds: pp.featureIds ?? [],
   }));
   const pricing: PackagePricing[] = (p.pricing ?? []).map((pr) => ({
