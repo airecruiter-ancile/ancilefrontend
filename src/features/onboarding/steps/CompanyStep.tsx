@@ -278,7 +278,7 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
             {...register('contactEmail')}
           />
         </FieldRow>
-        <CrossFieldAlert message={crossFieldAlertMessage(errors.contactEmail)} className="md:col-span-2" />
+        <CrossFieldAlert message={crossFieldAlertMessage(errors.contactEmail)} className="md:col-start-2" />
 
         <FieldRow className="md:col-span-2" label="User Phone Number" error={errors.contactPhone?.message}>
           <Input
@@ -365,13 +365,17 @@ function crossFieldAlertMessage(error?: FieldError): string | undefined {
 function CrossFieldAlert({ message, className }: { message?: string; className?: string }) {
   if (!message) return null;
   return (
+    // `inline-flex` + `w-fit`, not `flex` — a grid item stretches to fill
+    // its cell by default even with `display:flex`, which is what made this
+    // stretch across an otherwise-empty second column. `w-fit` overrides
+    // that so the box sizes to the message instead.
     <div
       className={cn(
-        'flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700',
+        'inline-flex w-fit items-center gap-1.5 rounded-md border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700',
         className,
       )}
     >
-      <AlertCircle className="h-4 w-4 shrink-0" />
+      <AlertCircle className="h-3.5 w-3.5 shrink-0" />
       {message}
     </div>
   );
