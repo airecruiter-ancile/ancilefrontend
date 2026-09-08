@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { useAppDispatch } from '@/app/hooks';
@@ -30,7 +30,7 @@ import { ProductFormStep } from './steps/ProductFormStep';
 import { SuccessStep } from './steps/SuccessStep';
 import type { CompanySection, OnboardingDraft, WizardStepKey } from './types';
 import { WIZARD_STEPS } from './types';
-import { clearStoredWizardDraft, readStoredWizardDraft, writeStoredWizardDraft } from './wizardDraftStorage';
+import { clearStoredWizardDraft } from './wizardDraftStorage';
 
 const STEP_ORDER: WizardStepKey[] = WIZARD_STEPS.map((s) => s.key);
 
@@ -163,45 +163,20 @@ export default function OnboardingWizardPage() {
   const [hasHydratedDraftResume, setHasHydratedDraftResume] = useState(false);
   const { data: draftBundle } = useGetOnboardingDraftQuery(resumeDraftId ?? '', { skip: !resumeDraftId });
 
-  // Refresh-resilience for Company/Package/Billing: recovers typed-but-
-  // unsaved answers after an accidental tab refresh/close, before the admin
-  // ever clicked "Save Draft". Runs once, and only when there's no `?resume=`
-  // link in play (that flow has its own hydration effect below and is
-  // always the authoritative source once a real backend record exists).
-  const [hasHydratedLocalDraft, setHasHydratedLocalDraft] = useState(false);
+  // 2026-09-08 (explicit user request: "when page refresh remove these
+  // details from session") — a refresh must always land on a genuinely
+  // blank wizard, never silently restore what was typed before. This used
+  // to be a whole local sessionStorage draft shim (read on mount, written
+  // on every change via useLayoutEffect) for refresh-resilience; that's
+  // exactly the behavior now being removed. All that's left is a one-time
+  // purge on mount, so a leftover key written by a browser tab still running
+  // the old code (or before a logout, before that cleanup existed) doesn't
+  // linger — see wizardDraftStorage.ts. The banner text above ("Nothing is
+  // saved until Save Draft is clicked or Forms is submitted") already
+  // promised this; the local shim was quietly breaking that promise.
   useEffect(() => {
-    if (hasHydratedLocalDraft || resumeId || resumeDraftId) return;
-    setHasHydratedLocalDraft(true);
-    const stored = readStoredWizardDraft();
-    if (!stored) return;
-    setDraft(stored.draft);
-    setCurrentStep(stored.currentStep);
-    setCompletedSteps(stored.completedSteps);
-  }, [hasHydratedLocalDraft, resumeId, resumeDraftId]);
-
-  // Keeps the local snapshot in sync while there's no backend record yet;
-  // once a real record exists (`customerId`, via the carve-out) or the
-  // wizard has fully committed (`result`, via Card/ACH), the backend becomes
-  // the real source of truth and this stops writing — continuing to shadow
-  // it locally would only invite the stale-restore conflict this feature is
-  // explicitly trying to avoid.
-  //
-  // useLayoutEffect, not useEffect: this must run synchronously, in the same
-  // commit as the currentStep/draft/completedSteps update that triggered it
-  // — a plain (passive) useEffect is scheduled for *after* the browser
-  // paints, on a later tick. Clicking "Back" then hard-refreshing fast
-  // enough could land inside that gap and read the *previous* write (the
-  // step you just left, not the one you navigated to). useLayoutEffect
-  // closes that race: it's guaranteed to have already run before the
-  // browser can process any subsequent user action, including a refresh.
-  useLayoutEffect(() => {
-    if (!hasHydratedLocalDraft) return;
-    if (customerId || result) {
-      clearStoredWizardDraft();
-      return;
-    }
-    writeStoredWizardDraft({ draft, currentStep, completedSteps });
-  }, [completedSteps, currentStep, customerId, draft, hasHydratedLocalDraft, result]);
+    clearStoredWizardDraft();
+  }, []);
 
   // `?draftId=` resume — the Card/ACH counterpart to `?resume=` below: a
   // saved draft blob, not a real record, so there's no `customerId` to set.
