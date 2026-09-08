@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertCircle } from 'lucide-react';
-import { Controller, useForm, useWatch } from 'react-hook-form';
+import { Controller, useForm, useWatch, type FieldError } from 'react-hook-form';
 
 import { useAppDispatch } from '@/app/hooks';
 import { Button } from '@/components/ui/button';
@@ -240,7 +240,7 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
           />
         </FieldRow>
 
-        <FieldRow label="Client Email Address" error={errors.clientEmail?.type !== 'custom' ? errors.clientEmail?.message : undefined}>
+        <FieldRow label="Client Email Address" error={captionError(errors.clientEmail)}>
           <Input
             type="email"
             placeholder="client@company.com"
@@ -249,21 +249,7 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
             {...register('clientEmail')}
           />
         </FieldRow>
-
-        {/* Elevated above FieldRow's usual small inline text — this is the
-            one error on this step that isn't obvious from the field alone
-            (both emails individually look valid), so it needs to actually
-            read as an alert, not a caption. Gated on `type === 'custom'`
-            (superRefine's issue type) so this field's own ordinary "enter a
-            valid email" error still uses FieldRow's normal small text above,
-            not this box — mirrored on User Email below (superRefine attaches
-            the same issue to both fields). */}
-        {errors.clientEmail?.type === 'custom' ? (
-          <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            {errors.clientEmail.message}
-          </div>
-        ) : null}
+        <CrossFieldAlert message={crossFieldAlertMessage(errors.clientEmail)} />
       </div>
 
       <div>
@@ -283,7 +269,7 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
             {...register('contactName')}
           />
         </FieldRow>
-        <FieldRow label="User Email *" error={errors.contactEmail?.type !== 'custom' ? errors.contactEmail?.message : undefined}>
+        <FieldRow label="User Email *" error={captionError(errors.contactEmail)}>
           <Input
             type="email"
             placeholder="name@company.com"
@@ -292,20 +278,7 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
             {...register('contactEmail')}
           />
         </FieldRow>
-
-        {/* Same duplicate-email alert as Client Email Address above, mirrored
-            here (superRefine attaches the issue to both fields) — otherwise
-            User Email would look untouched/valid while Next stays disabled
-            for a reason only visible on the other field. Gated on `type ===
-            'custom'` (superRefine's issue type) rather than plain presence,
-            so this field's own ordinary "valid email required" error still
-            uses FieldRow's normal small text above, not this box. */}
-        {errors.contactEmail?.type === 'custom' ? (
-          <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 md:col-span-2">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            {errors.contactEmail.message}
-          </div>
-        ) : null}
+        <CrossFieldAlert message={crossFieldAlertMessage(errors.contactEmail)} className="md:col-span-2" />
 
         <FieldRow className="md:col-span-2" label="User Phone Number" error={errors.contactPhone?.message}>
           <Input
@@ -366,6 +339,40 @@ function FieldRow({
       {error ? (
         <p className="text-xs font-medium text-destructive">{error}</p>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * `companySchema`'s cross-field rules (currently: Client Email vs. User
+ * Email must differ) use `superRefine` + `ctx.addIssue`, which always tags
+ * the issue `type: 'custom'` — the one react-hook-form error type no
+ * built-in zod check (`.email()`, `.min()`, etc.) ever produces. That's the
+ * split point: a field's own ordinary format/required error still reads as
+ * `FieldRow`'s normal small caption (`captionError`), while a cross-field
+ * issue is elevated into the bigger `CrossFieldAlert` box below the field
+ * (`crossFieldAlertMessage`) — a plain-invalid field otherwise looks
+ * untouched even though it's equally the reason Next stays disabled.
+ */
+function captionError(error?: FieldError): string | undefined {
+  return error?.type === 'custom' ? undefined : error?.message;
+}
+
+function crossFieldAlertMessage(error?: FieldError): string | undefined {
+  return error?.type === 'custom' ? error.message : undefined;
+}
+
+function CrossFieldAlert({ message, className }: { message?: string; className?: string }) {
+  if (!message) return null;
+  return (
+    <div
+      className={cn(
+        'flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700',
+        className,
+      )}
+    >
+      <AlertCircle className="h-4 w-4 shrink-0" />
+      {message}
     </div>
   );
 }
