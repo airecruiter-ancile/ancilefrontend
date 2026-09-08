@@ -5,6 +5,14 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
 import { selectSession } from '@/features/auth/authSlice';
 import { useGetRoleByIdQuery, useUpdateRoleMutation } from '@/features/roles/api';
 import { toastPushed } from '@/features/ui/toastSlice';
@@ -132,12 +140,12 @@ export function RoleEditor({ role }: RoleEditorProps) {
   };
 
   return (
-    <Card>
-      <CardHeader>
+    <Card className="flex min-h-0 flex-1 flex-col">
+      <CardHeader className="shrink-0">
         <CardTitle>Role editor — {role.name}</CardTitle>
       </CardHeader>
-      <CardContent className="space-y-4">
-<div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+      <CardContent className="flex min-h-0 flex-1 flex-col space-y-4 overflow-hidden">
+        <div className="grid shrink-0 grid-cols-1 gap-3 md:grid-cols-2">
           <div className="space-y-1.5">
             <Label htmlFor="re-name">Role name</Label>
             <Input
@@ -158,13 +166,13 @@ export function RoleEditor({ role }: RoleEditorProps) {
           </div>
         </div>
 
-        <div>
-          <h3 className="mb-2 text-sm font-semibold">Module permissions</h3>
-          <div className="overflow-x-auto rounded-md border">
-            <table className="w-full text-sm">
-              <thead className="bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
-                <tr>
-                  <th className="px-3 py-2 text-left">
+        <div className="flex min-h-0 flex-1 flex-col">
+          <h3 className="mb-2 shrink-0 text-sm font-semibold">Module permissions</h3>
+          <div className="min-h-0 flex-1 overflow-hidden rounded-md border">
+            <Table wrapperClassName="h-full">
+              <TableHeader className="sticky top-0 z-10 bg-card">
+                <TableRow>
+                  <TableHead>
                     <label className="inline-flex items-center gap-1.5 normal-case tracking-normal text-foreground">
                       <input
                         type="checkbox"
@@ -179,10 +187,10 @@ export function RoleEditor({ role }: RoleEditorProps) {
                       />
                       Module
                     </label>
-                  </th>
+                  </TableHead>
                   {ACTIONS.map((a) => (
-                    <th key={a} className="px-3 py-2 text-center">
-                      <label className="inline-flex items-center gap-1.5 normal-case tracking-normal">
+                    <TableHead key={a} className="text-center">
+                      <label className="inline-flex items-center justify-center gap-1.5 normal-case tracking-normal">
                         <input
                           type="checkbox"
                           aria-label={`Select all ${a}`}
@@ -193,18 +201,16 @@ export function RoleEditor({ role }: RoleEditorProps) {
                         />
                         {a}
                       </label>
-                    </th>
+                    </TableHead>
                   ))}
-                </tr>
-              </thead>
-              <tbody>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {PERMISSION_MODULE_KEYS.map((module) => (
-                  <tr key={module} className="border-t">
-                    <td className="px-3 py-2">
-                      {PERMISSION_MODULE_LABEL[module]}
-                    </td>
+                  <TableRow key={module}>
+                    <TableCell>{PERMISSION_MODULE_LABEL[module]}</TableCell>
                     {ACTIONS.map((action) => (
-                      <td key={action} className="px-3 py-2 text-center">
+                      <TableCell key={action} className="text-center">
                         <input
                           type="checkbox"
                           aria-label={`${PERMISSION_MODULE_LABEL[module]} · ${action}`}
@@ -213,16 +219,16 @@ export function RoleEditor({ role }: RoleEditorProps) {
                           disabled={readOnly}
                           onChange={() => toggle(module, action)}
                         />
-                      </td>
+                      </TableCell>
                     ))}
-                  </tr>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         </div>
 
-        <div className="flex justify-end gap-2">
+        <div className="flex shrink-0 justify-end gap-2">
           <Button variant="outline" onClick={handleReset} disabled={readOnly || isLoading}>
             Reset
           </Button>

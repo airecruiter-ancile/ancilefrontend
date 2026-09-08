@@ -121,23 +121,25 @@ export default function StaffPage() {
   };
 
   return (
-    <>
-      <PageHeader
-        title="Internal Staff"
-        description="Manage Ancile BM users and their access. Sign-in is delegated to Microsoft Entra ID via SSO."
-        breadcrumbs={[
-          { label: 'Dashboard', href: '/' },
-          { label: 'Internal Staff' },
-        ]}
-        actions={
-          <Button onClick={handleAdd}>
-            <Plus className="mr-2 h-4 w-4" aria-hidden />
-            Add Internal Staff
-          </Button>
-        }
-      />
+    <div className="flex h-full flex-col">
+      <div className="shrink-0">
+        <PageHeader
+          title="Internal Staff"
+          description="Manage Ancile BM users and their access. Sign-in is delegated to Microsoft Entra ID via SSO."
+          breadcrumbs={[
+            { label: 'Dashboard', href: '/' },
+            { label: 'Internal Staff' },
+          ]}
+          actions={
+            <Button onClick={handleAdd}>
+              <Plus className="mr-2 h-4 w-4" aria-hidden />
+              Add Internal Staff
+            </Button>
+          }
+        />
+      </div>
 
-      <Card className="mb-4">
+      <Card className="mb-4 shrink-0">
         <CardContent className="p-4">
           <FilterBar
             search={{
@@ -189,8 +191,8 @@ export default function StaffPage() {
         </CardContent>
       </Card>
 
-      <Card className="flex h-[calc(100vh-20rem)] flex-col">
-        <CardContent className="flex-1 overflow-hidden p-0">
+      <Card className="flex min-h-0 flex-1 flex-col">
+        <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
           <DataTable
             header={
               <TableRow>
@@ -312,6 +314,6 @@ export default function StaffPage() {
         open={dialogOpen}
         onOpenChange={setDialogOpen}
       />
-    </>
+    </div>
   );
 }
