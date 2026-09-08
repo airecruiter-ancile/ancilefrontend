@@ -1,4 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useEffect, useState } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 
 import { useAppDispatch } from '@/app/hooks';
@@ -17,9 +18,17 @@ import { toastPushed } from '@/features/ui/toastSlice';
 import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
 import { cn } from '@/lib/utils';
 
+import { useCheckCompanyNameAvailableQuery } from '../api';
 import { companySchema, type CompanyFormInput } from '../schemas';
 import type { CompanySection } from '../types';
 import { useIsFormValid } from '../useIsFormValid';
+
+/** Debounce for the "new company" name field's live availability check —
+ * querying on every keystroke would spam the backend. There is no equivalent
+ * check for picking an *existing* company: a Company may hold any number of
+ * simultaneously-active Client tenants, so any existing company is always a
+ * valid pick. */
+const NEW_NAME_CHECK_DEBOUNCE_MS = 400;
 
 interface CompanyStepProps {
   initial?: CompanySection;
@@ -49,7 +58,6 @@ const BACKEND_TO_FORM_FIELD: Record<string, keyof CompanyFormInput> = {
   primaryContactName: 'contactName',
   primaryEmail: 'contactEmail',
   phone: 'contactPhone',
-  companyId: 'companyId',
   newCompanyName: 'name',
   companyName: 'name',
 };
@@ -84,6 +92,7 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
     control,
     setValue,
     setError,
+    clearErrors,
     formState: { errors },
   } = form;
 
@@ -91,6 +100,41 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
   const hasChosenMode = companyMode === 'existing' || companyMode === 'new';
 
   const isFormValid = useIsFormValid(control, companySchema);
+
+  // Live "is this name available?" check — only "New Company" mode has an
+  // availability concept (a new company name can already be taken).
+  // Picking an *existing* company has none: a Company may hold any number
+  // of simultaneously-active Client tenants, so any existing company is
+  // always a valid pick — no check needed there.
+  const newNameValue = useWatch({ control, name: 'name' });
+
+  const [debouncedNewName, setDebouncedNewName] = useState('');
+  useEffect(() => {
+    if (companyMode !== 'new') {
+      setDebouncedNewName('');
+      return;
+    }
+    const trimmed = (newNameValue ?? '').trim();
+    const timer = setTimeout(() => setDebouncedNewName(trimmed), NEW_NAME_CHECK_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [newNameValue, companyMode]);
+
+  const { data: newAvailability, isFetching: isCheckingNew } = useCheckCompanyNameAvailableQuery(
+    { newCompanyName: debouncedNewName },
+    { skip: companyMode !== 'new' || debouncedNewName.length === 0 },
+  );
+
+  useEffect(() => {
+    if (companyMode !== 'new') return;
+    if (newAvailability?.available === false) {
+      setError('name', { type: 'server', message: newAvailability.message });
+    } else if (newAvailability?.available === true) {
+      clearErrors('name');
+    }
+  }, [newAvailability, companyMode, setError, clearErrors]);
+
+  const isCompanyAvailable = companyMode === 'new' ? newAvailability?.available !== false : true;
+  const canSubmit = isFormValid && isCompanyAvailable && !isCheckingNew;
 
   // Field-level state is preserved automatically — react-hook-form only
   // resets values on an explicit reset() call, and neither the duplicate
@@ -295,12 +339,12 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
           <Button
             type="button"
             variant="outline"
-            disabled={isSubmitting || !isFormValid}
+            disabled={isSubmitting || !canSubmit}
             onClick={handleSaveDraft}
           >
             {isSubmitting ? 'Saving…' : 'Save Draft'}
           </Button>
-          <Button type="submit" disabled={isSubmitting || !isFormValid}>
+          <Button type="submit" disabled={isSubmitting || !canSubmit}>
             {isSubmitting ? 'Creating…' : 'Next'}
           </Button>
         </div>

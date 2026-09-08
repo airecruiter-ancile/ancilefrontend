@@ -245,6 +245,34 @@ The addendum above (Save Draft via `ensureCustomerCreated`, Payment excluded, se
 
 **Why:** Requested directly, via screenshot of the list page (Company link, redundant/always-empty Primary Contact column) and a second reference screenshot of the desired Product Selected/Payment columns.
 
+## Addendum (2026-09-08, same day): Fix — the Step 1 "is this available?" pre-check existed on the backend but was never wired to the frontend
+
+**Bug (confirmed live, via screenshot + direct API testing):** the `GET onboarding/company-name-available` pre-check decided and built in the "Decided (name pre-check)" section above — specifically to give "the same immediate feedback" the old Step-1 `create()` call used to give for free — was never actually called from `CompanyStep.tsx`. `useCheckCompanyNameAvailableQuery`/`useLazyCheckCompanyNameAvailableQuery` (`features/onboarding/api.ts`) were exported but had zero call sites anywhere in the app. Practical effect: picking an existing company that already has an active tenant (the one-active-client-per-company rule, `ClientService.assertNoActiveClient`) gave no feedback at all until Save Draft/Next was clicked, at which point the raw `409 COMPANY_ALREADY_HAS_ACTIVE_TENANT` came back from the real `create()`/`commitOnboarding()` call — a company can legitimately hold multiple historical `Client` rows over time, but only one active one, so this check matters and needs to fire at the point of selection, not at submission.
+
+**Fix:** `CompanyStep.tsx` now calls `useCheckCompanyNameAvailableQuery` live —
+- **Existing-company mode:** fires immediately on `companyId` selection (a discrete Select event, no debounce needed).
+- **New-company mode:** fires against the typed `name`, debounced 400ms (`NEW_NAME_CHECK_DEBOUNCE_MS`) to avoid querying on every keystroke.
+
+A result of `{ available: false, message }` is applied via react-hook-form's `setError('companyId' | 'name', { type: 'server', message })` — reusing the exact error-rendering JSX and `aria-invalid` wiring the fields already had for server-side conflict errors from a real submit, so no new UI branch was needed. `available: true` clears it via `clearErrors`. `useIsFormValid` only re-runs the zod schema against raw values and has no notion of this async server check, so Next/Save Draft's `disabled` condition changed from `!isFormValid` to `!canSubmit`, where `canSubmit = isFormValid && isCompanyAvailable && !isCheckingExisting && !isCheckingNew` — this also blocks a submit mid-flight, before the check's result has come back.
+
+**Verified:** `npm run type-check` at the existing 15-line pre-existing baseline (all unrelated: `mockDb.ts`/`ProductDetailsDialog.tsx`/`clients/api.ts`), `eslint` clean on the changed file. Live-verified the underlying endpoint directly (no browser automation tool available in this environment to click through the actual wizard): `GET onboarding/company-name-available?companyId=14` — the real company behind the screenshot's "test main tenant" — returns `{"available":false,"message":"This company already has an active tenant (\"test main tenant\")."}`, the exact query shape `CompanyStep.tsx` now sends on selection.
+
+**Why:** Requested directly, via screenshot of the raw 409 JSON reaching the user instead of inline feedback — "the error should be throwing" at the point of entering/selecting, not deep in submission.
+
+**Superseded, same day, by the addendum below:** the "Existing-company mode" half of this fix (`companyId` live-check, `isCheckingExisting`) was removed a few hours later — see `.ai-context/specs/company-client-directory.spec.md`'s 2026-09-08 addendum. The underlying business rule this check enforced (one active Client per Company) was itself reversed, so there is nothing left to check when picking an existing company. The "New-company mode" half (duplicate company name, debounced) is unaffected and still live.
+
+## Addendum (2026-09-08, same day): Fix — reverted the "existing company already has an active tenant" check entirely; a Company may now hold multiple active Clients
+
+**Reversal, not a bug fix:** the previous addendum above wired a live check that correctly reflected the backend's rule at the time — but that rule itself ("only one active Client per Company") was then reported as wrong for this business ("a company can have multiple clients") and removed on the backend (DB migration + app-level checks, see `company-client-directory.spec.md`). This addendum is the frontend side of that reversal.
+
+**Removed from `CompanyStep.tsx`:** the `companyId`-keyed `useCheckCompanyNameAvailableQuery` call, its `useEffect` applying `setError('companyId', ...)`/`clearErrors('companyId')`, and `isCheckingExisting` from `canSubmit`'s condition. The `BACKEND_TO_FORM_FIELD` map's now-dead `companyId: 'companyId'` entry removed too (no remaining backend 409 reports `field: 'companyId'`). Selecting an existing company now has no availability check at all — any company in the directory dropdown is always a valid pick.
+
+**Unchanged:** the "New Company" mode's debounced duplicate-name check (`newAvailability`, `NEW_NAME_CHECK_DEBOUNCE_MS`) — a brand-new company name can still collide with an existing `Company` row, an unrelated rule this reversal doesn't touch. `CheckCompanyNameAvailableArgs` (`onboarding/api.ts`) narrowed to `{ newCompanyName: string }` (was `{ companyId?, newCompanyName? }`), matching the backend DTO's equivalent narrowing.
+
+**Verified:** `npm run type-check` still at the 15-line pre-existing baseline, `eslint` clean. Backend confirmed live: a real `POST clients` against company 14 (already had active Client "test main tenant") succeeded (201) with a second, independently-active Client row — verified in the DB, then the test row cleaned up via the existing soft-delete endpoint.
+
+**Why:** Direct follow-up request after seeing the fixed check correctly block a second client under an existing company — "this should not be there as a company has multiple clients." Confirmed scope (full removal vs. a narrower rule) before touching the backend migration, since it reverses a deliberate decision with a real DB constraint behind it.
+
 ## Test plan (deferred to Vitest wiring)
 
 - Schema unit tests per step (invalid inputs rejected)

@@ -14,8 +14,7 @@ export interface CreateCustomerArgs {
 }
 
 export interface CheckCompanyNameAvailableArgs {
-  companyId?: number;
-  newCompanyName?: string;
+  newCompanyName: string;
 }
 
 export interface CompanyNameAvailability {
