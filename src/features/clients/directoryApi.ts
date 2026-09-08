@@ -36,6 +36,7 @@ interface BackendDirectoryClient {
   userCount: number;
   createdAt: string;
   updatedAt: string;
+  onboardingRequestId: string | null;
 }
 
 interface BackendPageResult<T> {
@@ -83,6 +84,7 @@ function toFrontendDirectoryClient(c: BackendDirectoryClient): DirectoryClientRo
     userCount: c.userCount,
     createdByName: c.createdByName,
     createdAt: c.createdAt,
+    onboardingRequestId: c.onboardingRequestId,
   };
 }
 

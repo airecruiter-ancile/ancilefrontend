@@ -91,8 +91,18 @@ export default function ClientsPage() {
           >
             {rows.map((c) => (
               <TableRow key={c.id}>
-                {/* Client name */}
-                <TableCell className="font-medium">{c.clientName}</TableCell>
+                {/* Client name — links to the Customer detail page (Company
+                    Details/Account Summary/tabs) when this client has an
+                    onboarding request on file; plain text otherwise. */}
+                <TableCell className="font-medium">
+                  {c.onboardingRequestId ? (
+                    <Link to={`/clients/${c.onboardingRequestId}`} className="hover:underline">
+                      {c.clientName}
+                    </Link>
+                  ) : (
+                    c.clientName
+                  )}
+                </TableCell>
 
                 {/* Code */}
                 <TableCell className="font-mono text-xs text-muted-foreground">{c.clientCode}</TableCell>

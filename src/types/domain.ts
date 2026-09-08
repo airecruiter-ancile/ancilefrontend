@@ -165,6 +165,10 @@ export interface DirectoryClientRow {
   userCount: number;
   createdByName: string | null;
   createdAt: string;
+  /** The most recent OnboardingRequest for this client, if any — links this
+   * row to the existing Customer detail page (`/clients/:onboardingRequestId`),
+   * which is keyed by OnboardingRequest id, not this row's own `id`. */
+  onboardingRequestId: string | null;
 }
 
 export interface PackageProduct {

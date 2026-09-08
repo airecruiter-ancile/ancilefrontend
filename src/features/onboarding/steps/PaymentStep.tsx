@@ -603,7 +603,13 @@ export function PaymentStep({
     bootstrapStarted.current = true;
 
     (async () => {
-      const custRes = await guestCreateCustomer({ name: company.name, email: company.contactEmail }).unwrap();
+      // The Stripe Customer identifies the Client (the paying tenant), not
+      // the Company or the primary contact — falls back to the contact's
+      // own email only when the Client itself has none on file.
+      const custRes = await guestCreateCustomer({
+        name: company.clientName ?? company.name,
+        email: company.clientEmail ?? company.contactEmail,
+      }).unwrap();
       setStripeCustomerId(custRes.stripeCustomerId);
       const [pi, si] = await Promise.all([
         guestCreatePaymentIntent({
