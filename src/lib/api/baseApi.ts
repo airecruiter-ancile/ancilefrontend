@@ -3,6 +3,7 @@ import type { BaseQueryFn, FetchArgs, FetchBaseQueryError } from '@reduxjs/toolk
 
 import { sessionCleared } from '@/features/auth/authSlice';
 import { clearStoredToken } from '@/features/auth/RequireAuth';
+import { clearStoredWizardDraft } from '@/features/onboarding/wizardDraftStorage';
 
 /**
  * Root RTK Query API. Every feature extends this via `injectEndpoints`.
@@ -48,6 +49,7 @@ const baseQueryWithEnvelopeUnwrap: BaseQueryFn<string | FetchArgs, unknown, Fetc
     // it's transient and the user's session is still valid once connectivity resumes.
     if (status === 401) {
       clearStoredToken();
+      clearStoredWizardDraft();
       api.dispatch(sessionCleared());
       if (window.location.pathname !== '/login') {
         window.location.href = '/login';

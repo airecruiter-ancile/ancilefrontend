@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { useAppDispatch } from '@/app/hooks';
@@ -30,6 +30,7 @@ import { ProductFormStep } from './steps/ProductFormStep';
 import { SuccessStep } from './steps/SuccessStep';
 import type { CompanySection, OnboardingDraft, WizardStepKey } from './types';
 import { WIZARD_STEPS } from './types';
+import { clearStoredWizardDraft, readStoredWizardDraft, writeStoredWizardDraft } from './wizardDraftStorage';
 
 const STEP_ORDER: WizardStepKey[] = WIZARD_STEPS.map((s) => s.key);
 
@@ -37,62 +38,6 @@ interface ActivationResult {
   clientId: string;
   clientName: string;
   usersInvited: number;
-}
-
-// Refresh-resilience only, for the local-state steps (Company/Package/
-// Billing) — nothing here is a substitute for the real "Save Draft"/resume
-// mechanism (a backend record + emailed `?resume=` link). Once a real
-// customerId exists, this is cleared and stops writing: from that point on
-// the backend is the actual source of truth, and restoring a local snapshot
-// alongside it would risk re-triggering create-customer against a request
-// that already exists.
-const WIZARD_DRAFT_STORAGE_KEY = 'ancile:onboarding-wizard-draft:v1';
-
-interface StoredWizardDraft {
-  currentStep: WizardStepKey;
-  draft: OnboardingDraft;
-  completedSteps: WizardStepKey[];
-}
-
-// Restorable for every step except Forms (2026-09-07: Payment's Card/ACH
-// tabs no longer create a real record early, so Payment itself is now safe
-// to restore locally too) — a customerId only appears mid-flow via the
-// Payment-Link/Manual-Invoice carve-out, and writeStoredWizardDraft clears
-// this the moment that happens, so a stored snapshot never actually reaches
-// 'productForm' with a real record already backing it. This guard is a
-// second, explicit line of defense against relying on that.
-const RESTORABLE_STEPS: ReadonlySet<WizardStepKey> = new Set(['company', 'package', 'billing', 'payment']);
-
-function readStoredWizardDraft(): StoredWizardDraft | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = window.sessionStorage.getItem(WIZARD_DRAFT_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as StoredWizardDraft;
-    if (!RESTORABLE_STEPS.has(parsed.currentStep)) return null;
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-function writeStoredWizardDraft(value: StoredWizardDraft): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.sessionStorage.setItem(WIZARD_DRAFT_STORAGE_KEY, JSON.stringify(value));
-  } catch {
-    // Private-browsing/quota-exceeded — refresh-resilience is a nice-to-have,
-    // never worth crashing the wizard over.
-  }
-}
-
-function clearStoredWizardDraft(): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.sessionStorage.removeItem(WIZARD_DRAFT_STORAGE_KEY);
-  } catch {
-    // see writeStoredWizardDraft
-  }
 }
 
 function extractErrorMessage(err: unknown, fallback: string): string {
@@ -240,7 +185,16 @@ export default function OnboardingWizardPage() {
   // the real source of truth and this stops writing — continuing to shadow
   // it locally would only invite the stale-restore conflict this feature is
   // explicitly trying to avoid.
-  useEffect(() => {
+  //
+  // useLayoutEffect, not useEffect: this must run synchronously, in the same
+  // commit as the currentStep/draft/completedSteps update that triggered it
+  // — a plain (passive) useEffect is scheduled for *after* the browser
+  // paints, on a later tick. Clicking "Back" then hard-refreshing fast
+  // enough could land inside that gap and read the *previous* write (the
+  // step you just left, not the one you navigated to). useLayoutEffect
+  // closes that race: it's guaranteed to have already run before the
+  // browser can process any subsequent user action, including a refresh.
+  useLayoutEffect(() => {
     if (!hasHydratedLocalDraft) return;
     if (customerId || result) {
       clearStoredWizardDraft();
