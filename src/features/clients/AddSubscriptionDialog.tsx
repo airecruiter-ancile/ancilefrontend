@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 
@@ -24,15 +24,32 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { selectSession } from '@/features/auth/authSlice';
 import { useCreateSubscriptionMutation } from '@/features/clients/api';
-import { useGetPlansQuery, useGetProductsQuery } from '@/features/products/api';
+import { useGetPackagesQuery, useGetProductsQuery } from '@/features/products/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatCurrency } from '@/lib/format';
-import type { BillingCycle, ProductId } from '@/types/domain';
+import type { BillingCycle, PriceType, ProductId } from '@/types/domain';
 
 const BILLING_CYCLES: { value: BillingCycle; label: string }[] = [
   { value: 'monthly', label: 'Monthly' },
   { value: 'annual', label: 'Annual' },
 ];
+
+// This dialog only offers monthly/annual (its own BillingCycle type has no
+// 'weekly') — a Package's WEEKLY pricing tier, if any, is simply not offered
+// here, same as PackageStep.tsx skipping cycles a caller doesn't support.
+const PRICE_TYPE_TO_CYCLE: Partial<Record<PriceType, BillingCycle>> = {
+  MONTHLY: 'monthly',
+  YEARLY: 'annual',
+};
+
+interface PlanOption {
+  /** Real Package UUID (`/packages`) — Plans are no longer a separate
+   * per-product catalogue; a "plan" here is just a Package priced for the
+   * selected billing cycle. */
+  id: string;
+  name: string;
+  price: number;
+}
 
 const schema = z.object({
   productId: z.enum(
@@ -61,7 +78,7 @@ export function AddSubscriptionDialog({
   const dispatch = useAppDispatch();
   const session = useAppSelector(selectSession);
   const { data: allProducts = [] } = useGetProductsQuery();
-  const { data: allPlans = [] } = useGetPlansQuery(['manual-recruitment', 'ai-recruitment', 'video-interview']);
+  const { data: allPackages = [] } = useGetPackagesQuery({});
   const [createSubscription, { isLoading }] = useCreateSubscriptionMutation();
 
   const {
@@ -84,9 +101,23 @@ export function AddSubscriptionDialog({
 
   const selectedProductId = useWatch({ control, name: 'productId' });
   const selectedBillingCycle = useWatch({ control, name: 'billingCycle' });
-  const filteredPlans = allPlans.filter(
-    (p) => p.productId === selectedProductId && p.planType === selectedBillingCycle,
-  );
+
+  // A "plan" is a Package that bundles the selected product, priced for the
+  // selected billing cycle — Packages (not a separate per-product Plan
+  // catalogue) are the real, backend-synced source of pricing.
+  const filteredPlans = useMemo<PlanOption[]>(() => {
+    const product = allProducts.find((p) => p.id === selectedProductId);
+    if (!product) return [];
+    const options: PlanOption[] = [];
+    for (const pkg of allPackages) {
+      if (!pkg.products.some((pp) => pp.productId === product.backendId)) continue;
+      const pricing = pkg.pricing.find(
+        (pr) => PRICE_TYPE_TO_CYCLE[pr.priceType] === selectedBillingCycle && pr.priceValue > 0,
+      );
+      if (pricing) options.push({ id: pkg.id, name: pkg.name, price: pricing.priceValue });
+    }
+    return options;
+  }, [allProducts, allPackages, selectedProductId, selectedBillingCycle]);
 
   // Reset plan when product changes
   useEffect(() => {
@@ -105,11 +136,15 @@ export function AddSubscriptionDialog({
   }, [open, reset]);
 
   const onSubmit = async (values: Values) => {
+    const plan = filteredPlans.find((p) => p.id === values.planId);
+    if (!plan) return;
     try {
       await createSubscription({
         clientId,
         productId: values.productId as ProductId,
-        planId: values.planId,
+        planId: plan.id,
+        planName: plan.name,
+        amount: plan.price,
         billingCycle: values.billingCycle as BillingCycle,
         startDate: values.startDate,
         notes: values.notes,
@@ -127,9 +162,9 @@ export function AddSubscriptionDialog({
   };
 
   const planLabel = (planId: string) => {
-    const plan = allPlans.find((p) => p.id === planId);
+    const plan = filteredPlans.find((p) => p.id === planId);
     if (!plan) return '';
-    const price = plan.planType === 'annual'
+    const price = selectedBillingCycle === 'annual'
       ? `${formatCurrency(plan.price)}/yr`
       : `${formatCurrency(plan.price)}/mo`;
     return `${plan.name} — ${price}`;
@@ -195,7 +230,7 @@ export function AddSubscriptionDialog({
                       {filteredPlans.map((p) => (
                         <SelectItem key={p.id} value={p.id}>
                           {p.name} —{' '}
-                          {p.planType === 'annual'
+                          {selectedBillingCycle === 'annual'
                             ? formatCurrency(p.price) + '/yr'
                             : formatCurrency(p.price) + '/mo'}
                         </SelectItem>

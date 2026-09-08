@@ -21,8 +21,8 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { selectSession } from '@/features/auth/authSlice';
-import { useRetryFailedPaymentMutation } from '@/features/billing/api';
+import { selectAccessToken, selectSession } from '@/features/auth/authSlice';
+import { downloadInvoicePdf, useRetryFailedPaymentMutation } from '@/features/billing/api';
 import { RefundInvoiceDialog } from '@/features/billing/RefundInvoiceDialog';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatCurrency, formatDate } from '@/lib/format';
@@ -69,6 +69,7 @@ export function InvoicesTable({
 }: InvoicesTableProps) {
   const dispatch = useAppDispatch();
   const session = useAppSelector(selectSession);
+  const accessToken = useAppSelector(selectAccessToken);
   const [refundTarget, setRefundTarget] = useState<Invoice | null>(null);
   const [retryFailedPayment, { isLoading: retrying }] =
     useRetryFailedPaymentMutation();
@@ -94,13 +95,21 @@ export function InvoicesTable({
     }
   };
 
-  const handleDownload = (invoice: Invoice) => {
-    dispatch(
-      toastPushed({
-        variant: 'info',
-        message: `Downloading PDF for ${invoice.id}… (Phase 2: served via signed Stripe URL)`,
-      }),
-    );
+  const handleDownload = async (invoice: Invoice) => {
+    try {
+      const blob = await downloadInvoicePdf(accessToken, invoice.id);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `invoice-${invoice.id}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Could not download the invoice PDF.';
+      dispatch(toastPushed({ variant: 'destructive', message }));
+    }
   };
 
   if (isLoading) {

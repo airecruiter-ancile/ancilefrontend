@@ -41,6 +41,13 @@ interface NavItem {
    * RequirePermission grant (router.tsx) so the sidebar never shows a link
    * the route then blocks, or hides one reachable directly by URL. */
   permission?: Permission;
+  /** Exact-match only (NavLink's `end`) — for an item whose path is a
+   * literal URL prefix of an unrelated shared detail route. "Companies"
+   * (`/clients`) is the one case today: the Customer detail page lives at
+   * `/clients/:id`, which is also reachable from the separate Clients
+   * directory and other pages, so it must never light up "Companies" just
+   * because the path happens to start the same way. */
+  end?: boolean;
 }
 
 interface NavGroup {
@@ -61,7 +68,7 @@ const navGroups: NavGroup[] = [
   {
     heading: 'Clients',
     items: [
-      { to: '/clients', label: 'Companies', icon: Building2, permission: 'customer:view' },
+      { to: '/clients', label: 'Companies', icon: Building2, permission: 'customer:view', end: true },
       { to: '/client-contacts', label: 'Clients', icon: Contact, permission: 'customer:view' },
       { to: '/client-users', label: 'Client Users', icon: Users, permission: 'users:view' },
       { to: '/onboarding-requests', label: 'Onboarding Requests', icon: ClipboardCheck, permission: 'customer:view' },
@@ -190,7 +197,7 @@ export function Sidebar() {
                     ) : (
                       <NavLink
                         to={item.to}
-                        end={item.to === '/'}
+                        end={item.to === '/' || item.end}
                         onClick={() => dispatch(mobileSidebarClosed())}
                         title={collapsed ? item.label : undefined}
                         className={({ isActive }) =>

@@ -72,7 +72,6 @@ export const baseApi = createApi({
     'Client',
     'Subscription',
     'Product',
-    'Plan',
     'Package',
     'Usage',
     'ClientUser',

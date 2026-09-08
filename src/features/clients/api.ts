@@ -5,7 +5,6 @@ import {
   mutateClient,
   nextStripeSubscriptionId,
   nextSubscriptionId,
-  plans,
   products,
   pushActivity,
   pushAuditEntry,
@@ -91,6 +90,11 @@ interface BackendCustomer {
   // only (same reason as clientUserCount/productIds above). Null when the
   // creator can't be resolved (e.g. deactivated/deleted staff account).
   createdByName?: string | null;
+  // The current subscription's price for its own billing cycle — list-endpoint
+  // only. Null when there's no current subscription yet (e.g. still DRAFT).
+  amount?: number | null;
+  // True only once the current subscription's status is ACTIVE — list-endpoint only.
+  paid?: boolean;
 }
 
 /** Detail endpoint (`getById`) only — the full nested Client relation, including its ClientUsers. */
@@ -210,6 +214,8 @@ function toFrontendClient(c: BackendCustomer | BackendCustomerDetail, subs: Back
     onboardingStatus: c.status,
     registrationSource: c.registrationSource,
     productIds,
+    amount: c.amount ?? null,
+    paid: c.paid ?? false,
     mrr: 0,
     clientUserCount: c.clientUserCount ?? (hasDetail ? c.client.users.length : 0),
     usagePct: 0,
@@ -218,6 +224,7 @@ function toFrontendClient(c: BackendCustomer | BackendCustomerDetail, subs: Back
     createdByName: c.createdByName ?? null,
     stripeCustomerId: (hasDetail ? c.client.stripeCustomerId : undefined) ?? undefined,
     clientEmail: (hasDetail ? c.client.email : undefined) ?? undefined,
+    clientName: (hasDetail ? c.client.clientName : c.clientName) ?? undefined,
     subscriptionSummary: c.subscriptionName ?? undefined,
   };
 }
@@ -331,7 +338,11 @@ export interface AddClientUserPayload {
 export interface CreateSubscriptionPayload {
   clientId: string;
   productId: ProductId;
+  /** The selected Package's real backend UUID (`Package.id`) — not looked up locally; carried through for a future real create-subscription endpoint. */
   planId: string;
+  /** Package name + billing cycle, resolved by the caller from real `/packages` data — no local plan catalogue to look this up from any more. */
+  planName: string;
+  amount: number;
   billingCycle: BillingCycle;
   startDate: string;
   notes?: string;
@@ -450,16 +461,14 @@ const clientsApi = baseApi.injectEndpoints({
     }),
 
     createSubscription: build.mutation<Subscription, CreateSubscriptionPayload>({
-      queryFn: ({ clientId, productId, planId, billingCycle, startDate, notes, actor }) => {
+      queryFn: ({ clientId, productId, planName, amount, billingCycle, startDate, notes, actor }) => {
         const client = clients.find((c) => c.id === clientId);
-        const plan = plans.find((p) => p.id === planId);
         const product = products.find((p) => p.id === productId);
-        if (!client || !plan || !product) {
+        if (!client || !product) {
           return Promise.resolve({
-            error: { status: 404, data: { message: 'Client, plan, or product not found' } },
+            error: { status: 404, data: { message: 'Client or product not found' } },
           });
         }
-        const amount = plan.price;
         const startDateObj = new Date(startDate);
         const nextBilling = new Date(startDateObj);
         if (billingCycle === 'annual') {
@@ -474,7 +483,7 @@ const clientsApi = baseApi.injectEndpoints({
           clientId,
           clientName: client.name,
           productOrPackage: product.name,
-          planName: plan.name,
+          planName,
           amount,
           billingCycle,
           status: 'active',
@@ -488,7 +497,7 @@ const clientsApi = baseApi.injectEndpoints({
           id: `audit-sub-${Date.now()}`,
           action: 'subscription.resumed',
           entity: newSub.id,
-          summary: `${plan.name} subscription created for ${client.name}`,
+          summary: `${planName} subscription created for ${client.name}`,
           actor,
           actorKind: 'staff',
           clientId,
@@ -502,7 +511,7 @@ const clientsApi = baseApi.injectEndpoints({
           kind: 'subscription.resumed',
           targetClientId: clientId,
           targetClientName: client.name,
-          note: `${plan.name} subscription added to ${client.name}`,
+          note: `${planName} subscription added to ${client.name}`,
         });
         return withLatency(newSub);
       },

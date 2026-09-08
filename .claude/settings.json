@@ -12,6 +12,24 @@
       "Bash(git stash list)",
       "Bash(ls*)",
       "Bash(cat package.json)"
+    ],
+    "deny": [
+      "Read(./package-lock.json)",
+      "Read(./node_modules/**)",
+      "Read(./dist/**)",
+      "Read(./dist-ssr/**)",
+      "Read(./build/**)",
+      "Read(./.vite/**)",
+      "Read(./coverage/**)",
+      "Read(./test-results/**)",
+      "Read(./playwright-report/**)",
+      "Read(./**/*.log)",
+      "Read(./**/*.tsbuildinfo)",
+      "Grep(./node_modules/**)",
+      "Grep(./dist/**)",
+      "Grep(./build/**)",
+      "Grep(./coverage/**)",
+      "Glob(./node_modules/**)"
     ]
   }
 }

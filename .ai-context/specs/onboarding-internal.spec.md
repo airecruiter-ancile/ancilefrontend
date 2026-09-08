@@ -205,6 +205,46 @@ The addendum above (Save Draft via `ensureCustomerCreated`, Payment excluded, se
 
 **Why:** Requested directly — clicking the nav item went straight into a blank wizard form with no way to see what's already been onboarded or is in progress; the ask was for the nav item to land on a browsable list instead, with the wizard reached via an explicit "create new" action.
 
+## Addendum (2026-09-08, same day): Fix — Client detail page breadcrumb/sidebar highlighted "Companies" when reached from the Clients directory
+
+**Bug (confirmed via screenshot):** `ClientDetailPage.tsx` (`/clients/:id`) is a shared detail page reached from at least six different origins (Companies list, Subscriptions list, Audit log, Notifications, `SuccessStep.tsx`, and the new Onboarding Requests list) plus, as of a recent change, a new "click a client name" link from the separate Clients directory (`ClientsPage.tsx`, `/client-contacts`). It always rendered a single hardcoded breadcrumb, `Dashboard > Customers > {company name}`, and the Sidebar's `NavLink`-based active-matching lit up "Companies" (`/clients`) for any `/clients/:id` URL regardless of where the click came from — so following the new Clients-directory link landed on a page that visually claimed to be inside "Companies," using the Company's name instead of the Client's.
+
+**Fix:** `ClientsPage.tsx`'s client-name `<Link>` now passes `state={{ from: 'client-contacts' }}`. `ClientDetailPage.tsx` reads `useLocation().state` and, only when `from === 'client-contacts'`, renders `Dashboard > Clients > {client.clientName ?? client.name}` with the middle crumb linking back to `/client-contacts` instead of the default `Dashboard > Customers > {client.name}`. `Client.clientName` (the Client row's own name, e.g. "xyz main tenant" — distinct from `name`/`company.companyName`) was added to `types/domain.ts` and threaded through `toFrontendClient()` in `clients/api.ts`. Separately, the Sidebar's "Companies" `NavItem` gained `end: true` so its `NavLink` only matches the literal `/clients` path, never `/clients/:id` — this stops the incorrect highlight for every origin, not just the Clients-directory one, since the highlight was never correct for any of them.
+
+**Scope note:** this only changes the breadcrumb *content* for the Clients-directory origin specifically (the one the user flagged) — all other origins keep today's `Dashboard > Customers > {company name}` breadcrumb unchanged. Only the sidebar's mis-highlighting was fixed globally, since there was no correct origin-specific highlight to preserve (no nav item was ever "supposed to" light up for this shared detail page).
+
+**Why:** Requested directly, via screenshot — reaching this page from the Clients directory looked like navigating into "the company page," when the click was on a Client's name and should read and link as such.
+
+## Addendum (2026-09-08, same day): Fix — default breadcrumb still said "Customers", a label that exists nowhere else in the app
+
+**Bug (confirmed via screenshot):** the addendum above only changed the breadcrumb for the Clients-directory origin; every other origin (Companies list, Subscriptions, Audit, Notifications, SuccessStep, Onboarding Requests list) still rendered the original default branch, `Dashboard > Customers > {company name}`, with the middle crumb linking to `/clients`. But `/clients` is `ClientsListPage.tsx`, which titles and breadcrumbs itself "Companies" (`PageHeader title="Companies"`) — "Customers" as a page/section name doesn't exist anywhere else in the app (sidebar, page titles, or otherwise). A staff member following that breadcrumb link landed on a page called something other than what the link said.
+
+**Fix:** the default branch's middle crumb now reads "Companies" (`ClientDetailPage.tsx`), matching the actual destination page's own title. The Clients-directory branch (`Dashboard > Clients > {client name}`, added in the addendum above) is unchanged.
+
+**Scope note:** left alone: the several field-level labels on this same page that still say "Customer" (`Customer ID`, `Customer Code`, `Customer Since`, and Stripe's own `Stripe Customer ID`) — those describe the record's fields, not navigation, and weren't part of what was reported.
+
+**Why:** Requested directly, via screenshot — the breadcrumb pointed at a page whose own name doesn't match the link text, which reads as a broken link even though the route itself resolves.
+
+## Addendum (2026-09-08, same day): Breadcrumb simplified to always read "Clients" — the two addenda above are superseded
+
+**Decided:** the origin-conditional breadcrumb built across the two addenda above (Clients-directory origin → "Clients"; every other origin → "Companies") is replaced with one unconditional breadcrumb: `Dashboard > Clients > {client.clientName ?? client.name}`, middle crumb always linking to `/client-contacts`. Confirmed directly against a screenshot of the target result. This applies regardless of which of the page's several origins (Companies list, Clients directory, Subscriptions, Audit, Notifications, SuccessStep, Onboarding Requests list) the admin came from.
+
+**What changed:** `ClientDetailPage.tsx` — removed the `useLocation()`/`cameFromClientsDirectory` branch entirely; the breadcrumb JSX is now a single unconditional block. The "Client not found" empty state's action link changed from `/clients` ("View all customers") to `/client-contacts` ("View all clients"), for the same reason — consistent with the page's breadcrumb now always identifying with Clients, not Companies. `ClientsPage.tsx`'s client-name `<Link>` dropped its now-unused `state={{ from: 'client-contacts' }}` (nothing reads it any more).
+
+**Not changed:** the page's own `<h1>` title and "Company Details" card still show the Company's name/fields (`client.name`, `companyLegalName`, etc.) — only the breadcrumb trail identifies the record as a Client. The Sidebar's "Companies" `end: true` fix (previous addendum) is unaffected — still correctly stops `/clients/:id` from highlighting "Companies" regardless of this breadcrumb wording.
+
+## Addendum (2026-09-08, same day): Onboarding Requests list — Company no longer links out; Primary Contact replaced with Product Selected + Payment columns
+
+**Company no longer a link:** the Company cell (`OnboardingRequestsListPage.tsx`) previously linked to `/clients/:id` — removed per direct request; it's now plain text. This list has no drill-through today.
+
+**Primary Contact → Product Selected:** dropped, since the list endpoint (`getAllPaginated`) never nested contact info in the first place (`contactName`/`contactEmail` were always empty strings on every row here — only the detail endpoint resolves a primary contact). Replaced with a Product Selected column, resolving each row's `productIds` to real product names (`useGetProductsQuery`) and appending "+ Funnel" per BRD-006 ("Funnel is always bundled — never separately purchasable"), except `complete-suite` which is shown alone since it already covers everything.
+
+**New Payment column — required real backend wiring, not a display-only add:** `OnboardingRequestListDto` (`onboarding-request.service.ts`) gained `amount: number | null` and `paid: boolean`. Before this, the list endpoint's `currentSubscription` select fetched only `plan.name`/`plan.packageProducts` — no pricing or subscription status at all, and the frontend's `Client.mrr`/`amount` were hardcoded placeholders (same root cause as the Client detail page's "Monthly Spend: $0"). Widened the repository's `currentSubscription` select to include `status`, `billingCycle`, and `plan.pricing`; the service now resolves `amount` by matching `billingCycle` against the plan's `PackagePricing` tiers via a `CYCLE_TO_PRICE_TYPE` map (mirrors the identical map already in `OnboardingService`/`SubscriptionService` — a pre-existing, tolerated duplication in this codebase, not introduced here) and sets `paid: true` only once `currentSubscription.status === 'ACTIVE'` (a `PENDING` subscription — Payment Link/Manual Invoice sent but not yet paid — resolves an amount but `paid: false`; no current subscription at all, e.g. DRAFT, gives `amount: null, paid: false`). Frontend renders `paid` as a green "Paid {amount}" badge or an amber "Pending" badge (no figure shown when pending, matching the reference mockup) — `types/domain.ts`'s `Client` gained matching optional `amount`/`paid` fields, threaded through `toFrontendClient()` in `clients/api.ts`.
+
+**Tests:** added `describe('getAllPaginated', ...)` to `onboarding-request.service.spec.ts` — ACTIVE subscription resolves the matching cycle's price and `paid: true`; PENDING subscription still resolves an amount but `paid: false`; no subscription gives `amount: null, paid: false`. Full backend suite still at the same 2 pre-existing unrelated failures (`throttler.spec.ts`, `http-exception.filter.spec.ts`).
+
+**Why:** Requested directly, via screenshot of the list page (Company link, redundant/always-empty Primary Contact column) and a second reference screenshot of the desired Product Selected/Payment columns.
+
 ## Test plan (deferred to Vitest wiring)
 
 - Schema unit tests per step (invalid inputs rejected)

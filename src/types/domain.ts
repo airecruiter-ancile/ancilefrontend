@@ -53,11 +53,18 @@ export interface Client {
   contactJobTitle?: string;
   /** The client's own email — distinct from `contactEmail` (the primary contact's). */
   clientEmail?: string;
+  /** The Client row's own name (e.g. "xyz main tenant") — distinct from
+   * `name` above, which is actually the Company name. */
+  clientName?: string;
   status: ClientStatus;
   onboardingStatus?: OnboardingStatus;
   registrationSource: RegistrationSource;
   customerId?: number;
   productIds: ProductId[];
+  /** The current subscription's price for its own billing cycle — null when there's no current subscription yet (e.g. still DRAFT). List-endpoint only. */
+  amount?: number | null;
+  /** True only once the current subscription's status is ACTIVE. List-endpoint only. */
+  paid?: boolean;
   mrr: number;
   clientUserCount: number;
   usagePct: number;
@@ -120,22 +127,6 @@ export interface DataRequirement {
   createdAt: string;
   updatedAt: string;
   deletedAt: string | null;
-}
-
-export interface Plan {
-  id: string;
-  productId: ProductId;
-  name: string;
-  planType: 'monthly' | 'annual';
-  price: number;
-  usageLimit: number | 'unlimited';
-  description?: string;
-  metricName?: string;
-  limitMin?: number;
-  limitMax?: number;
-  overagePolicy?: string;
-  featureIds?: string[];
-  status: 'active' | 'inactive' | 'archived';
 }
 
 export type PackageStatus = 'active' | 'inactive' | 'archived';
@@ -314,17 +305,14 @@ export interface Invoice {
   refund?: InvoiceRefund;
 }
 
-export type WebhookEventType =
-  | 'invoice.payment_succeeded'
-  | 'invoice.payment_failed'
-  | 'customer.subscription.deleted'
-  | 'customer.subscription.updated';
-
 export type WebhookDeliveryStatus = 'delivered' | 'failed' | 'retrying';
 
 export interface WebhookEvent {
   id: string;
-  type: WebhookEventType;
+  /** Any Stripe event type the webhook endpoint received — not narrowed to
+   * the handful this app has a processor branch for (StripeWebhookProcessor
+   * still records and displays an event it has no handler for). */
+  type: string;
   receivedAt: string;
   status: WebhookDeliveryStatus;
   attemptCount: number;

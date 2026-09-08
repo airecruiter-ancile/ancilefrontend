@@ -14,19 +14,22 @@ import type {
   Invoice,
   InvoiceStatus,
   RefundReason,
-  WebhookDeliveryStatus,
   WebhookEvent,
 } from '@/types/domain';
 
 /**
- * Billing / Stripe surface. Invoice list + refund hit the real backend
- * (`ancilebackend`'s BillingInvoicesController, backed by `SubscriptionInvoice`
- * — recurring-billing-cycle-2-onward rows written by StripeWebhookProcessor).
- * KPIs, the webhook event log, and payment/webhook retry remain mock —
+ * Billing / Stripe surface. Invoice list, refund, and the webhook event log
+ * all hit the real backend (`ancilebackend`'s BillingInvoicesController) —
  * BM never talks to Stripe directly from the browser either way (the
- * constitution's PCI clause forbids it); refunds proxy through the backend,
- * which resolves the invoice's PaymentIntent from Stripe and calls
- * stripe.refunds.create server-side.
+ * constitution's PCI clause forbids it); the webhook event log is enriched
+ * server-side by re-fetching each event from Stripe live (BillingService.
+ * listRecentWebhookEvents), and refunds resolve the invoice's PaymentIntent
+ * from Stripe and call stripe.refunds.create, also server-side.
+ *
+ * KPIs and webhook-retry remain mock — no real backend endpoint exists yet
+ * for either (BillingKpis has no backing DTO/controller; a manual
+ * single-event webhook retry has no endpoint — only a daily batch
+ * reconciliation job re-drives FAILED events automatically today).
  */
 
 export interface InvoiceFilters {
@@ -36,7 +39,6 @@ export interface InvoiceFilters {
 }
 
 export interface WebhookEventFilters {
-  status?: WebhookDeliveryStatus | 'all';
   limit?: number;
 }
 
@@ -80,6 +82,18 @@ interface BackendPaginatedResponse<T> {
   page: number;
   limit: number;
   totalPages: number;
+}
+
+/** Matches WebhookEventDto (ancilebackend) field-for-field — no mapping needed. */
+interface BackendWebhookEvent {
+  id: string;
+  type: string;
+  receivedAt: string;
+  status: 'delivered' | 'failed' | 'retrying';
+  attemptCount: number;
+  relatedInvoiceId?: string;
+  relatedClientName?: string;
+  message?: string;
 }
 
 const INVOICE_STATUS_MAP: Record<BackendInvoiceStatus, InvoiceStatus> = {
@@ -166,16 +180,8 @@ const billingApi = baseApi.injectEndpoints({
     }),
 
     getWebhookEvents: build.query<WebhookEvent[], WebhookEventFilters | void>({
-      queryFn: (filters) => {
-        const status = filters?.status;
-        const rows =
-          !status || status === 'all'
-            ? webhookEvents
-            : webhookEvents.filter((e) => e.status === status);
-        const limited =
-          typeof filters?.limit === 'number' ? rows.slice(0, filters.limit) : rows;
-        return withLatency([...limited]);
-      },
+      query: (filters) => `billing/webhook-events?limit=${filters?.limit ?? 5}`,
+      transformResponse: (raw: BackendWebhookEvent[]) => raw,
       providesTags: (result) =>
         result
           ? [
@@ -304,3 +310,26 @@ export const {
   useRetryFailedPaymentMutation,
   useRetryWebhookDeliveryMutation,
 } = billingApi;
+
+/**
+ * The invoice PDF is a binary response (not the app's usual `{ data }` JSON
+ * envelope). Plain authenticated fetch, mirroring how `features/audit/api.ts`'s
+ * `exportAuditLog` already does one-off plain fetches outside RTK Query for
+ * non-standard response shapes. Caller supplies the access token (from
+ * `selectAccessToken`) since this lives outside the RTK Query lifecycle that
+ * would otherwise inject it via `prepareHeaders`.
+ */
+export async function downloadInvoicePdf(
+  accessToken: string | null,
+  invoiceId: string,
+): Promise<Blob> {
+  const base = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
+  const res = await fetch(`${base}/billing/invoices/${invoiceId}/pdf`, {
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { message?: string } | null;
+    throw new Error(body?.message ?? `Download failed (${res.status})`);
+  }
+  return res.blob();
+}

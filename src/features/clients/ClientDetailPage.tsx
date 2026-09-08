@@ -111,7 +111,7 @@ export default function ClientDetailPage() {
         description={`No client with ID ${clientId} exists or it could not be loaded.`}
         action={
           <Button asChild>
-            <Link to="/clients">View all customers</Link>
+            <Link to="/client-contacts">View all clients</Link>
           </Button>
         }
       />
@@ -194,11 +194,11 @@ export default function ClientDetailPage() {
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>
-            <BreadcrumbLink href="/clients">Customers</BreadcrumbLink>
+            <BreadcrumbLink href="/client-contacts">Clients</BreadcrumbLink>
           </BreadcrumbItem>
           <BreadcrumbSeparator />
           <BreadcrumbItem>
-            <BreadcrumbPage>{client.name}</BreadcrumbPage>
+            <BreadcrumbPage>{client.clientName ?? client.name}</BreadcrumbPage>
           </BreadcrumbItem>
         </BreadcrumbList>
       </Breadcrumb>

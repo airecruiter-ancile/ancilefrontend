@@ -7,6 +7,7 @@ import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
 import { OnboardingStatusBadge, RegistrationSourceBadge } from '@/components/StatusBadge';
 import { TableEmpty, TableError } from '@/components/TableStates';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
@@ -18,8 +19,9 @@ import {
 } from '@/components/ui/select';
 import { TableCell, TableHead, TableRow } from '@/components/ui/table';
 import { useGetClientsQuery } from '@/features/clients/api';
-import { formatDate } from '@/lib/format';
-import type { Client, OnboardingStatus } from '@/types/domain';
+import { useGetProductsQuery } from '@/features/products/api';
+import { formatCurrency, formatDate } from '@/lib/format';
+import type { Client, OnboardingStatus, ProductId } from '@/types/domain';
 
 const STATUS_OPTIONS: { value: OnboardingStatus | 'all'; label: string }[] = [
   { value: 'all', label: 'All Status' },
@@ -42,6 +44,24 @@ export default function OnboardingRequestsListPage() {
   const [statusFilter, setStatusFilter] = useState<OnboardingStatus | 'all'>('all');
 
   const { data, isLoading, isError, refetch } = useGetClientsQuery();
+  const { data: allProducts = [] } = useGetProductsQuery();
+
+  const productNameById = useMemo(
+    () => new Map(allProducts.map((p) => [p.id, p.name])),
+    [allProducts],
+  );
+
+  // Funnel (client visibility portal) is always bundled — never separately
+  // purchasable (BRD-006) — reflected here rather than as a real productId.
+  // "Complete Suite" already covers everything, so it's shown on its own.
+  const formatProducts = (productIds: ProductId[]): string => {
+    if (productIds.length === 0) return '—';
+    if (productIds.length === 1 && productIds[0] === 'complete-suite') {
+      return productNameById.get('complete-suite') ?? 'Complete Suite';
+    }
+    const names = productIds.map((id) => productNameById.get(id) ?? id).join(', ');
+    return `${names} + Funnel`;
+  };
 
   const rows = useMemo<Client[]>(() => {
     let list = data ?? [];
@@ -59,12 +79,13 @@ export default function OnboardingRequestsListPage() {
 
   const tableHeader = (
     <TableRow>
-      <TableHead className="w-[24%]">Company</TableHead>
-      <TableHead className="w-[22%]">Primary contact</TableHead>
-      <TableHead className="w-[14%]">Status</TableHead>
-      <TableHead className="w-[12%]">Source</TableHead>
-      <TableHead className="w-[14%]">Created by</TableHead>
-      <TableHead className="w-[14%]">Created on</TableHead>
+      <TableHead className="w-[20%]">Company</TableHead>
+      <TableHead className="w-[22%]">Product selected</TableHead>
+      <TableHead className="w-[14%]">Payment</TableHead>
+      <TableHead className="w-[12%]">Status</TableHead>
+      <TableHead className="w-[10%]">Source</TableHead>
+      <TableHead className="w-[12%]">Created by</TableHead>
+      <TableHead className="w-[10%]">Created on</TableHead>
     </TableRow>
   );
 
@@ -127,14 +148,14 @@ export default function OnboardingRequestsListPage() {
           >
             {rows.map((c) => (
               <TableRow key={c.id}>
+                <TableCell className="font-medium text-foreground">{c.name}</TableCell>
+                <TableCell>{formatProducts(c.productIds)}</TableCell>
                 <TableCell>
-                  <Link to={`/clients/${c.id}`} className="font-medium text-foreground hover:underline">
-                    {c.name}
-                  </Link>
-                </TableCell>
-                <TableCell>
-                  <div className="text-sm">{c.contactName || '—'}</div>
-                  <div className="text-xs text-muted-foreground">{c.contactEmail}</div>
+                  {c.paid ? (
+                    <Badge variant="success">Paid {formatCurrency(c.amount ?? 0)}</Badge>
+                  ) : (
+                    <Badge variant="warning">Pending</Badge>
+                  )}
                 </TableCell>
                 <TableCell>
                   {c.onboardingStatus ? <OnboardingStatusBadge status={c.onboardingStatus} /> : '—'}
