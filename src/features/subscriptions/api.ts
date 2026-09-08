@@ -1,25 +1,12 @@
-import { baseApi, withLatency } from '@/lib/api/baseApi';
-import {
-  mutateSubscription,
-  pushActivity,
-  subscriptions,
-} from '@/lib/api/mockDb';
-import type {
-  ActivityKind,
-  CancelReason,
-  Subscription,
-  SubscriptionStatus,
-} from '@/types/domain';
+import { baseApi } from '@/lib/api/baseApi';
+import type { BillingCycle, CancelReason, Subscription, SubscriptionStatus } from '@/types/domain';
 
 /**
- * Subscription lifecycle endpoints. Read model is a simple list query; writes
- * cover BRD-002 lifecycle transitions (pause / resume / cancel). Each write
- * updates the mock DB, appends a lifecycle entry to the subscription, and
- * pushes an activity entry so the dashboard and client-detail activity feeds
- * pick it up on next cache refetch.
- *
- * Phase 2: replace `queryFn` bodies with `query: { url, method, body }`
- * shapes; cache-tag scheme stays put.
+ * Subscription lifecycle endpoints — real backend (`ancilebackend`'s
+ * SubscriptionController): list/get are plain reads; pause/resume/cancel
+ * each call Stripe first (pause_collection / cancel), then update the local
+ * row, so BM-initiated actions actually take effect on the real recurring
+ * subscription instead of just flipping a local status flag.
  */
 
 export interface SubscriptionListFilters {
@@ -29,37 +16,108 @@ export interface SubscriptionListFilters {
 interface PauseArgs {
   id: string;
   reason: string;
-  actor: string;
 }
 
 interface ResumeArgs {
   id: string;
-  actor: string;
 }
 
 interface CancelArgs {
   id: string;
   reason: CancelReason;
   notes?: string;
-  actor: string;
 }
 
-const ACTIVITY_KIND: Record<'pause' | 'resume' | 'cancel', ActivityKind> = {
-  pause: 'subscription.paused',
-  resume: 'subscription.resumed',
-  cancel: 'subscription.cancelled',
+interface PaginatedResponse<T> {
+  data: T[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+type BackendSubscriptionStatus = 'PENDING' | 'ACTIVE' | 'PAUSED' | 'SUSPENDED' | 'CANCELLED' | 'EXPIRED';
+type BackendBillingCycle = 'WEEKLY_ONLY' | 'MONTHLY_ONLY' | 'ANNUAL_ONLY' | 'BOTH';
+type BackendCancelReason = 'CLIENT_REQUEST' | 'NON_PAYMENT' | 'BREACH_OF_TERMS' | 'OTHER';
+
+interface BackendSubscriptionDto {
+  id: string;
+  subscriptionId: number;
+  clientId: string;
+  clientName: string;
+  productOrPackage: string;
+  planName: string;
+  amount: number;
+  billingCycle: BackendBillingCycle;
+  status: BackendSubscriptionStatus;
+  nextBillingDate: string | null;
+  stripeSubscriptionId: string | null;
+  pauseReason: string | null;
+  cancellation: { reason: BackendCancelReason; notes: string | null; at: string } | null;
+}
+
+const STATUS_MAP: Record<BackendSubscriptionStatus, SubscriptionStatus> = {
+  PENDING: 'pending',
+  ACTIVE: 'active',
+  PAUSED: 'paused',
+  SUSPENDED: 'suspended',
+  CANCELLED: 'cancelled',
+  EXPIRED: 'expired',
 };
+
+const BILLING_CYCLE_MAP: Record<BackendBillingCycle, BillingCycle> = {
+  WEEKLY_ONLY: 'monthly', // no dedicated frontend "weekly" bucket yet — displayed via amount/nextBillingDate regardless
+  MONTHLY_ONLY: 'monthly',
+  ANNUAL_ONLY: 'annual',
+  BOTH: 'monthly',
+};
+
+const CANCEL_REASON_TO_FRONTEND: Record<BackendCancelReason, CancelReason> = {
+  CLIENT_REQUEST: 'client_request',
+  NON_PAYMENT: 'non_payment',
+  BREACH_OF_TERMS: 'breach_of_terms',
+  OTHER: 'other',
+};
+
+const CANCEL_REASON_TO_BACKEND: Record<CancelReason, BackendCancelReason> = {
+  client_request: 'CLIENT_REQUEST',
+  non_payment: 'NON_PAYMENT',
+  breach_of_terms: 'BREACH_OF_TERMS',
+  other: 'OTHER',
+};
+
+function toFrontendSubscription(s: BackendSubscriptionDto): Subscription {
+  return {
+    id: s.id,
+    subscriptionId: s.subscriptionId,
+    clientId: s.clientId,
+    clientName: s.clientName,
+    productOrPackage: s.productOrPackage,
+    planName: s.planName,
+    amount: s.amount,
+    billingCycle: BILLING_CYCLE_MAP[s.billingCycle],
+    status: STATUS_MAP[s.status] ?? 'pending',
+    nextBillingDate: s.nextBillingDate ? s.nextBillingDate.slice(0, 10) : null,
+    stripeSubscriptionId: s.stripeSubscriptionId ?? undefined,
+    pauseReason: s.pauseReason ?? undefined,
+    ...(s.cancellation && {
+      cancellation: {
+        reason: CANCEL_REASON_TO_FRONTEND[s.cancellation.reason],
+        notes: s.cancellation.notes ?? undefined,
+        at: s.cancellation.at,
+      },
+    }),
+  };
+}
 
 const subscriptionsApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     getSubscriptions: build.query<Subscription[], SubscriptionListFilters | void>({
-      queryFn: (filters) => {
-        const status = filters?.status;
-        const rows =
-          !status || status === 'all'
-            ? subscriptions
-            : subscriptions.filter((s) => s.status === status);
-        return withLatency([...rows]);
+      query: () => 'subscriptions?limit=10',
+      transformResponse: (raw: PaginatedResponse<BackendSubscriptionDto>, _meta, filters) => {
+        const mapped = raw.data.map(toFrontendSubscription);
+        const status = (filters as SubscriptionListFilters | void)?.status;
+        return !status || status === 'all' ? mapped : mapped.filter((s) => s.status === status);
       },
       providesTags: (result) =>
         result
@@ -71,37 +129,12 @@ const subscriptionsApi = baseApi.injectEndpoints({
     }),
 
     pauseSubscription: build.mutation<Subscription, PauseArgs>({
-      queryFn: ({ id, reason, actor }) => {
-        const updated = mutateSubscription(id, (s) => ({
-          ...s,
-          status: 'paused',
-          pauseReason: reason,
-          lifecycle: [
-            ...(s.lifecycle ?? []),
-            {
-              at: new Date().toISOString(),
-              actor,
-              action: 'paused',
-              reason,
-            },
-          ],
-        }));
-        if (!updated) {
-          return Promise.resolve({
-            error: { status: 404, data: { message: `Subscription ${id} not found` } },
-          });
-        }
-        pushActivity({
-          id: crypto.randomUUID(),
-          timestamp: new Date().toISOString(),
-          actor,
-          kind: ACTIVITY_KIND.pause,
-          targetClientId: updated.clientId,
-          targetClientName: updated.clientName,
-          note: reason,
-        });
-        return withLatency(updated);
-      },
+      query: ({ id, reason }) => ({
+        url: `subscriptions/${id}/pause`,
+        method: 'PATCH',
+        body: { reason },
+      }),
+      transformResponse: (raw: BackendSubscriptionDto) => toFrontendSubscription(raw),
       invalidatesTags: (_r, _e, arg) => [
         { type: 'Subscription', id: arg.id },
         { type: 'Subscription', id: 'LIST' },
@@ -111,36 +144,8 @@ const subscriptionsApi = baseApi.injectEndpoints({
     }),
 
     resumeSubscription: build.mutation<Subscription, ResumeArgs>({
-      queryFn: ({ id, actor }) => {
-        const updated = mutateSubscription(id, (s) => ({
-          ...s,
-          status: 'active',
-          pauseReason: undefined,
-          lifecycle: [
-            ...(s.lifecycle ?? []),
-            {
-              at: new Date().toISOString(),
-              actor,
-              action: 'resumed',
-            },
-          ],
-        }));
-        if (!updated) {
-          return Promise.resolve({
-            error: { status: 404, data: { message: `Subscription ${id} not found` } },
-          });
-        }
-        pushActivity({
-          id: crypto.randomUUID(),
-          timestamp: new Date().toISOString(),
-          actor,
-          kind: ACTIVITY_KIND.resume,
-          targetClientId: updated.clientId,
-          targetClientName: updated.clientName,
-          note: 'Subscription resumed',
-        });
-        return withLatency(updated);
-      },
+      query: ({ id }) => ({ url: `subscriptions/${id}/resume`, method: 'PATCH' }),
+      transformResponse: (raw: BackendSubscriptionDto) => toFrontendSubscription(raw),
       invalidatesTags: (_r, _e, arg) => [
         { type: 'Subscription', id: arg.id },
         { type: 'Subscription', id: 'LIST' },
@@ -150,40 +155,12 @@ const subscriptionsApi = baseApi.injectEndpoints({
     }),
 
     cancelSubscription: build.mutation<Subscription, CancelArgs>({
-      queryFn: ({ id, reason, notes, actor }) => {
-        const at = new Date().toISOString();
-        const updated = mutateSubscription(id, (s) => ({
-          ...s,
-          status: 'cancelled',
-          nextBillingDate: null,
-          cancellation: { reason, notes, at },
-          lifecycle: [
-            ...(s.lifecycle ?? []),
-            {
-              at,
-              actor,
-              action: 'cancelled',
-              cancelReason: reason,
-              reason: notes,
-            },
-          ],
-        }));
-        if (!updated) {
-          return Promise.resolve({
-            error: { status: 404, data: { message: `Subscription ${id} not found` } },
-          });
-        }
-        pushActivity({
-          id: crypto.randomUUID(),
-          timestamp: at,
-          actor,
-          kind: ACTIVITY_KIND.cancel,
-          targetClientId: updated.clientId,
-          targetClientName: updated.clientName,
-          note: notes ? `Cancelled — ${notes}` : 'Subscription cancelled',
-        });
-        return withLatency(updated);
-      },
+      query: ({ id, reason, notes }) => ({
+        url: `subscriptions/${id}/cancel`,
+        method: 'PATCH',
+        body: { reason: CANCEL_REASON_TO_BACKEND[reason], ...(notes !== undefined && { notes }) },
+      }),
+      transformResponse: (raw: BackendSubscriptionDto) => toFrontendSubscription(raw),
       invalidatesTags: (_r, _e, arg) => [
         { type: 'Subscription', id: arg.id },
         { type: 'Subscription', id: 'LIST' },

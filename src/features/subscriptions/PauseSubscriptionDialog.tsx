@@ -3,7 +3,7 @@ import { AlertTriangle } from 'lucide-react';
 import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 
-import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { useAppDispatch } from '@/app/hooks';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -15,7 +15,6 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { selectSession } from '@/features/auth/authSlice';
 import { usePauseSubscriptionMutation } from '@/features/subscriptions/api';
 import {
   pauseSubscriptionSchema,
@@ -37,7 +36,6 @@ export function PauseSubscriptionDialog({
   onOpenChange,
 }: PauseSubscriptionDialogProps) {
   const dispatch = useAppDispatch();
-  const session = useAppSelector(selectSession);
   const [pauseSubscription, { isLoading }] = usePauseSubscriptionMutation();
 
   const form = useForm<PauseSubscriptionInput>({
@@ -62,7 +60,6 @@ export function PauseSubscriptionDialog({
       await pauseSubscription({
         id: subscription.id,
         reason: values.reason,
-        actor: session?.displayName ?? 'Unknown user',
       }).unwrap();
       dispatch(
         toastPushed({

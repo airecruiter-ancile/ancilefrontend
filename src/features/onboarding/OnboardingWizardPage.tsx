@@ -1,30 +1,34 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ProductId } from '@/types/domain';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { useAppDispatch } from '@/app/hooks';
 import { PageHeader } from '@/components/PageHeader';
 import { Card, CardContent } from '@/components/ui/card';
+import { useGetClientByIdQuery } from '@/features/clients/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
 
 import {
   useActivateOnboardingCustomerMutation,
+  useCommitOnboardingMutation,
   useCreateOnboardingCustomerMutation,
+  useGetOnboardingDraftQuery,
   useRecordOnboardingPaymentMutation,
+  useSendPaymentLinkMutation,
+  useSendResumeEmailForDraftMutation,
   useSubmitOnboardingFormsMutation,
   useSubmitOnboardingPlanMutation,
+  useUpsertOnboardingDraftMutation,
+  type CommitOnboardingArgs,
 } from './api';
 import { WizardStepper } from './WizardStepper';
 import { BillingStep } from './steps/BillingStep';
 import { CompanyStep } from './steps/CompanyStep';
+import { PackageStep } from './steps/PackageStep';
 import { PaymentStep } from './steps/PaymentStep';
-import { PlanStep } from './steps/PlanStep';
 import { ProductFormStep } from './steps/ProductFormStep';
-import { ProductsStep } from './steps/ProductsStep';
-import { ReviewStep } from './steps/ReviewStep';
 import { SuccessStep } from './steps/SuccessStep';
-import { UsersStep } from './steps/UsersStep';
-import type { OnboardingDraft, WizardStepKey } from './types';
+import type { CompanySection, OnboardingDraft, WizardStepKey } from './types';
 import { WIZARD_STEPS } from './types';
 
 const STEP_ORDER: WizardStepKey[] = WIZARD_STEPS.map((s) => s.key);
@@ -33,6 +37,62 @@ interface ActivationResult {
   clientId: string;
   clientName: string;
   usersInvited: number;
+}
+
+// Refresh-resilience only, for the local-state steps (Company/Package/
+// Billing) — nothing here is a substitute for the real "Save Draft"/resume
+// mechanism (a backend record + emailed `?resume=` link). Once a real
+// customerId exists, this is cleared and stops writing: from that point on
+// the backend is the actual source of truth, and restoring a local snapshot
+// alongside it would risk re-triggering create-customer against a request
+// that already exists.
+const WIZARD_DRAFT_STORAGE_KEY = 'ancile:onboarding-wizard-draft:v1';
+
+interface StoredWizardDraft {
+  currentStep: WizardStepKey;
+  draft: OnboardingDraft;
+  completedSteps: WizardStepKey[];
+}
+
+// Restorable for every step except Forms (2026-09-07: Payment's Card/ACH
+// tabs no longer create a real record early, so Payment itself is now safe
+// to restore locally too) — a customerId only appears mid-flow via the
+// Payment-Link/Manual-Invoice carve-out, and writeStoredWizardDraft clears
+// this the moment that happens, so a stored snapshot never actually reaches
+// 'productForm' with a real record already backing it. This guard is a
+// second, explicit line of defense against relying on that.
+const RESTORABLE_STEPS: ReadonlySet<WizardStepKey> = new Set(['company', 'package', 'billing', 'payment']);
+
+function readStoredWizardDraft(): StoredWizardDraft | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.sessionStorage.getItem(WIZARD_DRAFT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StoredWizardDraft;
+    if (!RESTORABLE_STEPS.has(parsed.currentStep)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredWizardDraft(value: StoredWizardDraft): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.setItem(WIZARD_DRAFT_STORAGE_KEY, JSON.stringify(value));
+  } catch {
+    // Private-browsing/quota-exceeded — refresh-resilience is a nice-to-have,
+    // never worth crashing the wizard over.
+  }
+}
+
+function clearStoredWizardDraft(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.sessionStorage.removeItem(WIZARD_DRAFT_STORAGE_KEY);
+  } catch {
+    // see writeStoredWizardDraft
+  }
 }
 
 function extractErrorMessage(err: unknown, fallback: string): string {
@@ -48,41 +108,228 @@ function extractErrorMessage(err: unknown, fallback: string): string {
   return fallback;
 }
 
+/**
+ * Assembles the Step 5 "commit everything" payload for the deferred Card/ACH
+ * default path (2026-09-07) — everything Company/Package/Billing/Payment
+ * would otherwise have written across several separate calls. Returns
+ * `null` if any prior step's data is missing (previous steps incomplete) or
+ * the captured payment method isn't actually card/ach (the carve-out never
+ * reaches this — it has its own real customerId by Forms time).
+ */
+function buildCommitPayload(
+  draft: OnboardingDraft,
+  formResponses: { productId: string; responses: Record<string, unknown> }[],
+  draftId: string | null,
+): CommitOnboardingArgs | null {
+  const { company, package: pkg, billing, payment } = draft;
+  if (!company || !pkg || !billing || !payment) return null;
+  if (payment.method !== 'card' && payment.method !== 'ach') return null;
+
+  const billingCycle = pkg.planType === 'annual' ? 'ANNUAL' : pkg.planType === 'weekly' ? 'WEEKLY' : 'MONTHLY';
+
+  let paymentArgs: CommitOnboardingArgs['payment'];
+  if (payment.method === 'card') {
+    if (!payment.stripeCustomerId || !payment.paymentMethodId) return null;
+    paymentArgs = { method: 'card', stripeCustomerId: payment.stripeCustomerId, paymentMethodId: payment.paymentMethodId };
+  } else {
+    if (!payment.accountHolderName || !payment.routingNumber || !payment.accountNumber || !payment.accountType) return null;
+    paymentArgs = {
+      method: 'ach',
+      accountHolderName: payment.accountHolderName,
+      routingNumber: payment.routingNumber,
+      accountNumber: payment.accountNumber,
+      accountType: payment.accountType,
+    };
+  }
+
+  return {
+    company: {
+      ...(company.companyMode === 'existing' ? { companyId: company.companyId } : { newCompanyName: company.name }),
+      ...(company.clientName !== undefined && { clientName: company.clientName }),
+      ...(company.clientEmail !== undefined && { clientEmail: company.clientEmail }),
+      primaryContactName: company.contactName,
+      primaryEmail: company.contactEmail,
+      ...(company.contactPhone !== undefined && { phone: company.contactPhone }),
+    },
+    subscription: {
+      planId: pkg.planId,
+      billingCycle,
+      billingEmail: billing.billingEmail,
+      ...(billing.notes !== undefined && { planNotes: billing.notes }),
+    },
+    payment: paymentArgs,
+    formResponses,
+    ...(draftId !== null && { draftId }),
+  };
+}
+
 export default function OnboardingWizardPage() {
   const dispatch = useAppDispatch();
-
-  // Measured (not guessed) so the stepper's sticky offset always clears the
-  // header's actual rendered height, including at breakpoints where the
-  // breadcrumb/description wrap onto extra lines.
-  const headerRef = useRef<HTMLDivElement>(null);
-  const [headerHeight, setHeaderHeight] = useState(0);
-
-  useEffect(() => {
-    const el = headerRef.current;
-    if (!el) return;
-    const update = () => setHeaderHeight(el.offsetHeight);
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
+  const navigate = useNavigate();
 
   const [createCustomer, { isLoading: isCreatingCustomer }] = useCreateOnboardingCustomerMutation();
-  const [submitPlan] = useSubmitOnboardingPlanMutation();
+  const [submitPlan, { isLoading: isSubmittingPlan }] = useSubmitOnboardingPlanMutation();
   const [recordPayment] = useRecordOnboardingPaymentMutation();
+  const [sendPaymentLink] = useSendPaymentLinkMutation();
   const [submitForms] = useSubmitOnboardingFormsMutation();
-  const [activateCustomer, { isLoading: isActivating }] = useActivateOnboardingCustomerMutation();
+  const [activateCustomer] = useActivateOnboardingCustomerMutation();
+  const [commitOnboarding] = useCommitOnboardingMutation();
+  const [upsertDraft] = useUpsertOnboardingDraftMutation();
+  const [sendResumeEmailForDraft] = useSendResumeEmailForDraftMutation();
 
   const [currentStep, setCurrentStep] = useState<WizardStepKey>('company');
   const [draft, setDraft] = useState<OnboardingDraft>({});
+  // Set only by the Payment-Link/Manual-Invoice carve-out (a real record
+  // created immediately at Payment time) or by resuming a real
+  // OnboardingRequest via `?resume=`. Card/ACH — the default path — never
+  // sets this until the whole wizard commits at Forms; see `result` below.
   const [customerId, setCustomerId] = useState<string | null>(null);
+  // The `onboarding_drafts` row id, once Save Draft has been clicked at
+  // least once for the Card/ACH default path — distinct from `customerId`,
+  // which this never becomes (a draft is a blob, never promoted into a real
+  // Client/OnboardingRequest in place; commitOnboarding creates a genuinely
+  // new record and the draft is just deleted afterward).
+  const [draftId, setDraftId] = useState<string | null>(null);
   const [completedSteps, setCompletedSteps] = useState<WizardStepKey[]>([]);
   const [result, setResult] = useState<ActivationResult | null>(null);
 
-  const goToStep = useCallback((step: WizardStepKey) => {
-    setCurrentStep(step);
-    if (typeof window !== 'undefined') window.scrollTo({ top: 0 });
-  }, []);
+  // Guards against a genuine double-submission (e.g. a fast double-click on
+  // a step's "Save Draft"/"Next" before the `customerId` state above has
+  // re-rendered) firing two concurrent `createCustomer` calls — both would
+  // otherwise read the same stale `customerId === null` and race to create
+  // two Client rows for the same name, the second failing on the backend's
+  // unique `client_code` constraint. A resolved/rejected in-flight promise
+  // is reused instead of started twice. Only the Payment-Link/Manual-Invoice
+  // carve-out (`onCommitCarveOut`) still uses this — Card/ACH's default path
+  // never calls `createCustomer` at all.
+  const creatingCustomerRef = useRef<Promise<string | null> | null>(null);
+
+  // Resuming from the "continue where you left off" email: `?resume=<id>`
+  // reloads an already-created onboarding request (the Payment-Link/Manual-
+  // Invoice carve-out, or a legacy pre-2026-09-07 request) and jumps
+  // straight to wherever it was left off. `?draftId=<uuid>` is the Card/ACH
+  // counterpart — a saved draft blob, not a real record — handled by its
+  // own hydration effect further below.
+  const [searchParams] = useSearchParams();
+  const resumeId = searchParams.get('resume');
+  const resumeDraftId = searchParams.get('draftId');
+  const [hasHydratedResume, setHasHydratedResume] = useState(false);
+  const { data: resumeBundle } = useGetClientByIdQuery(resumeId ?? '', { skip: !resumeId });
+  const [hasHydratedDraftResume, setHasHydratedDraftResume] = useState(false);
+  const { data: draftBundle } = useGetOnboardingDraftQuery(resumeDraftId ?? '', { skip: !resumeDraftId });
+
+  // Refresh-resilience for Company/Package/Billing: recovers typed-but-
+  // unsaved answers after an accidental tab refresh/close, before the admin
+  // ever clicked "Save Draft". Runs once, and only when there's no `?resume=`
+  // link in play (that flow has its own hydration effect below and is
+  // always the authoritative source once a real backend record exists).
+  const [hasHydratedLocalDraft, setHasHydratedLocalDraft] = useState(false);
+  useEffect(() => {
+    if (hasHydratedLocalDraft || resumeId || resumeDraftId) return;
+    setHasHydratedLocalDraft(true);
+    const stored = readStoredWizardDraft();
+    if (!stored) return;
+    setDraft(stored.draft);
+    setCurrentStep(stored.currentStep);
+    setCompletedSteps(stored.completedSteps);
+  }, [hasHydratedLocalDraft, resumeId, resumeDraftId]);
+
+  // Keeps the local snapshot in sync while there's no backend record yet;
+  // once a real record exists (`customerId`, via the carve-out) or the
+  // wizard has fully committed (`result`, via Card/ACH), the backend becomes
+  // the real source of truth and this stops writing — continuing to shadow
+  // it locally would only invite the stale-restore conflict this feature is
+  // explicitly trying to avoid.
+  useEffect(() => {
+    if (!hasHydratedLocalDraft) return;
+    if (customerId || result) {
+      clearStoredWizardDraft();
+      return;
+    }
+    writeStoredWizardDraft({ draft, currentStep, completedSteps });
+  }, [completedSteps, currentStep, customerId, draft, hasHydratedLocalDraft, result]);
+
+  // `?draftId=` resume — the Card/ACH counterpart to `?resume=` below: a
+  // saved draft blob, not a real record, so there's no `customerId` to set.
+  useEffect(() => {
+    if (!resumeDraftId || !draftBundle || hasHydratedDraftResume) return;
+    setHasHydratedDraftResume(true);
+    setDraftId(draftBundle.id);
+    setDraft(draftBundle.payload);
+    setCurrentStep(draftBundle.currentStep);
+    // Every step up to (not including) the saved one is treated as complete
+    // so the stepper reflects real progress instead of resetting to step 1.
+    const idx = STEP_ORDER.indexOf(draftBundle.currentStep);
+    setCompletedSteps(idx > 0 ? STEP_ORDER.slice(0, idx) : []);
+    dispatch(toastPushed({ variant: 'info', message: 'Resumed your saved draft.' }));
+  }, [dispatch, draftBundle, hasHydratedDraftResume, resumeDraftId]);
+
+  useEffect(() => {
+    if (!resumeId || !resumeBundle || hasHydratedResume) return;
+    setHasHydratedResume(true);
+
+    const { client, products } = resumeBundle;
+
+    if (client.onboardingStatus === 'ACTIVE') {
+      setResult({ clientId: resumeId, clientName: client.name, usersInvited: client.clientUserCount });
+      return;
+    }
+
+    setCustomerId(resumeId);
+    setDraft({
+      company: {
+        companyMode: 'existing',
+        name: client.name,
+        contactName: client.contactName,
+        contactEmail: client.contactEmail,
+        ...(client.contactPhone !== undefined && { contactPhone: client.contactPhone }),
+        ...(client.clientEmail !== undefined && { clientEmail: client.clientEmail }),
+      },
+      package: {
+        planId: '',
+        planType: 'monthly',
+        chargeCycle: 'monthly',
+        backendProductIds: products.map((p) => p.backendId),
+      },
+      users: [
+        { id: crypto.randomUUID(), fullName: client.contactName, email: client.contactEmail, isPrimary: true },
+      ],
+    });
+
+    if (client.onboardingStatus === 'PENDING_FORMS' || client.onboardingStatus === 'PENDING_ACTIVATION') {
+      setCompletedSteps(['company', 'package', 'billing', 'payment']);
+      setCurrentStep('productForm');
+    } else {
+      setCompletedSteps(['company', 'package', 'billing']);
+      setCurrentStep('payment');
+    }
+
+    dispatch(toastPushed({ variant: 'info', message: `Resumed onboarding for ${client.name}.` }));
+  }, [dispatch, hasHydratedResume, resumeBundle, resumeId]);
+
+  const goToStep = useCallback(
+    (step: WizardStepKey) => {
+      // Payment is a one-way door once recorded: PaymentStep mounts a fresh
+      // Stripe PaymentIntent and lets the admin confirm it against a saved
+      // card, so re-entering it after recordPayment already succeeded could
+      // trigger a second real charge. The stepper only makes completed steps
+      // clickable (WizardStepper.tsx), and "Back" from Forms would otherwise
+      // land here too, so this needs to intercept both paths in one place.
+      if (step === 'payment' && completedSteps.includes('payment')) {
+        dispatch(
+          toastPushed({
+            variant: 'info',
+            message: 'Payment has already been recorded for this customer — continuing to the next step.',
+          }),
+        );
+        setCurrentStep('productForm');
+      } else {
+        setCurrentStep(step);
+      }
+      if (typeof window !== 'undefined') window.scrollTo({ top: 0 });
+    },
+    [completedSteps, dispatch],
+  );
 
   const markCompleted = useCallback((step: WizardStepKey) => {
     setCompletedSteps((prev) => (prev.includes(step) ? prev : [...prev, step]));
@@ -119,7 +366,6 @@ export default function OnboardingWizardPage() {
         clientName: draft.company?.name ?? 'Customer',
         usersInvited: draft.users?.length ?? 0,
       });
-      markCompleted('review');
       dispatch(
         toastPushed({
           variant: 'success',
@@ -129,16 +375,192 @@ export default function OnboardingWizardPage() {
     } catch (err) {
       dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Could not activate. Please try again.') }));
     }
-  }, [activateCustomer, customerId, dispatch, draft, markCompleted]);
+  }, [activateCustomer, customerId, dispatch, draft]);
+
+  /**
+   * Persists the current wizard draft to the `onboarding_drafts` blob store
+   * (2026-09-07) — the real backend target for "Save Draft" on the Card/ACH
+   * default path (Company/Package/Billing/Forms), before any real
+   * Client/OnboardingRequest exists. Never used by the Payment-Link/Manual-
+   * Invoice carve-out, whose own "Save Draft" (`sendResumeEmailForDraft`
+   * below) targets the real record that already exists by then instead.
+   */
+  const saveDraftToBackend = useCallback(
+    async (step: WizardStepKey, nextDraft: OnboardingDraft): Promise<boolean> => {
+      try {
+        const res = await upsertDraft({ id: draftId ?? undefined, currentStep: step, payload: nextDraft }).unwrap();
+        setDraftId(res.id);
+        return true;
+      } catch (err) {
+        dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to save draft.') }));
+        return false;
+      }
+    },
+    [dispatch, draftId, upsertDraft],
+  );
+
+  /**
+   * Lazily creates the Company/Client/OnboardingRequest — used only by the
+   * Payment-Link/Manual-Invoice carve-out (`onCommitCarveOut` below) now;
+   * Card/ACH's default path never calls this, deferring everything to
+   * `commitOnboarding` at Forms submit instead. Idempotent: returns the
+   * existing `customerId` immediately if already created.
+   */
+  const ensureCustomerCreated = useCallback(
+    (company: CompanySection): Promise<string | null> => {
+      if (customerId) return Promise.resolve(customerId);
+      if (creatingCustomerRef.current) return creatingCustomerRef.current;
+
+      const promise = (async () => {
+        try {
+          const res = await createCustomer({
+            primaryContactName: company.contactName,
+            primaryEmail: company.contactEmail,
+            ...(company.clientName !== undefined && { clientName: company.clientName }),
+            ...(company.clientEmail !== undefined && { clientEmail: company.clientEmail }),
+            ...(company.contactPhone !== undefined && { phone: company.contactPhone }),
+            ...(company.companyMode === 'existing'
+              ? { companyId: company.companyId }
+              : { newCompanyName: company.name }),
+          }).unwrap();
+          setCustomerId(res.id);
+          // The backend creates the primary ClientUser row atomically with the
+          // customer (from this same contact info) — seed the wizard's local
+          // draft to match, so the Users step shows the primary as already
+          // added instead of prompting to re-add the same email (which would
+          // now 409).
+          setDraft((d) => ({
+            ...d,
+            users: [{ id: crypto.randomUUID(), fullName: company.contactName, email: company.contactEmail, isPrimary: true }],
+          }));
+          return res.id;
+        } catch (err) {
+          const parsed = parseApiError(err, 'Failed to create customer record.');
+          if (isDuplicateConflict(parsed) || isFieldValidationError(parsed)) {
+            dispatch(
+              toastPushed({
+                variant: 'destructive',
+                message: `${parsed.message} Go back to the Company step to fix this.`,
+              }),
+            );
+          } else {
+            dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
+          }
+          return null;
+        } finally {
+          creatingCustomerRef.current = null;
+        }
+      })();
+
+      creatingCustomerRef.current = promise;
+      return promise;
+    },
+    [createCustomer, customerId, dispatch],
+  );
+
+  /** Manual Invoice's terms/PO number, formatted for `UpdatePlanDto.billingNotes` (persisted verbatim server-side). */
+  const buildInvoiceNotes = (terms: string, poNumber?: string): string =>
+    `Terms: ${terms}${poNumber ? `, PO: ${poNumber}` : ''}`;
+
+  /**
+   * The Payment-Link/Manual-Invoice carve-out (2026-09-07): unlike Card/ACH,
+   * these two payment methods create the real Client/OnboardingRequest
+   * immediately, right here — a client needs something real to pay a Link
+   * against later, and staff need a real record to reconcile a Manual
+   * Invoice. Reuses the exact same create-customer + submit-plan + record-
+   * payment sequence this page used for every payment method before this
+   * redesign, kept byte-identical for this one path.
+   */
+  const onCommitCarveOut = useCallback(
+    async (
+      values: { method: 'stripe_link' } | { method: 'invoice'; terms: string; poNumber?: string },
+    ): Promise<{ hostedInvoiceUrl?: string } | null> => {
+      if (!draft.company || !draft.package || !draft.billing) {
+        dispatch(toastPushed({ variant: 'destructive', message: 'Previous steps incomplete.' }));
+        return null;
+      }
+      const resolvedCustomerId = await ensureCustomerCreated(draft.company);
+      if (!resolvedCustomerId) return null;
+
+      try {
+        await submitPlan({
+          customerId: resolvedCustomerId,
+          planId: draft.package.planId,
+          billingCycle:
+            draft.package.planType === 'annual' ? 'ANNUAL' : draft.package.planType === 'weekly' ? 'WEEKLY' : 'MONTHLY',
+          billingEmail: draft.billing.billingEmail,
+          ...(draft.billing.notes !== undefined && { planNotes: draft.billing.notes }),
+          ...(values.method === 'invoice' && { billingNotes: buildInvoiceNotes(values.terms, values.poNumber) }),
+        }).unwrap();
+      } catch (err) {
+        dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to save billing details.') }));
+        return null;
+      }
+
+      let hostedInvoiceUrl: string | undefined;
+      if (values.method === 'stripe_link') {
+        try {
+          const linkResult = await sendPaymentLink({ customerId: resolvedCustomerId }).unwrap();
+          hostedInvoiceUrl = linkResult.hostedInvoiceUrl;
+        } catch (err) {
+          dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to send payment link.') }));
+          return null;
+        }
+      }
+
+      try {
+        await recordPayment({ customerId: resolvedCustomerId }).unwrap();
+      } catch (err) {
+        dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to record payment.') }));
+        return null;
+      }
+
+      setCustomerId(resolvedCustomerId);
+      setDraft((d) => ({ ...d, payment: { method: values.method } }));
+      goNext('payment');
+      return { ...(hostedInvoiceUrl !== undefined && { hostedInvoiceUrl }) };
+    },
+    [dispatch, draft, ensureCustomerCreated, goNext, recordPayment, sendPaymentLink, submitPlan],
+  );
 
   const resetWizard = useCallback(() => {
+    clearStoredWizardDraft();
     setDraft({});
     setCompletedSteps([]);
     setResult(null);
     setCustomerId(null);
+    setDraftId(null);
     setCurrentStep('company');
     if (typeof window !== 'undefined') window.scrollTo({ top: 0 });
   }, []);
+
+  /**
+   * Shared "Save Draft" handler for Company/Package/Billing/Forms — branches
+   * on whether a real record already exists. If it does (the Payment-Link/
+   * Manual-Invoice carve-out, including a resumed `?resume=` session that
+   * navigated back to an earlier step), every field is already persisted
+   * via each step's own real endpoint, so this reduces to sending the
+   * resume-link emails (`sendResumeEmailForDraft`). Otherwise (the Card/ACH
+   * default path), it's a genuine save to the `onboarding_drafts` blob store.
+   */
+  const handleSaveDraft = useCallback(
+    async (step: WizardStepKey, nextDraft: OnboardingDraft): Promise<void> => {
+      if (customerId) {
+        try {
+          await sendResumeEmailForDraft({ customerId }).unwrap();
+          dispatch(toastPushed({ variant: 'success', message: 'Draft saved — you can resume this later.' }));
+        } catch (err) {
+          dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to save draft.') }));
+        }
+        return;
+      }
+      const ok = await saveDraftToBackend(step, nextDraft);
+      if (ok) {
+        dispatch(toastPushed({ variant: 'success', message: 'Draft saved — you can resume this later.' }));
+      }
+    },
+    [customerId, dispatch, saveDraftToBackend, sendResumeEmailForDraft],
+  );
 
   const stepBody = useMemo(() => {
     if (result) {
@@ -159,69 +581,37 @@ export default function OnboardingWizardPage() {
             initial={draft.company}
             isSubmitting={isCreatingCustomer}
             onSubmit={async (values) => {
+              // No backend call here — Company/Package/Billing/Payment
+              // (Card/ACH) all stay pure local state until Forms commits
+              // everything in one shot. The Payment-Link/Manual-Invoice
+              // carve-out (onCommitCarveOut) is the only exception.
               setDraft((d) => ({ ...d, company: values }));
-              try {
-                const res = await createCustomer({
-                  name: values.name,
-                  primaryContactName: values.contactName,
-                  primaryEmail: values.contactEmail,
-                  ...(values.registrationNumber !== undefined && { registrationNumber: values.registrationNumber }),
-                  ...(values.jobTitle !== undefined && { jobTitle: values.jobTitle }),
-                  ...(values.contactPhone !== undefined && { phone: values.contactPhone }),
-                  ...(values.address !== undefined && { address: values.address }),
-                  ...(values.industry !== undefined && { industry: values.industry }),
-                  ...(values.companySize !== undefined && { companySize: values.companySize }),
-                }).unwrap();
-                setCustomerId(res.id);
-                // The backend creates the primary ClientUser row atomically
-                // with the customer (from this same contact info) — seed the
-                // wizard's local draft to match, so the Users step shows the
-                // primary as already added instead of prompting to re-add
-                // the same email (which would now 409 as a duplicate).
-                setDraft((d) => ({
-                  ...d,
-                  users: [{ id: crypto.randomUUID(), fullName: values.contactName, email: values.contactEmail, isPrimary: true }],
-                }));
-                goNext('company');
-              } catch (err) {
-                const parsed = parseApiError(err, 'Failed to create customer record.');
-                // A duplicate-client conflict or field validation error gets
-                // its own banner/inline message inside CompanyStep — re-throw
-                // so its catch block can render that instead of double
-                // surfacing the same failure as a toast too.
-                if (!isDuplicateConflict(parsed) && !isFieldValidationError(parsed)) {
-                  dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
-                }
-                throw err;
-              }
+              goNext('company');
             }}
+            onSaveDraft={async (values) => {
+              const nextDraft = { ...draft, company: values };
+              setDraft(nextDraft);
+              await handleSaveDraft('company', nextDraft);
+            }}
+            onCancel={() => navigate('/onboarding-requests')}
           />
         );
 
-      case 'products':
+      case 'package':
         return (
-          <ProductsStep
-            initial={draft.products}
+          <PackageStep
+            initial={draft.package}
+            isSubmitting={isCreatingCustomer}
             onSubmit={(values) => {
-              setDraft((d) => ({ ...d, products: values }));
-              goNext('products');
+              setDraft((d) => ({ ...d, package: values }));
+              goNext('package');
             }}
-            onBack={() => goBack('products')}
-          />
-        );
-
-      case 'plan':
-        return (
-          <PlanStep
-            initial={draft.plan}
-            productIds={(draft.products?.productIds ?? []) as ProductId[]}
-            backendProductIds={draft.products?.backendProductIds ?? []}
-            onSubmit={(values) => {
-              const [pkgId] = values.planId.split(':');
-              setDraft((d) => ({ ...d, plan: { planId: pkgId, planType: values.planType, notes: values.notes } }));
-              goNext('plan');
+            onSaveDraft={async (values) => {
+              const nextDraft = { ...draft, package: values };
+              setDraft(nextDraft);
+              await handleSaveDraft('package', nextDraft);
             }}
-            onBack={() => goBack('plan')}
+            onBack={() => goBack('package')}
           />
         );
 
@@ -229,52 +619,47 @@ export default function OnboardingWizardPage() {
         return (
           <BillingStep
             initial={draft.billing}
-            defaultBillingEmail={draft.company?.contactEmail}
-            planType={draft.plan?.planType}
+            chargeCycle={draft.package?.chargeCycle}
+            defaultBillingEmail={draft.company?.clientEmail}
+            isSubmitting={isCreatingCustomer || isSubmittingPlan}
             onSubmit={async (values) => {
               setDraft((d) => ({ ...d, billing: values }));
-              if (!customerId || !draft.plan) {
+              if (!draft.company || !draft.package) {
                 dispatch(toastPushed({ variant: 'destructive', message: 'Previous steps incomplete.' }));
                 return;
               }
-              try {
-                await submitPlan({
-                  customerId,
-                  planId: draft.plan.planId,
-                  billingCycle: draft.plan.planType === 'annual' ? 'ANNUAL' : draft.plan.planType === 'weekly' ? 'WEEKLY' : 'MONTHLY',
-                  firstBillingDate: values.firstBillingDate,
-                  billingEmail: values.billingEmail,
-                  ...(values.notes !== undefined && { planNotes: values.notes }),
-                }).unwrap();
-                goNext('billing');
-              } catch (err) {
-                dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to save billing details.') }));
-              }
+              goNext('billing');
+            }}
+            onSaveDraft={async (values) => {
+              const nextDraft = { ...draft, billing: values };
+              setDraft(nextDraft);
+              await handleSaveDraft('billing', nextDraft);
             }}
             onBack={() => goBack('billing')}
           />
         );
 
       case 'payment':
+        if (!draft.company || !draft.package) {
+          dispatch(toastPushed({ variant: 'destructive', message: 'Previous steps incomplete.' }));
+          goToStep('billing');
+          return null;
+        }
         return (
           <PaymentStep
             initial={draft.payment}
-            customerId={customerId ?? undefined}
-            clientEmail={draft.company?.contactEmail}
-            clientName={draft.company?.name}
-            onSubmit={async (values) => {
-              setDraft((d) => ({ ...d, payment: { method: values.method } }));
-              if (!customerId) return;
-              try {
-                await recordPayment({
-                  customerId,
-                  paymentMethodId: values.method === 'card' ? values.paymentMethodId : undefined,
-                }).unwrap();
-                goNext('payment');
-              } catch (err) {
-                dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to record payment.') }));
-              }
+            company={draft.company}
+            pkg={draft.package}
+            clientEmail={draft.company.clientEmail ?? draft.company.contactEmail}
+            onSubmit={(values) => {
+              // Card/ACH — no backend call. The confirmed payment data
+              // (stripeCustomerId+paymentMethodId, or the ACH fields) is
+              // carried forward in draft.payment all the way to Forms'
+              // commitOnboarding call.
+              setDraft((d) => ({ ...d, payment: values }));
+              goNext('payment');
             }}
+            onCommitCarveOut={onCommitCarveOut}
             onBack={() => goBack('payment')}
           />
         );
@@ -282,45 +667,72 @@ export default function OnboardingWizardPage() {
       case 'productForm':
         return (
           <ProductFormStep
-            backendProductIds={draft.products?.backendProductIds ?? []}
+            backendProductIds={draft.package?.backendProductIds ?? []}
             onSubmit={async (formResponses) => {
-              if (!customerId) return;
+              if (customerId) {
+                // Payment-Link/Manual-Invoice carve-out — unchanged sequence.
+                try {
+                  await submitForms({ customerId, formResponses }).unwrap();
+                  goNext('productForm');
+                  await handleActivate();
+                } catch (err) {
+                  dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to save form responses.') }));
+                }
+                return;
+              }
+
+              // Card/ACH — the one true commit point: creates and activates
+              // the entire onboarding request in a single call.
+              const payload = buildCommitPayload(draft, formResponses, draftId);
+              if (!payload) {
+                dispatch(toastPushed({ variant: 'destructive', message: 'Previous steps incomplete.' }));
+                return;
+              }
               try {
-                await submitForms({ customerId, formResponses }).unwrap();
-                goNext('productForm');
+                const res = await commitOnboarding(payload).unwrap();
+                setResult({
+                  clientId: res.id,
+                  clientName: draft.company?.name ?? 'Customer',
+                  usersInvited: draft.users?.length ?? 0,
+                });
+                dispatch(
+                  toastPushed({
+                    variant: 'success',
+                    message: `${draft.company?.name ?? 'Customer'} activated.`,
+                  }),
+                );
               } catch (err) {
-                dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to save form responses.') }));
+                dispatch(
+                  toastPushed({
+                    variant: 'destructive',
+                    message: extractErrorMessage(
+                      err,
+                      'Failed to complete onboarding. If a card was charged, contact engineering before retrying with a different card.',
+                    ),
+                  }),
+                );
               }
             }}
-            onBack={() => goBack('productForm')}
-          />
-        );
+            onSaveDraft={async (formResponses) => {
+              if (customerId) {
+                // Carve-out — persists the answers (unchanged, without
+                // activating), then sends the resume-link emails, same as
+                // every other step's Save Draft once a real record exists.
+                try {
+                  await submitForms({ customerId, formResponses }).unwrap();
+                } catch (err) {
+                  dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to save form responses.') }));
+                  return;
+                }
+                await handleSaveDraft('productForm', draft);
+                return;
+              }
 
-      case 'users':
-        return (
-          <UsersStep
-            initial={draft.users}
-            customerId={customerId ?? undefined}
-            onSubmit={(users) => {
-              // Each user was already persisted individually as it was
-              // added (UsersStep's own addOnboardingUser call) — nothing
-              // left to save here, and re-submitting the whole list via the
-              // bulk endpoint would now fail with 409s (every email already
-              // exists). Next just records the final list and advances.
-              setDraft((d) => ({ ...d, users }));
-              goNext('users');
+              const nextDraft = { ...draft, formResponses };
+              setDraft(nextDraft);
+              await handleSaveDraft('productForm', nextDraft);
             }}
-            onBack={() => goBack('users')}
-          />
-        );
-
-      case 'review':
-        return (
-          <ReviewStep
-            draft={draft}
-            isActivating={isActivating}
-            onActivate={handleActivate}
-            onBack={() => goBack('review')}
+            onBack={() => goBack('productForm')}
           />
         );
 
@@ -328,48 +740,50 @@ export default function OnboardingWizardPage() {
         return null;
     }
   }, [
-    createCustomer,
+    commitOnboarding,
     currentStep,
     customerId,
     dispatch,
     draft,
+    draftId,
     goBack,
     goNext,
+    goToStep,
     handleActivate,
-    isActivating,
+    handleSaveDraft,
     isCreatingCustomer,
-    recordPayment,
+    isSubmittingPlan,
+    navigate,
+    onCommitCarveOut,
     resetWizard,
     result,
     submitForms,
-    submitPlan,
   ]);
 
   return (
-    <>
-      {/* Sticky within <main> (AppShell's scroll container), same as the
-          stepper below it — kept page-scoped rather than changed on the
-          shared PageHeader component, which 17 other pages also use. */}
-      <div ref={headerRef} className="sticky top-0 z-20 -mx-4 bg-background px-4 pb-4 md:-mx-6 md:px-6">
+    // Two prior attempts kept the header/stepper as a `position: sticky`
+    // block sharing the same scrolling box as the wizard content (merging
+    // two sticky elements into one, then GPU-layer-promoting it) — the
+    // overlap persisted regardless, which points at the sticky+overflow-auto
+    // combination itself rather than a stacking-context or paint-layer
+    // detail. This drops `sticky` entirely: the header is normal-flow
+    // content in a `shrink-0` flex row, and the wizard body gets its own
+    // `overflow-y-auto` region below it. The two are never in the same
+    // scrolling box, so there is no scroll position for the body's content
+    // to visually overlap the header at — not "fixed by tuning the
+    // compositor," structurally impossible.
+    <div className="flex h-full flex-col">
+      <div className="shrink-0 -mx-4 bg-background px-4 pb-4 md:-mx-6 md:px-6">
         <PageHeader
           title="Onboard new client"
-          description="Internal 8-step client onboarding wizard. All BM data is committed on activation; nothing is written to ATS or Funnel until you finish."
+          description="Internal 5-step client onboarding wizard. Nothing is saved until Save Draft is clicked or Forms is submitted — Card/ACH payment commits and activates everything in one step; Payment Link and Manual Invoice create the record right away instead, since a client needs something real to pay against independently."
           breadcrumbs={[
             { label: 'Dashboard', href: '/' },
             { label: 'Onboarding Wizard' },
           ]}
         />
-      </div>
-
-      <Card>
         {result ? null : (
-          // Sticky right below the header bar above (offset by its measured
-          // height) so the progress indicator stays visible on every step,
-          // however long that step's form runs.
-          <div
-            className="sticky z-10 rounded-t-xl border-b bg-card px-6 py-5"
-            style={{ top: headerHeight }}
-          >
+          <div className="rounded-t-xl border border-b-0 bg-card px-6 py-5 shadow-sm">
             <WizardStepper
               currentStep={currentStep}
               completedSteps={completedSteps}
@@ -377,10 +791,15 @@ export default function OnboardingWizardPage() {
             />
           </div>
         )}
-        <CardContent className="p-6">
-          {stepBody}
-        </CardContent>
-      </Card>
-    </>
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <Card className={result ? undefined : 'rounded-t-none border-t-0'}>
+          <CardContent className="p-6">
+            {stepBody}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
   );
 }

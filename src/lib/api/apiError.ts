@@ -57,7 +57,12 @@ export function parseApiError(err: unknown, fallbackMessage: string): ApiError {
 
 /** True for a 409 conflict carrying one of the domain-specific "already exists" codes. */
 export function isDuplicateConflict(error: ApiError): boolean {
-  return error.status === 409 && (error.code === 'CLIENT_ALREADY_EXISTS' || error.code === 'USER_ALREADY_EXISTS');
+  return (
+    error.status === 409 &&
+    (error.code === 'CLIENT_ALREADY_EXISTS' ||
+      error.code === 'USER_ALREADY_EXISTS' ||
+      error.code === 'COMPANY_ALREADY_EXISTS')
+  );
 }
 
 /** True for a 400 carrying the global ValidationPipe's structured per-field errors. */

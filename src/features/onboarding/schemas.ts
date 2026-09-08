@@ -1,68 +1,47 @@
 import { z } from 'zod';
 
-import { ADDRESS_MAX_LENGTH, addressMaxLengthMessage, optionalPhoneSchema } from '@/lib/validation';
+import { optionalEmailSchema, optionalPhoneSchema } from '@/lib/validation';
 
 /**
  * Per-step Zod schemas. Each step's form uses its own resolver so the user
  * only sees validation errors for the section they're on.
  */
 
-const INDUSTRIES = [
-  'Technology',
-  'Healthcare',
-  'Financial Services',
-  'Retail',
-  'Manufacturing',
-  'Services',
-  'Other',
-] as const;
-
-const COMPANY_SIZES = ['1-50', '51-200', '201-500', '501-2000', '2000+'] as const;
-
-export const companySchema = z.object({
-  name: z.string().trim().min(2, 'Company name is required.'),
-  registrationNumber: z.string().trim().optional().transform((v) => v || undefined),
-  contactName: z.string().trim().min(2, 'Contact name is required.'),
-  jobTitle: z.string().trim().optional().transform((v) => v || undefined),
-  contactEmail: z.string().trim().email('A valid email is required.'),
-  contactPhone: optionalPhoneSchema,
-  address: z.string().trim().min(6, 'Address is required.').max(ADDRESS_MAX_LENGTH, addressMaxLengthMessage),
-  industry: z.enum(INDUSTRIES),
-  companySize: z.enum(COMPANY_SIZES),
-});
+export const companySchema = z
+  .object({
+    companyMode: z.enum(['existing', 'new']),
+    companyId: z.number().int().positive().optional(),
+    name: z.string().trim().min(2, 'Company name is required.'),
+    clientName: z.string().trim().optional().transform((v) => v || undefined),
+    clientEmail: optionalEmailSchema,
+    contactName: z.string().trim().min(2, 'Contact name is required.'),
+    contactEmail: z.string().trim().email('A valid email is required.'),
+    contactPhone: optionalPhoneSchema,
+  })
+  // `name` is always required regardless of mode (CompanyStep.tsx keeps it
+  // in sync with the picked company in "existing" mode), but "existing"
+  // mode hides the `name` input in favour of a dropdown — so its own
+  // required-field error has to attach to `companyId` instead, or it would
+  // point at a field the admin can't even see.
+  .refine((v) => v.companyMode !== 'existing' || v.companyId !== undefined, {
+    message: 'Select a company.',
+    path: ['companyId'],
+  });
 export type CompanyFormInput = z.infer<typeof companySchema>;
 
-export const productsSchema = z.object({
-  productIds: z.array(z.string()).min(1, 'Select at least one product.'),
-  backendProductIds: z.array(z.string()),
-});
-export type ProductsFormInput = z.infer<typeof productsSchema>;
-
-// planId stores a composite key: `${packageId}:${'weekly'|'monthly'|'annual'}`
-export const planSchema = z.object({
+// planId stores a composite key: `${packageId}:${'weekly'|'monthly'|'annual'}` —
+// productIds/backendProductIds aren't independently validated form fields;
+// they're derived from the selected package's own product bundle at submit
+// time (see PackageStep.tsx), which is why this schema only covers the
+// actual user-facing inputs (which package+cycle, optional notes).
+export const packageSchema = z.object({
   planId: z.string().min(1, 'Select a package and billing cycle.'),
   notes: z.string().trim().optional().transform((v) => v || undefined),
 });
-export type PlanFormInput = z.infer<typeof planSchema> & { planType: 'weekly' | 'monthly' | 'annual' };
+export type PackageFormInput = z.infer<typeof packageSchema>;
 
 export const billingSchema = z.object({
   billingEmail: z.string().trim().email('A valid billing email is required.'),
-  firstBillingDate: z
-    .string()
-    .min(1, 'Choose a first billing date.')
-    .refine(
-      (v) => !Number.isNaN(new Date(v).getTime()),
-      'Choose a valid date.',
-    )
-    .refine((v) => {
-      // String comparison against a local-calendar YYYY-MM-DD, not a Date
-      // object — `<input type="date">` values are timezone-free calendar
-      // dates, and comparing via `new Date(...)` can shift across midnight
-      // in negative-UTC-offset zones and wrongly reject "today".
-      const now = new Date();
-      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-      return v >= todayStr;
-    }, 'First billing date cannot be in the past.'),
   notes: z.string().trim().optional().transform((v) => v || undefined),
 });
 export type BillingFormInput = z.infer<typeof billingSchema>;

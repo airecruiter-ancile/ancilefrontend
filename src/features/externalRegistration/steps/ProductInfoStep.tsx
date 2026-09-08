@@ -14,7 +14,9 @@ import { useGetExternalFormTemplatesByProductsQuery } from '../api';
 interface ProductInfoStepProps {
   backendProductIds: string[];
   onSubmit: (formResponses: { productId: string; responses: Record<string, unknown> }[]) => Promise<void>;
-  onBack: () => void;
+  /** Omitted by the client-resume flow, which isn't a wizard — there's no
+   * previous step to go back to there. */
+  onBack?: () => void;
 }
 
 /**
@@ -111,10 +113,14 @@ export function ProductInfoStep({ backendProductIds, onSubmit, onBack }: Product
           ) : null}
 
           <div className="flex justify-between pt-2">
-            <Button type="button" variant="outline" onClick={onBack}>
-              <ArrowLeft className="mr-2 h-4 w-4" />
-              Back
-            </Button>
+            {onBack ? (
+              <Button type="button" variant="outline" onClick={onBack}>
+                <ArrowLeft className="mr-2 h-4 w-4" />
+                Back
+              </Button>
+            ) : (
+              <span />
+            )}
             <Button type="submit" disabled={isSubmitting || !isFormValid}>
               {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
               Submit Registration

@@ -12,7 +12,9 @@ const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY as 
 interface PaymentStepProps {
   customerId: string;
   onSubmit: (paymentMethodId?: string) => Promise<void>;
-  onBack: () => void;
+  /** Omitted by the client-resume flow, which isn't a wizard — there's no
+   * previous step to go back to there. */
+  onBack?: () => void;
 }
 
 export function PaymentStep({ customerId, onSubmit, onBack }: PaymentStepProps) {
@@ -66,12 +68,14 @@ export function PaymentStep({ customerId, onSubmit, onBack }: PaymentStepProps) 
         🔒 Card details are processed securely by Stripe. Ancile does not store your payment information.
       </div>
 
-      <div className="flex justify-start pt-1">
-        <Button type="button" variant="outline" onClick={onBack}>
-          <ArrowLeft className="mr-2 h-4 w-4" />
-          Back
-        </Button>
-      </div>
+      {onBack ? (
+        <div className="flex justify-start pt-1">
+          <Button type="button" variant="outline" onClick={onBack}>
+            <ArrowLeft className="mr-2 h-4 w-4" />
+            Back
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }

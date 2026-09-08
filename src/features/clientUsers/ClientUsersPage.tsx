@@ -1,13 +1,12 @@
 import { Plus, ShieldCheck, ShieldMinus, Star, Undo2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
-import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { useAppDispatch } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
 import { ClientUserStatusBadge } from '@/components/StatusBadge';
 import { TableEmpty, TableError } from '@/components/TableStates';
-import { Badge, type BadgeProps } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
@@ -28,7 +27,6 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { selectSession } from '@/features/auth/authSlice';
 import { AddClientUserDialog } from '@/features/clients/AddClientUserDialog';
 import { useGetClientsQuery } from '@/features/clients/api';
 import {
@@ -39,19 +37,10 @@ import {
 } from '@/features/clientUsers/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatDate } from '@/lib/format';
-import type { ClientUser, ClientUserStatus, FunnelChannel } from '@/types/domain';
-
-const FUNNEL_LABEL: Record<FunnelChannel, { label: string; variant: BadgeProps['variant'] }> = {
-  both: { label: 'Web + Mobile', variant: 'success' },
-  web: { label: 'Web Only', variant: 'info' },
-  mobile: { label: 'Mobile Only', variant: 'info' },
-  pending: { label: 'Pending', variant: 'muted' },
-  none: { label: 'Paused', variant: 'destructive' },
-};
+import type { ClientUser, ClientUserStatus } from '@/types/domain';
 
 export default function ClientUsersPage() {
   const dispatch = useAppDispatch();
-  const session = useAppSelector(selectSession);
 
   const [status, setStatus] = useState<ClientUserStatus | 'all'>('all');
   const [clientId, setClientId] = useState<string | 'all'>('all');
@@ -73,8 +62,8 @@ export default function ClientUsersPage() {
 
   const handleResend = async (user: ClientUser) => {
     try {
-      await resendInvite({ id: user.id, actor: session?.displayName ?? 'BM Admin' }).unwrap();
-      dispatch(toastPushed({ variant: 'success', message: `Invitation resent to ${user.email}.` }));
+      await resendInvite({ id: user.id }).unwrap();
+      dispatch(toastPushed({ variant: 'success', message: `Invitation re-sent to ${user.email}.` }));
     } catch {
       dispatch(toastPushed({ variant: 'destructive', message: 'Could not resend invitation.' }));
     }
@@ -82,8 +71,8 @@ export default function ClientUsersPage() {
 
   const handleDeactivate = async (user: ClientUser) => {
     try {
-      await deactivateUser({ id: user.id, actor: session?.displayName ?? 'BM Admin' }).unwrap();
-      dispatch(toastPushed({ variant: 'success', message: `${user.fullName} deactivated. Funnel access revoked.` }));
+      await deactivateUser({ id: user.id }).unwrap();
+      dispatch(toastPushed({ variant: 'success', message: `${user.fullName} deactivated.` }));
     } catch {
       dispatch(toastPushed({ variant: 'destructive', message: 'Could not deactivate user.' }));
     }
@@ -91,8 +80,8 @@ export default function ClientUsersPage() {
 
   const handleReactivate = async (user: ClientUser) => {
     try {
-      await reactivateUser({ id: user.id, actor: session?.displayName ?? 'BM Admin' }).unwrap();
-      dispatch(toastPushed({ variant: 'success', message: `${user.fullName} reactivated — invitation resent.` }));
+      await reactivateUser({ id: user.id }).unwrap();
+      dispatch(toastPushed({ variant: 'success', message: `${user.fullName} reactivated — invitation re-sent.` }));
     } catch {
       dispatch(toastPushed({ variant: 'destructive', message: 'Could not reactivate user.' }));
     }
@@ -101,15 +90,14 @@ export default function ClientUsersPage() {
   const tableHeader = (
     <TableRow>
       <TableHead>User</TableHead>
-      <TableHead>Customer</TableHead>
+      <TableHead>Client</TableHead>
+      <TableHead>Company</TableHead>
       <TableHead className="text-center">Status</TableHead>
       <TableHead>Invited</TableHead>
       <TableHead>Created By</TableHead>
-      <TableHead className="text-center">Funnel Access</TableHead>
       <TableHead className="text-right">Actions</TableHead>
     </TableRow>
   );
-
 
   return (
     <>
@@ -117,7 +105,7 @@ export default function ClientUsersPage() {
 
       <PageHeader
         title="Client Users"
-        description="All Funnel users across all customers"
+        description="All client users across all clients"
         breadcrumbs={[
           { label: 'Dashboard', href: '/' },
           { label: 'Client Users' },
@@ -137,7 +125,7 @@ export default function ClientUsersPage() {
             search={{
               value: search,
               onChange: setSearch,
-              placeholder: 'Search by name, email or customer',
+              placeholder: 'Search by name, email or client',
               width: 'w-[280px]',
             }}
             filters={
@@ -156,10 +144,10 @@ export default function ClientUsersPage() {
 
                 <Select value={clientId} onValueChange={setClientId}>
                   <SelectTrigger className="w-[220px]">
-                    <SelectValue placeholder="All Customers" />
+                    <SelectValue placeholder="All Clients" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All Customers</SelectItem>
+                    <SelectItem value="all">All Clients</SelectItem>
                     {(clientsQ.data ?? []).map((c) => (
                       <SelectItem key={c.id} value={c.id}>
                         {c.name}
@@ -185,112 +173,107 @@ export default function ClientUsersPage() {
             isEmpty={rows.length === 0}
             emptyState={<TableEmpty entity="users" filtered={search.length > 0 || status !== 'all' || clientId !== 'all'} onRetry={usersQ.refetch} />}
           >
-            {rows.map((u) => {
-              const f = FUNNEL_LABEL[u.funnelAccess];
-              return (
-                <TableRow key={u.id}>
-                  {/* User */}
-                  <TableCell>
-                    <div className="flex items-center gap-1.5">
-                      <span className="font-semibold text-foreground">{u.fullName}</span>
-                      {u.isPrimary && (
-                        <TooltipProvider delayDuration={300}>
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                            </TooltipTrigger>
-                            <TooltipContent>Primary contact</TooltipContent>
-                          </Tooltip>
-                        </TooltipProvider>
-                      )}
-                    </div>
-                    <div className="text-xs text-muted-foreground">{u.email}</div>
-                  </TableCell>
+            {rows.map((u) => (
+              <TableRow key={u.id}>
+                {/* User */}
+                <TableCell>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-semibold text-foreground">{u.fullName}</span>
+                    {u.isPrimary && (
+                      <TooltipProvider delayDuration={300}>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                          </TooltipTrigger>
+                          <TooltipContent>Primary contact</TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
+                    )}
+                  </div>
+                  <div className="text-xs text-muted-foreground">{u.email}</div>
+                </TableCell>
 
-                  {/* Customer */}
-                  <TableCell className="text-[13px]">{u.clientName}</TableCell>
+                {/* Client */}
+                <TableCell className="text-[13px]">{u.clientName}</TableCell>
 
-                  {/* Status */}
-                  <TableCell className="text-center">
-                    <ClientUserStatusBadge status={u.status} />
-                  </TableCell>
+                {/* Company */}
+                <TableCell className="text-[13px]">{u.companyName}</TableCell>
 
-                  {/* Invited */}
-                  <TableCell>{formatDate(u.invitedAt)}</TableCell>
+                {/* Status */}
+                <TableCell className="text-center">
+                  <ClientUserStatusBadge status={u.status} />
+                </TableCell>
 
-                  {/* Created By */}
-                  <TableCell className="text-muted-foreground">{u.createdBy}</TableCell>
+                {/* Invited */}
+                <TableCell>{formatDate(u.invitedAt)}</TableCell>
 
-                  {/* Funnel Access */}
-                  <TableCell className="text-center">
-                    <Badge variant={f.variant}>{f.label}</Badge>
-                  </TableCell>
+                {/* Created By */}
+                <TableCell className="text-muted-foreground">{u.createdByName ?? '—'}</TableCell>
 
-                  {/* Actions */}
-                  <TableCell className="text-right">
-                    <div className="flex items-center justify-end gap-1">
-                      {u.status === 'invited' && (
-                        <TooltipProvider delayDuration={300}>
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="h-8 w-8"
-                                disabled={resending}
-                                onClick={() => handleResend(u)}
-                              >
-                                <Undo2 className="h-4 w-4" />
-                                <span className="sr-only">Resend invitation</span>
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>Resend invitation</TooltipContent>
-                          </Tooltip>
-                        </TooltipProvider>
-                      )}
-                      {(u.status === 'active' || u.status === 'invited') && (
-                        <TooltipProvider delayDuration={300}>
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="h-8 w-8 text-red-600 hover:bg-red-50 hover:text-red-700"
-                                disabled={deactivating}
-                                onClick={() => handleDeactivate(u)}
-                              >
-                                <ShieldMinus className="h-4 w-4" />
-                                <span className="sr-only">Deactivate</span>
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>Deactivate</TooltipContent>
-                          </Tooltip>
-                        </TooltipProvider>
-                      )}
-                      {u.status === 'inactive' && (
-                        <TooltipProvider delayDuration={300}>
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="h-8 w-8 text-green-600 hover:bg-green-50 hover:text-green-700"
-                                disabled={reactivating}
-                                onClick={() => handleReactivate(u)}
-                              >
-                                <ShieldCheck className="h-4 w-4" />
-                                <span className="sr-only">Reactivate</span>
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>Reactivate</TooltipContent>
-                          </Tooltip>
-                        </TooltipProvider>
-                      )}
-                    </div>
-                  </TableCell>
-                </TableRow>
-              );
-            })}
+                {/* Actions */}
+                <TableCell className="text-right">
+                  <div className="flex items-center justify-end gap-1">
+                    {u.status === 'invited' && (
+                      <TooltipProvider delayDuration={300}>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8"
+                              disabled={resending}
+                              onClick={() => handleResend(u)}
+                            >
+                              <Undo2 className="h-4 w-4" />
+                              <span className="sr-only">Resend invitation</span>
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>Resend invitation</TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
+                    )}
+                    {(u.status === 'active' || u.status === 'invited') && (
+                      <TooltipProvider delayDuration={300}>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8 text-red-600 hover:bg-red-50 hover:text-red-700"
+                              disabled={deactivating}
+                              onClick={() => handleDeactivate(u)}
+                            >
+                              <ShieldMinus className="h-4 w-4" />
+                              <span className="sr-only">Deactivate</span>
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>Deactivate</TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
+                    )}
+                    {u.status === 'inactive' && (
+                      <TooltipProvider delayDuration={300}>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8 text-green-600 hover:bg-green-50 hover:text-green-700"
+                              disabled={reactivating}
+                              onClick={() => handleReactivate(u)}
+                            >
+                              <ShieldCheck className="h-4 w-4" />
+                              <span className="sr-only">Reactivate</span>
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>Reactivate</TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
+                    )}
+                  </div>
+                </TableCell>
+              </TableRow>
+            ))}
           </DataTable>
         </CardContent>
       </Card>

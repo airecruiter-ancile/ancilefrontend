@@ -141,7 +141,7 @@ const rolesApi = baseApi.injectEndpoints({
       // List endpoint doesn't include permission grants (a role's matrix is
       // only fetched, per role, by getRoleById) — list rows carry an empty
       // matrix; RoleEditor loads the real one for whichever role is selected.
-      query: () => ({ url: 'roles', params: { limit: 100 } }),
+      query: () => ({ url: 'roles', params: { limit: 10 } }),
       transformResponse: (raw: BackendPageResult<BackendRole>) =>
         raw.data.map((r) => toFrontendRole(r, emptyMatrix())),
       providesTags: (result) =>
@@ -187,7 +187,7 @@ const rolesApi = baseApi.injectEndpoints({
         }
 
         if (permissions !== undefined) {
-          const catalogResult = await fetchWithBQ('permissions?limit=100');
+          const catalogResult = await fetchWithBQ('permissions?limit=10');
           if (catalogResult.error) return { error: catalogResult.error };
           const catalog = (catalogResult.data as BackendPageResult<BackendPermission>).data;
           const idFor = new Map(catalog.map((p) => [`${p.resource}:${p.action}`, p.id]));

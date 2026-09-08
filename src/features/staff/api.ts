@@ -113,7 +113,7 @@ const staffApi = baseApi.injectEndpoints({
       query: (filters) => ({
         url: 'users',
         params: {
-          limit: 100,
+          limit: 10,
           ...(filters?.status && filters.status !== 'all' && { status: filters.status === 'suspended' ? 'INACTIVE' : 'ACTIVE' }),
           ...(filters?.department && filters.department !== 'all' && { department: DEPARTMENT_TO_BACKEND[filters.department] }),
           ...(filters?.search && { search: filters.search }),
@@ -155,7 +155,7 @@ const staffApi = baseApi.injectEndpoints({
           staff = statusResult.data as BackendStaffUser;
         }
 
-        const rolesResult = await fetchWithBQ('roles?limit=100');
+        const rolesResult = await fetchWithBQ('roles?limit=10');
         if (rolesResult.error) return { error: rolesResult.error };
         const roleIdByName = new Map(
           (rolesResult.data as BackendPageResult<{ id: string; roleName: string }>).data.map((r) => [r.roleName, r.id]),

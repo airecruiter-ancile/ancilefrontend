@@ -3,7 +3,7 @@ import { AlertOctagon } from 'lucide-react';
 import { useEffect } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 
-import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { useAppDispatch } from '@/app/hooks';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -22,7 +22,6 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { selectSession } from '@/features/auth/authSlice';
 import { useCancelSubscriptionMutation } from '@/features/subscriptions/api';
 import {
   cancelSubscriptionSchema,
@@ -48,7 +47,6 @@ export function CancelSubscriptionDialog({
   onOpenChange,
 }: CancelSubscriptionDialogProps) {
   const dispatch = useAppDispatch();
-  const session = useAppSelector(selectSession);
   const [cancelSubscription, { isLoading }] = useCancelSubscriptionMutation();
 
   const form = useForm<CancelSubscriptionInput>({
@@ -75,7 +73,6 @@ export function CancelSubscriptionDialog({
         id: subscription.id,
         reason: values.reason,
         notes: values.notes,
-        actor: session?.displayName ?? 'Unknown user',
       }).unwrap();
       dispatch(
         toastPushed({

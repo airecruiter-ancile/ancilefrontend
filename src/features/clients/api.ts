@@ -9,7 +9,6 @@ import {
   products,
   pushActivity,
   pushAuditEntry,
-  pushClientUser,
 } from '@/lib/api/mockDb';
 import type {
   ActivityEntry,
@@ -32,33 +31,76 @@ import type {
 } from '@/types/domain';
 
 // ---- Backend response shapes -----------------------------------------------
+// The onboarding request record (`ancile_onboarding_request`, formerly
+// `ancile_customer`) is a slim workflow/link row now — company name, client
+// name, and primary-contact name/email/phone all moved to
+// Company/Client/ClientUser. `BackendOnboardingRequest` only carries what's
+// actually on that table; identity fields below come from the nested
+// `client` relation instead.
 
-interface BackendCustomer {
+interface BackendClientUserRow {
   id: string;
-  customerId: number;
-  customerCode: string;
+  clientUserId: number;
+  clientId: number;
+  email: string;
   name: string;
-  registrationNumber: string | null;
-  primaryContactName: string;
-  jobTitle: string | null;
-  primaryEmail: string;
   phone: string | null;
-  address: string | null;
-  industry: string | null;
-  companySize: string | null;
-  status: 'DRAFT' | 'ACTIVE' | 'INACTIVE';
-  onboardingStatus: OnboardingStatus;
-  registrationSource: RegistrationSource;
-  stripeCustomerId: string | null;
-  productId: number | null;
-  subscriptionId: number | null;
-  // Only present on the list endpoint (/customers) — the detail endpoint
-  // (/customers/:id) returns the full clientUsers/subscriptions arrays instead.
-  clientUserCount?: number;
-  subscriptionName?: string | null;
+  status: 'INVITED' | 'ACTIVE' | 'INACTIVE';
+  isPrimary: boolean;
+  invitedAt: string | null;
+  activatedAt: string | null;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
+}
+
+interface BackendClientRow {
+  id: string;
+  clientId: number;
+  clientName: string;
+  companyId: number;
+  phone: string | null;
+  email: string | null;
+  stripeCustomerId: string | null;
+  company: { id: string; companyId: number; companyName: string };
+  users: BackendClientUserRow[];
+}
+
+interface BackendCustomer {
+  id: string;
+  onboardingRequestId: number;
+  status: OnboardingStatus;
+  registrationSource: RegistrationSource;
+  productId: number | null;
+  subscriptionId: number | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  // List endpoint (`getAllPaginated`) only — flat, since it's built by
+  // spreading `{ ...request, clientName, companyName, clientUserCount }`
+  // rather than nesting the full Client relation the detail endpoint does.
+  clientName?: string;
+  companyName?: string;
+  clientUserCount?: number;
+  subscriptionName?: string | null;
+  // Every product the current subscription's package actually bundles (all
+  // of a BUNDLED plan's PackageProduct rows, not just the single "primary
+  // product" productId above) — list-endpoint only, same reason as above.
+  productIds?: number[];
+  // Resolved server-side from the raw createdBy staff-user id — list-endpoint
+  // only (same reason as clientUserCount/productIds above). Null when the
+  // creator can't be resolved (e.g. deactivated/deleted staff account).
+  createdByName?: string | null;
+}
+
+/** Detail endpoint (`getById`) only — the full nested Client relation, including its ClientUsers. */
+interface BackendCustomerDetail extends BackendCustomer {
+  client: BackendClientRow;
+}
+
+/** The primary ClientUser — the contact identity now lives here, not on the request row. */
+function primaryContact(client: BackendClientRow): BackendClientUserRow | undefined {
+  return client.users.find((u) => u.isPrimary) ?? client.users[0];
 }
 
 interface PaginatedResponse<T> {
@@ -72,8 +114,12 @@ interface PaginatedResponse<T> {
 interface BackendSubscription {
   id: string;
   subscriptionId: number;
-  customerId: number;
+  onboardingRequestId: number;
   productId: number;
+  // Every product the subscribed package bundles (BUNDLED plans only —
+  // absent/empty for an INDIVIDUAL plan, which has no products beyond its
+  // own productId above).
+  plan?: { packageProducts?: { productId: number }[] };
   planId: number;
   billingCycle: 'MONTHLY' | 'ANNUAL';
   billingEmail: string;
@@ -89,42 +135,18 @@ interface BackendSubscription {
   updatedAt: string;
 }
 
-interface BackendClientUser {
-  id: string;
-  clientUserId: number;
-  customerId: number;
-  tenantId: number | null;
-  email: string;
-  name: string;
-  status: 'INVITED' | 'ACTIVE' | 'INACTIVE';
-  isPrimary: boolean;
-  invitedAt: string | null;
-  activatedAt: string | null;
-  createdBy: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-interface BackendTenant {
-  id: string;
-  tenantId: number;
-  customerId: number;
-  name: string;
-  status: 'ACTIVE' | 'INACTIVE';
-}
-
-interface BackendCustomerWithRelations extends BackendCustomer {
-  tenant: BackendTenant | null;
+interface BackendCustomerWithRelations extends BackendCustomerDetail {
   subscriptions: BackendSubscription[];
-  clientUsers: BackendClientUser[];
 }
 
 // ---- Mapping helpers --------------------------------------------------------
 
-const CUSTOMER_STATUS_MAP: Record<BackendCustomer['status'], ClientStatus> = {
+const ONBOARDING_STATUS_TO_CLIENT_STATUS: Record<BackendCustomer['status'], ClientStatus> = {
   DRAFT: 'draft',
+  PENDING_PAYMENT: 'pending_activation',
+  PENDING_FORMS: 'pending_activation',
+  PENDING_ACTIVATION: 'pending_activation',
   ACTIVE: 'active',
-  INACTIVE: 'suspended',
 };
 
 const SUBSCRIPTION_STATUS_MAP: Record<BackendSubscription['status'], SubscriptionStatus> = {
@@ -155,35 +177,47 @@ const NUMERIC_PRODUCT_UUID_MAP: Record<number, string> = {
   3: 'a1b2c3d4-e5f6-4789-abcd-000000000003',
 };
 
-function toFrontendClient(c: BackendCustomer, subs: BackendSubscription[] = [], users: BackendClientUser[] = []): Client {
-  const productIds = subs.length > 0
-    ? [...new Set(subs.map((s) => FRONTEND_PRODUCT_ID_MAP[s.productId]).filter(Boolean) as ProductId[])]
-    : (c.productId !== null && FRONTEND_PRODUCT_ID_MAP[c.productId] ? [FRONTEND_PRODUCT_ID_MAP[c.productId]] : []);
+/** Every numeric product id a subscription's package actually includes — its
+ * bundle (BUNDLED plan) if any, else just its own productId (INDIVIDUAL plan). */
+function subscriptionProductIds(sub: BackendSubscription): number[] {
+  const bundled = sub.plan?.packageProducts;
+  return bundled && bundled.length > 0 ? bundled.map((pp) => pp.productId) : [sub.productId];
+}
+
+function toFrontendClient(c: BackendCustomer | BackendCustomerDetail, subs: BackendSubscription[] = []): Client {
+  const numericIds = subs.length > 0
+    ? [...new Set(subs.flatMap(subscriptionProductIds))]
+    : c.productIds && c.productIds.length > 0
+      ? [...new Set(c.productIds)]
+      : c.productId !== null ? [c.productId] : [];
+  const productIds = [...new Set(numericIds.map((id) => FRONTEND_PRODUCT_ID_MAP[id]).filter(Boolean) as ProductId[])];
   const nextBillingDate = subs.find((s) => s.nextBillingDate)?.nextBillingDate ?? null;
+  // Only the detail endpoint nests the full `client` relation (with its
+  // ClientUsers) — the list endpoint returns flat `companyName`/`clientName`
+  // and no contact info at all.
+  const hasDetail = 'client' in c;
+  const contact = hasDetail ? primaryContact(c.client) : undefined;
 
   return {
     id: c.id,
-    customerId: c.customerId,
-    customerCode: c.customerCode,
-    name: c.name,
-    industry: (c.industry as Industry | null) ?? 'Technology',
-    contactName: c.primaryContactName,
-    contactJobTitle: c.jobTitle ?? undefined,
-    contactEmail: c.primaryEmail,
-    contactPhone: c.phone ?? undefined,
-    status: CUSTOMER_STATUS_MAP[c.status] ?? 'draft',
-    onboardingStatus: c.onboardingStatus,
+    customerId: c.onboardingRequestId,
+    name: (hasDetail ? c.client.company.companyName : c.companyName) ?? '',
+    industry: 'Technology',
+    contactName: contact?.name ?? '',
+    contactEmail: contact?.email ?? '',
+    contactPhone: contact?.phone ?? undefined,
+    status: ONBOARDING_STATUS_TO_CLIENT_STATUS[c.status] ?? 'draft',
+    onboardingStatus: c.status,
     registrationSource: c.registrationSource,
     productIds,
     mrr: 0,
-    clientUserCount: c.clientUserCount ?? users.length,
+    clientUserCount: c.clientUserCount ?? (hasDetail ? c.client.users.length : 0),
     usagePct: 0,
     nextBillingDate: nextBillingDate ? nextBillingDate.slice(0, 10) : null,
     createdAt: c.createdAt.slice(0, 10),
-    registrationNo: c.registrationNumber ?? undefined,
-    companySize: c.companySize as CompanySize | undefined,
-    address: c.address ?? undefined,
-    stripeCustomerId: c.stripeCustomerId ?? undefined,
+    createdByName: c.createdByName ?? null,
+    stripeCustomerId: (hasDetail ? c.client.stripeCustomerId : undefined) ?? undefined,
+    clientEmail: (hasDetail ? c.client.email : undefined) ?? undefined,
     subscriptionSummary: c.subscriptionName ?? undefined,
   };
 }
@@ -192,6 +226,7 @@ function toFrontendSubscription(s: BackendSubscription, clientId: string, client
   const productName = PRODUCT_NAME_MAP[s.productId] ?? String(s.productId);
   return {
     id: s.id,
+    subscriptionId: s.subscriptionId,
     clientId,
     clientName,
     productOrPackage: productName,
@@ -205,17 +240,24 @@ function toFrontendSubscription(s: BackendSubscription, clientId: string, client
   };
 }
 
-function toFrontendClientUser(u: BackendClientUser, clientId: string, clientName: string): ClientUser {
+function toFrontendClientUser(
+  u: BackendClientUserRow,
+  clientId: string,
+  clientName: string,
+  companyName: string,
+): ClientUser {
   return {
     id: u.id,
     fullName: u.name,
     email: u.email,
     clientId,
     clientName,
+    companyName,
     status: u.status.toLowerCase() as ClientUserStatus,
     invitedAt: u.invitedAt ?? u.createdAt,
     activatedAt: u.activatedAt ?? undefined,
     createdBy: u.createdBy,
+    createdByName: null,
     funnelAccess: 'pending',
   };
 }
@@ -223,16 +265,16 @@ function toFrontendClientUser(u: BackendClientUser, clientId: string, clientName
 function deriveProducts(subs: BackendSubscription[]): Product[] {
   const seen = new Set<number>();
   const result: Product[] = [];
-  for (const sub of subs) {
-    if (seen.has(sub.productId)) continue;
-    seen.add(sub.productId);
-    const frontendId = FRONTEND_PRODUCT_ID_MAP[sub.productId];
-    const backendId = NUMERIC_PRODUCT_UUID_MAP[sub.productId] ?? '';
+  for (const numericId of subs.flatMap(subscriptionProductIds)) {
+    if (seen.has(numericId)) continue;
+    seen.add(numericId);
+    const frontendId = FRONTEND_PRODUCT_ID_MAP[numericId];
+    const backendId = NUMERIC_PRODUCT_UUID_MAP[numericId] ?? '';
     if (frontendId) {
       result.push({
         id: frontendId,
         backendId,
-        name: PRODUCT_NAME_MAP[sub.productId] ?? String(sub.productId),
+        name: PRODUCT_NAME_MAP[numericId] ?? String(numericId),
         productCode: '',
         productType: 'STARTER',
         description: '',
@@ -301,7 +343,10 @@ export interface CreateSubscriptionPayload {
 const clientsApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     getClients: build.query<Client[], ClientListFilters | void>({
-      query: () => 'customers?limit=100',
+      // No pagination UI exists in this app yet (every list page fetches one
+      // batch and filters/searches client-side) — 100 comfortably covers
+      // real usage today without adding pagination just for this page.
+      query: () => 'onboarding-requests?limit=100',
       transformResponse: (raw: PaginatedResponse<BackendCustomer>, _meta, filters) => {
         const search = (filters as ClientListFilters | void)?.search?.trim().toLowerCase() ?? '';
         const mapped = raw.data.map((c) => toFrontendClient(c));
@@ -324,14 +369,17 @@ const clientsApi = baseApi.injectEndpoints({
     }),
 
     getClientById: build.query<ClientDetailBundle, string>({
-      query: (id) => `customers/${id}`,
+      query: (id) => `onboarding-requests/${id}`,
       transformResponse: (raw: BackendCustomerWithRelations) => {
-        const client = toFrontendClient(raw, raw.subscriptions, raw.clientUsers);
+        const client = toFrontendClient(raw, raw.subscriptions);
+        const companyName = raw.client.company.companyName;
         return {
           client,
           products: deriveProducts(raw.subscriptions),
-          subscriptions: raw.subscriptions.map((s) => toFrontendSubscription(s, raw.id, raw.name)),
-          clientUsers: raw.clientUsers.map((u) => toFrontendClientUser(u, raw.id, raw.name)),
+          subscriptions: raw.subscriptions.map((s) => toFrontendSubscription(s, raw.id, companyName)),
+          clientUsers: raw.client.users.map((u) =>
+            toFrontendClientUser(u, raw.id, raw.client.clientName, companyName),
+          ),
           activity: [],
           usageRows: [],
           invoices: [],
@@ -384,50 +432,20 @@ const clientsApi = baseApi.injectEndpoints({
       ],
     }),
 
-    addClientUser: build.mutation<ClientUser, AddClientUserPayload>({
-      queryFn: ({ clientId, fullName, email, actor }) => {
-        const client = clients.find((c) => c.id === clientId);
-        if (!client) {
-          return Promise.resolve({
-            error: { status: 404, data: { message: `Client ${clientId} not found` } },
-          });
-        }
-        const newUser: ClientUser = {
-          id: `CU-${Date.now()}`,
-          fullName,
-          email,
-          clientId,
-          clientName: client.name,
-          status: 'invited',
-          invitedAt: new Date().toISOString(),
-          createdBy: actor,
-          funnelAccess: 'pending',
-        };
-        pushClientUser(newUser);
-        pushAuditEntry({
-          id: `audit-usr-${Date.now()}`,
-          action: 'user.invited',
-          entity: newUser.id,
-          summary: `${fullName} invited to ${client.name}`,
-          actor,
-          actorKind: 'staff',
-          clientId,
-          clientName: client.name,
-          occurredAt: new Date().toISOString(),
-        });
-        pushActivity({
-          id: `act-usr-${Date.now()}`,
-          timestamp: new Date().toISOString(),
-          actor,
-          kind: 'client.user.invited',
-          targetClientId: clientId,
-          targetClientName: client.name,
-          note: `${fullName} invited to ${client.name}`,
-        });
-        return withLatency(newUser);
-      },
+    // Real backend call — POST onboarding-requests/:onboarding_request_id/users
+    // (OnboardingRequestService.addSingleUser). Returns only { id }, not a full
+    // ClientUser row; invalidating both tags below refetches the request detail
+    // (which carries client.users) and the Client Users page's own list, so
+    // both pick up the real new row.
+    addClientUser: build.mutation<{ id: string }, AddClientUserPayload>({
+      query: ({ clientId, fullName, email }) => ({
+        url: `onboarding-requests/${clientId}/users`,
+        method: 'POST',
+        body: { name: fullName, email },
+      }),
       invalidatesTags: (_result, _error, { clientId }) => [
         { type: 'Client', id: clientId },
+        { type: 'ClientUser', id: 'LIST' },
       ],
     }),
 
@@ -449,8 +467,10 @@ const clientsApi = baseApi.injectEndpoints({
         } else {
           nextBilling.setMonth(nextBilling.getMonth() + 1);
         }
+        const newSubId = nextSubscriptionId();
         const newSub: Subscription = {
-          id: nextSubscriptionId(),
+          id: newSubId,
+          subscriptionId: Number(newSubId.replace(/\D/g, '')),
           clientId,
           clientName: client.name,
           productOrPackage: product.name,

@@ -23,17 +23,6 @@ import { SelectProductStep } from './steps/SelectProductStep';
 import { BillingDetailsStep } from './steps/BillingDetailsStep';
 import { EXTERNAL_STEPS, type ExternalDraft, type ExternalStepKey } from './types';
 
-/** Tomorrow, as a local-calendar YYYY-MM-DD — the backend requires
- * `firstBillingDate`, but the approved design has no date picker for it
- * (its summary just reads "Estimated Start: Upon activation"), so this
- * flow silently defaults it the same way the internal wizard's BillingStep
- * defaults its own date field. */
-function tomorrowIso(): string {
-  const d = new Date();
-  d.setDate(d.getDate() + 1);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
 export default function ExternalRegistrationPage() {
   const dispatch = useAppDispatch();
   const [createCustomer, { isLoading: isCreatingCustomer }] = useCreateExternalCustomerMutation();
@@ -157,7 +146,6 @@ export default function ExternalRegistrationPage() {
                   customerId,
                   planId: draft.package.packageId,
                   billingCycle: BillingCycleToBackend[draft.package.billingCycle],
-                  firstBillingDate: tomorrowIso(),
                   billingEmail: values.billingEmail,
                 }).unwrap();
                 goToStep('payment');

@@ -17,6 +17,7 @@ import { RequirePermission } from '@/features/auth/RequirePermission';
 
 const DashboardPage = lazy(() => import('@/features/dashboard/DashboardPage'));
 const ClientsListPage = lazy(() => import('@/features/clients/ClientsListPage'));
+const ClientsPage = lazy(() => import('@/features/clients/ClientsPage'));
 const ClientDetailPage = lazy(() => import('@/features/clients/ClientDetailPage'));
 const SubscriptionsListPage = lazy(
   () => import('@/features/subscriptions/SubscriptionsListPage'),
@@ -25,6 +26,9 @@ const ProductsPage = lazy(() => import('@/features/products/ProductsPage'));
 const UsagePage = lazy(() => import('@/features/usage/UsagePage'));
 const OnboardingWizardPage = lazy(
   () => import('@/features/onboarding/OnboardingWizardPage'),
+);
+const OnboardingRequestsListPage = lazy(
+  () => import('@/features/onboarding/OnboardingRequestsListPage'),
 );
 const BillingPage = lazy(() => import('@/features/billing/BillingPage'));
 const ClientUsersPage = lazy(
@@ -38,9 +42,6 @@ const PlansPage = lazy(() => import('@/features/plans/PlansPage'));
 const SettingsPage = lazy(() => import('@/features/settings/SettingsPage'));
 const StaffPage = lazy(() => import('@/features/staff/StaffPage'));
 const RolesPage = lazy(() => import('@/features/roles/RolesPage'));
-const RegistrationsPage = lazy(
-  () => import('@/features/registrations/RegistrationsPage'),
-);
 const FormBuilderPage = lazy(
   () => import('@/features/formBuilder/FormBuilderPage'),
 );
@@ -88,6 +89,14 @@ export const router = createBrowserRouter([
         ),
       },
       {
+        path: 'client-contacts',
+        element: (
+          <RequirePermission permission="customer:view">
+            <ClientsPage />
+          </RequirePermission>
+        ),
+      },
+      {
         path: 'clients/:clientId',
         element: (
           <RequirePermission permission="customer:view">
@@ -120,10 +129,22 @@ export const router = createBrowserRouter([
         ),
       },
       {
+        // The wizard/creation form — reached via the "New Onboarding Request"
+        // button on the list below, not directly from the sidebar.
         path: 'onboarding',
         element: (
           <RequirePermission permission="customer:add">
             <OnboardingWizardPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        // The list — what the sidebar's "Onboarding Request" nav item
+        // actually links to; a view permission since it's read-only.
+        path: 'onboarding-requests',
+        element: (
+          <RequirePermission permission="customer:view">
+            <OnboardingRequestsListPage />
           </RequirePermission>
         ),
       },
@@ -156,14 +177,6 @@ export const router = createBrowserRouter([
         element: (
           <RequirePermission permission="audit-log:view">
             <AuditLogPage />
-          </RequirePermission>
-        ),
-      },
-      {
-        path: 'registrations',
-        element: (
-          <RequirePermission permission="customer:view">
-            <RegistrationsPage />
           </RequirePermission>
         ),
       },

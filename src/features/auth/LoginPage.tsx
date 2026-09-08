@@ -20,7 +20,7 @@ const ERROR_MESSAGES: Record<string, string> = {
 
 export default function LoginPage() {
   const authenticated = useAppSelector(selectIsAuthenticated);
-  const location = useLocation() as { state?: { from?: { pathname?: string } } };
+  const location = useLocation() as { state?: { from?: { pathname?: string; search?: string } } };
   const [searchParams, setSearchParams] = useSearchParams();
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
@@ -30,7 +30,11 @@ export default function LoginPage() {
     ? (ERROR_MESSAGES[errorCode] ?? `Sign-in failed (${errorCode}). Please try again.`)
     : null;
 
-  const returnTo = location.state?.from?.pathname ?? '/';
+  // `.search` (e.g. `?resume=<uuid>` for the onboarding resume-link email)
+  // must round-trip too, or a redirect through SSO login silently drops it.
+  const returnTo = location.state?.from
+    ? `${location.state.from.pathname ?? '/'}${location.state.from.search ?? ''}`
+    : '/';
 
   const handleSignIn = () => {
     if (sessionStorage.getItem(AUTH_PENDING_KEY)) return;

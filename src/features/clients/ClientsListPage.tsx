@@ -1,13 +1,10 @@
-import { Download, Eye, Plus, SquarePen } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
-import { ClientStatusBadge, OnboardingStatusBadge, RegistrationSourceBadge } from '@/components/StatusBadge';
+import { CompanyStatusBadge } from '@/components/StatusBadge';
 import { TableEmpty, TableError } from '@/components/TableStates';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
   Select,
@@ -17,99 +14,52 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
-import {
   TableCell,
   TableHead,
   TableRow,
 } from '@/components/ui/table';
-import { EditCustomerDialog } from '@/features/clients/EditCustomerDialog';
-import { useGetClientsQuery } from '@/features/clients/api';
-import type { Client, ProductId } from '@/types/domain';
-
-const PRODUCT_LABEL: Record<ProductId, string> = {
-  'manual-recruitment': 'Manual',
-  'ai-recruitment': 'AI Recruitment',
-  'video-interview': 'Video Interview',
-  'complete-suite': 'Complete Suite',
-};
-
-function getProductDisplay(productIds: ProductId[]): string {
-  if (productIds.length === 3) return 'Complete Suite';
-  if (productIds.length === 0) return '—';
-  return productIds.map((pid) => PRODUCT_LABEL[pid]).join(' + ');
-}
+import { useGetCompaniesQuery } from '@/features/clients/directoryApi';
+import { formatDate } from '@/lib/format';
+import type { CompanyRow } from '@/types/domain';
 
 export default function ClientsListPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [productFilter, setProductFilter] = useState<string>('all');
-  const [editingClient, setEditingClient] = useState<Client | null>(null);
 
-  const { data, isLoading, isError, refetch } = useGetClientsQuery({ search });
+  const { data, isLoading, isError, refetch } = useGetCompaniesQuery();
 
-  const rows = useMemo<Client[]>(() => {
+  const rows = useMemo<CompanyRow[]>(() => {
     let list = data ?? [];
     if (statusFilter !== 'all') {
       list = list.filter((c) => c.status === statusFilter);
     }
-    if (productFilter !== 'all') {
-      list = list.filter((c) => c.productIds.includes(productFilter as ProductId));
+    if (search.trim()) {
+      const q = search.trim().toLowerCase();
+      list = list.filter((c) => c.companyName.toLowerCase().includes(q));
     }
     return list;
-  }, [data, statusFilter, productFilter]);
+  }, [data, statusFilter, search]);
 
   const tableHeader = (
     <TableRow>
-      <TableHead>ID</TableHead>
-      <TableHead>Customer</TableHead>
-      <TableHead>Products</TableHead>
-      <TableHead>Subscriptions</TableHead>
-      <TableHead className="text-right">Users</TableHead>
-      <TableHead className="text-center">Registration Source</TableHead>
-      <TableHead className="text-center">Onboarding</TableHead>
-      <TableHead className="text-center">Status</TableHead>
-      <TableHead className="sticky right-0 z-20 border-l bg-card text-right shadow-[-4px_0_6px_-4px_rgba(0,0,0,0.1)]">
-        Actions
-      </TableHead>
+      <TableHead className="w-[26%]">Company name</TableHead>
+      <TableHead className="w-[16%]">Code</TableHead>
+      <TableHead className="w-[12%] text-right">No of clients</TableHead>
+      <TableHead className="w-[16%]">Created on</TableHead>
+      <TableHead className="w-[18%]">Created by</TableHead>
+      <TableHead className="w-[12%] text-center">Status</TableHead>
     </TableRow>
   );
 
-
   return (
     <>
-      {editingClient && (
-        <EditCustomerDialog
-          client={editingClient}
-          open={Boolean(editingClient)}
-          onOpenChange={(open) => { if (!open) setEditingClient(null); }}
-        />
-      )}
       <PageHeader
-        title="Customers"
-        description="All onboarded client companies and their account status"
+        title="Companies"
+        description="All companies in the directory and their account status"
         breadcrumbs={[
           { label: 'Dashboard', href: '/' },
-          { label: 'Customers' },
+          { label: 'Companies' },
         ]}
-        actions={
-          <>
-            <Button variant="outline">
-              <Download className="h-4 w-4" />
-              Export
-            </Button>
-            <Button asChild>
-              <Link to="/onboarding">
-                <Plus className="h-4 w-4" />
-                Onboard Client
-              </Link>
-            </Button>
-          </>
-        }
       />
 
       {/* Filter card */}
@@ -119,40 +69,22 @@ export default function ClientsListPage() {
             search={{
               value: search,
               onChange: setSearch,
-              placeholder: 'Search by company name or ID…',
+              placeholder: 'Search by company name…',
               width: 'w-[280px]',
             }}
             filters={
-              <>
-                <Select value={statusFilter} onValueChange={setStatusFilter}>
-                  <SelectTrigger className="w-[140px]">
-                    <SelectValue placeholder="All Status" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Status</SelectItem>
-                    <SelectItem value="active">Active</SelectItem>
-                    <SelectItem value="paused">Paused</SelectItem>
-                    <SelectItem value="payment_failed">Pmt Failed</SelectItem>
-                    <SelectItem value="pending_activation">Pending</SelectItem>
-                    <SelectItem value="suspended">Suspended</SelectItem>
-                    <SelectItem value="draft">Draft</SelectItem>
-                  </SelectContent>
-                </Select>
-
-                <Select value={productFilter} onValueChange={setProductFilter}>
-                  <SelectTrigger className="w-[160px]">
-                    <SelectValue placeholder="All Products" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Products</SelectItem>
-                    <SelectItem value="manual-recruitment">Manual Recruitment</SelectItem>
-                    <SelectItem value="ai-recruitment">AI Recruitment</SelectItem>
-                    <SelectItem value="video-interview">Video Interview</SelectItem>
-                  </SelectContent>
-                </Select>
-              </>
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger className="w-[140px]">
+                  <SelectValue placeholder="All Status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Status</SelectItem>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="inactive">Inactive</SelectItem>
+                </SelectContent>
+              </Select>
             }
-            count={`${rows.length} customers`}
+            count={`${rows.length} companies`}
           />
         </CardContent>
       </Card>
@@ -164,99 +96,30 @@ export default function ClientsListPage() {
             header={tableHeader}
             isLoading={isLoading}
             isError={isError}
-            errorState={<TableError entity="customers" onRetry={refetch} />}
+            errorState={<TableError entity="companies" onRetry={refetch} />}
             isEmpty={rows.length === 0}
-            emptyState={<TableEmpty entity="customers" filtered={search.length > 0} onRetry={refetch} />}
-            hideScrollbar={false}
+            emptyState={<TableEmpty entity="companies" filtered={search.length > 0} onRetry={refetch} />}
           >
             {rows.map((c) => (
               <TableRow key={c.id}>
-                {/* ID */}
-                <TableCell className="font-mono text-xs text-foreground">
-                  {c.customerCode ?? '—'}
-                </TableCell>
+                {/* Company name */}
+                <TableCell className="font-semibold">{c.companyName}</TableCell>
 
-                {/* Customer */}
-                <TableCell>
-                  <Link
-                    to={`/clients/${c.id}`}
-                    className="font-semibold text-blue-600 hover:underline"
-                  >
-                    {c.name}
-                  </Link>
-                  <div className="text-xs text-muted-foreground">
-                    {c.contactName} · {c.contactEmail}
-                  </div>
-                </TableCell>
+                {/* Code */}
+                <TableCell className="font-mono text-xs text-muted-foreground">{c.companyCode}</TableCell>
 
-                {/* Products */}
-                <TableCell className="text-sm">
-                  {getProductDisplay(c.productIds)}
-                </TableCell>
+                {/* No of clients */}
+                <TableCell className="text-right tabular-nums">{c.clientCount}</TableCell>
 
-                {/* Subscriptions */}
-                <TableCell className="text-sm">
-                  {c.subscriptionSummary ?? '—'}
-                </TableCell>
+                {/* Created on */}
+                <TableCell className="text-sm text-muted-foreground">{formatDate(c.createdAt)}</TableCell>
 
-                {/* Users */}
-                <TableCell className="text-right tabular-nums">
-                  {c.clientUserCount}
-                </TableCell>
-
-                {/* Registration Source */}
-                <TableCell className="text-center">
-                  <RegistrationSourceBadge source={c.registrationSource} />
-                </TableCell>
-
-                {/* Onboarding */}
-                <TableCell className="text-center">
-                  {c.onboardingStatus && (
-                    <OnboardingStatusBadge status={c.onboardingStatus} />
-                  )}
-                </TableCell>
+                {/* Created by */}
+                <TableCell>{c.createdByName ?? '—'}</TableCell>
 
                 {/* Status */}
                 <TableCell className="text-center">
-                  <ClientStatusBadge status={c.status} />
-                </TableCell>
-
-                {/* Actions */}
-                <TableCell className="sticky right-0 z-10 border-l bg-card text-right shadow-[-4px_0_6px_-4px_rgba(0,0,0,0.1)]">
-                  <TooltipProvider delayDuration={300}>
-                    <div className="flex items-center justify-end gap-1">
-                      {/* Fixed-width slot: always occupies space so Eye icon never shifts */}
-                      <div className="w-8 shrink-0">
-                        {c.status === 'active' && (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="h-8 w-8 p-0"
-                                onClick={() => setEditingClient(c)}
-                              >
-                                <SquarePen className="h-4 w-4" />
-                                <span className="sr-only">Edit</span>
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>Edit</TooltipContent>
-                          </Tooltip>
-                        )}
-                      </div>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button asChild variant="ghost" size="sm" className="h-8 w-8 p-0">
-                            <Link to={`/clients/${c.id}`}>
-                              <Eye className="h-4 w-4" />
-                              <span className="sr-only">Details</span>
-                            </Link>
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>Details</TooltipContent>
-                      </Tooltip>
-                    </div>
-                  </TooltipProvider>
+                  <CompanyStatusBadge status={c.status} />
                 </TableCell>
               </TableRow>
             ))}

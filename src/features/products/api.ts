@@ -65,6 +65,8 @@ interface BackendDataRequirement {
 
 interface BackendPackageProduct {
   productId: string;
+  name: string;
+  productCode: string;
   featureIds: string[];
 }
 
@@ -204,6 +206,8 @@ function toFrontendDataRequirement(d: BackendDataRequirement): DataRequirement {
 export function toFrontendPackage(p: BackendPackage): Package {
   const products: PackageProduct[] = (p.products ?? []).map((pp) => ({
     productId: pp.productId,
+    name: pp.name,
+    productCode: pp.productCode,
     featureIds: pp.featureIds ?? [],
   }));
   const pricing: PackagePricing[] = (p.pricing ?? []).map((pr) => ({
@@ -488,7 +492,7 @@ const productsApi = baseApi.injectEndpoints({
         url: 'packages',
         params: {
           page: 1,
-          limit: 50,
+          limit: 10,
           ...(args.search ? { search: args.search } : {}),
           ...(args.include_inactive ? { include_inactive: true } : {}),
         },
