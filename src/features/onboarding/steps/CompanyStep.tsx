@@ -1,4 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { AlertCircle } from 'lucide-react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 
 import { useAppDispatch } from '@/app/hooks';
@@ -239,7 +240,7 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
           />
         </FieldRow>
 
-        <FieldRow label="Client Email Address" error={errors.clientEmail?.message}>
+        <FieldRow label="Client Email Address" error={errors.clientEmail?.type !== 'custom' ? errors.clientEmail?.message : undefined}>
           <Input
             type="email"
             placeholder="client@company.com"
@@ -248,6 +249,21 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
             {...register('clientEmail')}
           />
         </FieldRow>
+
+        {/* Elevated above FieldRow's usual small inline text — this is the
+            one error on this step that isn't obvious from the field alone
+            (both emails individually look valid), so it needs to actually
+            read as an alert, not a caption. Gated on `type === 'custom'`
+            (superRefine's issue type) so this field's own ordinary "enter a
+            valid email" error still uses FieldRow's normal small text above,
+            not this box — mirrored on User Email below (superRefine attaches
+            the same issue to both fields). */}
+        {errors.clientEmail?.type === 'custom' ? (
+          <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            {errors.clientEmail.message}
+          </div>
+        ) : null}
       </div>
 
       <div>
@@ -267,7 +283,7 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
             {...register('contactName')}
           />
         </FieldRow>
-        <FieldRow label="User Email *" error={errors.contactEmail?.message}>
+        <FieldRow label="User Email *" error={errors.contactEmail?.type !== 'custom' ? errors.contactEmail?.message : undefined}>
           <Input
             type="email"
             placeholder="name@company.com"
@@ -276,6 +292,21 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
             {...register('contactEmail')}
           />
         </FieldRow>
+
+        {/* Same duplicate-email alert as Client Email Address above, mirrored
+            here (superRefine attaches the issue to both fields) — otherwise
+            User Email would look untouched/valid while Next stays disabled
+            for a reason only visible on the other field. Gated on `type ===
+            'custom'` (superRefine's issue type) rather than plain presence,
+            so this field's own ordinary "valid email required" error still
+            uses FieldRow's normal small text above, not this box. */}
+        {errors.contactEmail?.type === 'custom' ? (
+          <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 md:col-span-2">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            {errors.contactEmail.message}
+          </div>
+        ) : null}
+
         <FieldRow className="md:col-span-2" label="User Phone Number" error={errors.contactPhone?.message}>
           <Input
             type="tel"
