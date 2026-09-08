@@ -25,7 +25,6 @@ import type {
   NotificationEntry,
   NotificationTrigger,
   Package,
-  Plan,
   PermissionModuleKey,
   Product,
   RegistrationRequest,
@@ -116,21 +115,6 @@ export function nextProductId(name: string): string {
     .replace(/^-|-$/g, '');
   return products.some((p) => p.id === slug) ? `${slug}-${Date.now()}` : slug;
 }
-
-// ---------------------------------------------------------------- Plans
-
-export const plans: Plan[] = [
-  { id: 'plan-manual-standard-monthly', productId: 'manual-recruitment', name: 'Manual Standard', planType: 'monthly', price: 1_200, usageLimit: 'unlimited', status: 'active' },
-  { id: 'plan-manual-standard-annual',  productId: 'manual-recruitment', name: 'Manual Standard', planType: 'annual',  price: 12_240, usageLimit: 'unlimited', status: 'active' },
-  { id: 'plan-ai-starter-monthly',      productId: 'ai-recruitment',     name: 'AI Starter',     planType: 'monthly', price: 1_800, usageLimit: 1_000, status: 'active' },
-  { id: 'plan-ai-starter-annual',       productId: 'ai-recruitment',     name: 'AI Starter',     planType: 'annual',  price: 18_360, usageLimit: 1_000, status: 'active' },
-  { id: 'plan-ai-standard-monthly',     productId: 'ai-recruitment',     name: 'AI Standard',    planType: 'monthly', price: 2_400, usageLimit: 2_000, status: 'active' },
-  { id: 'plan-ai-standard-annual',      productId: 'ai-recruitment',     name: 'AI Standard',    planType: 'annual',  price: 24_480, usageLimit: 2_000, status: 'active' },
-  { id: 'plan-ai-professional-monthly', productId: 'ai-recruitment',     name: 'AI Professional',planType: 'monthly', price: 3_600, usageLimit: 5_000, status: 'active' },
-  { id: 'plan-ai-professional-annual',  productId: 'ai-recruitment',     name: 'AI Professional',planType: 'annual',  price: 36_720, usageLimit: 5_000, status: 'active' },
-  { id: 'plan-video-standard-monthly',  productId: 'video-interview',    name: 'Video Standard', planType: 'monthly', price: 1_800, usageLimit: 1_000, status: 'active' },
-  { id: 'plan-video-standard-annual',   productId: 'video-interview',    name: 'Video Standard', planType: 'annual',  price: 18_360, usageLimit: 1_000, status: 'active' },
-];
 
 // ---------------------------------------------------------------- Packages
 

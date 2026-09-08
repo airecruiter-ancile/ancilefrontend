@@ -1,15 +1,13 @@
-import { MoreHorizontal, PauseCircle, PlayCircle, XCircle } from 'lucide-react';
+import { PauseCircle, PlayCircle, XCircle } from 'lucide-react';
 
 import { useAppDispatch } from '@/app/hooks';
 import { Button } from '@/components/ui/button';
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { useResumeSubscriptionMutation } from '@/features/subscriptions/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import type { Subscription } from '@/types/domain';
@@ -21,9 +19,11 @@ interface SubscriptionActionsMenuProps {
 }
 
 /**
- * Row-level actions for a subscription. Pause and cancel open the confirmation
- * dialogs (raised via props so the parent owns the dialog state); resume
- * fires directly because BRD-002 does not require a reason to resume.
+ * Row-level actions for a subscription — visible icon buttons with tooltips,
+ * matching the Client Users page's established convention (BRD-009) rather
+ * than a hidden dropdown menu. Pause and cancel open the confirmation dialogs
+ * (raised via props so the parent owns the dialog state); resume fires
+ * directly because BRD-002 does not require a reason to resume.
  */
 export function SubscriptionActionsMenu({
   subscription,
@@ -60,49 +60,67 @@ export function SubscriptionActionsMenu({
     }
   };
 
+  if (isTerminal) {
+    return <span className="text-xs text-muted-foreground">—</span>;
+  }
+
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={`Actions for ${subscription.clientName} ${subscription.planName}`}
-        >
-          <MoreHorizontal className="h-4 w-4" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-52">
-        <DropdownMenuLabel>Lifecycle</DropdownMenuLabel>
-        {canPause ? (
-          <DropdownMenuItem onSelect={() => onPauseRequested(subscription)}>
-            <PauseCircle className="h-4 w-4 text-amber-600" />
-            Pause subscription
-          </DropdownMenuItem>
-        ) : null}
-        {canResume ? (
-          <DropdownMenuItem onSelect={handleResume} disabled={resuming}>
-            <PlayCircle className="h-4 w-4 text-emerald-600" />
-            {resuming ? 'Resuming…' : 'Resume subscription'}
-          </DropdownMenuItem>
-        ) : null}
-        {canCancel ? (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onSelect={() => onCancelRequested(subscription)}
-              className="text-destructive focus:text-destructive"
-            >
-              <XCircle className="h-4 w-4" />
-              Cancel subscription
-            </DropdownMenuItem>
-          </>
-        ) : null}
-        {isTerminal ? (
-          <div className="px-2 py-1.5 text-xs text-muted-foreground">
-            No actions available for a {subscription.status} subscription.
-          </div>
-        ) : null}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <div className="flex items-center justify-end gap-1">
+      {canPause ? (
+        <TooltipProvider delayDuration={300}>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-8 w-8 text-amber-600 hover:bg-amber-50 hover:text-amber-700"
+                onClick={() => onPauseRequested(subscription)}
+              >
+                <PauseCircle className="h-4 w-4" />
+                <span className="sr-only">Pause subscription</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Pause subscription</TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      ) : null}
+      {canResume ? (
+        <TooltipProvider delayDuration={300}>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-8 w-8 text-green-600 hover:bg-green-50 hover:text-green-700"
+                disabled={resuming}
+                onClick={handleResume}
+              >
+                <PlayCircle className="h-4 w-4" />
+                <span className="sr-only">Resume subscription</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{resuming ? 'Resuming…' : 'Resume subscription'}</TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      ) : null}
+      {canCancel ? (
+        <TooltipProvider delayDuration={300}>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-8 w-8 text-red-600 hover:bg-red-50 hover:text-red-700"
+                onClick={() => onCancelRequested(subscription)}
+              >
+                <XCircle className="h-4 w-4" />
+                <span className="sr-only">Cancel subscription</span>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>Cancel subscription</TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      ) : null}
+    </div>
   );
 }

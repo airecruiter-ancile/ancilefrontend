@@ -62,7 +62,6 @@ export default function SubscriptionsListPage() {
 
   const tableHeader = (
     <TableRow>
-      <TableHead>ID</TableHead>
       <TableHead>Client</TableHead>
       <TableHead>Product / package</TableHead>
       <TableHead>Plan</TableHead>
@@ -70,7 +69,7 @@ export default function SubscriptionsListPage() {
       <TableHead>Cycle</TableHead>
       <TableHead className="text-center">Status</TableHead>
       <TableHead>Next billing</TableHead>
-      <TableHead className="w-12 text-right">
+      <TableHead className="w-32 text-right">
         <span className="sr-only">Actions</span>
       </TableHead>
     </TableRow>
@@ -171,7 +170,6 @@ export default function SubscriptionsListPage() {
           >
             {filtered.map((s) => (
               <TableRow key={s.id}>
-                <TableCell className="font-mono text-xs">{s.id}</TableCell>
                 <TableCell>
                   <Link
                     to={`/clients/${s.clientId}`}

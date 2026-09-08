@@ -96,7 +96,10 @@ export default function ClientsPage() {
                     onboarding request on file; plain text otherwise. */}
                 <TableCell className="font-medium">
                   {c.onboardingRequestId ? (
-                    <Link to={`/clients/${c.onboardingRequestId}`} className="hover:underline">
+                    <Link
+                      to={`/clients/${c.onboardingRequestId}`}
+                      className="hover:underline"
+                    >
                       {c.clientName}
                     </Link>
                   ) : (

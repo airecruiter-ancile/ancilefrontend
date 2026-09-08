@@ -11,6 +11,18 @@ This repo is developed under **Specification-Driven Development (SDD)**. Before 
 
 Do not jump straight to implementation on a nontrivial change. `ancilebackend` follows this identical ordering — see that repo's own `CLAUDE.md`.
 
+## Lightweight workflow for trivial tasks
+
+The SDD process above governs every task that touches business logic, RBAC, billing/Stripe, forms, state management, or any user-facing behavior — that discipline exists because of the compliance and security stakes in `.ai-context/constitution.md` and is not optional for those.
+
+For genuinely trivial, cosmetic, or mechanical changes with no behavior or compliance surface — a typo, a copy/label tweak, a Tailwind class adjustment, a one-line fix to an already-identified bug, a formatting change — skip the constitution/project_context re-read and the full spec/plan/task cycle. Instead:
+
+- **Read only the file(s) named or already known to be the fix location.** Don't open `.ai-context/constitution.md` or `.ai-context/project_context.md` "just in case" for a change with no logic or security surface.
+- **Don't run repo-wide searches** (Explore agent, broad `Grep`/`Glob`, codebase re-indexing) unless the fix location isn't already known or the user explicitly asks for one.
+- **Keep the response brief** — state what changed and why in a sentence or two; skip headers, options-you-didn't-take, and step-by-step narration for a one-line change.
+
+If it's ambiguous whether a change is "trivial" (e.g., it touches a shared component, a form, or anything under `src/features/rbac|subscriptions|billing`), default to the full SDD process — the cost of skipping it wrongly is much higher than the cost of a spec read.
+
 ## Tech stack
 
 - **React 18 + TypeScript**, Vite build/dev server.

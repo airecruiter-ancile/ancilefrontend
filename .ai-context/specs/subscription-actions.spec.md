@@ -67,7 +67,7 @@ All three invalidate `{Subscription: LIST}`, `{Subscription: id}`, `{Client: LIS
 
 ## UX
 
-- Actions live behind a row-level `MoreHorizontal` dropdown (`SubscriptionActionsMenu`)
+- **(2026-09-08 — superseded)** Actions no longer live behind a row-level `MoreHorizontal` dropdown. `SubscriptionActionsMenu` now renders visible icon buttons directly in the row (Pause/Resume/Cancel, each with a tooltip), matching the Client Users page's established convention (BRD-009: icon buttons with tooltips, no hidden menu) instead of a one-off dropdown pattern. Requested directly — the dropdown's floating position, correct as it was, read as detached from the row it belonged to; a component reused elsewhere in the app was the more consistent fix than tuning that one menu's positioning. The `SubscriptionsListPage.tsx` row's `ID` column (the raw `Subscription.id` UUID) was also removed in the same pass — it's an internal identifier with no user-facing purpose on this list, and nothing links out from it.
 - Pause and Cancel open confirmation dialogs (Radix Dialog via `<Dialog />` primitive)
 - Resume fires directly (no dialog) and shows a success toast
 - Toasts render through the new global `<ToastRegion />` (Redux `toast` slice)
