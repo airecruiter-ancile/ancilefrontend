@@ -28,6 +28,12 @@ interface CancelArgs {
   notes?: string;
 }
 
+interface ChangeNextBillingDateArgs {
+  id: string;
+  /** ISO date string. */
+  nextBillingDate: string;
+}
+
 interface PaginatedResponse<T> {
   data: T[];
   total: number;
@@ -168,6 +174,21 @@ const subscriptionsApi = baseApi.injectEndpoints({
         { type: 'Activity', id: 'LIST' },
       ],
     }),
+
+    changeNextBillingDate: build.mutation<Subscription, ChangeNextBillingDateArgs>({
+      query: ({ id, nextBillingDate }) => ({
+        url: `subscriptions/${id}/next-billing-date`,
+        method: 'PATCH',
+        body: { nextBillingDate },
+      }),
+      transformResponse: (raw: BackendSubscriptionDto) => toFrontendSubscription(raw),
+      invalidatesTags: (_r, _e, arg) => [
+        { type: 'Subscription', id: arg.id },
+        { type: 'Subscription', id: 'LIST' },
+        { type: 'Client', id: 'LIST' },
+        { type: 'Activity', id: 'LIST' },
+      ],
+    }),
   }),
 });
 
@@ -176,4 +197,5 @@ export const {
   usePauseSubscriptionMutation,
   useResumeSubscriptionMutation,
   useCancelSubscriptionMutation,
+  useChangeNextBillingDateMutation,
 } = subscriptionsApi;

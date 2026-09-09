@@ -29,3 +29,12 @@ export const cancelSubscriptionSchema = z.object({
     .transform((v) => (v ? v : undefined)),
 });
 export type CancelSubscriptionInput = z.infer<typeof cancelSubscriptionSchema>;
+
+export const changeNextBillingDateSchema = z.object({
+  nextBillingDate: z
+    .string()
+    .min(1, 'Select a date.')
+    .refine((v) => !Number.isNaN(Date.parse(v)), 'Enter a valid date.')
+    .refine((v) => Date.parse(v) > Date.now(), 'The new billing date must be in the future.'),
+});
+export type ChangeNextBillingDateInput = z.infer<typeof changeNextBillingDateSchema>;
