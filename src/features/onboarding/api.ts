@@ -92,6 +92,9 @@ export interface PaymentIntentResult {
   clientSecret: string;
   amount: number;
   currency: string;
+  /** amount already includes a 3% card processing surcharge — baseCents/surchargeCents split it out for display. */
+  baseCents: number;
+  surchargeCents: number;
 }
 
 export interface PaymentLinkResult {

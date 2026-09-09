@@ -20,6 +20,7 @@ import { Controller, useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { formatCurrency } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 import {
@@ -137,6 +138,29 @@ function TabSelector({
 // wizard session and can never have a pre-existing saved card — no picker, no
 // "save this card?" confirmation (saving is mandatory here, not optional, since
 // it's how the recurring subscription created at commit-time gets billed).
+// Card payments carry a 3% processing surcharge (not ACH/Payment Link/Manual
+// Invoice) — shown here so the client sees why the charged total is higher
+// than the package price, rather than a silently-inflated amount.
+function PriceBreakdown({ baseCents, surchargeCents }: { baseCents: number; surchargeCents: number }) {
+  const totalCents = baseCents + surchargeCents;
+  return (
+    <div className="space-y-1 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
+      <div className="flex justify-between text-slate-600">
+        <span>Package price</span>
+        <span>{formatCurrency(baseCents / 100)}</span>
+      </div>
+      <div className="flex justify-between text-slate-600">
+        <span>Card processing fee (3%)</span>
+        <span>{formatCurrency(surchargeCents / 100)}</span>
+      </div>
+      <div className="flex justify-between border-t border-slate-200 pt-1 font-semibold text-slate-900">
+        <span>Total</span>
+        <span>{formatCurrency(totalCents / 100)}</span>
+      </div>
+    </div>
+  );
+}
+
 function CardForm({
   onSubmit,
   onBack,
@@ -589,6 +613,7 @@ export function PaymentStep({
   const [stripeCustomerId, setStripeCustomerId] = useState<string | null>(null);
   const [bootstrapError, setBootstrapError] = useState(false);
   const [paymentClientSecret, setPaymentClientSecret] = useState<string | null>(null);
+  const [priceBreakdown, setPriceBreakdown] = useState<{ baseCents: number; surchargeCents: number } | null>(null);
   // Elements is initialized with this (SetupIntent-mode) secret, not the
   // PaymentIntent's — a new card is saved via confirmSetup first, then
   // charged separately against paymentClientSecret via confirmCardPayment
@@ -621,6 +646,7 @@ export function PaymentStep({
       ]);
       setPaymentClientSecret(pi.clientSecret);
       setSetupClientSecret(si.clientSecret);
+      setPriceBreakdown({ baseCents: pi.baseCents, surchargeCents: pi.surchargeCents });
     })().catch(() => setBootstrapError(true));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);
@@ -648,9 +674,12 @@ export function PaymentStep({
       );
     }
     return (
-      <Elements stripe={stripePromise} options={{ clientSecret: setupClientSecret, appearance: { theme: 'stripe' } }}>
-        <CardForm onSubmit={onSubmit} onBack={onBack} stripeCustomerId={stripeCustomerId} paymentClientSecret={paymentClientSecret} />
-      </Elements>
+      <div className="space-y-4">
+        {priceBreakdown && <PriceBreakdown {...priceBreakdown} />}
+        <Elements stripe={stripePromise} options={{ clientSecret: setupClientSecret, appearance: { theme: 'stripe' } }}>
+          <CardForm onSubmit={onSubmit} onBack={onBack} stripeCustomerId={stripeCustomerId} paymentClientSecret={paymentClientSecret} />
+        </Elements>
+      </div>
     );
   };
 
