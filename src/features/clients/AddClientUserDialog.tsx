@@ -15,21 +15,16 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { selectSession } from '@/features/auth/authSlice';
 import { useAddClientUserMutation, useGetClientsQuery } from '@/features/clients/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 
+// 2026-09-09 (client-user-multi-client): one person can now be mapped to
+// several clients — clientIds is a real multi-select, not a single pick.
 const schema = z.object({
   fullName: z.string().min(2, 'Full name is required'),
   email: z.string().email('Enter a valid email address'),
-  clientId: z.string().min(1, 'Customer is required'),
+  clientIds: z.array(z.string()).min(1, 'Select at least one customer'),
 });
 
 type Values = z.infer<typeof schema>;
@@ -61,33 +56,42 @@ export function AddClientUserDialog({
     defaultValues: {
       fullName: '',
       email: '',
-      clientId: defaultClientId,
+      clientIds: defaultClientId ? [defaultClientId] : [],
     },
   });
 
   useEffect(() => {
     if (!open) return;
-    reset({ fullName: '', email: '', clientId: defaultClientId });
+    reset({ fullName: '', email: '', clientIds: defaultClientId ? [defaultClientId] : [] });
   }, [open, defaultClientId, reset]);
 
+  // One clientId per call (createOneClientUser's own find-or-create-by-email
+  // reuses the same person across calls) — sequential, not Promise.all, so a
+  // concurrent upsert race on the very first (person-creating) call can't
+  // happen when the same email is selected for several clients at once.
   const onSubmit = async (values: Values) => {
     try {
-      await addClientUser({
-        clientId: values.clientId,
-        fullName: values.fullName,
-        email: values.email,
-        actor: session?.displayName ?? 'BM Admin',
-      }).unwrap();
+      for (const clientId of values.clientIds) {
+        await addClientUser({
+          clientId,
+          fullName: values.fullName,
+          email: values.email,
+          actor: session?.displayName ?? 'BM Admin',
+        }).unwrap();
+      }
       dispatch(
         toastPushed({
           variant: 'success',
-          message: `${values.fullName} invited — invitation email sent.`,
+          message:
+            values.clientIds.length > 1
+              ? `${values.fullName} invited to ${values.clientIds.length} clients — invitation email sent.`
+              : `${values.fullName} invited — invitation email sent.`,
         }),
       );
       onOpenChange(false);
     } catch {
       dispatch(
-        toastPushed({ variant: 'destructive', message: 'Could not create user.' }),
+        toastPushed({ variant: 'destructive', message: 'Could not create user for one or more selected clients.' }),
       );
     }
   };
@@ -140,29 +144,46 @@ export function AddClientUserDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="acu-client">
-              Customer <span className="text-destructive">*</span>
+            <Label>
+              Customers <span className="text-destructive">*</span>
             </Label>
+            <p className="text-xs text-muted-foreground">
+              This person will be mapped to every customer checked below — one login, several clients.
+            </p>
             <Controller
-              name="clientId"
+              name="clientIds"
               control={control}
               render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange}>
-                  <SelectTrigger id="acu-client">
-                    <SelectValue placeholder="Select customer…" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {allClients.map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border px-3 py-2">
+                  {allClients.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">No customers available.</p>
+                  ) : (
+                    allClients.map((c) => {
+                      const checked = field.value.includes(c.id);
+                      return (
+                        <label key={c.id} className="flex items-center gap-2 py-1 text-sm">
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 rounded border-gray-300"
+                            checked={checked}
+                            onChange={(e) => {
+                              field.onChange(
+                                e.target.checked
+                                  ? [...field.value, c.id]
+                                  : field.value.filter((id: string) => id !== c.id),
+                              );
+                            }}
+                          />
+                          {c.name}
+                        </label>
+                      );
+                    })
+                  )}
+                </div>
               )}
             />
-            {errors.clientId && (
-              <p className="text-xs text-destructive">{errors.clientId.message}</p>
+            {errors.clientIds && (
+              <p className="text-xs text-destructive">{errors.clientIds.message}</p>
             )}
           </div>
 

@@ -37,13 +37,14 @@ import type {
 // actually on that table; identity fields below come from the nested
 // `client` relation instead.
 
-interface BackendClientUserRow {
+/** One (person, this client) mapping — 2026-09-09: ClientUser split into a
+ * person + assignment, so the person's own fields (name/email/phone) now
+ * nest under `clientUser`, while status/isPrimary/invitedAt are the
+ * assignment's own (per-client) fields. `id` here is the assignment id —
+ * what resend/deactivate/reactivate actually act on. */
+interface BackendClientUserAssignmentRow {
   id: string;
-  clientUserId: number;
-  clientId: number;
-  email: string;
-  name: string;
-  phone: string | null;
+  assignmentId: number;
   status: 'INVITED' | 'ACTIVE' | 'INACTIVE';
   isPrimary: boolean;
   invitedAt: string | null;
@@ -51,6 +52,13 @@ interface BackendClientUserRow {
   createdBy: string;
   createdAt: string;
   updatedAt: string;
+  clientUser: {
+    id: string;
+    clientUserId: number;
+    email: string;
+    name: string;
+    phone: string | null;
+  };
 }
 
 interface BackendClientRow {
@@ -62,7 +70,7 @@ interface BackendClientRow {
   email: string | null;
   stripeCustomerId: string | null;
   company: { id: string; companyId: number; companyName: string };
-  users: BackendClientUserRow[];
+  userAssignments: BackendClientUserAssignmentRow[];
 }
 
 interface BackendCustomer {
@@ -102,9 +110,10 @@ interface BackendCustomerDetail extends BackendCustomer {
   client: BackendClientRow;
 }
 
-/** The primary ClientUser — the contact identity now lives here, not on the request row. */
-function primaryContact(client: BackendClientRow): BackendClientUserRow | undefined {
-  return client.users.find((u) => u.isPrimary) ?? client.users[0];
+/** The primary ClientUser's assignment on this client — the contact identity
+ * now lives here, not on the request row. */
+function primaryContact(client: BackendClientRow): BackendClientUserAssignmentRow | undefined {
+  return client.userAssignments.find((a) => a.isPrimary) ?? client.userAssignments[0];
 }
 
 interface PaginatedResponse<T> {
@@ -207,9 +216,9 @@ function toFrontendClient(c: BackendCustomer | BackendCustomerDetail, subs: Back
     customerId: c.onboardingRequestId,
     name: (hasDetail ? c.client.company.companyName : c.companyName) ?? '',
     industry: 'Technology',
-    contactName: contact?.name ?? '',
-    contactEmail: contact?.email ?? '',
-    contactPhone: contact?.phone ?? undefined,
+    contactName: contact?.clientUser.name ?? '',
+    contactEmail: contact?.clientUser.email ?? '',
+    contactPhone: contact?.clientUser.phone ?? undefined,
     status: ONBOARDING_STATUS_TO_CLIENT_STATUS[c.status] ?? 'draft',
     onboardingStatus: c.status,
     registrationSource: c.registrationSource,
@@ -217,7 +226,7 @@ function toFrontendClient(c: BackendCustomer | BackendCustomerDetail, subs: Back
     amount: c.amount ?? null,
     paid: c.paid ?? false,
     mrr: 0,
-    clientUserCount: c.clientUserCount ?? (hasDetail ? c.client.users.length : 0),
+    clientUserCount: c.clientUserCount ?? (hasDetail ? c.client.userAssignments.length : 0),
     usagePct: 0,
     nextBillingDate: nextBillingDate ? nextBillingDate.slice(0, 10) : null,
     createdAt: c.createdAt.slice(0, 10),
@@ -248,23 +257,27 @@ function toFrontendSubscription(s: BackendSubscription, clientId: string, client
 }
 
 function toFrontendClientUser(
-  u: BackendClientUserRow,
+  a: BackendClientUserAssignmentRow,
   clientId: string,
   clientName: string,
   companyName: string,
 ): ClientUser {
   return {
-    id: u.id,
-    fullName: u.name,
-    email: u.email,
+    // The assignment id — matches what resend/deactivate/reactivate act on,
+    // not the person's own id (one person, several clients, several
+    // assignment ids now).
+    id: a.id,
+    fullName: a.clientUser.name,
+    email: a.clientUser.email,
     clientId,
     clientName,
     companyName,
-    status: u.status.toLowerCase() as ClientUserStatus,
-    invitedAt: u.invitedAt ?? u.createdAt,
-    activatedAt: u.activatedAt ?? undefined,
-    createdBy: u.createdBy,
+    status: a.status.toLowerCase() as ClientUserStatus,
+    invitedAt: a.invitedAt ?? a.createdAt,
+    activatedAt: a.activatedAt ?? undefined,
+    createdBy: a.createdBy,
     createdByName: null,
+    isPrimary: a.isPrimary,
     funnelAccess: 'pending',
   };
 }
@@ -388,8 +401,8 @@ const clientsApi = baseApi.injectEndpoints({
           client,
           products: deriveProducts(raw.subscriptions),
           subscriptions: raw.subscriptions.map((s) => toFrontendSubscription(s, raw.id, companyName)),
-          clientUsers: raw.client.users.map((u) =>
-            toFrontendClientUser(u, raw.id, raw.client.clientName, companyName),
+          clientUsers: raw.client.userAssignments.map((a) =>
+            toFrontendClientUser(a, raw.id, raw.client.clientName, companyName),
           ),
           activity: [],
           usageRows: [],

@@ -1,13 +1,16 @@
 import { baseApi } from '@/lib/api/baseApi';
-import type { ClientUser, ClientUserStatus } from '@/types/domain';
+import type { ClientUserAssignment, ClientUserPerson, ClientUserStatus } from '@/types/domain';
 
 /**
- * Client Users page (BRD §13) — every ClientUser across every customer.
- * Real backend endpoints (`ancilebackend`'s ClientUsersController):
- * list/resend-invite/deactivate/reactivate all mutate real rows. Actual
- * Funnel invitation email dispatch is still Phase 1 scope-deferred
- * (BRD-013) — these calls re-stamp timestamps/status honestly without
- * pretending an email went out.
+ * Client Users page (BRD §13) — every ClientUser (person) across every
+ * customer, each with every client they're mapped to (2026-09-09:
+ * client-user-multi-client — one person, several clients, was one row per
+ * (client, person) before). Real backend endpoints (`ancilebackend`'s
+ * ClientUsersController): list/resend-invite/deactivate/reactivate all
+ * mutate real rows — the three PATCH ones take an *assignment* id now, not
+ * the person's, since status/role are per-client. Actual Funnel invitation
+ * email dispatch is still Phase 1 scope-deferred (BRD-013) — these calls
+ * re-stamp timestamps/status honestly without pretending an email went out.
  */
 
 export interface ClientUserFilters {
@@ -22,47 +25,56 @@ interface ActionArgs {
 
 // --- Backend response shape ---------------------------------------------
 
-interface BackendClientUserListItem {
-  id: string;
-  clientUserId: number;
+interface BackendClientUserAssignmentItem {
+  assignmentId: string;
   clientId: string;
   clientName: string;
   companyName: string;
-  name: string;
-  email: string;
   status: 'INVITED' | 'ACTIVE' | 'INACTIVE';
   isPrimary: boolean;
   invitedAt: string | null;
   activatedAt: string | null;
+}
+
+interface BackendClientUserListItem {
+  id: string;
+  clientUserId: number;
+  name: string;
+  email: string;
   createdBy: string;
   createdByName: string | null;
   createdAt: string;
+  assignments: BackendClientUserAssignmentItem[];
 }
 
-function toFrontendClientUser(u: BackendClientUserListItem): ClientUser {
+function toFrontendAssignment(a: BackendClientUserAssignmentItem): ClientUserAssignment {
+  return {
+    assignmentId: a.assignmentId,
+    clientId: a.clientId,
+    clientName: a.clientName,
+    companyName: a.companyName,
+    status: a.status.toLowerCase() as ClientUserStatus,
+    isPrimary: a.isPrimary,
+    invitedAt: a.invitedAt ?? '',
+    activatedAt: a.activatedAt ?? undefined,
+  };
+}
+
+export function toFrontendClientUser(u: BackendClientUserListItem): ClientUserPerson {
   return {
     id: u.id,
     fullName: u.name,
     email: u.email,
-    clientId: u.clientId,
-    clientName: u.clientName,
-    companyName: u.companyName,
-    status: u.status.toLowerCase() as ClientUserStatus,
-    invitedAt: u.invitedAt ?? u.createdAt,
-    activatedAt: u.activatedAt ?? undefined,
     createdBy: u.createdBy,
     createdByName: u.createdByName,
-    isPrimary: u.isPrimary,
-    // No real Funnel integration data exists yet (BRD-014 is push-only,
-    // status-derived) — 'pending' is a display placeholder, not a claim
-    // about real Funnel state.
-    funnelAccess: 'pending',
+    createdAt: u.createdAt,
+    assignments: u.assignments.map(toFrontendAssignment),
   };
 }
 
 const clientUsersApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
-    getClientUsers: build.query<ClientUser[], ClientUserFilters | void>({
+    getClientUsers: build.query<ClientUserPerson[], ClientUserFilters | void>({
       query: (filters) => ({
         url: 'client-users',
         params: {
