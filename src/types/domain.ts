@@ -46,6 +46,11 @@ export interface Client {
   id: string;
   customerCode?: string;
   name: string;
+  /** The numeric Company id this client's employer belongs to (`Client.companyId`
+   * on the backend) — 2026-09-10: used to scope "map this person to another
+   * client" pickers to the SAME company only (Bajaj Motors + Bajaj Finance
+   * under Bajaj Ltd, never a Tata Ltd client). List-endpoint only. */
+  companyId?: number;
   industry: Industry;
   contactName: string;
   contactEmail: string;

@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Info } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 
@@ -15,6 +15,14 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import { parseApiError } from '@/lib/api/apiError';
 import { selectSession } from '@/features/auth/authSlice';
 import { useAddClientUserMutation, useGetClientsQuery } from '@/features/clients/api';
 import { toastPushed } from '@/features/ui/toastSlice';
@@ -45,11 +53,38 @@ export function AddClientUserDialog({
   const { data: allClients = [] } = useGetClientsQuery();
   const [addClientUser, { isLoading }] = useAddClientUserMutation();
 
+  // A person may be mapped to several clients, but only within one company
+  // (2026-09-10) — opened from a specific client's Users tab, that client's
+  // company is implicit; opened from the global Client Users page
+  // (defaultClientId === ''), staff must pick a company first.
+  const isGlobalEntry = defaultClientId === '';
+  const defaultCompanyId = allClients.find((c) => c.id === defaultClientId)?.companyId;
+  const [selectedCompanyId, setSelectedCompanyId] = useState('');
+  const effectiveCompanyId = isGlobalEntry
+    ? selectedCompanyId
+      ? Number(selectedCompanyId)
+      : undefined
+    : defaultCompanyId;
+
+  const companies = useMemo(() => {
+    const byId = new Map<number, string>();
+    for (const c of allClients) {
+      if (c.companyId !== undefined) byId.set(c.companyId, c.name);
+    }
+    return [...byId.entries()].map(([id, name]) => ({ id, name }));
+  }, [allClients]);
+
+  const selectableClients = useMemo(
+    () => allClients.filter((c) => c.companyId === effectiveCompanyId),
+    [allClients, effectiveCompanyId],
+  );
+
   const {
     register,
     handleSubmit,
     control,
     reset,
+    setValue,
     formState: { errors },
   } = useForm<Values>({
     resolver: zodResolver(schema),
@@ -62,23 +97,49 @@ export function AddClientUserDialog({
 
   useEffect(() => {
     if (!open) return;
+    setSelectedCompanyId('');
     reset({ fullName: '', email: '', clientIds: defaultClientId ? [defaultClientId] : [] });
   }, [open, defaultClientId, reset]);
 
   // One clientId per call (createOneClientUser's own find-or-create-by-email
-  // reuses the same person across calls) — sequential, not Promise.all, so a
-  // concurrent upsert race on the very first (person-creating) call can't
-  // happen when the same email is selected for several clients at once.
+  // reuses the same person across calls). Each selected client is attempted
+  // independently (Promise.allSettled) rather than a sequential loop that
+  // aborts on the first failure — the default-checked client (the one the
+  // dialog was opened from) very often already has this person assigned, so
+  // a single 409 there must not block a genuinely new client also selected
+  // in the same submit. A concurrent upsert race on the very first
+  // (person-creating) call is still not a concern: `createOneClientUser`
+  // upserts-by-email then creates the assignment inside one DB transaction
+  // per call, so parallel calls for the same email just upsert the same row.
   const onSubmit = async (values: Values) => {
-    try {
-      for (const clientId of values.clientIds) {
-        await addClientUser({
+    const results = await Promise.allSettled(
+      values.clientIds.map((clientId) =>
+        addClientUser({
           clientId,
           fullName: values.fullName,
           email: values.email,
           actor: session?.displayName ?? 'BM Admin',
-        }).unwrap();
+        })
+          .unwrap()
+          .then(() => clientId),
+      ),
+    );
+
+    const succeededIds = new Set<string>();
+    const failed: { clientId: string; message: string }[] = [];
+    results.forEach((r, i) => {
+      const clientId = values.clientIds[i];
+      if (r.status === 'fulfilled') {
+        succeededIds.add(clientId);
+      } else {
+        const { message } = parseApiError(r.reason, 'Could not create user for this client.');
+        failed.push({ clientId, message });
       }
+    });
+
+    const nameFor = (clientId: string) => allClients.find((c) => c.id === clientId)?.name ?? clientId;
+
+    if (failed.length === 0) {
       dispatch(
         toastPushed({
           variant: 'success',
@@ -89,11 +150,27 @@ export function AddClientUserDialog({
         }),
       );
       onOpenChange(false);
-    } catch {
+      return;
+    }
+
+    if (succeededIds.size > 0) {
       dispatch(
-        toastPushed({ variant: 'destructive', message: 'Could not create user for one or more selected clients.' }),
+        toastPushed({
+          variant: 'success',
+          message: `${values.fullName} invited to ${[...succeededIds].map(nameFor).join(', ')}.`,
+        }),
       );
     }
+    dispatch(
+      toastPushed({
+        variant: 'destructive',
+        message: failed.map(({ clientId, message }) => `${nameFor(clientId)}: ${message}`).join(' '),
+      }),
+    );
+    // Keep the dialog open with only the still-failing clients selected (and
+    // the typed name/email intact) so retrying doesn't re-hit the clients
+    // that already succeeded.
+    reset({ fullName: values.fullName, email: values.email, clientIds: failed.map((f) => f.clientId) });
   };
 
   return (
@@ -143,6 +220,35 @@ export function AddClientUserDialog({
             )}
           </div>
 
+          {isGlobalEntry && (
+            <div className="space-y-1.5">
+              <Label>
+                Company <span className="text-destructive">*</span>
+              </Label>
+              <Select
+                value={selectedCompanyId}
+                onValueChange={(v) => {
+                  setSelectedCompanyId(v);
+                  setValue('clientIds', []);
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Select a company" />
+                </SelectTrigger>
+                <SelectContent>
+                  {companies.map((co) => (
+                    <SelectItem key={co.id} value={String(co.id)}>
+                      {co.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground">
+                A person can only be mapped to clients within one company.
+              </p>
+            </div>
+          )}
+
           <div className="space-y-1.5">
             <Label>
               Customers <span className="text-destructive">*</span>
@@ -155,10 +261,12 @@ export function AddClientUserDialog({
               control={control}
               render={({ field }) => (
                 <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border px-3 py-2">
-                  {allClients.length === 0 ? (
+                  {effectiveCompanyId === undefined ? (
+                    <p className="text-xs text-muted-foreground">Select a company first.</p>
+                  ) : selectableClients.length === 0 ? (
                     <p className="text-xs text-muted-foreground">No customers available.</p>
                   ) : (
-                    allClients.map((c) => {
+                    selectableClients.map((c) => {
                       const checked = field.value.includes(c.id);
                       return (
                         <label key={c.id} className="flex items-center gap-2 py-1 text-sm">

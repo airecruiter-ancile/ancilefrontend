@@ -87,6 +87,7 @@ interface BackendCustomer {
   // spreading `{ ...request, clientName, companyName, clientUserCount }`
   // rather than nesting the full Client relation the detail endpoint does.
   clientName?: string;
+  companyId?: number;
   companyName?: string;
   clientUserCount?: number;
   subscriptionName?: string | null;
@@ -214,6 +215,7 @@ function toFrontendClient(c: BackendCustomer | BackendCustomerDetail, subs: Back
   return {
     id: c.id,
     customerId: c.onboardingRequestId,
+    companyId: hasDetail ? c.client.companyId : c.companyId,
     name: (hasDetail ? c.client.company.companyName : c.companyName) ?? '',
     industry: 'Technology',
     contactName: contact?.clientUser.name ?? '',
