@@ -3,6 +3,7 @@ import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-
 import { loadStripe } from '@stripe/stripe-js';
 import {
   AlertCircle,
+  ArrowLeft,
   Building2,
   CheckCircle2,
   CreditCard,
@@ -14,7 +15,8 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import type { ReactNode } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 
 import { Button } from '@/components/ui/button';
@@ -85,12 +87,12 @@ function CardHeader() {
   );
 }
 
-// ── Tab selector ───────────────────────────────────────────────────────────────
+// ── Method selector grid ───────────────────────────────────────────────────────
 function TabSelector({
   active,
   onSelect,
 }: {
-  active: ActiveTab;
+  active: ActiveTab | null;
   onSelect: (t: ActiveTab) => void;
 }) {
   return (
@@ -177,20 +179,30 @@ function PriceBreakdown({
 
 function CardForm({
   onSubmit,
+  onSaveDraft,
   onBack,
   stripeCustomerId,
   paymentClientSecret,
+  onFooterChange,
 }: {
   onSubmit: (v: PaymentSubmitValues) => void | Promise<void>;
+  onSaveDraft: (v: PaymentSubmitValues) => void | Promise<void>;
   onBack?: () => void;
   stripeCustomerId: string;
   paymentClientSecret: string;
+  onFooterChange: (footer: ReactNode) => void;
 }) {
   useHideStripeBadge();
   const stripe = useStripe();
   const elements = useElements();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [savingDraft, setSavingDraft] = useState(false);
+  // Charge succeeds here, but advancing the wizard is a separate, deliberate
+  // action — the confirmed values are held until "Next" is clicked, rather
+  // than auto-advancing the instant Stripe confirms, so the client sees the
+  // success state before moving on.
+  const [confirmedValues, setConfirmedValues] = useState<PaymentSubmitValues | null>(null);
 
   const handleSubmit = async () => {
     if (!stripe || !elements) return;
@@ -223,11 +235,83 @@ function CardForm({
         return;
       }
       const finalPmId = typeof paymentIntent?.payment_method === 'string' ? paymentIntent.payment_method : pmId;
-      await onSubmit({ method: 'card', stripeCustomerId, paymentMethodId: finalPmId });
+      setConfirmedValues({ method: 'card', stripeCustomerId, paymentMethodId: finalPmId });
     } finally {
       setSubmitting(false);
     }
   };
+
+  const handleSaveDraftClick = async () => {
+    if (!confirmedValues) return;
+    setSavingDraft(true);
+    try {
+      await onSaveDraft(confirmedValues);
+    } finally {
+      setSavingDraft(false);
+    }
+  };
+
+  // Footer lives outside this component's own scrollable body (rendered by
+  // the parent, below the scroll container) — published up on every render
+  // rather than returned inline, so it stays pinned in view instead of
+  // scrolling away with the card fields/price breakdown above it.
+  const footer = confirmedValues ? (
+    <div className="flex items-center justify-between">
+      {onBack ? (
+        <Button type="button" variant="outline" onClick={onBack} disabled={savingDraft}>
+          Back
+        </Button>
+      ) : (
+        <span />
+      )}
+      <div className="flex gap-2">
+        <Button type="button" variant="outline" disabled={savingDraft} onClick={() => void handleSaveDraftClick()}>
+          {savingDraft ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+          Save Draft
+        </Button>
+        <Button type="button" onClick={() => void onSubmit(confirmedValues)}>
+          Next
+        </Button>
+      </div>
+    </div>
+  ) : (
+    // No Back button here, deliberately — once the client is entering card
+    // details, backing out mid-entry isn't offered; Back reappears once the
+    // charge has actually gone through, above.
+    <div className="flex justify-end">
+      <Button type="button" onClick={() => void handleSubmit()} disabled={submitting || !stripe || !elements}>
+        {submitting ? (
+          <>
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            Processing…
+          </>
+        ) : (
+          'Submit Payment'
+        )}
+      </Button>
+    </div>
+  );
+
+  useLayoutEffect(() => {
+    onFooterChange(footer);
+    // footer is recomputed fresh every render (a new element each time,
+    // never referentially equal to the last) — depending on it directly
+    // would re-run this effect, and therefore call the parent's setState,
+    // on every single render, looping forever. Depending on the actual
+    // pieces of state the footer's content is derived from is what makes
+    // this converge.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [confirmedValues, savingDraft, submitting, stripe, elements]);
+  useLayoutEffect(() => () => onFooterChange(null), [onFooterChange]);
+
+  if (confirmedValues) {
+    return (
+      <div className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+        <CheckCircle2 className="h-4 w-4 shrink-0" />
+        Payment successful — click Next to continue.
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
@@ -239,37 +323,21 @@ function CardForm({
           {error}
         </div>
       )}
-
-      <div className="flex justify-between pt-1">
-        {onBack ? (
-          <Button type="button" variant="outline" onClick={onBack} disabled={submitting}>
-            Back
-          </Button>
-        ) : (
-          <span />
-        )}
-        <Button type="button" onClick={() => void handleSubmit()} disabled={submitting || !stripe || !elements}>
-          {submitting ? (
-            <>
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              Processing…
-            </>
-          ) : (
-            'Submit Payment'
-          )}
-        </Button>
-      </div>
     </div>
   );
 }
 
 // ── ACH / Bank Account form ────────────────────────────────────────────────────
+const ACH_FORM_ID = 'onboarding-payment-ach-form';
+
 function AchForm({
   onSubmit,
   onBack,
+  onFooterChange,
 }: {
   onSubmit: (v: PaymentSubmitValues) => void | Promise<void>;
   onBack: () => void;
+  onFooterChange: (footer: ReactNode) => void;
 }) {
   const [submitting, setSubmitting] = useState(false);
 
@@ -295,8 +363,32 @@ function AchForm({
     }
   });
 
+  const footer = (
+    <div className="flex justify-between">
+      <Button type="button" variant="outline" onClick={onBack} disabled={submitting}>
+        Back
+      </Button>
+      <Button type="submit" form={ACH_FORM_ID} disabled={submitting || !isFormValid}>
+        {submitting ? (
+          <>
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            Processing…
+          </>
+        ) : (
+          'Submit Payment'
+        )}
+      </Button>
+    </div>
+  );
+
+  useLayoutEffect(() => {
+    onFooterChange(footer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [submitting, isFormValid]);
+  useLayoutEffect(() => () => onFooterChange(null), [onFooterChange]);
+
   return (
-    <form onSubmit={handleFormSubmit} className="space-y-4">
+    <form id={ACH_FORM_ID} onSubmit={handleFormSubmit} className="space-y-4">
       <div className="space-y-1.5">
         <Label htmlFor="ach-holder">
           Account Holder Name <span className="text-red-500">*</span>
@@ -386,22 +478,6 @@ function AchForm({
           )}
         />
       </div>
-
-      <div className="flex justify-between pt-1">
-        <Button type="button" variant="outline" onClick={onBack} disabled={submitting}>
-          Back
-        </Button>
-        <Button type="submit" disabled={submitting || !isFormValid}>
-          {submitting ? (
-            <>
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              Processing…
-            </>
-          ) : (
-            'Submit Payment'
-          )}
-        </Button>
-      </div>
     </form>
   );
 }
@@ -414,10 +490,12 @@ function LinkPanel({
   onCommitCarveOut,
   onBack,
   clientEmail,
+  onFooterChange,
 }: {
   onCommitCarveOut: (values: { method: 'stripe_link' }) => Promise<{ hostedInvoiceUrl?: string } | null>;
   onBack?: () => void;
   clientEmail?: string;
+  onFooterChange: (footer: ReactNode) => void;
 }) {
   const [isLoading, setIsLoading] = useState(false);
   const [result, setResult] = useState<{ hostedInvoiceUrl?: string } | null>(null);
@@ -438,64 +516,70 @@ function LinkPanel({
     }
   };
 
-  return (
-    <div className="space-y-4">
-      <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-6 text-center">
-        <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-indigo-100">
-          <Link2 className="h-5 w-5 text-indigo-600" />
-        </div>
-        <p className="text-sm font-semibold text-slate-800">Send Stripe Checkout Link</p>
-        <p className="mt-1 text-xs text-slate-500">
-          A payment link will be emailed to{' '}
-          <span className="font-medium text-slate-700">{clientEmail ?? 'the client'}</span>.
-          They can pay securely via Stripe's hosted checkout page.
-        </p>
-        {result && (
-          <div className="mt-3 flex items-center justify-center gap-1.5 text-xs text-emerald-700">
-            <CheckCircle2 className="h-4 w-4 shrink-0" />
-            Link sent.{' '}
-            {result.hostedInvoiceUrl ? (
-              <a
-                href={result.hostedInvoiceUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-0.5 font-medium underline"
-              >
-                View invoice <ExternalLink className="h-3 w-3" />
-              </a>
-            ) : null}
-          </div>
-        )}
-        {error && (
-          <div className="mt-3 flex items-center justify-center gap-2 text-xs text-red-600">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            {error}
-          </div>
-        )}
-      </div>
-
-      <div className="flex justify-between">
-        {onBack ? (
-          <Button type="button" variant="outline" onClick={onBack} disabled={isLoading}>
-            Back
-          </Button>
-        ) : (
-          <span />
-        )}
-        <Button type="button" onClick={() => void handleSend()} disabled={isLoading || !!result}>
-          {isLoading ? (
-            <>
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              Sending…
-            </>
-          ) : (
-            <>
-              <Send className="mr-2 h-4 w-4" />
-              Send Payment Link
-            </>
-          )}
+  const footer = (
+    <div className="flex justify-between">
+      {onBack ? (
+        <Button type="button" variant="outline" onClick={onBack} disabled={isLoading}>
+          Back
         </Button>
+      ) : (
+        <span />
+      )}
+      <Button type="button" onClick={() => void handleSend()} disabled={isLoading || !!result}>
+        {isLoading ? (
+          <>
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            Sending…
+          </>
+        ) : (
+          <>
+            <Send className="mr-2 h-4 w-4" />
+            Send Payment Link
+          </>
+        )}
+      </Button>
+    </div>
+  );
+
+  useLayoutEffect(() => {
+    onFooterChange(footer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoading, result]);
+  useLayoutEffect(() => () => onFooterChange(null), [onFooterChange]);
+
+  return (
+    <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-6 text-center">
+      <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-full bg-indigo-100">
+        <Link2 className="h-5 w-5 text-indigo-600" />
       </div>
+      <p className="text-sm font-semibold text-slate-800">Send Stripe Checkout Link</p>
+      <p className="mt-1 text-xs text-slate-500">
+        A payment link will be emailed to{' '}
+        <span className="font-medium text-slate-700">{clientEmail ?? 'the client'}</span>.
+        They can pay securely via Stripe's hosted checkout page.
+      </p>
+      {result && (
+        <div className="mt-3 flex items-center justify-center gap-1.5 text-xs text-emerald-700">
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
+          Link sent.{' '}
+          {result.hostedInvoiceUrl ? (
+            <a
+              href={result.hostedInvoiceUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-0.5 font-medium underline"
+            >
+              View invoice <ExternalLink className="h-3 w-3" />
+            </a>
+          ) : null}
+        </div>
+      )}
+      {error && (
+        <div className="mt-3 flex items-center justify-center gap-2 text-xs text-red-600">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          {error}
+        </div>
+      )}
     </div>
   );
 }
@@ -513,9 +597,11 @@ const INVOICE_TERMS = [
 function InvoiceForm({
   onCommitCarveOut,
   onBack,
+  onFooterChange,
 }: {
   onCommitCarveOut: (values: { method: 'invoice'; terms: string; poNumber?: string }) => Promise<unknown>;
   onBack?: () => void;
+  onFooterChange: (footer: ReactNode) => void;
 }) {
   const [terms, setTerms] = useState<string>('net_30');
   const [poNumber, setPoNumber] = useState('');
@@ -529,6 +615,37 @@ function InvoiceForm({
       setSubmitting(false);
     }
   };
+
+  const footer = (
+    <div className="flex justify-between">
+      {onBack ? (
+        <Button type="button" variant="outline" onClick={onBack} disabled={submitting}>
+          Back
+        </Button>
+      ) : (
+        <span />
+      )}
+      <Button type="button" onClick={() => void handleSubmit()} disabled={submitting}>
+        {submitting ? (
+          <>
+            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            Processing…
+          </>
+        ) : (
+          <>
+            <FileText className="mr-2 h-4 w-4" />
+            Issue Invoice &amp; Proceed
+          </>
+        )}
+      </Button>
+    </div>
+  );
+
+  useLayoutEffect(() => {
+    onFooterChange(footer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [submitting]);
+  useLayoutEffect(() => () => onFooterChange(null), [onFooterChange]);
 
   return (
     <div className="space-y-4">
@@ -565,29 +682,6 @@ function InvoiceForm({
           onChange={(e) => setPoNumber(e.target.value)}
         />
       </div>
-
-      <div className="flex justify-between pt-1">
-        {onBack ? (
-          <Button type="button" variant="outline" onClick={onBack} disabled={submitting}>
-            Back
-          </Button>
-        ) : (
-          <span />
-        )}
-        <Button type="button" onClick={() => void handleSubmit()} disabled={submitting}>
-          {submitting ? (
-            <>
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              Processing…
-            </>
-          ) : (
-            <>
-              <FileText className="mr-2 h-4 w-4" />
-              Issue Invoice &amp; Proceed
-            </>
-          )}
-        </Button>
-      </div>
     </div>
   );
 }
@@ -599,6 +693,7 @@ interface PaymentStepProps {
   pkg: PackageSection;
   clientEmail?: string;
   onSubmit: (values: PaymentSubmitValues) => void | Promise<void>;
+  onSaveDraft: (values: PaymentSubmitValues) => void | Promise<void>;
   onCommitCarveOut: (
     values: { method: 'stripe_link' } | { method: 'invoice'; terms: string; poNumber?: string },
   ) => Promise<{ hostedInvoiceUrl?: string } | null>;
@@ -617,10 +712,13 @@ export function PaymentStep({
   pkg,
   clientEmail,
   onSubmit,
+  onSaveDraft,
   onCommitCarveOut,
   onBack,
 }: PaymentStepProps) {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('card');
+  // null = the 4-card method-selection grid; a method = that method's form
+  // panel, exclusively — never both on screen at once.
+  const [selectedMethod, setSelectedMethod] = useState<ActiveTab | null>(null);
   const [guestCreateCustomer] = useGuestCreateCustomerMutation();
   const [guestCreatePaymentIntent] = useGuestCreatePaymentIntentMutation();
   const [guestCreateSetupIntent] = useGuestCreateSetupIntentMutation();
@@ -640,9 +738,14 @@ export function PaymentStep({
   // Guards React 18 StrictMode's dev-only double-invoke of effects, which
   // would otherwise mint two guest Stripe Customers for one wizard session.
   const bootstrapStarted = useRef(false);
+  // The active method's footer (Back/Submit/Next/etc.) — published up by
+  // whichever form is currently mounted (each form's own useLayoutEffect
+  // calls setFooter, and clears it via an unmount cleanup) so it renders
+  // pinned below the scrollable body instead of scrolling away with it.
+  const [footer, setFooter] = useState<ReactNode>(null);
 
   useEffect(() => {
-    if (activeTab !== 'card' || bootstrapStarted.current) return;
+    if (selectedMethod !== 'card' || bootstrapStarted.current) return;
     bootstrapStarted.current = true;
 
     (async () => {
@@ -671,27 +774,32 @@ export function PaymentStep({
       });
     })().catch(() => setBootstrapError(true));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTab]);
+  }, [selectedMethod]);
+
+  // While bootstrapping (before CardForm itself has mounted to publish its
+  // own footer), no footer is shown at all — no Back button while Stripe is
+  // still loading; "← Change Payment Method" above remains the only way out
+  // of this state, including a failed bootstrap. Once ready, CardForm mounts
+  // and its own layout effect takes over/overwrites this.
+  useLayoutEffect(() => {
+    if (selectedMethod !== 'card') return;
+    if (bootstrapError || !stripeCustomerId || !paymentClientSecret || !setupClientSecret) {
+      setFooter(null);
+    }
+  }, [selectedMethod, bootstrapError, stripeCustomerId, paymentClientSecret, setupClientSecret]);
 
   const renderCardTab = () => {
     if (bootstrapError || !stripeCustomerId || !paymentClientSecret || !setupClientSecret) {
       return (
-        <div>
-          <div className="flex h-32 items-center justify-center">
-            {bootstrapError ? (
-              <div className="flex items-center gap-2 text-sm text-red-600">
-                <AlertCircle className="h-4 w-4" />
-                Failed to initialise payment. Please go back and try again.
-              </div>
-            ) : (
-              <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
-            )}
-          </div>
-          <div className="flex justify-between">
-            <Button type="button" variant="outline" onClick={onBack}>
-              Back
-            </Button>
-          </div>
+        <div className="flex h-32 items-center justify-center">
+          {bootstrapError ? (
+            <div className="flex items-center gap-2 text-sm text-red-600">
+              <AlertCircle className="h-4 w-4" />
+              Failed to initialise payment. Please go back and try again.
+            </div>
+          ) : (
+            <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
+          )}
         </div>
       );
     }
@@ -699,25 +807,57 @@ export function PaymentStep({
       <div className="space-y-4">
         {priceBreakdown && <PriceBreakdown {...priceBreakdown} />}
         <Elements stripe={stripePromise} options={{ clientSecret: setupClientSecret, appearance: { theme: 'stripe' } }}>
-          <CardForm onSubmit={onSubmit} onBack={onBack} stripeCustomerId={stripeCustomerId} paymentClientSecret={paymentClientSecret} />
+          <CardForm
+            onSubmit={onSubmit}
+            onSaveDraft={onSaveDraft}
+            onBack={onBack}
+            stripeCustomerId={stripeCustomerId}
+            paymentClientSecret={paymentClientSecret}
+            onFooterChange={setFooter}
+          />
         </Elements>
       </div>
     );
   };
 
   return (
-    <div className="space-y-4">
-      <TabSelector active={activeTab} onSelect={setActiveTab} />
+    <div className="flex h-full min-h-0 flex-col gap-4">
+      {selectedMethod === null ? (
+        <TabSelector active={selectedMethod} onSelect={setSelectedMethod} />
+      ) : (
+        /* Header and footer stay fixed; only the middle (the method's own
+           fields/price breakdown) scrolls — same fixed-header/fixed-footer/
+           scrollable-middle pattern as every other wizard step, so the
+           Back/Save Draft/Next row never scrolls out of view. */
+        <div className="flex min-h-0 flex-1 flex-col rounded-xl border border-slate-200 bg-white shadow-sm">
+          <div className="shrink-0">
+            <div className="border-b border-slate-100 px-5 py-3">
+              <button
+                type="button"
+                onClick={() => setSelectedMethod(null)}
+                className="flex items-center gap-1.5 text-sm font-medium text-slate-600 transition-colors hover:text-slate-900"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Change Payment Method
+              </button>
+            </div>
+            <CardHeader />
+          </div>
 
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        <CardHeader />
-        <div className="px-5 py-5">
-          {activeTab === 'card' && renderCardTab()}
-          {activeTab === 'ach' && <AchForm onSubmit={onSubmit} onBack={onBack} />}
-          {activeTab === 'link' && <LinkPanel onCommitCarveOut={onCommitCarveOut} onBack={onBack} clientEmail={clientEmail} />}
-          {activeTab === 'invoice' && <InvoiceForm onCommitCarveOut={onCommitCarveOut} onBack={onBack} />}
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
+            {selectedMethod === 'card' && renderCardTab()}
+            {selectedMethod === 'ach' && <AchForm onSubmit={onSubmit} onBack={onBack} onFooterChange={setFooter} />}
+            {selectedMethod === 'link' && (
+              <LinkPanel onCommitCarveOut={onCommitCarveOut} onBack={onBack} clientEmail={clientEmail} onFooterChange={setFooter} />
+            )}
+            {selectedMethod === 'invoice' && (
+              <InvoiceForm onCommitCarveOut={onCommitCarveOut} onBack={onBack} onFooterChange={setFooter} />
+            )}
+          </div>
+
+          <div className="shrink-0 border-t border-slate-100 px-5 py-4">{footer}</div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

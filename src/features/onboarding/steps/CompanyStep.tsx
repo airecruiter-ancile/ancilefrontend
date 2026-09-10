@@ -183,7 +183,11 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
   const handleSaveDraft = buildSubmitHandler(onSaveDraft);
 
   return (
-    <form onSubmit={handleFormSubmit} className="space-y-5">
+    <form onSubmit={handleFormSubmit} className="flex h-full min-h-0 flex-col gap-5">
+      {/* Cancel/Save Draft/Next below stays fixed — this region takes
+          whatever space is left in the wizard's viewport and scrolls
+          internally only if its own content doesn't fit. */}
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-1">
       <div>
         <h2 className="text-base font-semibold">Company details</h2>
         <p className="text-sm text-muted-foreground">
@@ -334,8 +338,9 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
           />
         </FieldRow>
       </div>
+      </div>
 
-      <div className="flex items-center justify-between border-t border-border pt-5">
+      <div className="flex shrink-0 items-center justify-between border-t border-border pt-5">
         <Button type="button" variant="outline" onClick={onCancel} disabled={isSubmitting}>
           Cancel
         </Button>

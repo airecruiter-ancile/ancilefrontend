@@ -7,6 +7,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { useGetClientByIdQuery } from '@/features/clients/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
+import { cn } from '@/lib/utils';
 
 import {
   useActivateOnboardingCustomerMutation,
@@ -588,6 +589,11 @@ export default function OnboardingWizardPage() {
               setDraft((d) => ({ ...d, payment: values }));
               goNext('payment');
             }}
+            onSaveDraft={async (values) => {
+              const nextDraft = { ...draft, payment: values };
+              setDraft(nextDraft);
+              await handleSaveDraft('payment', nextDraft);
+            }}
             onCommitCarveOut={onCommitCarveOut}
             onBack={() => goBack('payment')}
           />
@@ -723,8 +729,8 @@ export default function OnboardingWizardPage() {
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <Card className={result ? undefined : 'rounded-t-none border-t-0'}>
-          <CardContent className="p-6">
+        <Card className={cn('flex h-full flex-col', result ? undefined : 'rounded-t-none border-t-0')}>
+          <CardContent className="flex h-full flex-col p-6">
             {stepBody}
           </CardContent>
         </Card>

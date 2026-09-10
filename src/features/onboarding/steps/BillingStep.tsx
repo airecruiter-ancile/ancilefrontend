@@ -50,7 +50,11 @@ export function BillingStep({
   const handleSaveDraft = handleSubmit(onSaveDraft);
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+    <form onSubmit={handleSubmit(onSubmit)} className="flex h-full min-h-0 flex-col gap-5">
+      {/* Back/Save Draft/Next below stays fixed — this region takes
+          whatever space is left in the wizard's viewport and scrolls
+          internally only if its own content doesn't fit. */}
+      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-1">
       <div>
         <h2 className="text-base font-semibold">Billing configuration</h2>
         <p className="text-sm text-muted-foreground">
@@ -103,8 +107,9 @@ export function BillingStep({
           />
         </div>
       </div>
+      </div>
 
-      <div className="flex items-center justify-between">
+      <div className="flex shrink-0 items-center justify-between">
         <Button type="button" variant="outline" onClick={onBack} disabled={isSubmitting}>
           Back
         </Button>

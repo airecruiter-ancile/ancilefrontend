@@ -104,8 +104,8 @@ export function PackageStep({ initial, isSubmitting = false, onSubmit, onSaveDra
   const handleSaveDraft = handleSubmit((values) => onSaveDraft(toPackageSection(values)));
 
   return (
-    <form onSubmit={handleFormSubmit} className="space-y-5">
-      <div>
+    <form onSubmit={handleFormSubmit} className="flex h-full min-h-0 flex-col gap-5">
+      <div className="shrink-0">
         <h2 className="text-base font-semibold">Select package</h2>
         <p className="text-sm text-muted-foreground">
           Each package bundles a fixed set of products — its included products and pricing for every available
@@ -114,6 +114,12 @@ export function PackageStep({ initial, isSubmitting = false, onSubmit, onSaveDra
         </p>
       </div>
 
+      {/* Header above and the Back/Save Draft/Next footer below stay fixed
+          in place — this region takes whatever space is actually left in
+          the wizard's viewport (not a guessed pixel/vh cap, which can't
+          account for a given browser's own chrome) and scrolls internally
+          only if its own content doesn't fit. */}
+      <div className="min-h-0 flex-1 overflow-y-auto px-1">
       {packagesLoading ? (
         <div className="space-y-3">
           {[0, 1].map((i) => (
@@ -134,7 +140,11 @@ export function PackageStep({ initial, isSubmitting = false, onSubmit, onSaveDra
           name="planId"
           control={control}
           render={({ field }) => (
-            <div className="space-y-3" role="radiogroup" aria-label="Package options">
+            <div
+              className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+              role="radiogroup"
+              aria-label="Package options"
+            >
               {availablePackages.map(({ pkg, cycles }) => {
                 const productNames = pkg.products.map((p) => p.name);
                 const isPackageSelected = cycles.some((c) => c.key === field.value);
@@ -143,32 +153,39 @@ export function PackageStep({ initial, isSubmitting = false, onSubmit, onSaveDra
                   <div
                     key={pkg.id}
                     className={cn(
-                      'rounded-xl border-2 p-4 transition',
-                      isPackageSelected ? 'border-primary bg-primary/5' : 'border-border bg-card',
+                      'relative flex flex-col rounded-xl border-2 p-4 transition',
+                      isPackageSelected
+                        ? 'border-primary bg-primary/5 shadow-md ring-2 ring-primary/20'
+                        : 'border-border bg-card hover:border-primary/40 hover:shadow-sm',
                     )}
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <div>
-                        <div className="font-semibold">{pkg.name}</div>
-                        {pkg.description ? (
-                          <div className="mt-0.5 text-xs text-muted-foreground">{pkg.description}</div>
-                        ) : null}
-                        {productNames.length > 0 ? (
-                          <div className="mt-2 flex flex-wrap gap-1.5">
-                            {productNames.map((name) => (
-                              <span
-                                key={name}
-                                className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground"
-                              >
-                                {name}
-                              </span>
-                            ))}
-                          </div>
-                        ) : null}
-                      </div>
+                    {isPackageSelected ? (
+                      <span className="absolute right-4 top-4 grid h-6 w-6 place-items-center rounded-full bg-primary text-primary-foreground">
+                        <Check className="h-3.5 w-3.5" />
+                      </span>
+                    ) : null}
+
+                    <div className="pr-8">
+                      <div className="font-semibold">{pkg.name}</div>
+                      {pkg.description ? (
+                        <p className="mt-0.5 text-xs text-muted-foreground">{pkg.description}</p>
+                      ) : null}
                     </div>
 
-                    <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    {productNames.length > 0 ? (
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        {productNames.map((name) => (
+                          <span
+                            key={name}
+                            className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground"
+                          >
+                            {name}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
+
+                    <div className="mt-3.5 flex flex-wrap gap-2">
                       {cycles.map((opt) => {
                         const isSelected = field.value === opt.key;
                         return (
@@ -177,30 +194,24 @@ export function PackageStep({ initial, isSubmitting = false, onSubmit, onSaveDra
                             type="button"
                             role="radio"
                             aria-checked={isSelected}
+                            aria-label={`${opt.displayLabel} — ${formatCurrency(opt.price)} per ${CYCLE_LABEL[opt.cycle]}`}
                             onClick={() => field.onChange(isSelected ? '' : opt.key)}
                             className={cn(
-                              'flex items-center justify-between rounded-lg border-2 px-3 py-2 text-left text-sm transition',
+                              'flex items-baseline gap-1 rounded-full border px-3 py-1.5 text-sm font-medium transition',
                               isSelected
-                                ? 'border-primary bg-primary/10'
-                                : 'border-border bg-background hover:border-primary/40',
+                                ? 'border-primary bg-primary text-primary-foreground shadow-sm'
+                                : 'border-border bg-background text-foreground hover:border-primary/40 hover:bg-primary/5',
                             )}
                           >
-                            <span>
-                              <span className="font-medium">{opt.displayLabel}</span>
-                              <span className="ml-1.5 text-muted-foreground">
-                                {formatCurrency(opt.price)}/{CYCLE_LABEL[opt.cycle]}
-                              </span>
-                            </span>
-                            <div
+                            <span>{formatCurrency(opt.price)}</span>
+                            <span
                               className={cn(
-                                'grid h-4 w-4 shrink-0 place-items-center rounded-full border-2',
-                                isSelected
-                                  ? 'border-primary bg-primary text-primary-foreground'
-                                  : 'border-muted-foreground/40',
+                                'text-xs',
+                                isSelected ? 'text-primary-foreground/80' : 'text-muted-foreground',
                               )}
                             >
-                              {isSelected ? <Check className="h-2.5 w-2.5" /> : null}
-                            </div>
+                              /{CYCLE_LABEL[opt.cycle]}
+                            </span>
                           </button>
                         );
                       })}
@@ -212,12 +223,13 @@ export function PackageStep({ initial, isSubmitting = false, onSubmit, onSaveDra
           )}
         />
       )}
+      </div>
 
       {errors.planId ? (
         <p className="text-xs font-medium text-destructive">{errors.planId.message}</p>
       ) : null}
 
-      <div className="flex items-center justify-between">
+      <div className="flex shrink-0 items-center justify-between">
         <Button type="button" variant="outline" onClick={onBack} disabled={isSubmitting}>
           Back
         </Button>

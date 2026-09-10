@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 
 import { Button } from '@/components/ui/button';
-import { useGetFormTemplatesByProductsQuery } from '@/features/formBuilder/api';
+import { useGetFormTemplatesByProductsQuery, type ProductFormTemplateResult } from '@/features/formBuilder/api';
 import { buildDynamicFormSchema, DynamicField, dynamicFieldDefault } from '@/features/formBuilder/dynamicFields';
 import { mergeFieldsAcrossProducts } from '@/features/formBuilder/fieldDedup';
 import { groupFieldsIntoRows } from '@/features/formBuilder/formLayout';
@@ -16,6 +16,14 @@ export interface ProductFormResponse {
   responses: Record<string, unknown>;
 }
 
+// Stable module-level reference — `data: results = []` would otherwise
+// create a brand-new array literal on every render whenever `data` is
+// undefined (query skipped, or still loading), which broke the reset
+// effect below: `results` never reference-equalled its previous value, so
+// `useEffect(..., [results])` fired every render, called `reset()`, which
+// triggered another render, forever ("Maximum update depth exceeded").
+const EMPTY_RESULTS: ProductFormTemplateResult[] = [];
+
 interface ProductFormStepProps {
   backendProductIds: string[];
   onSubmit: (formResponses: ProductFormResponse[]) => Promise<void>;
@@ -26,7 +34,7 @@ interface ProductFormStepProps {
 }
 
 export function ProductFormStep({ backendProductIds, onSubmit, onSaveDraft, onBack }: ProductFormStepProps) {
-  const { data: results = [], isLoading } = useGetFormTemplatesByProductsQuery(backendProductIds, {
+  const { data: results = EMPTY_RESULTS, isLoading } = useGetFormTemplatesByProductsQuery(backendProductIds, {
     skip: backendProductIds.length === 0,
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -99,8 +107,8 @@ export function ProductFormStep({ backendProductIds, onSubmit, onSaveDraft, onBa
   });
 
   return (
-    <div className="space-y-5">
-      <div>
+    <div className="flex h-full min-h-0 flex-col gap-5">
+      <div className="shrink-0">
         <h2 className="text-base font-semibold">Product onboarding form</h2>
         <p className="text-sm text-muted-foreground">
           Complete on behalf of the client. Answers are stored against the customer record and version-locked to the form revision.
@@ -123,7 +131,11 @@ export function ProductFormStep({ backendProductIds, onSubmit, onSaveDraft, onBa
           Loading form template…
         </div>
       ) : (
-        <form onSubmit={handleFormSubmit} className="space-y-6">
+        <form onSubmit={handleFormSubmit} className="flex h-full min-h-0 flex-1 flex-col gap-6">
+          {/* Back/Save Draft/Submit below stays fixed — this region takes
+              whatever space is left in the wizard's viewport and scrolls
+              internally only if its own content doesn't fit. */}
+          <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-1">
           {results.filter((r) => r.error).map((r) => (
             <div key={r.productId} className="flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-destructive">
               <AlertCircle className="h-4 w-4 shrink-0" />
@@ -149,8 +161,9 @@ export function ProductFormStep({ backendProductIds, onSubmit, onSaveDraft, onBa
               ))}
             </div>
           ) : null}
+          </div>
 
-          <div className="flex items-center justify-between pt-2">
+          <div className="flex shrink-0 items-center justify-between pt-2">
             <Button type="button" variant="outline" onClick={onBack} disabled={isSubmitting}>
               Back
             </Button>
