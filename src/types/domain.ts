@@ -153,10 +153,24 @@ export interface CompanyRow {
   createdAt: string;
 }
 
+/** `CompanyRow` plus the fields only the single-company detail endpoint
+ * returns (`GET companies/:id`) — no `clientCount` (the detail page counts
+ * its own client list instead). */
+export interface CompanyDetail {
+  id: string;
+  companyId: number;
+  companyCode: string;
+  companyName: string;
+  status: CompanyStatus;
+  createdByName: string | null;
+  createdAt: string;
+}
+
 export interface DirectoryClientRow {
   id: string;
   clientCode: string;
   clientName: string;
+  companyId: number;
   companyName: string;
   userCount: number;
   createdByName: string | null;

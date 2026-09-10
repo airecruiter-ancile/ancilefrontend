@@ -20,6 +20,7 @@ const DashboardPage = lazy(() => import('@/features/dashboard/DashboardPage'));
 const ClientsListPage = lazy(() => import('@/features/clients/ClientsListPage'));
 const ClientsPage = lazy(() => import('@/features/clients/ClientsPage'));
 const ClientDetailPage = lazy(() => import('@/features/clients/ClientDetailPage'));
+const CompanyDetailPage = lazy(() => import('@/features/clients/CompanyDetailPage'));
 const SubscriptionsListPage = lazy(
   () => import('@/features/subscriptions/SubscriptionsListPage'),
 );
@@ -118,6 +119,19 @@ export const router = createBrowserRouter([
         element: (
           <RequirePermission permission="customer:view">
             <ClientDetailPage />
+          </RequirePermission>
+        ),
+      },
+      {
+        // The Companies list ("Companies" nav item) actually lives at
+        // /clients (ClientsListPage) — pre-existing naming, not this
+        // route's doing. Deliberately a separate top-level path rather
+        // than nested under /clients, which /clients/:clientId already
+        // claims for individual Client detail.
+        path: 'companies/:companyId',
+        element: (
+          <RequirePermission permission="customer:view">
+            <CompanyDetailPage />
           </RequirePermission>
         ),
       },
