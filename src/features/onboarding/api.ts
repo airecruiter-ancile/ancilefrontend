@@ -14,8 +14,7 @@ export interface CreateCustomerArgs {
 }
 
 export interface CheckCompanyNameAvailableArgs {
-  companyId?: number;
-  newCompanyName?: string;
+  newCompanyName: string;
 }
 
 export interface CompanyNameAvailability {
@@ -72,6 +71,16 @@ export interface OnboardingDraftResult {
   id: string;
   currentStep: WizardStepKey;
   payload: OnboardingDraft;
+}
+
+/** The Onboarding Requests list's draft rows — every non-deleted draft. */
+export interface OnboardingDraftListItem {
+  id: string;
+  name: string;
+  currentStep: WizardStepKey;
+  createdBy: string;
+  createdByName: string | null;
+  createdAt: string;
 }
 
 export interface SubmitPlanArgs {
@@ -173,6 +182,11 @@ const onboardingApi = baseApi.injectEndpoints({
     /** Resolves a saved draft — used by the wizard's `?draftId=` resume link. */
     getOnboardingDraft: build.query<OnboardingDraftResult, string>({
       query: (id) => `onboarding/draft/${id}`,
+    }),
+
+    /** The Onboarding Requests list's draft rows — every non-deleted draft, newest first. */
+    getOnboardingDrafts: build.query<OnboardingDraftListItem[], void>({
+      query: () => 'onboarding/draft',
     }),
 
     /** Payment-Link/Manual-Invoice carve-out's "Save Draft" — the record
@@ -320,6 +334,7 @@ export const {
   useCommitOnboardingMutation,
   useUpsertOnboardingDraftMutation,
   useGetOnboardingDraftQuery,
+  useGetOnboardingDraftsQuery,
   useSendResumeEmailForDraftMutation,
   useSubmitOnboardingPlanMutation,
   useSubmitOnboardingBillingMutation,

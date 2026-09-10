@@ -92,28 +92,30 @@ export default function RolesPage() {
   };
 
   return (
-    <>
-      <PageHeader
-        title="Roles & Permissions"
-        description="Dynamic role-based access control — module and action level. System roles are read-only; create custom roles for anything else."
-        breadcrumbs={[
-          { label: 'Dashboard', href: '/' },
-          { label: 'Roles & Permissions' },
-        ]}
-        actions={
-          <Button onClick={() => setCreateOpen(true)}>
-            <Plus className="mr-2 h-4 w-4" aria-hidden />
-            Create Role
-          </Button>
-        }
-      />
+    <div className="flex h-full flex-col">
+      <div className="shrink-0">
+        <PageHeader
+          title="Roles & Permissions"
+          description="Dynamic role-based access control — module and action level. System roles are read-only; create custom roles for anything else."
+          breadcrumbs={[
+            { label: 'Dashboard', href: '/' },
+            { label: 'Roles & Permissions' },
+          ]}
+          actions={
+            <Button onClick={() => setCreateOpen(true)}>
+              <Plus className="mr-2 h-4 w-4" aria-hidden />
+              Create Role
+            </Button>
+          }
+        />
+      </div>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-        <Card>
-          <CardHeader>
+      <div className="flex min-h-0 flex-1 flex-col gap-4 xl:flex-row">
+        <Card className="flex min-h-0 flex-1 flex-col">
+          <CardHeader className="shrink-0">
             <CardTitle>Roles</CardTitle>
           </CardHeader>
-          <CardContent className="p-0">
+          <CardContent className="min-h-0 flex-1 p-0">
             <DataTable
               header={
                 <TableRow>
@@ -129,7 +131,6 @@ export default function RolesPage() {
               isError={isError}
               errorState={<TableError entity="roles" onRetry={refetch} />}
               emptyState={<TableEmpty entity="roles" onRetry={refetch} />}
-              wrapperClassName="max-h-[520px]"
             >
               {roles.map((r) => (
                 <TableRow
@@ -223,6 +224,6 @@ export default function RolesPage() {
         onOpenChange={setCreateOpen}
         onCreated={(id) => setSelectedRoleId(id)}
       />
-    </>
+    </div>
   );
 }

@@ -26,7 +26,10 @@ import { selectSession } from '@/features/auth/authSlice';
 import { useGetRolesQuery } from '@/features/roles/api';
 import { useUpsertStaffMutation } from '@/features/staff/api';
 import { toastPushed } from '@/features/ui/toastSlice';
+import { isFieldValidationError, parseApiError } from '@/lib/api/apiError';
 import type { StaffDepartment, StaffStatus, StaffUser } from '@/types/domain';
+
+const STAFF_EMAIL_DOMAIN = 'ancile.services';
 
 const DEPARTMENTS: StaffDepartment[] = [
   'Sales',
@@ -39,12 +42,16 @@ const DEPARTMENTS: StaffDepartment[] = [
 
 const STATUSES: StaffStatus[] = ['active', 'suspended', 'pending'];
 
-// No domain restriction on email (staff-admin.spec.md AC3_REV1) — any
-// structurally valid address is accepted. Legitimacy is gated by Azure AD
-// pre-provisioning + first SSO login, not an email string's domain.
+// Domain restriction reinstated (staff-admin.spec.md AC3_REV2) — staff
+// accounts must use an @ancile.services work email.
 export const schema = z.object({
   fullName: z.string().min(2, 'Full name is required'),
-  email: z.string().email('Enter a valid email address'),
+  email: z
+    .string()
+    .email('Enter a valid email address')
+    .refine((value) => value.toLowerCase().endsWith(`@${STAFF_EMAIL_DOMAIN}`), {
+      message: `Work email must be an @${STAFF_EMAIL_DOMAIN} address`,
+    }),
   department: z.enum(['Sales', 'Finance', 'Operations', 'Product', 'IT', 'HR']),
   roles: z.array(z.string()).min(1, 'Assign at least one role'),
   status: z.enum(['active', 'suspended', 'pending']),
@@ -70,6 +77,7 @@ export function StaffFormDialog({
   const isEdit = Boolean(staff);
   const form = useForm<Values>({
     resolver: zodResolver(schema),
+    mode: 'onBlur',
     defaultValues: {
       fullName: '',
       email: '',
@@ -86,6 +94,7 @@ export function StaffFormDialog({
     reset,
     watch,
     setValue,
+    setError,
     formState: { errors },
   } = form;
   const selectedRoles = watch('roles');
@@ -134,11 +143,22 @@ export function StaffFormDialog({
         }),
       );
       onOpenChange(false);
-    } catch {
+    } catch (err) {
+      const apiError = parseApiError(err, 'Could not save staff member.');
+      if (isFieldValidationError(apiError)) {
+        for (const fieldError of apiError.fields ?? []) {
+          if (fieldError.field in schema.shape) {
+            setError(fieldError.field as keyof Values, {
+              type: 'server',
+              message: fieldError.message,
+            });
+          }
+        }
+      }
       dispatch(
         toastPushed({
           variant: 'destructive',
-          message: 'Could not save staff member.',
+          message: apiError.message,
         }),
       );
     }
@@ -173,7 +193,8 @@ export function StaffFormDialog({
               <Input
                 id="staff-email"
                 type="email"
-                placeholder="name@ancile.com"
+                placeholder={`name@${STAFF_EMAIL_DOMAIN}`}
+                aria-invalid={!!errors.email}
                 {...register('email')}
               />
               {errors.email ? (
