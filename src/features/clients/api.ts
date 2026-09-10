@@ -417,6 +417,10 @@ const clientsApi = baseApi.injectEndpoints({
         { type: 'Client', id: clientId },
         { type: 'Subscription', id: 'LIST' },
         { type: 'Activity', id: 'LIST' },
+        // So resend/deactivate/reactivate on this client's own Users tab
+        // (all invalidate this tag) refetch this query too, not just the
+        // separate global Client Users page's own list.
+        { type: 'ClientUser', id: 'LIST' },
       ],
     }),
 

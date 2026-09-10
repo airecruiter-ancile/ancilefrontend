@@ -26,7 +26,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { parseApiError } from '@/lib/api/apiError';
 import { selectSession } from '@/features/auth/authSlice';
 import { useAddClientUserMutation, useGetClientsQuery } from '@/features/clients/api';
-import { useGetClientUsersQuery } from '@/features/clientUsers/api';
+import { useDeactivateClientUserMutation, useGetClientUsersQuery } from '@/features/clientUsers/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 
 type Mode = 'new' | 'existing';
@@ -88,6 +88,7 @@ export function AddClientUserDialog({
   const { data: allClients = [] } = useGetClientsQuery();
   const { data: existingUsers = [] } = useGetClientUsersQuery();
   const [addClientUser, { isLoading }] = useAddClientUserMutation();
+  const [deactivateUser] = useDeactivateClientUserMutation();
 
   const sortedExistingUsers = useMemo(
     () => [...existingUsers].sort((a, b) => a.fullName.localeCompare(b.fullName)),
@@ -155,11 +156,34 @@ export function AddClientUserDialog({
 
   const mode = watch('mode');
 
+  // The pre-checked baseline at dialog-open time — everyone already mapped
+  // to defaultClientId. Diffed against the live `personIds` field on submit
+  // so unchecking one of these means "remove that mapping," the flip side
+  // of checking someone new (see onSubmit below).
+  const [initialPersonIds, setInitialPersonIds] = useState<string[]>([]);
+
+  // Opened from a specific client (not the global Add User flow) whose
+  // Users tab already lists someone — pre-check that same person in the
+  // "Existing user" tab, since they're the obvious default: staff opening
+  // "Add User" from here most often means "map this person to one more
+  // client too," not "start from a blank slate." Matched by clientName (not
+  // the assignment's own clientId — a different uuid space entirely, see
+  // this file's other company-scoping comments), which the backend only
+  // guarantees unique per company — safe here since a defaultClientId
+  // always pins one specific company anyway.
   useEffect(() => {
     if (!open) return;
     setSelectedCompanyId('');
-    reset(emptyValues(defaultClientId));
-  }, [open, defaultClientId, reset]);
+    const defaultClient = allClients.find((c) => c.id === defaultClientId);
+    const defaultClientName = defaultClient?.clientName ?? defaultClient?.name;
+    const defaultPersonIds = defaultClientName
+      ? sortedExistingUsers
+          .filter((u) => u.assignments.some((a) => a.clientName === defaultClientName))
+          .map((u) => u.id)
+      : [];
+    setInitialPersonIds(defaultPersonIds);
+    reset({ ...emptyValues(defaultClientId), personIds: defaultPersonIds });
+  }, [open, defaultClientId, reset, allClients, sortedExistingUsers]);
 
   const nameFor = (clientId: string) => {
     const c = allClients.find((c2) => c2.id === clientId);
@@ -174,7 +198,7 @@ export function AddClientUserDialog({
   // find-or-create-by-email makes a repeat call for the same email always
   // safe, whether that email is brand new or one of several picked here.
   const onSubmit = async (values: Values) => {
-    const jobs =
+    const allJobs =
       values.mode === 'new'
         ? values.clientIds.map((clientId) => ({
             clientId,
@@ -196,22 +220,75 @@ export function AddClientUserDialog({
             }),
           );
 
-    const results = await Promise.allSettled(
-      jobs.map((job) =>
-        addClientUser({
-          clientId: job.clientId,
-          fullName: job.fullName,
-          email: job.email,
-          actor: session?.displayName ?? 'BM Admin',
-        })
-          .unwrap()
-          .then(() => job),
-      ),
+    // A pre-checked existing person is very often already mapped to the
+    // default-checked client (that's the whole point of pre-checking them)
+    // — submitting that exact combo would just 409 as a duplicate every
+    // time. Skip those before ever calling the API, rather than attempt and
+    // fail; a combo that's already true needs no action, and a genuinely
+    // new one (an additional client checked for that same person) still
+    // goes through normally.
+    const jobs = allJobs.filter((job) => {
+      if (job.personId === undefined) return true;
+      const person = sortedExistingUsers.find((u) => u.id === job.personId);
+      const clientName = nameFor(job.clientId);
+      return !person?.assignments.some((a) => a.clientName === clientName);
+    });
+    const alreadyMapped = allJobs.filter((job) => !jobs.includes(job));
+
+    // The flip side of checking someone new: unchecking someone who was
+    // pre-checked (already mapped to defaultClientId) means "remove that
+    // mapping." Only meaningful for defaultClientId — the one client whose
+    // mapping the pre-check baseline actually reflects — matched via
+    // clientName for the same uuid-space reason as the rest of this file.
+    const uncheckedPersonIds = initialPersonIds.filter(
+      (id) => !(values.personIds ?? []).includes(id),
     );
+    const removeJobs = uncheckedPersonIds
+      .map((personId) => {
+        const person = sortedExistingUsers.find((u) => u.id === personId);
+        const assignment = person?.assignments.find(
+          (a) => a.clientName === nameFor(defaultClientId),
+        );
+        return assignment && person
+          ? { assignmentId: assignment.assignmentId, personLabel: person.fullName }
+          : null;
+      })
+      .filter((j): j is { assignmentId: string; personLabel: string } => j !== null);
+
+    if (jobs.length === 0 && removeJobs.length === 0) {
+      dispatch(
+        toastPushed({
+          variant: 'destructive',
+          message:
+            alreadyMapped.length > 0
+              ? 'Everyone selected is already mapped to every client checked — nothing to add.'
+              : 'No changes to make.',
+        }),
+      );
+      return;
+    }
+
+    const [addResults, removeResults] = await Promise.all([
+      Promise.allSettled(
+        jobs.map((job) =>
+          addClientUser({
+            clientId: job.clientId,
+            fullName: job.fullName,
+            email: job.email,
+            actor: session?.displayName ?? 'BM Admin',
+          })
+            .unwrap()
+            .then(() => job),
+        ),
+      ),
+      Promise.allSettled(
+        removeJobs.map((job) => deactivateUser({ id: job.assignmentId }).unwrap().then(() => job)),
+      ),
+    ]);
 
     const succeeded: typeof jobs = [];
     const failed: { job: (typeof jobs)[number]; message: string }[] = [];
-    results.forEach((r, i) => {
+    addResults.forEach((r, i) => {
       if (r.status === 'fulfilled') {
         succeeded.push(jobs[i]);
       } else {
@@ -220,45 +297,71 @@ export function AddClientUserDialog({
       }
     });
 
-    const describe = (job: (typeof jobs)[number]) => `${job.personLabel} → ${nameFor(job.clientId)}`;
+    const removed: typeof removeJobs = [];
+    const removeFailed: { job: (typeof removeJobs)[number]; message: string }[] = [];
+    removeResults.forEach((r, i) => {
+      if (r.status === 'fulfilled') {
+        removed.push(removeJobs[i]);
+      } else {
+        const { message } = parseApiError(r.reason, 'Could not remove this user.');
+        removeFailed.push({ job: removeJobs[i], message });
+      }
+    });
 
-    if (failed.length === 0) {
+    const describe = (job: (typeof jobs)[number]) => `${job.personLabel} → ${nameFor(job.clientId)}`;
+    const skippedNote =
+      alreadyMapped.length > 0
+        ? ` (${alreadyMapped.length} already mapped, skipped: ${alreadyMapped.map(describe).join(', ')})`
+        : '';
+
+    const successParts: string[] = [];
+    if (succeeded.length > 0) {
+      successParts.push(
+        succeeded.length > 1
+          ? `${succeeded.length} invitation(s) sent.`
+          : `${succeeded[0].personLabel} invited — invitation email sent.`,
+      );
+    }
+    if (removed.length > 0) {
+      successParts.push(`Removed: ${removed.map((j) => j.personLabel).join(', ')}.`);
+    }
+
+    if (failed.length === 0 && removeFailed.length === 0) {
       dispatch(
         toastPushed({
           variant: 'success',
-          message:
-            jobs.length > 1
-              ? `${jobs.length} invitation(s) sent.`
-              : `${jobs[0]?.personLabel} invited — invitation email sent.`,
+          message: successParts.join(' ') + skippedNote,
         }),
       );
       onOpenChange(false);
       return;
     }
 
-    if (succeeded.length > 0) {
-      dispatch(
-        toastPushed({
-          variant: 'success',
-          message: `Invited: ${succeeded.map(describe).join(', ')}.`,
-        }),
-      );
+    if (successParts.length > 0) {
+      dispatch(toastPushed({ variant: 'success', message: successParts.join(' ') + skippedNote }));
     }
     dispatch(
       toastPushed({
         variant: 'destructive',
-        message: failed.map(({ job, message }) => `${describe(job)}: ${message}`).join(' '),
+        message: [
+          ...failed.map(({ job, message }) => `${describe(job)}: ${message}`),
+          ...removeFailed.map(({ job, message }) => `${job.personLabel}: ${message}`),
+        ].join(' '),
       }),
     );
     // Keep the dialog open with only what failed still selected, so retrying
-    // doesn't re-hit the combinations that already succeeded.
+    // doesn't re-hit combinations that already succeeded on the add side or
+    // re-attempt a removal that already went through. New baseline for
+    // future uncheck-driven removal: whoever is still checked here.
+    const nextPersonIds =
+      values.mode === 'existing'
+        ? [...new Set(failed.map((f) => f.job.personId).filter((id): id is string => !!id))]
+        : values.personIds;
+    setInitialPersonIds(nextPersonIds ?? []);
     reset({
       ...values,
       clientIds: [...new Set(failed.map((f) => f.job.clientId))],
-      personIds:
-        values.mode === 'existing'
-          ? [...new Set(failed.map((f) => f.job.personId).filter((id): id is string => !!id))]
-          : values.personIds,
+      personIds: nextPersonIds,
     });
   };
 
