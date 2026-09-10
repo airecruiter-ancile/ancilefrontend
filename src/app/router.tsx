@@ -5,6 +5,7 @@ import { AppShell } from '@/app/layout/AppShell';
 import { LoginFallback } from '@/features/auth/LoginFallback';
 import { RequireAuth } from '@/features/auth/RequireAuth';
 import { RequirePermission } from '@/features/auth/RequirePermission';
+import { RequireClientAuth } from '@/features/clientAuth/RequireClientAuth';
 
 /**
  * Route tree. Every top-level route is React.lazy per constitution.md.
@@ -50,6 +51,9 @@ const LoginPage = lazy(() => import('@/features/auth/LoginPage'));
 const ExternalRegistrationPage = lazy(
   () => import('@/features/externalRegistration/ExternalRegistrationPage'),
 );
+const ClientDashboardPage = lazy(
+  () => import('@/features/clientAuth/ClientDashboardPage'),
+);
 export const router = createBrowserRouter([
   {
     path: '/login',
@@ -67,6 +71,19 @@ export const router = createBrowserRouter([
     element: (
       <Suspense fallback={<LoginFallback />}>
         <ExternalRegistrationPage />
+      </Suspense>
+    ),
+  },
+  {
+    // ClientUser-facing dashboard (2026-09-10) — its own tiny surface, not
+    // nested under the staff AppShell/RequireAuth (no staff sidebar/nav).
+    // See features/clientAuth/RequireClientAuth.tsx.
+    path: '/client/dashboard',
+    element: (
+      <Suspense fallback={<LoginFallback />}>
+        <RequireClientAuth>
+          <ClientDashboardPage />
+        </RequireClientAuth>
       </Suspense>
     ),
   },

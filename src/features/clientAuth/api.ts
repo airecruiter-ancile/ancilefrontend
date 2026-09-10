@@ -1,0 +1,54 @@
+// ClientUser (not staff) login + minimal dashboard (2026-09-10). Plain fetch
+// helpers, not RTK Query's baseApi — same reasoning as features/auth/api.ts's
+// devLogin/getSession: this session is independent of the staff-authenticated
+// API client, and there's no shared cache/invalidation need for a 1-page flow.
+
+const BASE = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
+
+export interface ClientSession {
+  id: string;
+  email: string;
+  name: string;
+}
+
+async function readErrorMessage(res: Response, fallback: string): Promise<string> {
+  const body = (await res.json().catch(() => null)) as { message?: string } | null;
+  return body?.message ?? fallback;
+}
+
+export async function clientLogin(email: string, password: string): Promise<string> {
+  const res = await fetch(`${BASE}/auth/client-login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  if (!res.ok) {
+    throw new Error(await readErrorMessage(res, 'Invalid email or password.'));
+  }
+  const body = (await res.json()) as { data: { accessToken: string } };
+  return body.data.accessToken;
+}
+
+export async function getClientSession(accessToken: string): Promise<ClientSession | null> {
+  const res = await fetch(`${BASE}/auth/client-me`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (res.status === 401) return null;
+  if (!res.ok) throw new Error('Session check failed');
+  const body = (await res.json()) as { data: ClientSession };
+  return body.data;
+}
+
+export async function changeClientPassword(accessToken: string, newPassword: string): Promise<void> {
+  const res = await fetch(`${BASE}/auth/client-me/password`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({ newPassword }),
+  });
+  if (!res.ok) {
+    throw new Error(await readErrorMessage(res, 'Could not update your password.'));
+  }
+}

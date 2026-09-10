@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { Button } from '@/components/ui/button';
@@ -9,6 +9,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { devLogin, getAuthorizationUrl, getSession } from '@/features/auth/api';
 import { storeToken } from '@/features/auth/RequireAuth';
 import { accessTokenSet, selectIsAuthenticated, sessionEstablished } from '@/features/auth/authSlice';
+import { clientLogin } from '@/features/clientAuth/api';
+import { storeClientToken } from '@/features/clientAuth/clientTokenStorage';
 
 const AUTH_PENDING_KEY = 'ancile_auth_pending';
 
@@ -264,31 +266,44 @@ function DevLoginForm() {
 }
 
 /**
- * Client (ClientUser)-facing username/password sign-in — UI shell only.
- * There is no backend to back this yet: `ClientUser` has no credential
- * field, no hashing/verification service, and no login endpoint exist for
- * this user type (staff auth is Azure AD-only, per BRD-005/"no local
- * password fallback"). The submit button stays disabled with an explicit
- * "not available yet" note rather than posting somewhere fake, so this
- * doesn't look like a working feature until that backend actually exists.
+ * Client (ClientUser)-facing email/password sign-in (2026-09-10) — a real
+ * flow now: `client-auth` module (backend), landing on `/client/dashboard`.
+ * Fully independent of the staff Azure AD flow above (own token, own
+ * storage key, own session check) — see `RequireClientAuth`'s doc comment.
  */
 function ClientLoginForm() {
-  const [username, setUsername] = useState('');
+  const navigate = useNavigate();
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+    try {
+      const accessToken = await clientLogin(email, password);
+      storeClientToken(accessToken);
+      navigate('/client/dashboard');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Sign-in failed');
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
-    <form
-      className="space-y-4"
-      onSubmit={(e) => e.preventDefault()}
-    >
+    <form className="space-y-4" onSubmit={handleSubmit}>
       <div className="space-y-1.5">
-        <Label htmlFor="client-login-username">Username</Label>
+        <Label htmlFor="client-login-email">Username</Label>
         <Input
-          id="client-login-username"
-          type="text"
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
+          id="client-login-email"
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
           autoComplete="username"
+          required
         />
       </div>
       <div className="space-y-1.5">
@@ -299,16 +314,19 @@ function ClientLoginForm() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           autoComplete="current-password"
+          required
         />
       </div>
 
-      <Button type="submit" className="w-full" disabled>
-        Sign in
-      </Button>
+      {error && (
+        <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          {error}
+        </div>
+      )}
 
-      <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
-        Client sign-in isn't available yet — check back soon.
-      </div>
+      <Button type="submit" className="w-full" disabled={loading}>
+        {loading ? 'Signing in…' : 'Sign in'}
+      </Button>
     </form>
   );
 }
