@@ -60,6 +60,7 @@ export interface BackendPackage {
   products: BackendPackageProduct[];
   pricing: { priceType: PriceType; priceValue: number }[];
   chargeCycle: 'WEEKLY' | 'MONTHLY' | 'YEARLY';
+  setupFee: number | null;
   status: 'ACTIVE' | 'INACTIVE' | 'ARCHIVED';
   activeSubscriptions: number;
   metricName: string | null;
@@ -166,6 +167,7 @@ export function toFrontendPackage(p: BackendPackage): Package {
     products,
     pricing,
     chargeCycle: p.chargeCycle,
+    setupFee: p.setupFee,
     status: p.status === 'ACTIVE' ? 'active' : p.status === 'ARCHIVED' ? 'archived' : 'inactive',
     activeSubscriptions: p.activeSubscriptions ?? 0,
     metricName: p.metricName,
@@ -253,6 +255,7 @@ export interface CreatePackageArgs {
   limitRange?: 'WEEKLY' | 'MONTHLY' | 'YEARLY';
   overagePolicy?: string;
   status?: 'ACTIVE' | 'INACTIVE';
+  setupFee?: number;
 }
 
 export interface UpdatePackageArgs {
@@ -268,6 +271,7 @@ export interface UpdatePackageArgs {
   overagePolicy?: string;
   products?: PackageProductArg[];
   status?: 'ACTIVE' | 'INACTIVE' | 'ARCHIVED';
+  setupFee?: number;
 }
 
 export interface DeletePackageArgs {
@@ -390,6 +394,7 @@ const productsApi = baseApi.injectEndpoints({
           ...(body.limitRange !== undefined && { limitRange: body.limitRange }),
           ...(body.overagePolicy && { overagePolicy: body.overagePolicy }),
           ...(body.status !== undefined && { status: body.status }),
+          ...(body.setupFee !== undefined && { setupFee: body.setupFee }),
         },
       }),
       transformResponse: (raw: BackendPackage) => toFrontendPackage(raw),
@@ -412,6 +417,7 @@ const productsApi = baseApi.injectEndpoints({
           ...(body.overagePolicy !== undefined && { overagePolicy: body.overagePolicy }),
           ...(body.products !== undefined && { products: body.products }),
           ...(body.status !== undefined && { status: body.status }),
+          ...(body.setupFee !== undefined && { setupFee: body.setupFee }),
         },
       }),
       transformResponse: (raw: BackendPackage) => toFrontendPackage(raw),

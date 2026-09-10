@@ -50,6 +50,8 @@ Two gaps found while implementing this decision: (1) there is no way to actually
 
 **Implementation update (2026-09-10):** Staff creation now enforces an `@ancile.services` work-email domain (backend `CreateStaffDto` + frontend `StaffFormDialog` zod schema). This reverses an earlier, since-superseded decision (`staff-admin.spec.md` AC3_REV1, 2026-09-03) that removed a domain check entirely — that removal was of an *unconfirmed* `@ancile.com` guess specifically, not a rejection of domain restriction as a concept. See `staff-admin.spec.md` AC3_REV2.
 
+**Implementation update (2026-09-10, later same day):** The strict domain-only rule above immediately blocked a real, legitimate case (`ancile.one@outlook.com`, an approved external/personal account) — the exact email AC3_REV1's original story was about. Rather than reopening the domain entirely, added an operator-controlled allowlist (`STAFF_EMAIL_ALLOWLIST` env var, `ancilebackend/.env.example`) of specific approved exceptions on top of the `@ancile.services` default. The check moved from a DTO decorator to `BmUserService.createStaff()`, since the allowlist is runtime config. See `staff-admin.spec.md` AC3_REV3.
+
 ### BRD-005: Microsoft SSO for internal auth
 **Raised by:** Security · **Sponsor:** CISO · **Priority:** High
 **Business need:** Ancile staff already live in Microsoft Entra ID. Local passwords would create a second identity surface and duplicate MFA policy.
@@ -90,6 +92,8 @@ Package response shape must include `activeSubscriptions: number` so the UI can 
 **Correction (2026-09-08):** the line above ("Plans are real HTTP today... Packages are still mocked") was stale and backwards by this date. `POST/PATCH /products/{id}/plans` was **never built** on the backend — those frontend calls 404'd in practice. The `/packages` endpoints are the real, fully-implemented, Stripe-synced catalogue (see `ancilebackend/.ai-context/specs/packages-api.spec.md`'s 2026-09-07 addendum) — the `Plan` Prisma model *is* the Package (mapped to `ancile_package`), not a separate per-product entity. The dead `getPlans`/`createPlan`/`updatePlan` frontend calls (and the unused `Plan` domain type) were removed; the one real consumer, `AddSubscriptionDialog.tsx`'s Plan picker, was rewired onto `useGetPackagesQuery` — a "plan" there is now a Package that bundles the selected product, priced for the selected billing cycle.
 
 **Backend cross-references:** Full API spec → `ancilebackend/.ai-context/specs/packages-api.spec.md`. Backend implementation notes → `ancilebackend/.ai-context/BRD.md` (BRD-008). Frontend-derived OpenAPI contract → `.ai-context/specs/packages-api.swagger.yaml` (this repo).
+
+**Implementation update (2026-09-10):** the Create/Edit Package dialog gained an optional "Setup Fee (USD)" field — a one-time fee charged alongside the recurring price on a client's first billing cycle only, applied automatically by the onboarding wizard's Card tab whenever that package is selected. Never repeated on renewal. See `ancilebackend/.ai-context/specs/recurring-subscription-billing.spec.md`'s "one-time setup fee" revision for the billing-side design.
 
 ### BRD-007: Usage tracking against plan entitlements
 **Raised by:** Ops · **Sponsor:** Head of Ops · **Priority:** Medium

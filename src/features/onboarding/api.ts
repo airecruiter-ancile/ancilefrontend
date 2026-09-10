@@ -101,8 +101,10 @@ export interface PaymentIntentResult {
   clientSecret: string;
   amount: number;
   currency: string;
-  /** amount already includes a 3% card processing surcharge — baseCents/surchargeCents split it out for display. */
+  /** amount already includes the setup fee (if any) plus a 3% card processing surcharge — baseCents/setupFeeCents/surchargeCents split it out for display. */
   baseCents: number;
+  /** One-time fee from the selected package, charged on this cycle only — 0 when the package has no fee configured. */
+  setupFeeCents: number;
   surchargeCents: number;
 }
 

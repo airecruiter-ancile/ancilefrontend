@@ -42,16 +42,16 @@ const DEPARTMENTS: StaffDepartment[] = [
 
 const STATUSES: StaffStatus[] = ['active', 'suspended', 'pending'];
 
-// Domain restriction reinstated (staff-admin.spec.md AC3_REV2) — staff
-// accounts must use an @ancile.services work email.
+// Domain restriction (staff-admin.spec.md AC3_REV2) is enforced server-side
+// only, not duplicated here — the backend also accepts a runtime-configured
+// allowlist of approved exceptions outside @ancile.services (AC3_REV3, e.g.
+// an external consultant or a personal account for local dev SSO testing),
+// which this form has no way to know about. A rejected domain still surfaces
+// cleanly: the submit handler's isFieldValidationError/setError('email', …)
+// path (below) maps the backend's 400 straight onto this field.
 export const schema = z.object({
   fullName: z.string().min(2, 'Full name is required'),
-  email: z
-    .string()
-    .email('Enter a valid email address')
-    .refine((value) => value.toLowerCase().endsWith(`@${STAFF_EMAIL_DOMAIN}`), {
-      message: `Work email must be an @${STAFF_EMAIL_DOMAIN} address`,
-    }),
+  email: z.string().email('Enter a valid email address'),
   department: z.enum(['Sales', 'Finance', 'Operations', 'Product', 'IT', 'HR']),
   roles: z.array(z.string()).min(1, 'Assign at least one role'),
   status: z.enum(['active', 'suspended', 'pending']),

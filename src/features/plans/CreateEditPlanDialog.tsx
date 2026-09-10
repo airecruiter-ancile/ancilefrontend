@@ -71,6 +71,7 @@ const baseSchema = z.object({
   weeklyPrice:  optionalNum,
   monthlyPrice: optionalNum,
   yearlyPrice:  optionalNum,
+  setupFee: optionalNum,
   products: z.array(productRowSchema).min(1, 'At least one product is required'),
   metricName: z.string().optional(),
   limitRange: z.enum(['WEEKLY', 'MONTHLY', 'YEARLY']).optional(),
@@ -248,6 +249,7 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
         weeklyPrice:  weeklyEntry?.priceValue,
         monthlyPrice: monthlyEntry?.priceValue,
         yearlyPrice:  yearlyEntry?.priceValue,
+        setupFee: pkg.setupFee ?? undefined,
         products: pkg.products.length > 0
           ? pkg.products.map((pp) => ({ productId: pp.productId, featureIds: pp.featureIds }))
           : [{ productId: '', featureIds: [] }],
@@ -267,6 +269,7 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
       weeklyPrice:  undefined,
       monthlyPrice: undefined,
       yearlyPrice:  undefined,
+      setupFee: undefined,
       products: [{ productId: '', featureIds: [] }],
       metricName: '',
       limitRange: undefined,
@@ -365,6 +368,7 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
           ...(values.limitMax !== undefined ? { limitMax: values.limitMax } : {}),
           ...(values.overagePolicy ? { overagePolicy: values.overagePolicy } : {}),
           status: values.status as 'ACTIVE' | 'INACTIVE',
+          ...(values.setupFee !== undefined ? { setupFee: values.setupFee } : {}),
         }).unwrap();
         dispatch(toastPushed({ variant: 'success', message: 'Package created successfully.' }));
       } else if (pkg) {
@@ -381,6 +385,7 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
           ...(values.limitMax !== undefined ? { limitMax: values.limitMax } : {}),
           ...(values.overagePolicy ? { overagePolicy: values.overagePolicy } : {}),
           status: values.status,
+          ...(values.setupFee !== undefined ? { setupFee: values.setupFee } : {}),
         }).unwrap();
         dispatch(toastPushed({ variant: 'success', message: 'Package updated successfully.' }));
       }
@@ -603,6 +608,26 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
                   </Field>
                 )}
               </div>
+              <div className="mt-3 grid grid-cols-3 gap-4">
+                <Field
+                  label="Setup Fee (USD, optional)"
+                  htmlFor="pkg-setup-fee"
+                  error={errors.setupFee?.message}
+                >
+                  <Input
+                    id="pkg-setup-fee"
+                    type="number"
+                    min={0}
+                    step={0.01}
+                    placeholder="e.g. 500"
+                    {...register('setupFee')}
+                  />
+                </Field>
+              </div>
+              <p className="mt-1.5 text-xs text-muted-foreground">
+                Charged once alongside the recurring price on a client&apos;s first billing cycle
+                only — never repeated on renewal. Leave blank for no fee.
+              </p>
             </section>
 
             {/* ---- Usage Limits (collapsible) ----------------------------- */}

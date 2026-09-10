@@ -15,6 +15,7 @@ In QA
 | Gate 1 (Spec Review) | User | 2026-09-03 | Approved | "Approved as drafted." |
 | Gate 1 (AC3_REV1 — remove hardcoded email-domain restriction) | User | 2026-09-03 | Approved | "Remove the domain restriction entirely." |
 | Gate 1 (AC3_REV2 — restrict to @ancile.services) | User | 2026-09-10 | Approved | Confirmed the real staff domain is `ancile.services`; restriction reinstated against that confirmed value (AC3_REV1's rejection was of the unconfirmed `ancile.com` guess, not of domain restriction in principle). |
+| Gate 1 (AC3_REV3 — configurable allowlist alongside the domain) | User | 2026-09-10 | Approved | Real case surfaced: `ancile.one@outlook.com` (an approved external/personal account, also cited in AC3_REV1's original history) needs to sign in but can't be pre-provisioned under the strict `@ancile.services`-only rule. Chose "allow a specific allowlist of extra emails/domains" over reverting AC3_REV2 outright or a one-off code exception. |
 | Gate 2 (Code Review) | _pending_ | — | — | — |
 
 ## Intent
@@ -39,9 +40,9 @@ Give the `/staff` admin page a real backend behind it. Today `ancilefrontend/src
 |---|---|---|
 | 409 | `email` already exists | `{ code: 'CONFLICT', message: 'A user with this email already exists.' }` |
 | 400 | `email` is not a structurally valid email address | standard validation error shape |
-| 400 | `email` is not an `@ancile.services` address | standard validation error shape (see AC3_REV2) |
+| 400 | `email` is not `@ancile.services` and not on the allowlist | standard validation error shape (see AC3_REV3) |
 
-**AC3_REV2 note:** the domain-suffix check is back, scoped to the confirmed real domain `ancile.services` (`CreateStaffDto`'s `@Matches`, mirrored in `StaffFormDialog`'s zod schema for immediate client-side feedback). `email` is validated for shape (`@IsEmail()`) and domain.
+**AC3_REV2 note:** the domain-suffix check is back, scoped to the confirmed real domain `ancile.services`. **AC3_REV3 note:** the check moved from `CreateStaffDto`'s `@Matches` decorator into `BmUserService.createStaff()` (`@shared/staff-email`'s `isAllowedStaffEmail`), since it now also consults a runtime-configured allowlist (`STAFF_EMAIL_ALLOWLIST` env var) — something a static decorator can't see. `StaffFormDialog`'s matching client-side `.refine()` was removed for the same reason (the frontend has no way to know the allowlist); the domain/allowlist rule is now enforced server-side only, surfaced to the form via the existing `isFieldValidationError`/`setError('email', …)` 400-handling path. `email` is still validated for shape (`@IsEmail()`) at the DTO layer.
 
 ### staff-admin.API02 — `GET /api/v1/users`
 Query params: `status?`, `department?`, `search?`, plus existing `PaginationQueryDto` fields. Response: paginated list, same shape as API01's success object.
@@ -58,7 +59,7 @@ Body: `{ "status": "ACTIVE" | "INACTIVE" }`. Same response shape, `status`/`azur
 ## Acceptance Criteria
 1. **staff-admin.AC1** — Given valid `email`/`displayName`/`department`, when `POST /users` is called, then a new staff record is created (201) and appears in `GET /users`.
 2. **staff-admin.AC2** — Given an email already in use, when `POST /users` is called, then it returns 409, no duplicate row is created.
-3. ~~**staff-admin.AC3** — Given an email outside the configured staff domain, when `POST /users` is called, then it returns 400.~~ **Superseded by AC3_REV1, then restored by AC3_REV2.**
+3. ~~**staff-admin.AC3** — Given an email outside the configured staff domain, when `POST /users` is called, then it returns 400.~~ **Superseded by AC3_REV1, then restored by AC3_REV2, then extended by AC3_REV3.**
 4. **staff-admin.AC4** — Given an existing staff record, when `PATCH /users/:id` changes `displayName`/`department`, then the change persists and is reflected on the next `GET`.
 5. **staff-admin.AC5** — Given an active staff record, when `PATCH /users/:id/status` sets `INACTIVE` then `ACTIVE` again, then `status` toggles accordingly on each read (suspend/reactivate).
 6. **staff-admin.AC6** — Given a staff record, when its `azureAdStatus` is read, then it is *derived*, never accepted as request input: `oidcUserId != null` → `verified`; `oidcUserId == null && status == ACTIVE` → `pending`; `oidcUserId == null && status == INACTIVE` → `not_linked`.
@@ -73,14 +74,21 @@ Client feedback (screenshot: `ancile.one@outlook.com` rejected with "Must be an 
 ### Revision — restrict to @ancile.services (2026-09-10)
 The real staff email domain has now been confirmed as `ancile.services`. AC3_REV1's removal was of the *unconfirmed* `ancile.com` guess specifically, not a rejection of domain restriction as a concept — with the real domain now known, the check is reinstated against it.
 
-10. **staff-admin.AC3_REV2** — Given an email that is not a structurally valid address, when `POST /users` is called, then it returns 400 (unchanged from AC1). Given a structurally valid email whose domain is not `ancile.services`, when `POST /users` is called, then it returns 400. Given a structurally valid `@ancile.services` email, when `POST /users` is called, then it is accepted (subject to AC2's uniqueness check). Enforced at both the backend DTO (`CreateStaffDto`) and the frontend form (`StaffFormDialog`'s zod schema), case-insensitively.
+10. ~~**staff-admin.AC3_REV2** — Given an email that is not a structurally valid address, when `POST /users` is called, then it returns 400 (unchanged from AC1). Given a structurally valid email whose domain is not `ancile.services`, when `POST /users` is called, then it returns 400. Given a structurally valid `@ancile.services` email, when `POST /users` is called, then it is accepted (subject to AC2's uniqueness check). Enforced at both the backend DTO (`CreateStaffDto`) and the frontend form (`StaffFormDialog`'s zod schema), case-insensitively.~~ **Extended by AC3_REV3.**
+
+### Revision — configurable allowlist alongside the domain (2026-09-10)
+A real, legitimate case hit the AC3_REV2 wall: `ancile.one@outlook.com` — the exact same account AC3_REV1's original revision (above) already once had to unblock — needed to be added as staff (to sign in via the local dev-SSO bypass, matching how other personal-account staff already do) but couldn't be, since `outlook.com` isn't `ancile.services`. Reverting AC3_REV2 outright would reopen it to *any* domain again, which the user didn't want; the chosen fix keeps `@ancile.services` as the default and adds an operator-controlled allowlist of specific approved exceptions on top, rather than either extreme.
+
+11. **staff-admin.AC3_REV3** — Given a structurally valid email whose domain is `ancile.services`, when `POST /users` is called, then it is accepted (unchanged from AC3_REV2). Given a structurally valid email that instead exactly matches an entry in the `STAFF_EMAIL_ALLOWLIST` env var, or whose domain matches a `@`-prefixed entry in that list, when `POST /users` is called, then it is also accepted. Given a structurally valid email matching neither, when `POST /users` is called, then it returns 400 with the same `{ message, fields: [{ field: 'email', message }] }` shape AC3_REV2 used. `STAFF_EMAIL_ALLOWLIST` is comma-separated, case-insensitive, optional (empty = no exceptions) — see `ancilebackend/.env.example`. Enforced only in `BmUserService.createStaff()` now, not `CreateStaffDto` — see the AC3_REV3 note under API01's Exceptions table for why the check moved off the DTO.
 
 ## Unit Test Cases (spec-derived)
 | Test ID | Maps to AC | Scenario | Expected |
 |---|---|---|---|
 | staff-admin.UT01 | AC1 | `BmUserRepository.create` with valid input | Builds correct Prisma `create` payload, returns the row |
 | staff-admin.UT02 | AC2 | `BmUserService.createStaff` when repo throws Prisma `P2002` on email | Maps to `ConflictException` |
-| staff-admin.UT03 | AC3_REV2 | `CreateStaffDto` validation with a structurally invalid string, a valid email on a non-`ancile.services` domain (e.g. `@outlook.com`), and a valid `@ancile.services` email (mixed case) | First two fail validation; the `@ancile.services` address passes |
+| staff-admin.UT03 | AC1 | `CreateStaffDto` shape validation with a structurally invalid string vs. any structurally valid email | Invalid string fails `@IsEmail()`; any structurally valid email passes at the DTO layer (domain/allowlist enforcement moved to the service — see UT03b/c) |
+| staff-admin.UT03b | AC3_REV2/REV3 | `shared/staff-email.isAllowedStaffEmail` with an `@ancile.services` address, an allowlisted exact address, an allowlisted whole-domain address, and an address matching neither | First three return `true`; the last returns `false` |
+| staff-admin.UT03c | AC3_REV3 | `BmUserService.createStaff` with an email matching neither the domain nor `STAFF_EMAIL_ALLOWLIST` | Throws `BadRequestException` with `fields: [{ field: 'email', ... }]`, before `repo.create` is ever called |
 | staff-admin.UT04 | AC4 | `BmUserService.updateStaff` on unknown id | Throws `NotFoundException` |
 | staff-admin.UT05 | AC5 | `BmUserRepository.setStatus` | Sets/clears `deactivatedAt` alongside `status` |
 | staff-admin.UT06 | AC6 | `toAzureAdStatus()` helper, all 3 `oidcUserId`×`status` combinations | Returns `verified`/`pending`/`not_linked` correctly |

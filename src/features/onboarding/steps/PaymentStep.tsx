@@ -141,14 +141,28 @@ function TabSelector({
 // Card payments carry a 3% processing surcharge (not ACH/Payment Link/Manual
 // Invoice) — shown here so the client sees why the charged total is higher
 // than the package price, rather than a silently-inflated amount.
-function PriceBreakdown({ baseCents, surchargeCents }: { baseCents: number; surchargeCents: number }) {
-  const totalCents = baseCents + surchargeCents;
+function PriceBreakdown({
+  baseCents,
+  setupFeeCents,
+  surchargeCents,
+}: {
+  baseCents: number;
+  setupFeeCents: number;
+  surchargeCents: number;
+}) {
+  const totalCents = baseCents + setupFeeCents + surchargeCents;
   return (
     <div className="space-y-1 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
       <div className="flex justify-between text-slate-600">
         <span>Package price</span>
         <span>{formatCurrency(baseCents / 100)}</span>
       </div>
+      {setupFeeCents > 0 && (
+        <div className="flex justify-between text-slate-600">
+          <span>Setup fee</span>
+          <span>{formatCurrency(setupFeeCents / 100)}</span>
+        </div>
+      )}
       <div className="flex justify-between text-slate-600">
         <span>Card processing fee (3%)</span>
         <span>{formatCurrency(surchargeCents / 100)}</span>
@@ -613,7 +627,11 @@ export function PaymentStep({
   const [stripeCustomerId, setStripeCustomerId] = useState<string | null>(null);
   const [bootstrapError, setBootstrapError] = useState(false);
   const [paymentClientSecret, setPaymentClientSecret] = useState<string | null>(null);
-  const [priceBreakdown, setPriceBreakdown] = useState<{ baseCents: number; surchargeCents: number } | null>(null);
+  const [priceBreakdown, setPriceBreakdown] = useState<{
+    baseCents: number;
+    setupFeeCents: number;
+    surchargeCents: number;
+  } | null>(null);
   // Elements is initialized with this (SetupIntent-mode) secret, not the
   // PaymentIntent's — a new card is saved via confirmSetup first, then
   // charged separately against paymentClientSecret via confirmCardPayment
@@ -646,7 +664,11 @@ export function PaymentStep({
       ]);
       setPaymentClientSecret(pi.clientSecret);
       setSetupClientSecret(si.clientSecret);
-      setPriceBreakdown({ baseCents: pi.baseCents, surchargeCents: pi.surchargeCents });
+      setPriceBreakdown({
+        baseCents: pi.baseCents,
+        setupFeeCents: pi.setupFeeCents,
+        surchargeCents: pi.surchargeCents,
+      });
     })().catch(() => setBootstrapError(true));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);

@@ -21,6 +21,27 @@ const ERROR_MESSAGES: Record<string, string> = {
 
 type LoginTab = 'staff' | 'user';
 
+/**
+ * `token` must never ride along in `returnTo` — it's the JWT the backend's
+ * OAuth callback embeds for cross-domain setups (see RequireAuth.tsx), and
+ * `location.state.from` can still carry a stale, already-corrupted `token`
+ * left over from before that component's stale-location fix, or from any
+ * future variant of the same class of bug. Stripping it here self-heals any
+ * already-stuck browser tab on its very next render — no manual "navigate
+ * fresh" step required — rather than only preventing new occurrences.
+ * Backend's `LoginStartQueryDto.returnTo` also caps at 512 chars; the length
+ * fallback below is a last-resort backstop against /auth/login 400ing and
+ * stranding the user with no way to retry.
+ */
+function sanitizeReturnTo(pathname: string, search: string): string {
+  if (!search) return pathname;
+  const params = new URLSearchParams(search);
+  params.delete('token');
+  const cleaned = params.toString();
+  const result = cleaned ? `${pathname}?${cleaned}` : pathname;
+  return result.length <= 500 ? result : pathname;
+}
+
 export default function LoginPage() {
   const authenticated = useAppSelector(selectIsAuthenticated);
   const location = useLocation() as { state?: { from?: { pathname?: string; search?: string } } };
@@ -36,9 +57,10 @@ export default function LoginPage() {
     : null;
 
   // `.search` (e.g. `?resume=<uuid>` for the onboarding resume-link email)
-  // must round-trip too, or a redirect through SSO login silently drops it.
+  // must round-trip too, or a redirect through SSO login silently drops it —
+  // but never the OAuth-callback `token` param itself, see sanitizeReturnTo.
   const returnTo = location.state?.from
-    ? `${location.state.from.pathname ?? '/'}${location.state.from.search ?? ''}`
+    ? sanitizeReturnTo(location.state.from.pathname ?? '/', location.state.from.search ?? '')
     : '/';
 
   const handleSignIn = () => {

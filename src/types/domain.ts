@@ -185,6 +185,9 @@ export interface Package {
   products: PackageProduct[];
   pricing: PackagePricing[];
   chargeCycle: 'WEEKLY' | 'MONTHLY' | 'YEARLY';
+  // One-time fee (USD) charged alongside the recurring price on a client's
+  // first billing cycle only — never repeated on renewal. Null = no fee.
+  setupFee: number | null;
   status: PackageStatus;
   activeSubscriptions: number;
   metricName: string | null;

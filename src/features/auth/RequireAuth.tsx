@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { useEffect, useRef, useState } from 'react';
-import { Navigate, useLocation } from 'react-router-dom';
+import { Navigate, useLocation, useNavigate } from 'react-router-dom';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { getJwtToken, getSession } from '@/features/auth/api';
@@ -51,6 +51,7 @@ export function RequireAuth({ children }: RequireAuthProps) {
   const authenticated = useAppSelector(selectIsAuthenticated);
   const dispatch = useAppDispatch();
   const location = useLocation();
+  const navigate = useNavigate();
   const checked = useRef(false);
   const [ready, setReady] = useState(false);
 
@@ -68,7 +69,18 @@ export function RequireAuth({ children }: RequireAuthProps) {
     const urlToken = params.get('token') ?? undefined;
     if (urlToken) {
       dispatch(accessTokenSet(urlToken));
-      window.history.replaceState({}, '', window.location.pathname + window.location.hash);
+      // Must go through React Router's own navigate, not a raw
+      // window.history.replaceState — the latter updates the visible URL
+      // but leaves useLocation()'s value stale (still containing ?token=).
+      // If getSession() below then fails and this component redirects to
+      // /login with `state: { from: location }`, that stale, still-tokened
+      // location gets reused as the next login attempt's returnTo — and the
+      // backend's callback appends yet another ?token= on top of it. Each
+      // failed retry compounds one more token until returnTo exceeds
+      // LoginStartQueryDto's 512-char cap and /auth/login starts 400ing
+      // permanently. Navigating properly keeps location.search in sync so a
+      // failed attempt always retries from a clean URL instead.
+      navigate(location.pathname + location.hash, { replace: true });
     }
 
     // Priority 2: JWT persisted from a previous load in this tab (page reload case)
