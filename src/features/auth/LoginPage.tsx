@@ -5,6 +5,7 @@ import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { devLogin, getAuthorizationUrl, getSession } from '@/features/auth/api';
 import { storeToken } from '@/features/auth/RequireAuth';
 import { accessTokenSet, selectIsAuthenticated, sessionEstablished } from '@/features/auth/authSlice';
@@ -18,12 +19,16 @@ const ERROR_MESSAGES: Record<string, string> = {
   server_error: 'A server error occurred during sign-in. Please try again.',
 };
 
+type LoginTab = 'staff' | 'user';
+
 export default function LoginPage() {
   const authenticated = useAppSelector(selectIsAuthenticated);
   const location = useLocation() as { state?: { from?: { pathname?: string; search?: string } } };
   const [searchParams, setSearchParams] = useSearchParams();
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState<string | null>(null);
+  const [tab, setTab] = useState<LoginTab>('staff');
+  const [showDevLogin, setShowDevLogin] = useState(false);
 
   const errorCode = searchParams.get('error');
   const errorMessage = errorCode
@@ -69,16 +74,19 @@ export default function LoginPage() {
     if (!errorCode) sessionStorage.removeItem(AUTH_PENDING_KEY);
   }, [errorCode]);
 
-  // Auto-initiate SSO on mount — skip in development (this page shows the
-  // dev-bypass form there instead, see DevLoginForm below) and skip when
-  // returning from a failed OAuth attempt.
+  // Auto-initiate SSO on mount — skip in development (the Staff tab shows
+  // the dev-bypass form there instead, see DevLoginForm below), skip when
+  // returning from a failed OAuth attempt, and skip unless the Staff tab is
+  // the one showing (the default), so landing on this page doesn't yank the
+  // user away from the User tab before they can see it.
   useEffect(() => {
     if (import.meta.env.DEV) return;
     if (errorCode) return;
+    if (tab !== 'staff') return;
     if (sessionStorage.getItem(AUTH_PENDING_KEY)) return;
     handleSignIn();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [tab]);
 
   if (authenticated) {
     return <Navigate to="/" replace />;
@@ -92,42 +100,73 @@ export default function LoginPage() {
             Ancile · Business Manager
           </div>
           <h1 className="mt-3 text-3xl font-bold">Welcome back</h1>
-          <p className="mt-2 text-sm text-slate-300">Internal staff sign-in portal</p>
+          <p className="mt-2 text-sm text-slate-300">Sign in to continue</p>
         </div>
 
         <div className="space-y-6 px-8 py-8">
-          {import.meta.env.DEV ? (
-            <DevLoginForm />
-          ) : (
-            <>
-              <Button
-                type="button"
-                variant="outline"
-                className="h-12 w-full gap-3 text-base font-medium"
-                onClick={handleSignIn}
-                disabled={loading}
-              >
-                {loading ? (
-                  <span className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                ) : (
-                  <MicrosoftLogo className="h-5 w-5" />
-                )}
-                {loading ? 'Redirecting to sign-in…' : 'Sign in with Microsoft'}
-              </Button>
+          <Tabs value={tab} onValueChange={(v) => setTab(v as LoginTab)}>
+            <TabsList className="grid w-full grid-cols-2">
+              <TabsTrigger value="staff">Staff</TabsTrigger>
+              <TabsTrigger value="user">User</TabsTrigger>
+            </TabsList>
 
-              {(errorMessage ?? apiError) !== null && (
-                <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-                  {errorMessage ?? apiError}
-                </div>
+            <TabsContent value="staff" className="space-y-6">
+              {import.meta.env.DEV && showDevLogin ? (
+                <>
+                  <DevLoginForm />
+                  <button
+                    type="button"
+                    className="block w-full text-center text-sm font-medium text-primary hover:underline"
+                    onClick={() => setShowDevLogin(false)}
+                  >
+                    Back to Microsoft sign-in
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-12 w-full gap-3 text-base font-medium"
+                    onClick={handleSignIn}
+                    disabled={loading}
+                  >
+                    {loading ? (
+                      <span className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                    ) : (
+                      <MicrosoftLogo className="h-5 w-5" />
+                    )}
+                    {loading ? 'Redirecting to sign-in…' : 'Sign in with Microsoft'}
+                  </Button>
+
+                  {(errorMessage ?? apiError) !== null && (
+                    <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+                      {errorMessage ?? apiError}
+                    </div>
+                  )}
+
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
+                    Internal Ancile staff only. Authentication is managed via
+                    Microsoft Azure Active Directory.
+                  </div>
+
+                  {import.meta.env.DEV && (
+                    <button
+                      type="button"
+                      className="block w-full text-center text-sm font-medium text-primary hover:underline"
+                      onClick={() => setShowDevLogin(true)}
+                    >
+                      Use dev sign-in instead
+                    </button>
+                  )}
+                </>
               )}
+            </TabsContent>
 
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
-                Internal Ancile users only. Authentication is managed via Microsoft
-                Azure Active Directory. Client users access the Funnel application
-                separately and do not log in here.
-              </div>
-            </>
-          )}
+            <TabsContent value="user" className="space-y-6">
+              <ClientLoginForm />
+            </TabsContent>
+          </Tabs>
 
           <div className="text-center text-sm text-slate-600">
             Prospective client?{' '}
@@ -151,11 +190,13 @@ export default function LoginPage() {
  * Merged directly into `/login` (was a separate `/dev-login` route) per
  * explicit user request — "Sign in with Microsoft" doesn't work for their
  * test accounts (AADSTS50020, personal accounts outside the tenant) and
- * this is the only login path that does. Gated by `import.meta.env.DEV`
- * in the parent `LoginPage` above — belt-and-suspenders alongside the
- * backend's own hard NODE_ENV=development check (404 in every other
- * environment), so a production build still only ever shows the real
- * Microsoft sign-in button.
+ * this is the only login path that does. The Staff tab shows the real
+ * Microsoft sign-in button by default in every environment; this form is
+ * reached only via that tab's dev-only "Use dev sign-in instead" toggle
+ * (`showDevLogin` in the parent `LoginPage` above), itself still gated by
+ * `import.meta.env.DEV` — belt-and-suspenders alongside the backend's own
+ * hard NODE_ENV=development check (404 in every other environment), so a
+ * production build never renders this form at all.
  */
 function DevLoginForm() {
   const dispatch = useAppDispatch();
@@ -218,6 +259,56 @@ function DevLoginForm() {
       <Button type="submit" className="w-full" disabled={loading}>
         {loading ? 'Signing in…' : 'Sign in'}
       </Button>
+    </form>
+  );
+}
+
+/**
+ * Client (ClientUser)-facing username/password sign-in — UI shell only.
+ * There is no backend to back this yet: `ClientUser` has no credential
+ * field, no hashing/verification service, and no login endpoint exist for
+ * this user type (staff auth is Azure AD-only, per BRD-005/"no local
+ * password fallback"). The submit button stays disabled with an explicit
+ * "not available yet" note rather than posting somewhere fake, so this
+ * doesn't look like a working feature until that backend actually exists.
+ */
+function ClientLoginForm() {
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+
+  return (
+    <form
+      className="space-y-4"
+      onSubmit={(e) => e.preventDefault()}
+    >
+      <div className="space-y-1.5">
+        <Label htmlFor="client-login-username">Username</Label>
+        <Input
+          id="client-login-username"
+          type="text"
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+          autoComplete="username"
+        />
+      </div>
+      <div className="space-y-1.5">
+        <Label htmlFor="client-login-password">Password</Label>
+        <Input
+          id="client-login-password"
+          type="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          autoComplete="current-password"
+        />
+      </div>
+
+      <Button type="submit" className="w-full" disabled>
+        Sign in
+      </Button>
+
+      <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+        Client sign-in isn't available yet — check back soon.
+      </div>
     </form>
   );
 }
