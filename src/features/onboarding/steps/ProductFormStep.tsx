@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, Loader2 } from 'lucide-react';
+import { AlertCircle, FileQuestion, Loader2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
 
@@ -159,6 +159,19 @@ export function ProductFormStep({ backendProductIds, onSubmit, onSaveDraft, onBa
                   ))}
                 </div>
               ))}
+            </div>
+          ) : results.every((r) => !r.error) ? (
+            // No `error` (that has its own banner above) and no fields at
+            // all — every selected product genuinely has no form template
+            // configured, not a load failure. Submitting with zero answers
+            // is still allowed (see the buttons below), just made visible
+            // instead of a silent blank area.
+            <div className="flex flex-col items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-6 py-10 text-center text-sm text-amber-800">
+              <FileQuestion className="h-6 w-6" />
+              <p className="font-medium">Form Not Found</p>
+              <p className="text-amber-700">
+                No onboarding form has been configured for the selected product(s) yet. You can still submit &amp; activate without collecting form answers.
+              </p>
             </div>
           ) : null}
           </div>
