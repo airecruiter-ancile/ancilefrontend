@@ -46,6 +46,11 @@ export interface Client {
   id: string;
   customerCode?: string;
   name: string;
+  /** The numeric Company id this client's employer belongs to (`Client.companyId`
+   * on the backend) — 2026-09-10: used to scope "map this person to another
+   * client" pickers to the SAME company only (Bajaj Motors + Bajaj Finance
+   * under Bajaj Ltd, never a Tata Ltd client). List-endpoint only. */
+  companyId?: number;
   industry: Industry;
   contactName: string;
   contactEmail: string;
@@ -148,10 +153,24 @@ export interface CompanyRow {
   createdAt: string;
 }
 
+/** `CompanyRow` plus the fields only the single-company detail endpoint
+ * returns (`GET companies/:id`) — no `clientCount` (the detail page counts
+ * its own client list instead). */
+export interface CompanyDetail {
+  id: string;
+  companyId: number;
+  companyCode: string;
+  companyName: string;
+  status: CompanyStatus;
+  createdByName: string | null;
+  createdAt: string;
+}
+
 export interface DirectoryClientRow {
   id: string;
   clientCode: string;
   clientName: string;
+  companyId: number;
   companyName: string;
   userCount: number;
   createdByName: string | null;
@@ -355,6 +374,11 @@ export type ClientUserStatus = 'active' | 'invited' | 'inactive' | 'expired';
 
 export type FunnelChannel = 'web' | 'mobile' | 'both' | 'pending' | 'none';
 
+/** One (person, client) mapping — the shape the Client detail page's own
+ * Users tab still uses (already scoped to one client). `id` is the
+ * assignment id, not the person's — what resend/deactivate/reactivate act
+ * on (2026-09-09: ClientUser split into a person + per-client assignment,
+ * since role/status can now differ per client the person is mapped to). */
 export interface ClientUser {
   id: string;
   fullName: string;
@@ -370,6 +394,31 @@ export interface ClientUser {
   createdByName: string | null;
   funnelAccess: FunnelChannel;
   isPrimary?: boolean;
+}
+
+/** One of a person's (client, role/status) mappings — the Client Users
+ * page's per-row detail, one entry per client they're mapped to. */
+export interface ClientUserAssignment {
+  assignmentId: string;
+  clientId: string;
+  clientName: string;
+  companyName: string;
+  status: ClientUserStatus;
+  isPrimary: boolean;
+  invitedAt: string;
+  activatedAt?: string;
+}
+
+/** The Client Users page's row shape — one person (one login/identity),
+ * with every client they're mapped to. */
+export interface ClientUserPerson {
+  id: string;
+  fullName: string;
+  email: string;
+  createdBy: string;
+  createdByName: string | null;
+  createdAt: string;
+  assignments: ClientUserAssignment[];
 }
 
 // ------------------------------------------------------------ Notifications (in-app log + trigger config)

@@ -1,5 +1,5 @@
 import { baseApi } from '@/lib/api/baseApi';
-import type { CompanyRow, CompanyStatus, DirectoryClientRow } from '@/types/domain';
+import type { CompanyDetail, CompanyRow, CompanyStatus, DirectoryClientRow } from '@/types/domain';
 
 /**
  * Company / Client directory — separate from the Customer/ClientUser
@@ -37,6 +37,19 @@ interface BackendDirectoryClient {
   createdAt: string;
   updatedAt: string;
   onboardingRequestId: string | null;
+}
+
+/** `GET companies/:id` — CompanyRow's fields plus (2026-09-10, Company
+ * Detail page) no clientCount; its own client list comes from
+ * `getDirectoryClients` instead, filtered by `companyId`. */
+interface BackendCompanyDetail {
+  id: string;
+  companyId: number;
+  companyCode: string;
+  companyName: string;
+  status: 'ACTIVE' | 'INACTIVE';
+  createdByName: string | null;
+  createdAt: string;
 }
 
 interface BackendPageResult<T> {
@@ -80,11 +93,24 @@ function toFrontendDirectoryClient(c: BackendDirectoryClient): DirectoryClientRo
     id: c.id,
     clientCode: c.clientCode,
     clientName: c.clientName,
+    companyId: c.companyId,
     companyName: c.company.companyName,
     userCount: c.userCount,
     createdByName: c.createdByName,
     createdAt: c.createdAt,
     onboardingRequestId: c.onboardingRequestId,
+  };
+}
+
+function toFrontendCompanyDetail(c: BackendCompanyDetail): CompanyDetail {
+  return {
+    id: c.id,
+    companyId: c.companyId,
+    companyCode: c.companyCode,
+    companyName: c.companyName,
+    status: COMPANY_STATUS_TO_FRONTEND[c.status],
+    createdByName: c.createdByName,
+    createdAt: c.createdAt,
   };
 }
 
@@ -130,7 +156,23 @@ const directoryApi = baseApi.injectEndpoints({
             ]
           : [{ type: 'DirectoryClient' as const, id: 'LIST' }],
     }),
+
+    // 2026-09-10 — Company Detail page. Its own client list comes from
+    // getDirectoryClients (filtered client-side by companyId), not from
+    // this endpoint's own `clients` array — that array lacks
+    // onboardingRequestId/userCount, which the detail page's client rows
+    // need to link out and match the rest of the app.
+    getCompanyById: build.query<CompanyDetail, string>({
+      query: (id) => `companies/${id}`,
+      transformResponse: toFrontendCompanyDetail,
+      providesTags: (_result, _error, id) => [{ type: 'Company' as const, id }],
+    }),
   }),
 });
 
-export const { useGetCompaniesQuery, useGetCompaniesDropdownQuery, useGetDirectoryClientsQuery } = directoryApi;
+export const {
+  useGetCompaniesQuery,
+  useGetCompaniesDropdownQuery,
+  useGetDirectoryClientsQuery,
+  useGetCompanyByIdQuery,
+} = directoryApi;

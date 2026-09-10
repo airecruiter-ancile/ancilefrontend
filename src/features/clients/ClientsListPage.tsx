@@ -1,10 +1,13 @@
+import { Eye } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
 import { CompanyStatusBadge } from '@/components/StatusBadge';
 import { TableEmpty, TableError } from '@/components/TableStates';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
   Select,
@@ -18,6 +21,12 @@ import {
   TableHead,
   TableRow,
 } from '@/components/ui/table';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { useGetCompaniesQuery } from '@/features/clients/directoryApi';
 import { formatDate } from '@/lib/format';
 import type { CompanyRow } from '@/types/domain';
@@ -48,6 +57,7 @@ export default function ClientsListPage() {
       <TableHead className="w-[16%]">Created on</TableHead>
       <TableHead className="w-[18%]">Created by</TableHead>
       <TableHead className="w-[12%] text-center">Status</TableHead>
+      <TableHead className="w-[10%] text-right">Actions</TableHead>
     </TableRow>
   );
 
@@ -120,6 +130,22 @@ export default function ClientsListPage() {
                 {/* Status */}
                 <TableCell className="text-center">
                   <CompanyStatusBadge status={c.status} />
+                </TableCell>
+
+                {/* Actions */}
+                <TableCell className="text-right">
+                  <TooltipProvider delayDuration={300}>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button asChild size="icon" variant="ghost" className="h-8 w-8">
+                          <Link to={`/companies/${c.id}`} aria-label={`View ${c.companyName}`}>
+                            <Eye className="h-4 w-4" aria-hidden />
+                          </Link>
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>View</TooltipContent>
+                    </Tooltip>
+                  </TooltipProvider>
                 </TableCell>
               </TableRow>
             ))}

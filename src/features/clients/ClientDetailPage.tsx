@@ -36,6 +36,11 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AddClientUserDialog } from '@/features/clients/AddClientUserDialog';
 import { AddSubscriptionDialog } from '@/features/clients/AddSubscriptionDialog';
 import { useGetClientByIdQuery } from '@/features/clients/api';
+import {
+  useDeactivateClientUserMutation,
+  useReactivateClientUserMutation,
+  useResendClientUserInviteMutation,
+} from '@/features/clientUsers/api';
 import { useActivateOnboardingCustomerMutation } from '@/features/onboarding/api';
 import { ChangeNextBillingDateDialog } from '@/features/subscriptions/ChangeNextBillingDateDialog';
 import { useAppDispatch } from '@/app/hooks';
@@ -77,6 +82,9 @@ export default function ClientDetailPage() {
   const [addSubOpen, setAddSubOpen] = useState(false);
   const [billingDateTarget, setBillingDateTarget] = useState<Subscription | null>(null);
   const [activate, { isLoading: isActivating }] = useActivateOnboardingCustomerMutation();
+  const [resendInvite] = useResendClientUserInviteMutation();
+  const [deactivateUser] = useDeactivateClientUserMutation();
+  const [reactivateUser] = useReactivateClientUserMutation();
 
   // --- Loading skeleton ---
   if (isLoading) {
@@ -158,6 +166,54 @@ export default function ClientDetailPage() {
 
   function handleStub(label: string) {
     dispatch(toastPushed({ message: `${label} — coming soon`, variant: 'info' }));
+  }
+
+  // Assignment id (`user.id` here — not the person's own id, see
+  // toFrontendClientUser's doc comment), same three actions the global
+  // Client Users page already wires — this per-client Users tab used to
+  // only have stubs.
+  async function handleResendInvite(assignmentId: string, fullName: string) {
+    try {
+      await resendInvite({ id: assignmentId }).unwrap();
+      dispatch(toastPushed({ variant: 'success', message: `Invitation re-sent to ${fullName}.` }));
+    } catch (err) {
+      dispatch(
+        toastPushed({
+          variant: 'destructive',
+          message: extractErrorMessage(err, 'Could not resend invitation.'),
+        }),
+      );
+    }
+  }
+
+  async function handleDeactivateUser(assignmentId: string, fullName: string) {
+    try {
+      await deactivateUser({ id: assignmentId }).unwrap();
+      dispatch(toastPushed({ variant: 'success', message: `${fullName} removed from this client.` }));
+    } catch (err) {
+      dispatch(
+        toastPushed({
+          variant: 'destructive',
+          message: extractErrorMessage(err, 'Could not remove this user.'),
+        }),
+      );
+    }
+  }
+
+  async function handleReactivateUser(assignmentId: string, fullName: string) {
+    try {
+      await reactivateUser({ id: assignmentId }).unwrap();
+      dispatch(
+        toastPushed({ variant: 'success', message: `${fullName} reactivated — invitation re-sent.` }),
+      );
+    } catch (err) {
+      dispatch(
+        toastPushed({
+          variant: 'destructive',
+          message: extractErrorMessage(err, 'Could not reactivate this user.'),
+        }),
+      );
+    }
   }
 
   // Creates the real recurring Stripe Subscription (OnboardingService.activate,
@@ -549,20 +605,30 @@ export default function ClientDetailPage() {
                               <Button
                                 variant="outline"
                                 size="sm"
-                                onClick={() => handleStub('Resend invitation')}
+                                onClick={() => handleResendInvite(user.id, user.fullName)}
                               >
                                 <RotateCcw className="h-3.5 w-3.5" />
                                 Resend
                               </Button>
                             )}
-                            {user.status === 'active' && (
+                            {(user.status === 'active' || user.status === 'invited') && (
                               <Button
                                 variant="outline"
                                 size="sm"
                                 className="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
-                                onClick={() => handleStub('Deactivate user')}
+                                onClick={() => handleDeactivateUser(user.id, user.fullName)}
                               >
-                                Deactivate
+                                Remove
+                              </Button>
+                            )}
+                            {user.status === 'inactive' && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="border-green-200 text-green-600 hover:bg-green-50 hover:text-green-700"
+                                onClick={() => handleReactivateUser(user.id, user.fullName)}
+                              >
+                                Reactivate
                               </Button>
                             )}
                           </div>
