@@ -62,26 +62,32 @@ export default function ClientDashboardPage() {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4">
-      <div className="w-full max-w-sm space-y-6 rounded-xl border bg-white p-8 shadow-sm">
-        <div className="space-y-1 text-center">
-          <h1 className="text-lg font-semibold text-foreground">Welcome, {session.name}</h1>
-          <p className="text-sm text-muted-foreground">{session.email}</p>
-        </div>
+    <div className="min-h-screen bg-slate-50">
+      <header className="flex h-16 items-center border-b bg-white px-6 shadow-sm">
+        <h1 className="text-xl font-bold text-foreground">Dashboard</h1>
+      </header>
 
-        <div className="space-y-3">
-          <Button className="w-full" onClick={openReset}>
-            Reset Password
-          </Button>
-          <Button
-            variant="outline"
-            className="w-full"
-            onClick={() => {
-              window.location.href = 'http://www.google.com';
-            }}
-          >
-            Go
-          </Button>
+      <div className="flex flex-col items-center px-4 py-16">
+        <div className="w-full max-w-sm space-y-6 rounded-xl border bg-white p-8 shadow-sm">
+          <div className="space-y-1 text-center">
+            <h2 className="text-lg font-semibold text-foreground">Welcome, {session.name}</h2>
+            <p className="text-sm text-muted-foreground">{session.email}</p>
+          </div>
+
+          <div className="space-y-3">
+            <Button className="w-full" onClick={openReset}>
+              Reset Password
+            </Button>
+            <Button
+              variant="outline"
+              className="w-full"
+              onClick={() => {
+                window.location.href = 'http://www.google.com';
+              }}
+            >
+              Go
+            </Button>
+          </div>
         </div>
       </div>
 
