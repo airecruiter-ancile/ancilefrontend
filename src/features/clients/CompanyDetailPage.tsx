@@ -79,7 +79,9 @@ export default function CompanyDetailPage() {
         description={`Code: ${company.companyCode}`}
         breadcrumbs={[
           { label: 'Dashboard', href: '/' },
-          { label: 'Companies', href: '/companies' },
+          // The "Companies" nav item/page actually lives at /clients
+          // (ClientsListPage) — see this file's own top doc comment.
+          { label: 'Companies', href: '/clients' },
           { label: company.companyName },
         ]}
       />
