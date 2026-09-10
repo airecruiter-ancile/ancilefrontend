@@ -137,7 +137,10 @@ export function AddClientUserDialog({
       }
     });
 
-    const nameFor = (clientId: string) => allClients.find((c) => c.id === clientId)?.name ?? clientId;
+    const nameFor = (clientId: string) => {
+      const c = allClients.find((c2) => c2.id === clientId);
+      return c ? (c.clientName ?? c.name) : clientId;
+    };
 
     if (failed.length === 0) {
       dispatch(
@@ -282,7 +285,7 @@ export function AddClientUserDialog({
                               );
                             }}
                           />
-                          {c.name}
+                          {c.clientName ?? c.name}
                         </label>
                       );
                     })

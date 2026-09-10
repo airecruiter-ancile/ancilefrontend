@@ -162,7 +162,7 @@ export default function ClientUsersPage() {
                     <SelectItem value="all">All Clients</SelectItem>
                     {(clientsQ.data ?? []).map((c) => (
                       <SelectItem key={c.id} value={c.id}>
-                        {c.name}
+                        {c.clientName ?? c.name}
                       </SelectItem>
                     ))}
                   </SelectContent>
