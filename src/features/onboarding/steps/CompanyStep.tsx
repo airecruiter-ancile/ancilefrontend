@@ -1,6 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useState } from 'react';
-import { Controller, useForm, useWatch } from 'react-hook-form';
+import { AlertCircle } from 'lucide-react';
+import { Controller, useForm, useWatch, type FieldError } from 'react-hook-form';
 
 import { useAppDispatch } from '@/app/hooks';
 import { Button } from '@/components/ui/button';
@@ -283,7 +284,7 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
           />
         </FieldRow>
 
-        <FieldRow label="Client Email Address" error={errors.clientEmail?.message}>
+        <FieldRow label="Client Email Address" error={captionError(errors.clientEmail)}>
           <Input
             type="email"
             placeholder="client@company.com"
@@ -292,6 +293,7 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
             {...register('clientEmail')}
           />
         </FieldRow>
+        <CrossFieldAlert message={crossFieldAlertMessage(errors.clientEmail)} />
       </div>
 
       <div>
@@ -311,7 +313,7 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
             {...register('contactName')}
           />
         </FieldRow>
-        <FieldRow label="User Email *" error={errors.contactEmail?.message}>
+        <FieldRow label="User Email *" error={captionError(errors.contactEmail)}>
           <Input
             type="email"
             placeholder="name@company.com"
@@ -320,6 +322,8 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
             {...register('contactEmail')}
           />
         </FieldRow>
+        <CrossFieldAlert message={crossFieldAlertMessage(errors.contactEmail)} className="md:col-start-2" />
+
         <FieldRow className="md:col-span-2" label="User Phone Number" error={errors.contactPhone?.message}>
           <Input
             type="tel"
@@ -379,6 +383,44 @@ function FieldRow({
       {error ? (
         <p className="text-xs font-medium text-destructive">{error}</p>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * `companySchema`'s cross-field rules (currently: Client Email vs. User
+ * Email must differ) use `superRefine` + `ctx.addIssue`, which always tags
+ * the issue `type: 'custom'` — the one react-hook-form error type no
+ * built-in zod check (`.email()`, `.min()`, etc.) ever produces. That's the
+ * split point: a field's own ordinary format/required error still reads as
+ * `FieldRow`'s normal small caption (`captionError`), while a cross-field
+ * issue is elevated into the bigger `CrossFieldAlert` box below the field
+ * (`crossFieldAlertMessage`) — a plain-invalid field otherwise looks
+ * untouched even though it's equally the reason Next stays disabled.
+ */
+function captionError(error?: FieldError): string | undefined {
+  return error?.type === 'custom' ? undefined : error?.message;
+}
+
+function crossFieldAlertMessage(error?: FieldError): string | undefined {
+  return error?.type === 'custom' ? error.message : undefined;
+}
+
+function CrossFieldAlert({ message, className }: { message?: string; className?: string }) {
+  if (!message) return null;
+  return (
+    // `inline-flex` + `w-fit`, not `flex` — a grid item stretches to fill
+    // its cell by default even with `display:flex`, which is what made this
+    // stretch across an otherwise-empty second column. `w-fit` overrides
+    // that so the box sizes to the message instead.
+    <div
+      className={cn(
+        'inline-flex w-fit items-center gap-1.5 rounded-md border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700',
+        className,
+      )}
+    >
+      <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+      {message}
     </div>
   );
 }

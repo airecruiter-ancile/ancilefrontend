@@ -14,6 +14,7 @@ import {
 import { postLogout } from '@/features/auth/api';
 import { selectSession, sessionCleared } from '@/features/auth/authSlice';
 import { clearStoredToken } from '@/features/auth/RequireAuth';
+import { clearStoredWizardDraft } from '@/features/onboarding/wizardDraftStorage';
 import { cn } from '@/lib/utils';
 
 interface UserMenuProps {
@@ -27,6 +28,7 @@ export function UserMenu({ collapsed }: UserMenuProps) {
 
   const handleLogout = () => {
     clearStoredToken();
+    clearStoredWizardDraft();
     postLogout()
       .catch(() => {})
       .finally(() => dispatch(sessionCleared()));

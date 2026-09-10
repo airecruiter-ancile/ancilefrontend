@@ -35,7 +35,7 @@ interface BackendRoleWithPermissions extends BackendRole {
   rolePermissions: BackendRolePermission[];
 }
 
-interface BackendPermission {
+export interface BackendPermission {
   id: string;
   resource: string;
   action: string;
@@ -47,6 +47,35 @@ interface BackendPageResult<T> {
   page: number;
   limit: number;
   totalPages: number;
+}
+
+/**
+ * Resolves a checked `RolePermissionMatrix` cell-by-cell against the real
+ * permission catalog into the flat `permissionIds[]` the backend's PUT
+ * .../permissions bulk-replace expects. Extracted as its own pure function
+ * (2026-09-08, live bug: a truncated catalog page silently dropped every
+ * resource past the cutoff from ever being resolvable here — checked cells
+ * for those resources were then never included in a save, and the
+ * backend's replace-semantics DELETE cleared them regardless of what was
+ * actually checked in the UI) so the "does this resolve every checked cell,
+ * even ones near/past a catalog page boundary" contract is testable on its
+ * own, independent of the real HTTP call.
+ */
+export function resolvePermissionIds(
+  matrix: RolePermissionMatrix,
+  catalog: readonly BackendPermission[],
+): string[] {
+  const idFor = new Map(catalog.map((p) => [`${p.resource}:${p.action}`, p.id]));
+  const permissionIds: string[] = [];
+  for (const module of PERMISSION_MODULE_KEYS) {
+    for (const action of ['view', 'add', 'edit', 'delete'] as const) {
+      if (matrix[module][action]) {
+        const permId = idFor.get(`${module}:${action}`);
+        if (permId) permissionIds.push(permId);
+      }
+    }
+  }
+  return permissionIds;
 }
 
 // Roles seeded by seed-rbac.ts's DEFAULT_ROLE_GRANTS — everything else
@@ -187,20 +216,19 @@ const rolesApi = baseApi.injectEndpoints({
         }
 
         if (permissions !== undefined) {
-          const catalogResult = await fetchWithBQ('permissions?limit=10');
+          // The full RBAC catalog (13 resources × 4 actions = 52 rows today)
+          // must come back in one page — a truncated page here means every
+          // resource past the cutoff silently can't be looked up below,
+          // so any of its checked cells get dropped from the PUT payload
+          // (and then cleared by the backend's replace-semantics DELETE,
+          // regardless of what was actually checked in the UI). 100 is this
+          // API's own hard @Max on `limit` (pagination-query.dto.ts) — safe
+          // headroom for a catalog that only grows a few rows per new
+          // resource, well past what 52 needs today.
+          const catalogResult = await fetchWithBQ('permissions?limit=100');
           if (catalogResult.error) return { error: catalogResult.error };
           const catalog = (catalogResult.data as BackendPageResult<BackendPermission>).data;
-          const idFor = new Map(catalog.map((p) => [`${p.resource}:${p.action}`, p.id]));
-
-          const permissionIds: string[] = [];
-          for (const module of PERMISSION_MODULE_KEYS) {
-            for (const action of ['view', 'add', 'edit', 'delete'] as const) {
-              if (permissions[module][action]) {
-                const permId = idFor.get(`${module}:${action}`);
-                if (permId) permissionIds.push(permId);
-              }
-            }
-          }
+          const permissionIds = resolvePermissionIds(permissions, catalog);
 
           const putResult = await fetchWithBQ({
             url: `roles/${id}/permissions`,

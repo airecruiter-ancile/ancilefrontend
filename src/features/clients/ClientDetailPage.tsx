@@ -37,7 +37,9 @@ import { AddClientUserDialog } from '@/features/clients/AddClientUserDialog';
 import { AddSubscriptionDialog } from '@/features/clients/AddSubscriptionDialog';
 import { useGetClientByIdQuery } from '@/features/clients/api';
 import { useActivateOnboardingCustomerMutation } from '@/features/onboarding/api';
+import { ChangeNextBillingDateDialog } from '@/features/subscriptions/ChangeNextBillingDateDialog';
 import { useAppDispatch } from '@/app/hooks';
+import type { Subscription } from '@/types/domain';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatCurrency, formatDate } from '@/lib/format';
 
@@ -73,6 +75,7 @@ export default function ClientDetailPage() {
   const dispatch = useAppDispatch();
   const [addUserOpen, setAddUserOpen] = useState(false);
   const [addSubOpen, setAddSubOpen] = useState(false);
+  const [billingDateTarget, setBillingDateTarget] = useState<Subscription | null>(null);
   const [activate, { isLoading: isActivating }] = useActivateOnboardingCustomerMutation();
 
   // --- Loading skeleton ---
@@ -185,6 +188,11 @@ export default function ClientDetailPage() {
     <>
     <AddClientUserDialog defaultClientId={client.id} open={addUserOpen} onOpenChange={setAddUserOpen} />
     <AddSubscriptionDialog clientId={client.id} open={addSubOpen} onOpenChange={setAddSubOpen} />
+    <ChangeNextBillingDateDialog
+      subscription={billingDateTarget}
+      open={billingDateTarget !== null}
+      onOpenChange={(open) => { if (!open) setBillingDateTarget(null); }}
+    />
     <div className="space-y-5">
       {/* ---- Breadcrumb ---- */}
       <Breadcrumb>
@@ -453,6 +461,15 @@ export default function ClientDetailPage() {
                         </TableCell>
                         <TableCell>
                           <div className="flex items-center gap-1.5 justify-end">
+                            {(sub.status === 'active' || sub.status === 'pending') && (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => setBillingDateTarget(sub)}
+                              >
+                                Change Billing Date
+                              </Button>
+                            )}
                             {sub.status === 'active' && (
                               <Button
                                 variant="outline"

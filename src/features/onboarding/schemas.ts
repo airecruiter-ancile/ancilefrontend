@@ -26,6 +26,26 @@ export const companySchema = z
   .refine((v) => v.companyMode !== 'existing' || v.companyId !== undefined, {
     message: 'Select a company.',
     path: ['companyId'],
+  })
+  // Client Email Address (the client's own contact) vs. User Email (the
+  // primary contact seeded as the client's first login) — two different
+  // people, so they shouldn't be allowed to collide. Case/whitespace-
+  // insensitive to match the backend's own .trim().toLowerCase() storage
+  // convention (see IsNotEqualTo, ancilebackend/src/common/validators/) —
+  // both sides enforce this the same way, 2026-09-08.
+  //
+  // superRefine + two addIssue calls, not a single `.refine`: react-hook-form
+  // only shows an error under the exact field a zod issue's `path` names, and
+  // this rule is about the *pair* — flagging just one field would leave the
+  // other looking untouched/valid, which is exactly what confused the admin
+  // into not knowing why Next stayed disabled. Both fields get the identical
+  // message.
+  .superRefine((v, ctx) => {
+    if (!v.clientEmail) return;
+    if (v.clientEmail.trim().toLowerCase() !== v.contactEmail.trim().toLowerCase()) return;
+    const message = 'Client email must be different from the user email.';
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: ['clientEmail'] });
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: ['contactEmail'] });
   });
 export type CompanyFormInput = z.infer<typeof companySchema>;
 

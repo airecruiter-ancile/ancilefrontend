@@ -6,7 +6,88 @@
 
 import { describe, expect, it } from 'vitest';
 
-import { roleType, toFrontendMatrix, toFrontendRole } from './api';
+import { PERMISSION_MODULE_KEYS, type RolePermissionMatrix } from '@/types/domain';
+
+import { resolvePermissionIds, roleType, toFrontendMatrix, toFrontendRole, type BackendPermission } from './api';
+
+function emptyMatrix(): RolePermissionMatrix {
+  const out = {} as RolePermissionMatrix;
+  for (const module of PERMISSION_MODULE_KEYS) {
+    out[module] = { view: false, add: false, edit: false, delete: false };
+  }
+  return out;
+}
+
+// The real catalog is 13 resources × 4 actions = 52 rows — this fake one
+// mirrors that shape (one resource per PERMISSION_MODULE_KEYS entry) so a
+// resource near the end is a genuine stand-in for one a truncated catalog
+// page (the live bug this guards) would have silently excluded.
+function fullCatalog(): BackendPermission[] {
+  const catalog: BackendPermission[] = [];
+  PERMISSION_MODULE_KEYS.forEach((module, moduleIdx) => {
+    for (const action of ['view', 'add', 'edit', 'delete'] as const) {
+      catalog.push({ id: `perm-${moduleIdx}-${action}`, resource: module, action });
+    }
+  });
+  return catalog;
+}
+
+describe('resolvePermissionIds (2026-09-08 — caught a live "PUT /permissions silently drops checked resources near/past a catalog page boundary" bug)', () => {
+  it('resolves every checked cell across the full catalog, including the last module (past where a 10-row page would have cut off)', () => {
+    const catalog = fullCatalog();
+    const lastModule = PERMISSION_MODULE_KEYS[PERMISSION_MODULE_KEYS.length - 1];
+    const matrix = emptyMatrix();
+    matrix[lastModule] = { view: true, add: false, edit: true, delete: false };
+
+    const ids = resolvePermissionIds(matrix, catalog);
+
+    const lastModuleIdx = PERMISSION_MODULE_KEYS.length - 1;
+    expect(ids).toContain(`perm-${lastModuleIdx}-view`);
+    expect(ids).toContain(`perm-${lastModuleIdx}-edit`);
+    expect(ids).toHaveLength(2);
+  });
+
+  it('checking every cell resolves exactly one id per cell (52 for the real-shaped catalog)', () => {
+    const catalog = fullCatalog();
+    const matrix = {} as RolePermissionMatrix;
+    for (const module of PERMISSION_MODULE_KEYS) {
+      matrix[module] = { view: true, add: true, edit: true, delete: true };
+    }
+
+    const ids = resolvePermissionIds(matrix, catalog);
+
+    expect(ids).toHaveLength(PERMISSION_MODULE_KEYS.length * 4);
+    expect(new Set(ids).size).toBe(ids.length); // no duplicates
+  });
+
+  it('an unchecked cell is never included, even if present in the catalog', () => {
+    const ids = resolvePermissionIds(emptyMatrix(), fullCatalog());
+    expect(ids).toHaveLength(0);
+  });
+
+  it('a checked cell missing from the catalog is silently skipped, not thrown', () => {
+    const matrix = emptyMatrix();
+    matrix[PERMISSION_MODULE_KEYS[0]] = { view: true, add: false, edit: false, delete: false };
+
+    expect(() => resolvePermissionIds(matrix, [])).not.toThrow();
+    expect(resolvePermissionIds(matrix, [])).toHaveLength(0);
+  });
+
+  it('regression guard: a truncated 10-row catalog page drops a later module entirely', () => {
+    // This is exactly what `permissions?limit=10` produced live — the fix is
+    // at the call site (fetch the whole catalog), not here; this test
+    // documents why that call-site fix matters by showing what a truncated
+    // catalog does to an otherwise-correctly-checked matrix.
+    const truncatedCatalog = fullCatalog().slice(0, 10);
+    const lastModule = PERMISSION_MODULE_KEYS[PERMISSION_MODULE_KEYS.length - 1];
+    const matrix = emptyMatrix();
+    matrix[lastModule] = { view: true, add: true, edit: true, delete: true };
+
+    const ids = resolvePermissionIds(matrix, truncatedCatalog);
+
+    expect(ids).toHaveLength(0);
+  });
+});
 
 describe('roleType (rbac-admin.AC29 — type is derived, not a backend column)', () => {
   it('SUPER_ADMIN is system', () => {

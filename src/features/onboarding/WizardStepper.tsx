@@ -42,7 +42,12 @@ export function WizardStepper({
         const isFutureConnector = i < WIZARD_STEPS.length - 1;
         const nextDone = isFutureConnector && doneSet.has(step.key);
 
-        const circle = isActive && !isDone ? (
+        // isActive always gets the glow ring, even once the step is also
+        // marked done (you land back on a step you've already passed
+        // through) — otherwise it renders identically to a completed,
+        // not-current step, with no way to tell which one you're actually
+        // on (the bug this fixes).
+        const circle = isActive ? (
           <div className="relative flex h-8 w-8 items-center justify-center">
             {/* A radial-gradient background is always clipped to border-radius,
                 so this is a mathematically perfect circle on every browser —
@@ -55,8 +60,13 @@ export function WizardStepper({
                   'radial-gradient(circle, rgba(37,99,235,0.55) 0%, rgba(37,99,235,0.28) 55%, rgba(37,99,235,0) 75%)',
               }}
             />
-            <span className="relative grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground text-xs font-bold">
-              {i + 1}
+            <span
+              className={cn(
+                'relative grid h-8 w-8 shrink-0 place-items-center rounded-full text-xs font-bold',
+                isDone ? 'bg-emerald-600 text-white' : 'bg-primary text-primary-foreground',
+              )}
+            >
+              {isDone ? <Check className="h-4 w-4" /> : i + 1}
             </span>
           </div>
         ) : (
@@ -71,13 +81,15 @@ export function WizardStepper({
           </div>
         );
 
+        // isActive takes precedence over isDone here too — same reasoning
+        // as the circle above (a step that's both current and done must
+        // still read as "current," not fall back to the same green as any
+        // other completed step).
         const label = (
           <div
             className={cn(
               'text-[11px] font-semibold text-center leading-tight',
-              isActive && 'text-primary',
-              isDone && 'text-emerald-700',
-              !isActive && !isDone && 'text-muted-foreground',
+              isActive ? 'text-primary' : isDone ? 'text-emerald-700' : 'text-muted-foreground',
             )}
           >
             {step.label}
