@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 import { useAppDispatch } from '@/app/hooks';
 import { Button } from '@/components/ui/button';
@@ -13,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { changeClientPassword } from '@/features/clientAuth/api';
 import { useClientSession } from '@/features/clientAuth/RequireClientAuth';
+import { clearStoredClientToken } from '@/features/clientAuth/clientTokenStorage';
 import { toastPushed } from '@/features/ui/toastSlice';
 
 /**
@@ -22,12 +24,18 @@ import { toastPushed } from '@/features/ui/toastSlice';
  */
 export default function ClientDashboardPage() {
   const dispatch = useAppDispatch();
+  const navigate = useNavigate();
   const { session, accessToken } = useClientSession();
   const [resetOpen, setResetOpen] = useState(false);
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  const handleLogout = () => {
+    clearStoredClientToken();
+    navigate('/login');
+  };
 
   const openReset = () => {
     setNewPassword('');
@@ -63,8 +71,11 @@ export default function ClientDashboardPage() {
 
   return (
     <div className="min-h-screen bg-slate-50">
-      <header className="flex h-16 items-center border-b bg-white px-6 shadow-sm">
+      <header className="flex h-16 items-center justify-between border-b bg-white px-6 shadow-sm">
         <h1 className="text-xl font-bold text-foreground">Dashboard</h1>
+        <Button variant="outline" size="sm" onClick={handleLogout}>
+          Logout
+        </Button>
       </header>
 
       <div className="flex flex-col items-center px-4 py-16">
