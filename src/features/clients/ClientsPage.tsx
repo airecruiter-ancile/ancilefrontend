@@ -1,4 +1,4 @@
-import { ClipboardCheck } from 'lucide-react';
+import { ClipboardCheck, Eye } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -13,6 +13,12 @@ import {
   TableHead,
   TableRow,
 } from '@/components/ui/table';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { useGetDirectoryClientsQuery } from '@/features/clients/directoryApi';
 import { formatDate } from '@/lib/format';
 import type { DirectoryClientRow } from '@/types/domain';
@@ -43,6 +49,7 @@ export default function ClientsPage() {
       <TableHead className="w-[10%] text-right">Users</TableHead>
       <TableHead className="w-[16%]">Created by</TableHead>
       <TableHead className="w-[14%]">Created on</TableHead>
+      <TableHead className="w-[10%] text-right">Actions</TableHead>
     </TableRow>
   );
 
@@ -121,6 +128,33 @@ export default function ClientsPage() {
 
                 {/* Created on */}
                 <TableCell className="text-sm text-muted-foreground">{formatDate(c.createdAt)}</TableCell>
+
+                {/* Actions — same destination as the name link above, for
+                    a client that has an onboarding request on file. */}
+                <TableCell className="text-right">
+                  {c.onboardingRequestId && (
+                    <TooltipProvider delayDuration={300}>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            asChild
+                            size="icon"
+                            variant="ghost"
+                            className="h-8 w-8"
+                          >
+                            <Link
+                              to={`/clients/${c.onboardingRequestId}`}
+                              aria-label={`View ${c.clientName}`}
+                            >
+                              <Eye className="h-4 w-4" aria-hidden />
+                            </Link>
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>View</TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+                  )}
+                </TableCell>
               </TableRow>
             ))}
           </DataTable>
