@@ -6,6 +6,7 @@ import {
   Download,
   Plus,
   RefreshCcw,
+  Users,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
@@ -16,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useGetCompaniesQuery } from '@/features/clients/directoryApi';
 import {
   useGetActionItemsQuery,
   useGetDashboardKpisQuery,
@@ -73,6 +75,7 @@ export default function DashboardPage() {
   const activityQ = useGetRecentActivityQuery();
   const healthQ = useGetSystemHealthQuery();
   const usageQ = useGetUsageHighlightsQuery();
+  const companiesQ = useGetCompaniesQuery();
 
   return (
     <>
@@ -96,7 +99,17 @@ export default function DashboardPage() {
       />
 
       {/* KPI tiles */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        {companiesQ.isLoading || !companiesQ.data ? (
+          <Skeleton className="h-28" />
+        ) : (
+          <StatCard
+            label="Companies"
+            value={companiesQ.data.length.toString()}
+            icon={<Building2 className="h-5 w-5" />}
+          />
+        )}
+
         {kpisQ.isLoading || !kpisQ.data ? (
           Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28" />)
         ) : (
@@ -106,7 +119,7 @@ export default function DashboardPage() {
               value={kpisQ.data.activeClients.toString()}
               changeLabel={`${kpisQ.data.activeClientsDelta} this month`}
               changeDirection="up"
-              icon={<Building2 className="h-5 w-5" />}
+              icon={<Users className="h-5 w-5" />}
             />
             <StatCard
               label="Monthly Recurring Revenue"
