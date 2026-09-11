@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Check } from 'lucide-react';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 
 import { AppAlert } from '@/components/AppAlert';
@@ -83,8 +83,19 @@ export function PackageStep({ initial, isSubmitting = false, onSubmit, onSaveDra
     },
   });
 
-  const { handleSubmit, control, formState: { errors } } = form;
+  const { handleSubmit, control, reset, formState: { errors } } = form;
   const isFormValid = useIsFormValid(control, packageSchema);
+
+  // Same "initial arrives after mount" gotcha as CompanyStep — a resumed
+  // draft's `initial` is only known once the draft finishes loading
+  // asynchronously, after this step (and react-hook-form's one-time
+  // `defaultValues` read) has already mounted.
+  useEffect(() => {
+    if (initial) {
+      reset({ planId: `${initial.planId}:${initial.planType}`, notes: initial.notes ?? '' });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initial]);
 
   const toPackageSection = (values: PackageFormInput): PackageSection => {
     const [pkgId, planType] = values.planId.split(':') as [string, BillingCycle];

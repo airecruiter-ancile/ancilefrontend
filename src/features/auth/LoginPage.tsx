@@ -11,6 +11,7 @@ import { storeToken } from '@/features/auth/RequireAuth';
 import { accessTokenSet, selectIsAuthenticated, sessionEstablished } from '@/features/auth/authSlice';
 import { clientLogin } from '@/features/clientAuth/api';
 import { storeClientToken } from '@/features/clientAuth/clientTokenStorage';
+import { toastPushed } from '@/features/ui/toastSlice';
 
 const AUTH_PENDING_KEY = 'ancile_auth_pending';
 
@@ -45,18 +46,15 @@ function sanitizeReturnTo(pathname: string, search: string): string {
 }
 
 export default function LoginPage() {
+  const dispatch = useAppDispatch();
   const authenticated = useAppSelector(selectIsAuthenticated);
   const location = useLocation() as { state?: { from?: { pathname?: string; search?: string } } };
   const [searchParams, setSearchParams] = useSearchParams();
   const [loading, setLoading] = useState(false);
-  const [apiError, setApiError] = useState<string | null>(null);
   const [tab, setTab] = useState<LoginTab>('staff');
   const [showDevLogin, setShowDevLogin] = useState(false);
 
   const errorCode = searchParams.get('error');
-  const errorMessage = errorCode
-    ? (ERROR_MESSAGES[errorCode] ?? `Sign-in failed (${errorCode}). Please try again.`)
-    : null;
 
   // `.search` (e.g. `?resume=<uuid>` for the onboarding resume-link email)
   // must round-trip too, or a redirect through SSO login silently drops it —
@@ -69,7 +67,6 @@ export default function LoginPage() {
     if (sessionStorage.getItem(AUTH_PENDING_KEY)) return;
     sessionStorage.setItem(AUTH_PENDING_KEY, '1');
     setLoading(true);
-    setApiError(null);
 
     getAuthorizationUrl(returnTo)
       .then((url) => {
@@ -78,18 +75,32 @@ export default function LoginPage() {
       .catch(() => {
         sessionStorage.removeItem(AUTH_PENDING_KEY);
         setLoading(false);
-        setApiError(
-          'Unable to reach the sign-in service. Make sure the backend is running and try again.',
+        dispatch(
+          toastPushed({
+            variant: 'destructive',
+            message: 'Unable to reach the sign-in service. Make sure the backend is running and try again.',
+          }),
         );
       });
   };
 
-  // Clear the error param from the URL without adding a history entry.
+  // Surfaces a failed-OAuth-attempt redirect (`?error=...`) as a toast, then
+  // clears the param from the URL without adding a history entry — same
+  // single global notification surface every other page uses (ToastRegion
+  // is mounted at the app root specifically so it also covers this
+  // unauthenticated page), not a bespoke inline banner.
   useEffect(() => {
     if (errorCode) {
+      dispatch(
+        toastPushed({
+          variant: 'destructive',
+          message: ERROR_MESSAGES[errorCode] ?? `Sign-in failed (${errorCode}). Please try again.`,
+        }),
+      );
       sessionStorage.removeItem(AUTH_PENDING_KEY);
       setSearchParams({}, { replace: true });
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [errorCode, setSearchParams]);
 
   // Clear stale pending flag if the user returns without an error.
@@ -162,12 +173,6 @@ export default function LoginPage() {
                     )}
                     {loading ? 'Redirecting to sign-in…' : 'Sign in with Microsoft'}
                   </Button>
-
-                  {(errorMessage ?? apiError) !== null && (
-                    <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-                      {errorMessage ?? apiError}
-                    </div>
-                  )}
 
                   <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
                     Internal Ancile staff only. Authentication is managed via

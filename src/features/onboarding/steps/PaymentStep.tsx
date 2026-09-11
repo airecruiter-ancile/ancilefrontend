@@ -179,14 +179,12 @@ function PriceBreakdown({
 
 function CardForm({
   onSubmit,
-  onSaveDraft,
   onBack,
   stripeCustomerId,
   paymentClientSecret,
   onFooterChange,
 }: {
   onSubmit: (v: PaymentSubmitValues) => void | Promise<void>;
-  onSaveDraft: (v: PaymentSubmitValues) => void | Promise<void>;
   onBack?: () => void;
   stripeCustomerId: string;
   paymentClientSecret: string;
@@ -197,12 +195,26 @@ function CardForm({
   const elements = useElements();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [savingDraft, setSavingDraft] = useState(false);
   // Charge succeeds here, but advancing the wizard is a separate, deliberate
   // action — the confirmed values are held until "Next" is clicked, rather
   // than auto-advancing the instant Stripe confirms, so the client sees the
   // success state before moving on.
   const [confirmedValues, setConfirmedValues] = useState<PaymentSubmitValues | null>(null);
+  // "Next" now does real backend work (creates the real Client record and
+  // records the payment) rather than a synchronous local-state update, so it
+  // needs its own pending state — guards against a double-click firing the
+  // sequence twice while the first call is still in flight.
+  const [advancing, setAdvancing] = useState(false);
+
+  const handleNext = async () => {
+    if (!confirmedValues) return;
+    setAdvancing(true);
+    try {
+      await onSubmit(confirmedValues);
+    } finally {
+      setAdvancing(false);
+    }
+  };
 
   const handleSubmit = async () => {
     if (!stripe || !elements) return;
@@ -241,38 +253,26 @@ function CardForm({
     }
   };
 
-  const handleSaveDraftClick = async () => {
-    if (!confirmedValues) return;
-    setSavingDraft(true);
-    try {
-      await onSaveDraft(confirmedValues);
-    } finally {
-      setSavingDraft(false);
-    }
-  };
-
   // Footer lives outside this component's own scrollable body (rendered by
   // the parent, below the scroll container) — published up on every render
   // rather than returned inline, so it stays pinned in view instead of
-  // scrolling away with the card fields/price breakdown above it.
+  // scrolling away with the card fields/price breakdown above it. No Save
+  // Draft here (2026-09-11): the client is mid-checkout, having just paid —
+  // Save Draft only makes sense once past the point of actually completing a
+  // transaction, so it's offered starting on the Forms step instead.
   const footer = confirmedValues ? (
     <div className="flex items-center justify-between">
       {onBack ? (
-        <Button type="button" variant="outline" onClick={onBack} disabled={savingDraft}>
+        <Button type="button" variant="outline" onClick={onBack} disabled={advancing}>
           Back
         </Button>
       ) : (
         <span />
       )}
-      <div className="flex gap-2">
-        <Button type="button" variant="outline" disabled={savingDraft} onClick={() => void handleSaveDraftClick()}>
-          {savingDraft ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-          Save Draft
-        </Button>
-        <Button type="button" onClick={() => void onSubmit(confirmedValues)}>
-          Next
-        </Button>
-      </div>
+      <Button type="button" disabled={advancing} onClick={() => void handleNext()}>
+        {advancing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+        Next
+      </Button>
     </div>
   ) : (
     // No Back button here, deliberately — once the client is entering card
@@ -301,7 +301,7 @@ function CardForm({
     // pieces of state the footer's content is derived from is what makes
     // this converge.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [confirmedValues, savingDraft, submitting, stripe, elements]);
+  }, [confirmedValues, advancing, submitting, stripe, elements]);
   useLayoutEffect(() => () => onFooterChange(null), [onFooterChange]);
 
   if (confirmedValues) {
@@ -693,10 +693,13 @@ interface PaymentStepProps {
   pkg: PackageSection;
   clientEmail?: string;
   onSubmit: (values: PaymentSubmitValues) => void | Promise<void>;
-  onSaveDraft: (values: PaymentSubmitValues) => void | Promise<void>;
   onCommitCarveOut: (
     values: { method: 'stripe_link' } | { method: 'invoice'; terms: string; poNumber?: string },
   ) => Promise<{ hostedInvoiceUrl?: string } | null>;
+  /** Grid-level Save Draft — nothing to merge in yet (no method chosen), so
+   * this just re-persists the wizard's current draft with no new payment
+   * data, unlike every other step's onSaveDraft which takes form values. */
+  onSaveDraft: () => Promise<void>;
   onBack: () => void;
 }
 
@@ -712,13 +715,23 @@ export function PaymentStep({
   pkg,
   clientEmail,
   onSubmit,
-  onSaveDraft,
   onCommitCarveOut,
+  onSaveDraft,
   onBack,
 }: PaymentStepProps) {
   // null = the 4-card method-selection grid; a method = that method's form
   // panel, exclusively — never both on screen at once.
   const [selectedMethod, setSelectedMethod] = useState<ActiveTab | null>(null);
+  const [savingGridDraft, setSavingGridDraft] = useState(false);
+
+  const handleGridSaveDraft = async () => {
+    setSavingGridDraft(true);
+    try {
+      await onSaveDraft();
+    } finally {
+      setSavingGridDraft(false);
+    }
+  };
   const [guestCreateCustomer] = useGuestCreateCustomerMutation();
   const [guestCreatePaymentIntent] = useGuestCreatePaymentIntentMutation();
   const [guestCreateSetupIntent] = useGuestCreateSetupIntentMutation();
@@ -809,7 +822,6 @@ export function PaymentStep({
         <Elements stripe={stripePromise} options={{ clientSecret: setupClientSecret, appearance: { theme: 'stripe' } }}>
           <CardForm
             onSubmit={onSubmit}
-            onSaveDraft={onSaveDraft}
             onBack={onBack}
             stripeCustomerId={stripeCustomerId}
             paymentClientSecret={paymentClientSecret}
@@ -823,7 +835,30 @@ export function PaymentStep({
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
       {selectedMethod === null ? (
-        <TabSelector active={selectedMethod} onSelect={setSelectedMethod} />
+        <div className="flex min-h-0 flex-1 flex-col gap-4">
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <TabSelector active={selectedMethod} onSelect={setSelectedMethod} />
+          </div>
+          <div className="flex shrink-0 items-center justify-between border-t border-slate-100 pt-4">
+            <Button type="button" variant="outline" onClick={onBack} disabled={savingGridDraft}>
+              Back
+            </Button>
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={savingGridDraft}
+                onClick={() => void handleGridSaveDraft()}
+              >
+                {savingGridDraft ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                Save Draft
+              </Button>
+              <Button type="button" disabled title="Choose a payment method to continue">
+                Next
+              </Button>
+            </div>
+          </div>
+        </div>
       ) : (
         /* Header and footer stay fixed; only the middle (the method's own
            fields/price breakdown) scrolls — same fixed-header/fixed-footer/

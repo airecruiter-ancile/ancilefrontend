@@ -13,6 +13,7 @@ const base = {
   department: 'Sales' as const,
   roles: ['Sales'],
   status: 'active' as const,
+  assignedClientIds: [],
 };
 
 describe('StaffFormDialog schema — email validation (staff-admin.AC3_REV1)', () => {

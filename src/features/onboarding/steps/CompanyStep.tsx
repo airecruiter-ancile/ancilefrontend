@@ -94,8 +94,20 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
     setValue,
     setError,
     clearErrors,
+    reset,
     formState: { errors },
   } = form;
+
+  // A resumed draft's `initial` arrives asynchronously (after this step has
+  // already mounted with `defaultValues` computed from whatever `initial`
+  // was at that moment, usually `undefined`) — react-hook-form only reads
+  // `defaultValues` once, on mount, so a later-arriving `initial` never
+  // reaches the form on its own. Same gotcha/fix as ProductFormStep's own
+  // "templates load after mount" reset.
+  useEffect(() => {
+    if (initial) reset(initial);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initial]);
 
   const companyMode = useWatch({ control, name: 'companyMode' });
   const hasChosenMode = companyMode === 'existing' || companyMode === 'new';

@@ -90,6 +90,7 @@ export const baseApi = createApi({
     'Settings',
     'Company',
     'DirectoryClient',
+    'OnboardingDraft',
   ],
   endpoints: () => ({}),
 });

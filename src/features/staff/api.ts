@@ -20,6 +20,12 @@ interface BackendStaffRole {
   roleName: string;
 }
 
+interface BackendStaffClient {
+  id: string;
+  clientId: number;
+  clientName: string;
+}
+
 interface BackendStaffUser {
   id: string;
   email: string;
@@ -29,6 +35,7 @@ interface BackendStaffUser {
   azureAdStatus: 'verified' | 'pending' | 'not_linked';
   lastLoginAt: string | null;
   roles: BackendStaffRole[];
+  assignedClients: BackendStaffClient[];
 }
 
 interface BackendPageResult<T> {
@@ -74,6 +81,7 @@ export function toFrontendStaffUser(u: BackendStaffUser): StaffUser {
     roles: u.roles.map((r) => r.roleName),
     azureAd: u.azureAdStatus,
     status: toFrontendStatus(u.status, u.azureAdStatus),
+    assignedClientIds: u.assignedClients.map((c) => c.id),
     ...(u.lastLoginAt !== null && { lastLoginAt: u.lastLoginAt }),
   };
 }
@@ -92,6 +100,8 @@ export interface StaffInput {
   department: StaffDepartment;
   roles: string[];
   status: StaffStatus;
+  /** Real Client UUIDs — empty means unscoped (sees every client). */
+  assignedClientIds: string[];
 }
 
 interface UpsertStaffArgs extends StaffInput {
@@ -129,12 +139,13 @@ const staffApi = baseApi.injectEndpoints({
           : [{ type: 'BmUser' as const, id: 'LIST' }],
     }),
 
-    // Two-call sequence: (1) create/update the base user record, (2) set
+    // Multi-call sequence: (1) create/update the base user record, (2) set
     // status if it differs from the default, (3) resolve role names -> real
     // backend role UUIDs (fetched directly from GET /roles — this endpoint
     // doesn't depend on the separate, still-mock-backed roles/api.ts) and
-    // PUT /users/:id/roles. staff-admin.spec.md AC7 — no StaffFormDialog /
-    // StaffPage changes required for any of this.
+    // PUT /users/:id/roles, (4) PUT /users/:id/clients with the already-real
+    // Client UUIDs from the Assigned Clients picker (staff-client-scope.spec.md).
+    // staff-admin.spec.md AC7 — no StaffPage changes required for any of this.
     upsertStaff: build.mutation<StaffUser, UpsertStaffArgs>({
       queryFn: async ({ id, actor: _actor, ...input }, _api, _extra, fetchWithBQ) => {
         const body = { displayName: input.fullName, department: DEPARTMENT_TO_BACKEND[input.department] };
@@ -169,7 +180,17 @@ const staffApi = baseApi.injectEndpoints({
         });
         if (rolesAssignResult.error) return { error: rolesAssignResult.error };
 
-        // Re-fetch the staff record so the response reflects the roles just assigned.
+        // staff-client-scope.spec.md — bulk-replace assigned clients. Already
+        // real Client UUIDs from the picker, so no name->id resolution step
+        // is needed here (unlike roles above).
+        const clientsAssignResult = await fetchWithBQ({
+          url: `users/${staff.id}/clients`,
+          method: 'PUT',
+          body: { clientIds: input.assignedClientIds },
+        });
+        if (clientsAssignResult.error) return { error: clientsAssignResult.error };
+
+        // Re-fetch the staff record so the response reflects the roles/clients just assigned.
         const finalResult = await fetchWithBQ(`users/${staff.id}`);
         if (finalResult.error) return { error: finalResult.error };
         return { data: toFrontendStaffUser(finalResult.data as BackendStaffUser) };

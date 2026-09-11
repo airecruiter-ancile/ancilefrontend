@@ -40,6 +40,18 @@ export function storeToken(token: string) {
  * the check resolves, unauthenticated visitors are redirected to /login with
  * the attempted destination preserved in navigation state.
  *
+ * This call is deliberately unconditional (fires before any explicit "Sign
+ * in" click) — it's how a returning visitor's already-established cookie
+ * session gets recognized on page load/refresh without forcing a fresh
+ * login every time; there's no client-readable signal for an httpOnly
+ * cookie's presence, so the only way to know is to ask. If it fails
+ * (backend unreachable) the visitor still lands on /login exactly as any
+ * unauthenticated visit would — but the "could not reach the server" toast
+ * only fires when there was an actual token to verify (a prior login this
+ * tab already knows about); a brand-new visitor with nothing to rehydrate
+ * was never going to be recognized regardless, so a failed connectivity
+ * probe here is a non-event for them, not a user-facing error.
+ *
  * Cross-domain note: when the OIDC callback runs on a different origin (e.g.
  * the backend is exposed via ngrok while the frontend runs on localhost), the
  * httpOnly session cookie is scoped to the ngrok domain and never reaches the
@@ -121,14 +133,26 @@ export function RequireAuth({ children }: RequireAuthProps) {
       .catch(() => {
         // Backend unreachable — never fabricate a session. Leaving
         // `authenticated` false sends the visitor to /login the same as any
-        // other unauthenticated visit; the toast just explains why.
-        dispatch(
-          toastPushed({
-            variant: 'destructive',
-            message: 'Could not reach the server. Make sure the backend is running and try again.',
-            durationMs: 6000,
-          }),
-        );
+        // other unauthenticated visit.
+        //
+        // The toast only fires when there was an actual token to verify
+        // (a prior login this tab/session knows about) — that's a real,
+        // informative failure worth surfacing ("your session couldn't be
+        // checked"). A brand-new visitor with no token at all was never
+        // going to be recognized as logged in regardless of whether this
+        // call succeeded, so a failed connectivity probe here is a
+        // non-event for them, not an error — showing a scary "could not
+        // reach the server" banner before they've ever attempted to sign
+        // in is exactly the confusing ordering this was reported for.
+        if (activeToken) {
+          dispatch(
+            toastPushed({
+              variant: 'destructive',
+              message: 'Could not reach the server. Make sure the backend is running and try again.',
+              durationMs: 6000,
+            }),
+          );
+        }
       })
       .finally(() => setReady(true));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps

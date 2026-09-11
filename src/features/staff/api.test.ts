@@ -19,6 +19,7 @@ describe('toFrontendStaffUser (staff-admin.T06)', () => {
       azureAdStatus: 'verified',
       lastLoginAt: '2026-09-01T00:00:00.000Z',
       roles: [{ id: 'role-1', roleCode: 'SALES', roleName: 'Sales' }],
+      assignedClients: [{ id: 'client-uuid-1', clientId: 1, clientName: 'Acme West' }],
     });
 
     expect(result).toEqual({
@@ -30,6 +31,7 @@ describe('toFrontendStaffUser (staff-admin.T06)', () => {
       azureAd: 'verified',
       status: 'active',
       lastLoginAt: '2026-09-01T00:00:00.000Z',
+      assignedClientIds: ['client-uuid-1'],
     });
   });
 
@@ -43,6 +45,7 @@ describe('toFrontendStaffUser (staff-admin.T06)', () => {
       azureAdStatus: 'not_linked',
       lastLoginAt: null,
       roles: [],
+      assignedClients: [],
     });
 
     expect(result.status).toBe('suspended');
@@ -60,6 +63,7 @@ describe('toFrontendStaffUser (staff-admin.T06)', () => {
       azureAdStatus: 'pending',
       lastLoginAt: null,
       roles: [],
+      assignedClients: [],
     });
 
     expect(result.status).toBe('pending');

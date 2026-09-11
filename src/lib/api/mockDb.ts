@@ -1443,6 +1443,7 @@ export const staffUsers: StaffUser[] = [
     azureAd: 'verified',
     status: 'active',
     lastLoginAt: '2026-08-22T08:00:00Z',
+    assignedClientIds: [],
   },
   {
     id: 'STF-0002',
@@ -1453,6 +1454,7 @@ export const staffUsers: StaffUser[] = [
     azureAd: 'verified',
     status: 'active',
     lastLoginAt: '2026-08-22T09:12:00Z',
+    assignedClientIds: [],
   },
   {
     id: 'STF-0003',
@@ -1463,6 +1465,7 @@ export const staffUsers: StaffUser[] = [
     azureAd: 'verified',
     status: 'active',
     lastLoginAt: '2026-08-22T08:41:00Z',
+    assignedClientIds: [],
   },
   {
     id: 'STF-0004',
@@ -1473,6 +1476,7 @@ export const staffUsers: StaffUser[] = [
     azureAd: 'pending',
     status: 'suspended',
     lastLoginAt: '2026-08-18T14:22:00Z',
+    assignedClientIds: [],
   },
   {
     id: 'STF-0005',
@@ -1483,6 +1487,7 @@ export const staffUsers: StaffUser[] = [
     azureAd: 'verified',
     status: 'active',
     lastLoginAt: '2026-08-21T15:10:00Z',
+    assignedClientIds: [],
   },
 ];
 

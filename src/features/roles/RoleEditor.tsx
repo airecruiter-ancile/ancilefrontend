@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { Button } from '@/components/ui/button';
@@ -42,6 +42,12 @@ function allFalse(): RolePermissionMatrix {
   return out;
 }
 
+function matrixEqual(a: RolePermissionMatrix, b: RolePermissionMatrix): boolean {
+  return PERMISSION_MODULE_KEYS.every((module) =>
+    ACTIONS.every((action) => a[module][action] === b[module][action]),
+  );
+}
+
 interface RoleEditorProps {
   role: Role;
 }
@@ -49,7 +55,7 @@ interface RoleEditorProps {
 export function RoleEditor({ role }: RoleEditorProps) {
   const dispatch = useAppDispatch();
   const session = useAppSelector(selectSession);
-  const [updateRole, { isLoading }] = useUpdateRoleMutation();
+  const [updateRole] = useUpdateRoleMutation();
   // The roles LIST doesn't carry permission grants (rbac-admin.spec.md AC28) —
   // fetch the real matrix for whichever role is selected.
   const detailQ = useGetRoleByIdQuery(role.id);
@@ -57,8 +63,22 @@ export function RoleEditor({ role }: RoleEditorProps) {
   const [name, setName] = useState(role.name);
   const [description, setDescription] = useState(role.description);
   const [matrix, setMatrix] = useState<RolePermissionMatrix>(role.permissions);
+  // `saving` drives the button's disabled/"Saving…" look; `savingRef` is a
+  // synchronous mirror of it checked at the very top of `handleSave` — state
+  // updates only take effect on the next render, which lags a genuine rapid
+  // double-click by a frame or two, so the ref (updated immediately, no
+  // render wait) is what actually blocks a second concurrent save.
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   const readOnly = role.type === 'system';
+
+  // The list-row `role.permissions` prop is always empty (rbac-admin.spec.md
+  // AC28) — the real saved matrix only exists once `detailQ` loads, exactly
+  // like `handleReset` already accounts for below.
+  const baselineMatrix = detailQ.data?.permissions ?? role.permissions;
+  const isDirty =
+    name !== role.name || description !== role.description || !matrixEqual(matrix, baselineMatrix);
 
   useEffect(() => {
     setName(role.name);
@@ -101,6 +121,9 @@ export function RoleEditor({ role }: RoleEditorProps) {
   };
 
   const handleSave = async () => {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
     try {
       await updateRole({
         id: role.id,
@@ -122,6 +145,9 @@ export function RoleEditor({ role }: RoleEditorProps) {
           message: 'Could not save role.',
         }),
       );
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
     }
   };
 
@@ -229,11 +255,11 @@ export function RoleEditor({ role }: RoleEditorProps) {
         </div>
 
         <div className="flex shrink-0 justify-end gap-2">
-          <Button variant="outline" onClick={handleReset} disabled={readOnly || isLoading}>
+          <Button variant="outline" onClick={handleReset} disabled={readOnly || saving || !isDirty}>
             Reset
           </Button>
-          <Button onClick={handleSave} disabled={readOnly || isLoading}>
-            {isLoading ? 'Saving…' : 'Save role'}
+          <Button onClick={handleSave} disabled={readOnly || saving || !isDirty}>
+            {saving ? 'Saving…' : 'Save role'}
           </Button>
         </div>
       </CardContent>

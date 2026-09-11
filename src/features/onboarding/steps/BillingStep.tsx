@@ -1,4 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 
 import { Button } from '@/components/ui/button';
@@ -45,9 +46,24 @@ export function BillingStep({
     },
   });
 
-  const { register, handleSubmit, control, formState: { errors } } = form;
+  const { register, handleSubmit, control, reset, formState: { errors } } = form;
   const isFormValid = useIsFormValid(control, billingSchema);
   const handleSaveDraft = handleSubmit(onSaveDraft);
+
+  // Same "initial arrives after mount" gotcha as CompanyStep/PackageStep —
+  // both `initial` (this step's own saved values) and `defaultBillingEmail`
+  // (derived from the Company step's data) can arrive asynchronously when
+  // resuming a saved draft, after this step has already mounted with
+  // react-hook-form's one-time `defaultValues` read.
+  useEffect(() => {
+    if (initial || defaultBillingEmail) {
+      reset({
+        billingEmail: initial?.billingEmail ?? defaultBillingEmail ?? '',
+        notes: initial?.notes ?? '',
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initial, defaultBillingEmail]);
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="flex h-full min-h-0 flex-col gap-5">

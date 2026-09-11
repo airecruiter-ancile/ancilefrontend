@@ -64,7 +64,7 @@ export default function ClientsPage() {
         ]}
         actions={
           <Button asChild>
-            <Link to="/onboarding">
+            <Link to="/onboarding-requests">
               <ClipboardCheck className="h-4 w-4" />
               Onboarding Request
             </Link>

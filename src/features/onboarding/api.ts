@@ -11,6 +11,8 @@ export interface CreateCustomerArgs {
   phone?: string;
   companyId?: number;
   newCompanyName?: string;
+  /** Card-only: an already-charged guest Stripe Customer to attach to this new Client, instead of leaving it unset for later lazy creation. */
+  stripeCustomerId?: string;
 }
 
 export interface CheckCompanyNameAvailableArgs {
@@ -119,6 +121,9 @@ export interface SubmitFormsArgs {
     productId: string;
     responses: Record<string, unknown>;
   }[];
+  /** true for a "Save Draft" click — responses are still persisted, but the
+   * request stays at PENDING_FORMS instead of advancing to PENDING_ACTIVATION. */
+  isDraft?: boolean;
 }
 
 export interface SubmitUsersArgs {
@@ -176,19 +181,30 @@ const onboardingApi = baseApi.injectEndpoints({
     }),
 
     /** Save Draft's real backend target for the Card/ACH default path — a
-     * plain JSON-blob snapshot, not a real Client/OnboardingRequest. */
+     * plain JSON-blob snapshot, not a real Client/OnboardingRequest.
+     * Invalidates the specific draft's own cache entry (not just the LIST) —
+     * without this, a `getOnboardingDraft(id)` query already subscribed
+     * elsewhere in the same SPA session (RTK Query's cache survives client-
+     * side navigation, only a full page reload clears it) would keep serving
+     * whatever it fetched first, silently missing every later Save Draft. */
     upsertOnboardingDraft: build.mutation<{ id: string }, UpsertOnboardingDraftArgs>({
       query: (body) => ({ url: 'onboarding/draft', method: 'POST', body }),
+      invalidatesTags: (result, _error, arg) => [
+        { type: 'OnboardingDraft', id: result?.id ?? arg.id ?? 'LIST' },
+        { type: 'OnboardingDraft', id: 'LIST' },
+      ],
     }),
 
     /** Resolves a saved draft — used by the wizard's `?draftId=` resume link. */
     getOnboardingDraft: build.query<OnboardingDraftResult, string>({
       query: (id) => `onboarding/draft/${id}`,
+      providesTags: (_result, _error, id) => [{ type: 'OnboardingDraft', id }],
     }),
 
     /** The Onboarding Requests list's draft rows — every non-deleted draft, newest first. */
     getOnboardingDrafts: build.query<OnboardingDraftListItem[], void>({
       query: () => 'onboarding/draft',
+      providesTags: [{ type: 'OnboardingDraft', id: 'LIST' }],
     }),
 
     /** Payment-Link/Manual-Invoice carve-out's "Save Draft" — the record
@@ -216,11 +232,17 @@ const onboardingApi = baseApi.injectEndpoints({
     }),
 
     /** Step 5 — records payment; optionally saves PM id as default card on the Stripe Customer. */
-    recordOnboardingPayment: build.mutation<unknown, { customerId: string; paymentMethodId?: string }>({
-      query: ({ customerId, paymentMethodId }) => ({
+    recordOnboardingPayment: build.mutation<
+      unknown,
+      { customerId: string; paymentMethodId?: string; stripeCustomerId?: string }
+    >({
+      query: ({ customerId, paymentMethodId, stripeCustomerId }) => ({
         url: `onboarding/${customerId}/payment`,
         method: 'PUT',
-        body: paymentMethodId ? { paymentMethodId } : {},
+        body: {
+          ...(paymentMethodId !== undefined && { paymentMethodId }),
+          ...(stripeCustomerId !== undefined && { stripeCustomerId }),
+        },
       }),
       // A submitted paymentMethodId means a card was just saved on the Stripe
       // Customer — without this, getSavedPaymentMethods keeps serving its
@@ -270,10 +292,10 @@ const onboardingApi = baseApi.injectEndpoints({
 
     /** Step 6 — product-specific onboarding form answers. */
     submitOnboardingForms: build.mutation<unknown, SubmitFormsArgs>({
-      query: ({ customerId, formResponses }) => ({
+      query: ({ customerId, formResponses, isDraft }) => ({
         url: `onboarding/${customerId}/forms`,
         method: 'PUT',
-        body: { formResponses },
+        body: { formResponses, ...(isDraft !== undefined && { isDraft }) },
       }),
     }),
 

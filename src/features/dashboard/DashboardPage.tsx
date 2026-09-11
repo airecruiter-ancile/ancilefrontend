@@ -89,7 +89,7 @@ export default function DashboardPage() {
               Export Report
             </Button>
             <Button asChild>
-              <Link to="/onboarding">
+              <Link to="/onboarding-requests">
                 <Plus className="h-4 w-4" />
                 Onboard Client
               </Link>

@@ -145,7 +145,7 @@ const directoryApi = baseApi.injectEndpoints({
     }),
 
     getDirectoryClients: build.query<DirectoryClientRow[], void>({
-      query: () => 'clients?limit=10',
+      query: () => 'clients?limit=100',
       transformResponse: (raw: BackendPageResult<BackendDirectoryClient>) =>
         raw.data.map(toFrontendDirectoryClient),
       providesTags: (result) =>

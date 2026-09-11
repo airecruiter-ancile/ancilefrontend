@@ -623,6 +623,8 @@ export interface StaffUser {
   azureAd: AzureAdVerification;
   status: StaffStatus;
   lastLoginAt?: string;
+  /** Real Client UUIDs this staff member is scoped to. Empty = unscoped (sees every client). */
+  assignedClientIds: string[];
 }
 
 // ------------------------------------------------------------ Roles & Permissions

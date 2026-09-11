@@ -23,6 +23,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { selectSession } from '@/features/auth/authSlice';
+import { useGetDirectoryClientsQuery } from '@/features/clients/directoryApi';
 import { useGetRolesQuery } from '@/features/roles/api';
 import { useUpsertStaffMutation } from '@/features/staff/api';
 import { toastPushed } from '@/features/ui/toastSlice';
@@ -55,6 +56,8 @@ export const schema = z.object({
   department: z.enum(['Sales', 'Finance', 'Operations', 'Product', 'IT', 'HR']),
   roles: z.array(z.string()).min(1, 'Assign at least one role'),
   status: z.enum(['active', 'suspended', 'pending']),
+  // No .min(1) — empty is valid and means "sees every client" (unscoped).
+  assignedClientIds: z.array(z.string()),
 });
 type Values = z.infer<typeof schema>;
 
@@ -72,6 +75,7 @@ export function StaffFormDialog({
   const dispatch = useAppDispatch();
   const session = useAppSelector(selectSession);
   const rolesQ = useGetRolesQuery();
+  const clientsQ = useGetDirectoryClientsQuery();
   const [upsertStaff, { isLoading }] = useUpsertStaffMutation();
 
   const isEdit = Boolean(staff);
@@ -84,6 +88,7 @@ export function StaffFormDialog({
       department: 'Sales',
       roles: [],
       status: 'active',
+      assignedClientIds: [],
     },
   });
 
@@ -98,6 +103,7 @@ export function StaffFormDialog({
     formState: { errors },
   } = form;
   const selectedRoles = watch('roles');
+  const selectedClientIds = watch('assignedClientIds');
 
   useEffect(() => {
     if (!open) return;
@@ -108,6 +114,7 @@ export function StaffFormDialog({
         department: staff.department,
         roles: staff.roles,
         status: staff.status,
+        assignedClientIds: staff.assignedClientIds,
       });
     } else {
       reset({
@@ -116,6 +123,7 @@ export function StaffFormDialog({
         department: 'Sales',
         roles: [],
         status: 'active',
+        assignedClientIds: [],
       });
     }
   }, [open, staff, reset]);
@@ -125,6 +133,13 @@ export function StaffFormDialog({
     if (next) current.add(roleName);
     else current.delete(roleName);
     setValue('roles', Array.from(current), { shouldValidate: true });
+  };
+
+  const toggleClient = (clientId: string, next: boolean) => {
+    const current = new Set(selectedClientIds);
+    if (next) current.add(clientId);
+    else current.delete(clientId);
+    setValue('assignedClientIds', Array.from(current), { shouldValidate: true });
   };
 
   const onSubmit = async (values: Values) => {
@@ -279,6 +294,38 @@ export function StaffFormDialog({
                 {errors.roles.message}
               </p>
             ) : null}
+          </div>
+
+          <div className="space-y-2">
+            <Label>Assigned Clients</Label>
+            <p className="text-xs text-muted-foreground">
+              Leave empty for full access to all clients.
+            </p>
+            <div className="rounded-md border p-3">
+              {clientsQ.isLoading ? (
+                <p className="text-xs text-muted-foreground">Loading clients…</p>
+              ) : (
+                <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {(clientsQ.data ?? []).map((c) => (
+                    <li key={c.id} className="flex items-center gap-2">
+                      <input
+                        id={`client-${c.id}`}
+                        type="checkbox"
+                        className="h-4 w-4 accent-primary"
+                        checked={selectedClientIds.includes(c.id)}
+                        onChange={(e) => toggleClient(c.id, e.target.checked)}
+                      />
+                      <label
+                        htmlFor={`client-${c.id}`}
+                        className="text-sm font-normal"
+                      >
+                        {c.clientName}
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
 
           <DialogFooter>
