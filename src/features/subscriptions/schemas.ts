@@ -14,6 +14,10 @@ export const pauseSubscriptionSchema = z.object({
     .trim()
     .min(6, 'Please give at least a short reason for the pause.')
     .max(500, 'Keep the reason under 500 characters.'),
+  // Prorated client credit for unused time in the current billing period —
+  // optional (0/blank means "pause with no credit"); the real cap against
+  // the invoice total is enforced server-side, this is just UX assistance.
+  refundAmount: z.coerce.number().min(0, 'Amount cannot be negative.').optional(),
 });
 export type PauseSubscriptionInput = z.infer<typeof pauseSubscriptionSchema>;
 

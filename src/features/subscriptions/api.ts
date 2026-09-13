@@ -16,6 +16,15 @@ export interface SubscriptionListFilters {
 interface PauseArgs {
   id: string;
   reason: string;
+  /** Prorated client credit (cents) for unused time in the current billing period — omitted means "pause with no credit." */
+  refundAmountCents?: number;
+}
+
+export interface PausePreview {
+  eligible: boolean;
+  invoiceId: string | null;
+  suggestedAmountCents: number;
+  maxAmountCents: number;
 }
 
 interface ResumeArgs {
@@ -134,11 +143,17 @@ const subscriptionsApi = baseApi.injectEndpoints({
           : [{ type: 'Subscription' as const, id: 'LIST' }],
     }),
 
+    // Fetched fresh every time the Pause dialog opens — the suggested amount
+    // decays every second it sits open, so it's deliberately not cached.
+    getPausePreview: build.query<PausePreview, string>({
+      query: (id) => `subscriptions/${id}/pause-preview`,
+    }),
+
     pauseSubscription: build.mutation<Subscription, PauseArgs>({
-      query: ({ id, reason }) => ({
+      query: ({ id, reason, refundAmountCents }) => ({
         url: `subscriptions/${id}/pause`,
         method: 'PATCH',
-        body: { reason },
+        body: { reason, ...(refundAmountCents !== undefined && refundAmountCents > 0 && { refundAmountCents }) },
       }),
       transformResponse: (raw: BackendSubscriptionDto) => toFrontendSubscription(raw),
       invalidatesTags: (_r, _e, arg) => [
@@ -194,6 +209,7 @@ const subscriptionsApi = baseApi.injectEndpoints({
 
 export const {
   useGetSubscriptionsQuery,
+  useGetPausePreviewQuery,
   usePauseSubscriptionMutation,
   useResumeSubscriptionMutation,
   useCancelSubscriptionMutation,

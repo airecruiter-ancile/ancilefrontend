@@ -28,7 +28,14 @@ import { formatCurrency, formatDate } from '@/lib/format';
 import type { BillingCycle, Subscription, SubscriptionStatus } from '@/types/domain';
 
 export default function SubscriptionsListPage() {
-  const { data, isLoading, isError, refetch } = useGetSubscriptionsQuery({ status: 'all' });
+  // Polls while this page is open so a subscription paused/cancelled directly
+  // in the Stripe dashboard (synced into our DB in real time by the webhook
+  // processor, but with no push channel to the browser) shows up here without
+  // requiring a manual action or a page reload. Stops automatically on unmount.
+  const { data, isLoading, isError, refetch } = useGetSubscriptionsQuery(
+    { status: 'all' },
+    { pollingInterval: 20000 },
+  );
 
   const [pauseTarget, setPauseTarget] = useState<Subscription | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Subscription | null>(null);

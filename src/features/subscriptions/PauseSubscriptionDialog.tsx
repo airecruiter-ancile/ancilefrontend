@@ -13,9 +13,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { usePauseSubscriptionMutation } from '@/features/subscriptions/api';
+import {
+  useGetPausePreviewQuery,
+  usePauseSubscriptionMutation,
+} from '@/features/subscriptions/api';
 import {
   pauseSubscriptionSchema,
   type PauseSubscriptionInput,
@@ -37,22 +41,41 @@ export function PauseSubscriptionDialog({
 }: PauseSubscriptionDialogProps) {
   const dispatch = useAppDispatch();
   const [pauseSubscription, { isLoading }] = usePauseSubscriptionMutation();
+  // Fetched fresh each time the dialog opens — `skip` while closed so it
+  // never fires for a subscription that isn't actually being paused yet.
+  const previewQ = useGetPausePreviewQuery(subscription?.id ?? '', {
+    skip: !open || !subscription,
+  });
+  const preview = previewQ.data;
 
   const form = useForm<PauseSubscriptionInput>({
     resolver: zodResolver(pauseSubscriptionSchema),
-    defaultValues: { reason: '' },
+    defaultValues: { reason: '', refundAmount: 0 },
   });
 
   const {
     register,
     handleSubmit,
     reset,
+    setValue,
     formState: { errors },
   } = form;
 
   useEffect(() => {
-    if (!open) reset({ reason: '' });
+    if (!open) {
+      reset({ reason: '', refundAmount: 0 });
+    }
   }, [open, reset]);
+
+  // Once the preview resolves, default the field to the suggested credit —
+  // matches RefundInvoiceDialog's own "default from the data, let staff
+  // edit" pattern. `setValue` (not `reset`) so this never clobbers a reason
+  // staff already started typing while the preview was still loading.
+  useEffect(() => {
+    if (open && preview?.eligible) {
+      setValue('refundAmount', preview.suggestedAmountCents / 100);
+    }
+  }, [open, preview, setValue]);
 
   const onSubmit = async (values: PauseSubscriptionInput) => {
     if (!subscription) return;
@@ -60,6 +83,8 @@ export function PauseSubscriptionDialog({
       await pauseSubscription({
         id: subscription.id,
         reason: values.reason,
+        refundAmountCents:
+          values.refundAmount !== undefined ? Math.round(values.refundAmount * 100) : undefined,
       }).unwrap();
       dispatch(
         toastPushed({
@@ -130,6 +155,32 @@ export function PauseSubscriptionDialog({
               </p>
             ) : null}
           </div>
+
+          {preview?.eligible ? (
+            <div className="space-y-1.5">
+              <Label htmlFor="pause-refund-amount">
+                Credit to client for unused time (optional)
+              </Label>
+              <Input
+                id="pause-refund-amount"
+                type="number"
+                step="0.01"
+                min="0"
+                max={preview.maxAmountCents / 100}
+                {...register('refundAmount')}
+              />
+              <p className="text-xs text-muted-foreground">
+                Suggested: {formatCurrency(preview.suggestedAmountCents / 100)} for the remaining
+                time in the current billing period. Issued as an immediate Stripe refund — clear
+                to 0 to pause with no credit.
+              </p>
+              {errors.refundAmount ? (
+                <p className="text-xs font-medium text-destructive">
+                  {errors.refundAmount.message}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
 
           <DialogFooter>
             <Button
