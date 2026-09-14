@@ -132,7 +132,15 @@ export default function LoginPage() {
             </TabsList>
 
             <TabsContent value="staff" className="space-y-6">
-              {import.meta.env.DEV && showDevLogin ? (
+              {/* TEMPORARY: dev sign-in shown in every build (not just
+                  import.meta.env.DEV) while the ancile_bm_dev staging
+                  deployment's Azure AD redirect URI isn't registered yet.
+                  Re-gate behind import.meta.env.DEV once real Microsoft
+                  sign-in works there — this bypass must never ship to an
+                  actual production deployment. The backend's own
+                  NODE_ENV==='development' hard-gate on /auth/dev-login still
+                  applies regardless of this frontend condition. */}
+              {showDevLogin ? (
                 <>
                   <DevLoginForm />
                   <button
@@ -165,15 +173,13 @@ export default function LoginPage() {
                     Microsoft Azure Active Directory.
                   </div>
 
-                  {import.meta.env.DEV && (
-                    <button
-                      type="button"
-                      className="block w-full text-center text-sm font-medium text-primary hover:underline"
-                      onClick={() => setShowDevLogin(true)}
-                    >
-                      Use dev sign-in instead
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    className="block w-full text-center text-sm font-medium text-primary hover:underline"
+                    onClick={() => setShowDevLogin(true)}
+                  >
+                    Use dev sign-in instead
+                  </button>
                 </>
               )}
             </TabsContent>
