@@ -109,20 +109,6 @@ export default function LoginPage() {
     if (!errorCode) sessionStorage.removeItem(AUTH_PENDING_KEY);
   }, [errorCode]);
 
-  // Auto-initiate SSO on mount — skip in development (the Staff tab shows
-  // the dev-bypass form there instead, see DevLoginForm below), skip when
-  // returning from a failed OAuth attempt, and skip unless the Staff tab is
-  // the one showing (the default), so landing on this page doesn't yank the
-  // user away from the User tab before they can see it.
-  useEffect(() => {
-    if (import.meta.env.DEV) return;
-    if (errorCode) return;
-    if (tab !== 'staff') return;
-    if (sessionStorage.getItem(AUTH_PENDING_KEY)) return;
-    handleSignIn();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab]);
-
   if (authenticated) {
     return <Navigate to="/" replace />;
   }
