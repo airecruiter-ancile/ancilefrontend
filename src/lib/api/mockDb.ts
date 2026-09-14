@@ -24,12 +24,8 @@ import type {
   Invoice,
   NotificationEntry,
   NotificationTrigger,
-  Package,
-  PermissionModuleKey,
   Product,
   RegistrationRequest,
-  Role,
-  RolePermissionMatrix,
   StaffUser,
   Subscription,
   SystemHealthEntry,
@@ -38,7 +34,6 @@ import type {
   UsageRow,
   WebhookEvent,
 } from '@/types/domain';
-import { PERMISSION_MODULE_KEYS } from '@/types/domain';
 
 // ---------------------------------------------------------------- Products
 
@@ -46,6 +41,7 @@ export const products: Product[] = [
   {
     id: 'manual-recruitment',
     backendId: 'a1b2c3d4-e5f6-4789-abcd-000000000001',
+    numericId: 1,
     name: 'Manual Recruitment',
     productCode: 'MANUAL_RECRUITMENT',
     description: 'Recruiter-managed hiring workflow',
@@ -58,6 +54,7 @@ export const products: Product[] = [
   {
     id: 'ai-recruitment',
     backendId: 'a1b2c3d4-e5f6-4789-abcd-000000000002',
+    numericId: 2,
     name: 'AI-Based Recruitment',
     productCode: 'AI_RECRUITMENT',
     description: 'AI-assisted candidate screening and shortlisting',
@@ -70,6 +67,7 @@ export const products: Product[] = [
   {
     id: 'video-interview',
     backendId: 'a1b2c3d4-e5f6-4789-abcd-000000000003',
+    numericId: 3,
     name: 'Video Interview',
     productCode: 'VIDEO_INTERVIEW',
     description: 'Structured video interview platform',
@@ -82,6 +80,7 @@ export const products: Product[] = [
   {
     id: 'complete-suite',
     backendId: 'a1b2c3d4-e5f6-4789-abcd-000000000004',
+    numericId: 4,
     name: 'Complete Suite',
     productCode: 'COMPLETE_SUITE',
     description: 'All three products bundled + Funnel',
@@ -115,23 +114,6 @@ export function nextProductId(name: string): string {
     .replace(/^-|-$/g, '');
   return products.some((p) => p.id === slug) ? `${slug}-${Date.now()}` : slug;
 }
-
-// ---------------------------------------------------------------- Packages
-
-export const packages: Package[] = [
-  {
-    id: 'pkg-ai-video',
-    name: 'AI + Video Bundle',
-    productIds: ['ai-recruitment', 'video-interview'],
-    monthlyPrice: 3_800,
-  },
-  {
-    id: 'pkg-complete',
-    name: 'Complete Recruitment Suite',
-    productIds: ['manual-recruitment', 'ai-recruitment', 'video-interview'],
-    monthlyPrice: 4_800,
-  },
-];
 
 // ---------------------------------------------------------------- Clients
 
@@ -1511,171 +1493,6 @@ export function nextStaffId(): string {
     .filter((n) => Number.isFinite(n));
   const next = (numeric.length ? Math.max(...numeric) : 0) + 1;
   return `STF-${next.toString().padStart(4, '0')}`;
-}
-
-// ---------------------------------------------------------------- Roles
-
-/** Helper: build a full permission matrix from a "modules × actions" record. */
-function buildMatrix(
-  input: Partial<Record<PermissionModuleKey, ('view' | 'add' | 'edit' | 'delete')[]>>,
-): RolePermissionMatrix {
-  const out = {} as RolePermissionMatrix;
-  for (const module of PERMISSION_MODULE_KEYS) {
-    const enabled = input[module] ?? [];
-    out[module] = {
-      view: enabled.includes('view'),
-      add: enabled.includes('add'),
-      edit: enabled.includes('edit'),
-      delete: enabled.includes('delete'),
-    };
-  }
-  return out;
-}
-
-/** All actions across all modules — used for the Super Admin system role. */
-function allPermissions(): RolePermissionMatrix {
-  const out = {} as RolePermissionMatrix;
-  for (const module of PERMISSION_MODULE_KEYS) {
-    out[module] = { view: true, add: true, edit: true, delete: true };
-  }
-  return out;
-}
-
-export const roles: Role[] = [
-  {
-    id: 'ROLE-SUPER-ADMIN',
-    name: 'Super Admin',
-    description: 'Full platform access — all modules and actions',
-    type: 'system',
-    userCount: 1,
-    status: 'active',
-    permissions: allPermissions(),
-  },
-  {
-    id: 'ROLE-SALES',
-    name: 'Sales',
-    description: 'Client onboarding and account management',
-    type: 'standard',
-    userCount: 12,
-    status: 'active',
-    permissions: buildMatrix({
-      customer_management: ['view', 'add', 'edit'],
-      registration_requests: ['view', 'edit'],
-      onboarding_wizard: ['view', 'add', 'edit'],
-      products_plans: ['view'],
-      packages: ['view'],
-      subscriptions: ['view'],
-      usage_entitlements: ['view'],
-      client_user_management: ['view', 'add', 'edit'],
-      notifications: ['view'],
-    }),
-  },
-  {
-    id: 'ROLE-FINANCE',
-    name: 'Finance',
-    description: 'Billing, payments and Stripe management',
-    type: 'standard',
-    userCount: 7,
-    status: 'active',
-    permissions: buildMatrix({
-      customer_management: ['view'],
-      subscriptions: ['view', 'edit'],
-      billing_payments: ['view', 'add', 'edit'],
-      usage_entitlements: ['view'],
-      notifications: ['view'],
-      audit_log: ['view'],
-    }),
-  },
-  {
-    id: 'ROLE-OPERATIONS',
-    name: 'Operations',
-    description: 'Client monitoring, usage and entitlements',
-    type: 'standard',
-    userCount: 9,
-    status: 'active',
-    permissions: buildMatrix({
-      customer_management: ['view'],
-      subscriptions: ['view'],
-      usage_entitlements: ['view', 'edit'],
-      client_user_management: ['view'],
-      notifications: ['view'],
-      audit_log: ['view'],
-    }),
-  },
-  {
-    id: 'ROLE-RENEWAL',
-    name: 'Renewal Manager',
-    description: 'Subscription follow-up and renewal management',
-    type: 'standard',
-    userCount: 5,
-    status: 'active',
-    permissions: buildMatrix({
-      customer_management: ['view'],
-      subscriptions: ['view', 'edit'],
-      billing_payments: ['view'],
-      notifications: ['view'],
-    }),
-  },
-  {
-    id: 'ROLE-PRODUCT',
-    name: 'Product Manager',
-    description: 'Products, plans, packages and form builder',
-    type: 'standard',
-    userCount: 4,
-    status: 'active',
-    permissions: buildMatrix({
-      products_plans: ['view', 'add', 'edit'],
-      packages: ['view', 'add', 'edit'],
-      form_builder: ['view', 'add', 'edit'],
-    }),
-  },
-  {
-    id: 'ROLE-REGIONAL-SALES',
-    name: 'Regional Sales Manager',
-    description: 'Sales access with regional reporting',
-    type: 'custom',
-    userCount: 4,
-    status: 'active',
-    permissions: buildMatrix({
-      customer_management: ['view', 'add', 'edit'],
-      registration_requests: ['view', 'edit'],
-      onboarding_wizard: ['view', 'add', 'edit'],
-      products_plans: ['view'],
-      packages: ['view'],
-      subscriptions: ['view'],
-      usage_entitlements: ['view'],
-      client_user_management: ['view', 'add', 'edit'],
-    }),
-  },
-];
-
-export function mutateRole(
-  id: string,
-  updater: (r: Role) => Role,
-): Role | null {
-  const idx = roles.findIndex((r) => r.id === id);
-  if (idx === -1) return null;
-  roles[idx] = updater(roles[idx]);
-  return roles[idx];
-}
-
-export function addRole(role: Role): void {
-  roles.push(role);
-}
-
-export function removeRole(id: string): boolean {
-  const idx = roles.findIndex((r) => r.id === id);
-  if (idx === -1) return false;
-  roles.splice(idx, 1);
-  return true;
-}
-
-export function nextRoleId(name: string): string {
-  const slug = name
-    .toUpperCase()
-    .replace(/[^A-Z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  return `ROLE-${slug || Math.random().toString(36).slice(2, 8).toUpperCase()}`;
 }
 
 // ---------------------------------------------------------------- Form Templates
