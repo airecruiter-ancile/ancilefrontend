@@ -81,12 +81,10 @@ export default function StaffPage() {
         status: 'suspended',
         actor: session?.displayName ?? 'Unknown user',
       }).unwrap();
-      dispatch(
-        toastPushed({
-          variant: 'success',
-          message: `${staff.fullName} suspended — SSO sign-in disabled.`,
-        }),
-      );
+      // No local success toast — staff.suspended is now a real-time
+      // notification event (realtime-notifications.spec.md catalog-wiring
+      // revision); the global toast from useNotificationSocket already
+      // confirms this, app-wide, without a second one stacking on top.
     } catch {
       dispatch(
         toastPushed({

@@ -325,31 +325,26 @@ export function AddClientUserDialog({
         ? ` (${alreadyMapped.length} already mapped, skipped: ${alreadyMapped.map(describe).join(', ')})`
         : '';
 
+    // Each successful add fires user.invitation.sent, a real-time
+    // notification event — the global toast from useNotificationSocket
+    // already announces it (once per invitation), so this local summary
+    // only restates the removals, which have no WS event of their own.
     const successParts: string[] = [];
-    if (succeeded.length > 0) {
-      successParts.push(
-        succeeded.length > 1
-          ? `${succeeded.length} invitation(s) sent.`
-          : `${succeeded[0].personLabel} invited — invitation email sent.`,
-      );
-    }
     if (removed.length > 0) {
       successParts.push(`Removed: ${removed.map((j) => j.personLabel).join(', ')}.`);
     }
+    const summaryMessage = (successParts.join(' ') + skippedNote).trim();
 
     if (failed.length === 0 && removeFailed.length === 0) {
-      dispatch(
-        toastPushed({
-          variant: 'success',
-          message: successParts.join(' ') + skippedNote,
-        }),
-      );
+      if (summaryMessage) {
+        dispatch(toastPushed({ variant: 'success', message: summaryMessage }));
+      }
       onOpenChange(false);
       return;
     }
 
-    if (successParts.length > 0) {
-      dispatch(toastPushed({ variant: 'success', message: successParts.join(' ') + skippedNote }));
+    if (summaryMessage) {
+      dispatch(toastPushed({ variant: 'success', message: summaryMessage }));
     }
     dispatch(
       toastPushed({

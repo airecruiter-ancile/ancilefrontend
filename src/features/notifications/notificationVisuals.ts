@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   CreditCard,
   Info,
+  ShieldCheck,
   UserPlus,
   type LucideIcon,
 } from "lucide-react";
@@ -35,4 +36,5 @@ export const CATEGORY_ICON: Record<NotificationCategory, LucideIcon> = {
   user: UserPlus,
   subscription: Bell,
   renewal: CalendarClock,
+  admin: ShieldCheck,
 };

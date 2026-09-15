@@ -74,12 +74,9 @@ export function CancelSubscriptionDialog({
         reason: values.reason,
         notes: values.notes,
       }).unwrap();
-      dispatch(
-        toastPushed({
-          variant: 'success',
-          message: `${subscription.clientName} · ${subscription.planName} cancelled. Stripe subscription closed.`,
-        }),
-      );
+      // No local success toast — subscription.cancelled is a real-time
+      // notification event; the global toast from useNotificationSocket
+      // already confirms this without a second one stacking on top.
       onOpenChange(false);
     } catch {
       dispatch(

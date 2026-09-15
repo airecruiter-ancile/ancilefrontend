@@ -86,12 +86,9 @@ export function PauseSubscriptionDialog({
         refundAmountCents:
           values.refundAmount !== undefined ? Math.round(values.refundAmount * 100) : undefined,
       }).unwrap();
-      dispatch(
-        toastPushed({
-          variant: 'success',
-          message: `${subscription.clientName} · ${subscription.planName} paused. ATS and Funnel notified.`,
-        }),
-      );
+      // No local success toast — subscription.paused is a real-time
+      // notification event; the global toast from useNotificationSocket
+      // already confirms this without a second one stacking on top.
       onOpenChange(false);
     } catch {
       dispatch(

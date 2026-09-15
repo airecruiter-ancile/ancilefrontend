@@ -90,7 +90,16 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
           description: values.description,
           status: values.status,
         }).unwrap();
-        dispatch(toastPushed({ variant: 'success', message: `Product "${values.name}" updated.` }));
+        // product.status_changed is a real-time notification event — when
+        // the status actually changed, the global toast from
+        // useNotificationSocket already confirms the save, so skip this
+        // local one to avoid stacking two. A plain name/description edit
+        // with no status change has no WS event at all, so it still needs
+        // this local confirmation.
+        const statusChanged = (values.status === 'ACTIVE' ? 'active' : 'inactive') !== product.status;
+        if (!statusChanged) {
+          dispatch(toastPushed({ variant: 'success', message: `Product "${values.name}" updated.` }));
+        }
         onOpenChange(false);
       } else {
         const result = await createProduct({

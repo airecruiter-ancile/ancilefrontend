@@ -66,12 +66,44 @@ const CHANNEL_MAP_REVERSE: Record<NotificationTrigger['channel'], BackendNotific
   both: 'BOTH',
 };
 
+// Prisma enums serialize as their (uppercase) member names, not their
+// lowercase `@map`'d DB labels — the wire payload genuinely says
+// `"category": "SUBSCRIPTION"`, `"severity": "WARNING"`, etc. Mapped down to
+// this app's lowercase `NotificationCategory`/`NotificationSeverity` here,
+// the same shape as `CHANNEL_MAP` below for triggers' `channel`.
+type BackendNotificationCategory =
+  | 'PAYMENT'
+  | 'USAGE'
+  | 'ONBOARDING'
+  | 'USER'
+  | 'SUBSCRIPTION'
+  | 'RENEWAL'
+  | 'ADMIN';
+type BackendNotificationSeverity = 'INFO' | 'SUCCESS' | 'WARNING' | 'DANGER';
+
+const CATEGORY_MAP: Record<BackendNotificationCategory, NotificationCategory> = {
+  PAYMENT: 'payment',
+  USAGE: 'usage',
+  ONBOARDING: 'onboarding',
+  USER: 'user',
+  SUBSCRIPTION: 'subscription',
+  RENEWAL: 'renewal',
+  ADMIN: 'admin',
+};
+
+const SEVERITY_MAP: Record<BackendNotificationSeverity, NotificationSeverity> = {
+  INFO: 'info',
+  SUCCESS: 'success',
+  WARNING: 'warning',
+  DANGER: 'danger',
+};
+
 export interface BackendNotificationLogEntry {
   id: string;
   title: string;
   detail: string;
-  category: NotificationCategory;
-  severity: NotificationSeverity;
+  category: BackendNotificationCategory;
+  severity: BackendNotificationSeverity;
   clientId: number | null;
   clientName: string | null;
   createdAt: string;
@@ -93,8 +125,8 @@ export function toFrontendNotification(raw: BackendNotificationLogEntry): Notifi
     id: raw.id,
     title: raw.title,
     detail: raw.detail,
-    category: raw.category,
-    severity: raw.severity,
+    category: CATEGORY_MAP[raw.category],
+    severity: SEVERITY_MAP[raw.severity],
     createdAt: raw.createdAt,
     isRead: raw.isRead,
     ...(raw.clientId !== null && { clientId: String(raw.clientId) }),

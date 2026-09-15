@@ -429,7 +429,8 @@ export type NotificationCategory =
   | 'onboarding'
   | 'user'
   | 'subscription'
-  | 'renewal';
+  | 'renewal'
+  | 'admin';
 
 export type NotificationSeverity = 'info' | 'success' | 'warning' | 'danger';
 

@@ -46,3 +46,9 @@ Deliberately left visually unchanged by this pass (no unread badges, no read-but
 ## Verification
 - Manual: flip a trigger (e.g. `subscription.paused`) to Internal or Both; trigger the real event (pause a subscription); confirm the bell badge increments live in a second browser tab, the dropdown shows it unread, mark-as-read/mark-all-as-read work and the badge updates, "view all" navigates to `/notifications`.
 - `tsc -b`/`eslint`/`vite build` clean (see `ancilefrontend`'s own build output for this pass).
+
+## Revision — new `admin` category + a real category/severity bug fix (2026-09-15)
+
+Backend catalog-wiring pass (`ancilebackend`'s `realtime-notifications.spec.md` revision, same date) added a `NotificationCategory.ADMIN` value for 6 newly-wired admin/config-change events. `notificationVisuals.ts`'s `CATEGORY_ICON` gained a `ShieldCheck` entry for it; `NotificationCategory` (`types/domain.ts`) gained the `'admin'` member.
+
+While wiring this, found and fixed a real, pre-existing bug: `toFrontendNotification()` (`features/notifications/api.ts`) typed `category`/`severity` as this app's own lowercase unions but did a direct passthrough — the actual backend payload is Prisma's uppercase enum member name (`"SUBSCRIPTION"`, `"WARNING"`), not the lowercase DB label. Every notification ever pushed through the bell/feed (the original 3 wired events included) has had a case-mismatched category/severity since the feature first shipped, which crashes `<Category />`'s render (`CATEGORY_ICON['SUBSCRIPTION']` is `undefined`) — never caught because no live end-to-end test of the feature had been run yet. Fixed with `CATEGORY_MAP`/`SEVERITY_MAP` lookup tables in `api.ts`, the same shape already used for triggers' `channel` (`CHANNEL_MAP`).

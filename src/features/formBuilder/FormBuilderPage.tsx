@@ -81,13 +81,10 @@ export default function FormBuilderPage() {
 
   const handlePublish = async (formId: string) => {
     try {
-      const next = await setStatus({ formId, status: 'published' }).unwrap();
-      dispatch(
-        toastPushed({
-          variant: 'success',
-          message: `Published ${next.version}.`,
-        }),
-      );
+      await setStatus({ formId, status: 'published' }).unwrap();
+      // No local success toast — form.published is now a real-time
+      // notification event; the global toast from useNotificationSocket
+      // already confirms this without a second one stacking on top.
     } catch {
       dispatch(
         toastPushed({
