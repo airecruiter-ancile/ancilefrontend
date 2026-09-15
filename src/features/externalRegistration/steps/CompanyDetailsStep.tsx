@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 
 import { useAppDispatch } from '@/app/hooks';
-import { CompanySearchInput, type CompanyOption } from '@/components/CompanySearchInput';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -13,7 +12,7 @@ import { useIsFormValid } from '@/features/onboarding/useIsFormValid';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
 
-import { useCheckExternalEmailStatusQuery, useSearchExternalCompaniesQuery } from '../api';
+import { useCheckExternalEmailStatusQuery, useMatchExternalCompanyQuery } from '../api';
 import { externalCompanySchema, type ExternalCompanyFormInput } from '../schemas';
 
 interface CompanyDetailsStepProps {
@@ -67,19 +66,44 @@ export function CompanyDetailsStep({ initial, isSubmitting = false, onSubmit, on
 
   const companyMode = useWatch({ control, name: 'companyMode' });
   const watchedCompanyId = useWatch({ control, name: 'companyId' });
-  const [pickedCompany, setPickedCompany] = useState<CompanyOption | null>(
-    initial?.companyMode === 'existing' && initial.companyId !== undefined
-      ? { companyId: initial.companyId, companyName: initial.name ?? '' }
-      : null,
-  );
 
-  // Named with a `use` prefix (not just a plain callback) so
-  // eslint-plugin-react-hooks recognizes the useSearchExternalCompaniesQuery
-  // call inside it as a hook call, not a rule-of-hooks violation —
-  // CompanySearchInput calls this unconditionally on every render, same
-  // position every time, so it's a valid hooks-via-props pattern.
-  const useSearchCompanies = (query: string) =>
-    useSearchExternalCompaniesQuery(query, { skip: query.trim().length === 0 });
+  // 2026-09-15 — replaced the typeahead dropdown with a plain input plus a
+  // silent background check: the input always shows exactly what was typed
+  // (never overwritten with an existing company's official name — only its
+  // id gets used), while a debounced call to `matchExternalCompany` decides
+  // behind the scenes whether this links to an existing company or creates
+  // a new one. The authoritative version of this same check runs again
+  // server-side at submit time.
+  const [companyText, setCompanyText] = useState(initial?.name ?? '');
+  const [debouncedCompanyText, setDebouncedCompanyText] = useState('');
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedCompanyText(companyText.trim()), DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [companyText]);
+
+  const { data: companyMatch } = useMatchExternalCompanyQuery(debouncedCompanyText, {
+    skip: debouncedCompanyText.length < 2,
+  });
+
+  const handleCompanyTextChange = (value: string) => {
+    setCompanyText(value);
+    // Optimistic default for every keystroke — upgraded to 'existing' below
+    // once the debounced match check resolves. Keeps `name` (the field
+    // actually submitted) in sync even if the user hits Continue before the
+    // 400ms debounce settles.
+    setValue('companyMode', 'new', { shouldValidate: true });
+    setValue('companyId', undefined);
+    setValue('name', value, { shouldValidate: true });
+  };
+
+  useEffect(() => {
+    if (debouncedCompanyText.length < 2 || !companyMatch) {
+      return;
+    }
+    setValue('companyMode', 'existing', { shouldValidate: true });
+    setValue('companyId', companyMatch.companyId, { shouldValidate: true });
+    setValue('name', undefined);
+  }, [companyMatch, debouncedCompanyText, setValue]);
 
   // Live "is this email already registered?" check — only meaningful once
   // an existing company is picked (a brand-new company can't already have
@@ -158,33 +182,16 @@ export function CompanyDetailsStep({ initial, isSubmitting = false, onSubmit, on
       <div>
         <h2 className="text-base font-semibold">Company details</h2>
         <p className="text-sm text-muted-foreground">
-          Search for your company if it's already registered with Ancile, or type a new name to register it.
+          Type your company's name — we'll link it to your existing record if it's already
+          registered with Ancile, or register it as new.
         </p>
       </div>
 
       <Field label="Company / Organisation" required error={errors.name?.message ?? errors.companyId?.message}>
-        <CompanySearchInput
-          value={pickedCompany}
-          initialQuery={initial?.companyMode === 'new' ? initial.name : undefined}
-          onChange={(company) => {
-            setPickedCompany(company);
-            if (company) {
-              setValue('companyMode', 'existing', { shouldValidate: true });
-              setValue('companyId', company.companyId, { shouldValidate: true });
-              setValue('name', undefined);
-            } else {
-              setValue('companyMode', 'new', { shouldValidate: true });
-              setValue('companyId', undefined, { shouldValidate: true });
-            }
-          }}
-          onCreateNew={(typedName) => {
-            setPickedCompany(null);
-            setValue('companyMode', 'new', { shouldValidate: true });
-            setValue('companyId', undefined);
-            setValue('name', typedName, { shouldValidate: true });
-          }}
-          useSearch={useSearchCompanies}
-          placeholder="Search your company, or type a new name to register it"
+        <Input
+          value={companyText}
+          onChange={(e) => handleCompanyTextChange(e.target.value)}
+          placeholder="Your company or organisation's name"
           disabled={isSubmitting}
           aria-invalid={!!errors.name || !!errors.companyId}
         />

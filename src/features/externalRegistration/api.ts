@@ -161,12 +161,14 @@ const externalRegistrationApi = baseApi.injectEndpoints({
       query: (body) => ({ url: 'external/guest/setup-intent', method: 'POST', body }),
     }),
 
-    /** "Search or add a company" typeahead on the Company Details step —
-     * public, name-only, capped to 10 results server-side. Empty query
-     * short-circuits client-side (CompanySearchInput never calls this with
-     * one), but skip here too as a defensive backstop. */
-    searchExternalCompanies: build.query<CompanyOption[], string>({
-      query: (q) => ({ url: 'external/companies/search', params: { q } }),
+    /** 2026-09-15 — replaced the old typeahead-list search: this is a
+     * silent background check (no dropdown) for whether the company name
+     * typed so far already matches an existing company once legal
+     * suffixes/casing are normalized away. The same check runs
+     * authoritatively again server-side at submit time — this is only a
+     * live preview so the Company Details step can show an inline hint. */
+    matchExternalCompany: build.query<CompanyOption | null, string>({
+      query: (q) => ({ url: 'external/companies/match', params: { q } }),
     }),
 
     /** Live email check backing the Company Details (primary contact) and
@@ -268,6 +270,6 @@ export const {
   useSubmitExternalFormsMutation,
   useAddExternalUserMutation,
   useGetExternalResumeInfoQuery,
-  useSearchExternalCompaniesQuery,
+  useMatchExternalCompanyQuery,
   useCheckExternalEmailStatusQuery,
 } = externalRegistrationApi;

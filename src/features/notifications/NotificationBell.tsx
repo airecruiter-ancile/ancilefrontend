@@ -1,4 +1,4 @@
-import { Bell, Check, CheckCheck } from "lucide-react";
+import { Bell, CheckCheck, Mail, MailOpen } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
@@ -108,7 +108,11 @@ export function NotificationBell() {
                     aria-label={`Mark "${n.title}" as read`}
                     onClick={() => markRead(n.id)}
                   >
-                    <Check className="h-4 w-4" />
+                    {n.isRead ? (
+                      <MailOpen className="h-4 w-4" />
+                    ) : (
+                      <Mail className="h-4 w-4" />
+                    )}
                   </Button>
                 </li>
               );
