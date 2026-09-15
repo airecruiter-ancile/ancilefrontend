@@ -165,6 +165,7 @@ export function CompanyDetailsStep({ initial, isSubmitting = false, onSubmit, on
       <Field label="Company / Organisation" required error={errors.name?.message ?? errors.companyId?.message}>
         <CompanySearchInput
           value={pickedCompany}
+          initialQuery={initial?.companyMode === 'new' ? initial.name : undefined}
           onChange={(company) => {
             setPickedCompany(company);
             if (company) {

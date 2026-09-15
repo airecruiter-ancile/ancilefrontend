@@ -34,6 +34,21 @@ export interface CreateExternalCustomerArgs {
   primaryContactName: string;
   primaryEmail: string;
   phone?: string;
+  /** 2026-09-15 — deferred-until-payment-succeeds checkout: this browser
+   * session's own guest Stripe Customer id (from `guestCreateExternalCustomer`
+   * below), already charged before this call is made. Attached to the new
+   * Client immediately so no second Stripe round-trip is needed. */
+  stripeCustomerId?: string;
+}
+
+export interface GuestCustomerResult {
+  stripeCustomerId: string;
+}
+
+export interface GuestPaymentIntentArgs {
+  stripeCustomerId: string;
+  planId: string;
+  billingCycle: 'WEEKLY' | 'MONTHLY' | 'ANNUAL';
 }
 
 export type EmailCheckStatus = 'new' | 'mapped' | 'different_company';
@@ -123,9 +138,27 @@ const externalRegistrationApi = baseApi.injectEndpoints({
       },
     }),
 
-    /** Step 1 — create the customer record (DRAFT status). Returns the new customer ID. */
+    /** Creates the customer record (DRAFT status) — called once a card charge
+     * has already succeeded against a guest Stripe Customer (2026-09-15), not
+     * at the top of the flow anymore. Returns the new customer ID. */
     createExternalCustomer: build.mutation<{ id: string }, CreateExternalCustomerArgs>({
       query: (body) => ({ url: 'external/customers', method: 'POST', body }),
+    }),
+
+    /** Deferred-until-payment-succeeds checkout (2026-09-15) — same guest
+     * Stripe Customer pattern as the internal wizard's own Card path: no
+     * Client/OnboardingRequest row exists yet, so pricing/checkout happens
+     * against Stripe + catalog data directly. */
+    guestCreateExternalCustomer: build.mutation<GuestCustomerResult, { name: string; email: string }>({
+      query: (body) => ({ url: 'external/guest/customer', method: 'POST', body }),
+    }),
+
+    guestCreateExternalPaymentIntent: build.mutation<ExternalPaymentIntentResult, GuestPaymentIntentArgs>({
+      query: (body) => ({ url: 'external/guest/payment-intent', method: 'POST', body }),
+    }),
+
+    guestCreateExternalSetupIntent: build.mutation<{ clientSecret: string }, { stripeCustomerId: string }>({
+      query: (body) => ({ url: 'external/guest/setup-intent', method: 'POST', body }),
     }),
 
     /** "Search or add a company" typeahead on the Company Details step —
@@ -228,6 +261,9 @@ export const {
   useSubmitExternalPlanMutation,
   useCreateExternalPaymentIntentMutation,
   useCreateExternalSetupIntentMutation,
+  useGuestCreateExternalCustomerMutation,
+  useGuestCreateExternalPaymentIntentMutation,
+  useGuestCreateExternalSetupIntentMutation,
   useRecordExternalPaymentMutation,
   useSubmitExternalFormsMutation,
   useAddExternalUserMutation,

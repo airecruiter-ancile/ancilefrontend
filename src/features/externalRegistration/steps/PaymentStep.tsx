@@ -10,6 +10,12 @@ import { useCreateExternalPaymentIntentMutation, useCreateExternalSetupIntentMut
 
 const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY as string);
 
+/** Real-`customerId` payment step — used only by `ClientResumePage.tsx` to
+ * finish paying on an already-persisted `PENDING_PAYMENT` record reached via
+ * an emailed resume link. `ExternalRegistrationPage.tsx`'s own fresh
+ * registration flow uses `GuestPaymentStep.tsx` instead (2026-09-15): no
+ * Client/OnboardingRequest row exists yet at that point in the deferred
+ * flow, so there's no customerId to key off there. */
 interface PaymentStepProps {
   customerId: string;
   onSubmit: (paymentMethodId?: string) => Promise<void>;
