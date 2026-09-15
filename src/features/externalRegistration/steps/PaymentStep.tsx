@@ -4,6 +4,7 @@ import { AlertCircle, ArrowLeft, Loader2, ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { formatCurrency } from '@/lib/format';
 
 import { useCreateExternalPaymentIntentMutation, useCreateExternalSetupIntentMutation } from '../api';
 
@@ -17,6 +18,45 @@ interface PaymentStepProps {
   onBack?: () => void;
 }
 
+// 2026-09-15 — same 3% card-processing surcharge breakdown as the internal
+// onboarding wizard's own PaymentStep.tsx (verbatim copy) — the backend's
+// OnboardingService.createPaymentIntent already computes and returns
+// baseCents/setupFeeCents/surchargeCents regardless of who calls it, this
+// was just never surfaced on the external side.
+function PriceBreakdown({
+  baseCents,
+  setupFeeCents,
+  surchargeCents,
+}: {
+  baseCents: number;
+  setupFeeCents: number;
+  surchargeCents: number;
+}) {
+  const totalCents = baseCents + setupFeeCents + surchargeCents;
+  return (
+    <div className="space-y-1 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
+      <div className="flex justify-between text-slate-600">
+        <span>Package price</span>
+        <span>{formatCurrency(baseCents / 100)}</span>
+      </div>
+      {setupFeeCents > 0 && (
+        <div className="flex justify-between text-slate-600">
+          <span>Setup fee</span>
+          <span>{formatCurrency(setupFeeCents / 100)}</span>
+        </div>
+      )}
+      <div className="flex justify-between text-slate-600">
+        <span>Card processing fee (3%)</span>
+        <span>{formatCurrency(surchargeCents / 100)}</span>
+      </div>
+      <div className="flex justify-between border-t border-slate-200 pt-1 font-semibold text-slate-900">
+        <span>Total</span>
+        <span>{formatCurrency(totalCents / 100)}</span>
+      </div>
+    </div>
+  );
+}
+
 export function PaymentStep({ customerId, onSubmit, onBack }: PaymentStepProps) {
   const [createIntent, { isLoading: isCreatingIntent, error: intentError }] = useCreateExternalPaymentIntentMutation();
   const [createSetupIntent, { isLoading: isCreatingSetupIntent, error: setupIntentError }] =
@@ -26,11 +66,23 @@ export function PaymentStep({ customerId, onSubmit, onBack }: PaymentStepProps) 
   // via confirmSetup first, then charged separately against
   // paymentClientSecret, so a declined charge never loses the entered card.
   const [setupClientSecret, setSetupClientSecret] = useState<string | null>(null);
+  const [priceBreakdown, setPriceBreakdown] = useState<{
+    baseCents: number;
+    setupFeeCents: number;
+    surchargeCents: number;
+  } | null>(null);
 
   useEffect(() => {
     createIntent({ customerId })
       .unwrap()
-      .then((res) => setPaymentClientSecret(res.clientSecret))
+      .then((res) => {
+        setPaymentClientSecret(res.clientSecret);
+        setPriceBreakdown({
+          baseCents: res.baseCents,
+          setupFeeCents: res.setupFeeCents,
+          surchargeCents: res.surchargeCents,
+        });
+      })
       .catch(() => {});
     createSetupIntent({ customerId })
       .unwrap()
@@ -57,9 +109,12 @@ export function PaymentStep({ customerId, onSubmit, onBack }: PaymentStepProps) 
               )}
             </div>
           ) : (
-            <Elements stripe={stripePromise} options={{ clientSecret: setupClientSecret, appearance: { theme: 'stripe' } }}>
-              <CardForm onSubmit={onSubmit} paymentClientSecret={paymentClientSecret} />
-            </Elements>
+            <div className="space-y-4">
+              {priceBreakdown && <PriceBreakdown {...priceBreakdown} />}
+              <Elements stripe={stripePromise} options={{ clientSecret: setupClientSecret, appearance: { theme: 'stripe' } }}>
+                <CardForm onSubmit={onSubmit} paymentClientSecret={paymentClientSecret} />
+              </Elements>
+            </div>
           )}
         </div>
       </div>

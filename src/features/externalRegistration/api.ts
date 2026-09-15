@@ -55,6 +55,13 @@ export interface ExternalPaymentIntentResult {
   clientSecret: string;
   amount: number;
   currency: string;
+  /** Same 3% card-processing surcharge the internal wizard's own Payment
+   * step shows — OnboardingService.createPaymentIntent computes and
+   * returns these generically, regardless of which actor calls it, so
+   * nothing backend-side needed changing here, just surfacing them. */
+  baseCents: number;
+  setupFeeCents: number;
+  surchargeCents: number;
 }
 
 export interface ExternalFormTemplateResult {
