@@ -22,7 +22,6 @@ import { CompleteStep } from './steps/CompleteStep';
 import { PaymentStep } from './steps/PaymentStep';
 import { ProductInfoStep } from './steps/ProductInfoStep';
 import { SelectPackageStep } from './steps/SelectPackageStep';
-import { SelectProductStep } from './steps/SelectProductStep';
 import { BillingDetailsStep } from './steps/BillingDetailsStep';
 import { EXTERNAL_STEPS, type ExternalDraft, type ExternalStepKey } from './types';
 
@@ -38,13 +37,14 @@ export default function ExternalRegistrationPage() {
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [isComplete, setIsComplete] = useState(false);
 
-  // 2026-09-15 — 'package' and 'forms' each now hold two sub-screens (what
-  // used to be their own top-level steps: product-then-package selection,
-  // form-then-add-user) so the outer wizard stays at exactly 5 steps like
-  // the internal one. These never move the outer stepper — only the phase
-  // within the current step — so goBack() (which does move the outer
-  // stepper) is only called from each pair's *first* phase.
-  const [packagePhase, setPackagePhase] = useState<'product' | 'package'>('product');
+  // 2026-09-15 — 'forms' now holds two sub-screens (what used to be its own
+  // top-level 'users' step) so the outer wizard stays at exactly 5 steps
+  // like the internal one. This never moves the outer stepper — only the
+  // phase within the current step — so goBack() (which does move the outer
+  // stepper) is only called from the pair's *first* phase. 'package' no
+  // longer needs an equivalent: it's a single direct pick now, same as the
+  // internal wizard's own PackageStep.tsx (no separate product-selection
+  // screen at all — see SelectPackageStep.tsx).
   const [formsPhase, setFormsPhase] = useState<'form' | 'users'>('form');
 
   const goToStep = useCallback((step: ExternalStepKey) => {
@@ -127,41 +127,28 @@ export default function ExternalRegistrationPage() {
         );
         break;
 
-      // 2026-09-15 — was two top-level steps ('product' then 'package');
-      // now two phases of this one 'package' step so the outer stepper
-      // stays at 5 steps. Only the first phase's Back leaves the step
-      // (goBack, moving the outer stepper) — the second phase's Back just
-      // returns to the first phase of this same step.
+      // 2026-09-15 — picks a package directly, same as the internal
+      // wizard's own PackageStep.tsx — no separate product-selection
+      // screen; the picked package's own bundled products become the
+      // registration's product list (see SelectPackageStep.tsx).
       case 'package':
-        body =
-          packagePhase === 'product' ? (
-            <SelectProductStep
-              initial={draft.products}
-              onSubmit={(selection) => {
-                setDraft((d) => ({ ...d, products: selection }));
-                setPackagePhase('package');
-              }}
-              onBack={() => goBack('package')}
-            />
-          ) : draft.products ? (
-            <SelectPackageStep
-              initial={draft.package}
-              products={draft.products}
-              onSubmit={(selection) => {
-                setDraft((d) => ({ ...d, package: selection }));
-                goToStep('billing');
-              }}
-              onBack={() => setPackagePhase('product')}
-            />
-          ) : null;
+        body = (
+          <SelectPackageStep
+            initial={draft.package}
+            onSubmit={(selection) => {
+              setDraft((d) => ({ ...d, package: selection }));
+              goToStep('billing');
+            }}
+            onBack={() => goBack('package')}
+          />
+        );
         break;
 
       case 'billing':
-        body = draft.products && draft.package ? (
+        body = draft.package ? (
           <BillingDetailsStep
             initial={draft.billing}
             defaultBillingEmail={draft.company?.contactEmail}
-            products={draft.products}
             pkg={draft.package}
             onSubmit={async (values) => {
               setDraft((d) => ({ ...d, billing: values }));
@@ -172,6 +159,7 @@ export default function ExternalRegistrationPage() {
                   planId: draft.package.packageId,
                   billingCycle: BillingCycleToBackend[draft.package.billingCycle],
                   billingEmail: values.billingEmail,
+                  ...(values.notes !== undefined && { planNotes: values.notes }),
                 }).unwrap();
                 goToStep('payment');
               } catch (err) {
@@ -208,9 +196,9 @@ export default function ExternalRegistrationPage() {
       case 'forms':
         body =
           formsPhase === 'form' ? (
-            draft.products ? (
+            draft.package ? (
               <ProductInfoStep
-                backendProductIds={draft.products.backendProductIds}
+                backendProductIds={draft.package.backendProductIds}
                 onSubmit={async (formResponses) => {
                   if (!customerId) return;
                   try {

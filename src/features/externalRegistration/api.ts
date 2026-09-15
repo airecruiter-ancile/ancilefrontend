@@ -43,6 +43,7 @@ export interface SubmitExternalPlanArgs {
   planId: string;
   billingCycle: 'WEEKLY' | 'MONTHLY' | 'ANNUAL';
   billingEmail: string;
+  planNotes?: string;
 }
 
 export interface SubmitExternalFormsArgs {
@@ -81,12 +82,16 @@ const externalRegistrationApi = baseApi.injectEndpoints({
       },
     }),
 
-    getExternalPackagesByProducts: build.query<Package[], { productIds: string[]; productType: 'INDIVIDUAL' | 'BUNDLED' }>({
-      query: ({ productIds, productType }) => ({
-        url: 'external/packages',
-        params: { packageIds: productIds.join(','), productType },
-      }),
-      transformResponse: (raw: BackendPackage[]) => raw.map(toFrontendPackage),
+    /** Package step — same as the internal wizard's own PackageStep.tsx:
+     * every package with pricing, picked directly (no separate "pick
+     * products first" screen — the chosen package's own bundled products
+     * become the registration's product list). */
+    getExternalPackageCatalog: build.query<Package[], void>({
+      query: () => 'external/packages/catalog',
+      transformResponse: (raw: BackendPageResult<BackendPackage> | BackendPackage[]) => {
+        const list = Array.isArray(raw) ? raw : raw.data;
+        return list.map(toFrontendPackage);
+      },
     }),
 
     getExternalFormTemplatesByProducts: build.query<ExternalFormTemplateResult[], string[]>({
@@ -210,7 +215,7 @@ const externalRegistrationApi = baseApi.injectEndpoints({
 
 export const {
   useGetExternalProductsQuery,
-  useGetExternalPackagesByProductsQuery,
+  useGetExternalPackageCatalogQuery,
   useGetExternalFormTemplatesByProductsQuery,
   useCreateExternalCustomerMutation,
   useSubmitExternalPlanMutation,

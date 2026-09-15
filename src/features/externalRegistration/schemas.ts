@@ -66,8 +66,12 @@ export const externalPackageSchema = z.object({
 });
 export type ExternalPackageFormInput = z.infer<typeof externalPackageSchema>;
 
+// 2026-09-15 — notes added, matching the internal wizard's own
+// billingSchema exactly (onboarding/schemas.ts) — maps to the same
+// UpdatePlanDto.planNotes field both flows already share.
 export const externalBillingSchema = z.object({
   billingEmail: z.string().trim().email('A valid billing email is required.'),
+  notes: z.string().trim().optional().transform((v) => v || undefined),
 });
 export type ExternalBillingFormInput = z.infer<typeof externalBillingSchema>;
 

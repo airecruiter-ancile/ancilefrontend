@@ -1,64 +1,104 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
-import { useMemo } from 'react';
+import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { useIsFormValid } from '@/features/onboarding/useIsFormValid';
-import { formatCurrency } from '@/lib/format';
 
-import { useGetExternalProductsQuery } from '../api';
-import { externalBillingSchema, type ExternalBillingCycle, type ExternalBillingFormInput } from '../schemas';
-import type { PackageSelection, ProductsSelection } from '../types';
-
-const CYCLE_LABEL: Record<ExternalBillingCycle, string> = {
-  weekly: 'Weekly',
-  monthly: 'Monthly',
-  annual: 'Annual',
-};
+import { externalBillingSchema, type ExternalBillingFormInput } from '../schemas';
+import type { PackageSelection } from '../types';
 
 interface BillingDetailsStepProps {
   initial?: ExternalBillingFormInput;
   defaultBillingEmail?: string;
-  products: ProductsSelection;
   pkg: PackageSelection;
   onSubmit: (values: ExternalBillingFormInput) => void;
   onBack: () => void;
 }
 
-export function BillingDetailsStep({ initial, defaultBillingEmail, products, pkg, onSubmit, onBack }: BillingDetailsStepProps) {
-  const { data: productsList = [] } = useGetExternalProductsQuery();
-  const productNames = useMemo(
-    () =>
-      products.backendProductIds
-        .map((id) => productsList.find((p) => p.backendId === id)?.name)
-        .filter(Boolean) as string[],
-    [products.backendProductIds, productsList],
-  );
+const CYCLE_LABEL: Record<PackageSelection['billingCycle'], string> = {
+  weekly: 'Weekly',
+  monthly: 'Monthly',
+  annual: 'Annual',
+};
 
-  const { control, register, handleSubmit, formState: { errors } } = useForm<ExternalBillingFormInput>({
+/**
+ * 2026-09-15 — rewritten to mirror the internal onboarding wizard's own
+ * BillingStep.tsx exactly: billing cycle/currency as read-only display
+ * fields, billing email required, notes optional — no product/package/price
+ * summary box (that's shown on the previous Package step instead, same as
+ * internal never repeats it here either).
+ */
+export function BillingDetailsStep({ initial, defaultBillingEmail, pkg, onSubmit, onBack }: BillingDetailsStepProps) {
+  const { register, handleSubmit, control, reset, formState: { errors } } = useForm<ExternalBillingFormInput>({
     resolver: zodResolver(externalBillingSchema),
-    defaultValues: initial ?? { billingEmail: defaultBillingEmail ?? '' },
+    defaultValues: {
+      billingEmail: initial?.billingEmail ?? defaultBillingEmail ?? '',
+      notes: initial?.notes ?? '',
+    },
   });
   const isFormValid = useIsFormValid(control, externalBillingSchema);
 
+  // Same "initial/defaultBillingEmail may arrive after mount" gotcha as the
+  // internal wizard's own BillingStep.tsx.
+  useEffect(() => {
+    if (initial || defaultBillingEmail) {
+      reset({
+        billingEmail: initial?.billingEmail ?? defaultBillingEmail ?? '',
+        notes: initial?.notes ?? '',
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initial, defaultBillingEmail]);
+
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
-      <div className="space-y-1.5">
-        <Label>Billing Email</Label>
-        <Input type="email" placeholder="billing@company.com" aria-invalid={!!errors.billingEmail} {...register('billingEmail')} />
-        {errors.billingEmail ? <p className="text-xs font-medium text-destructive">{errors.billingEmail.message}</p> : null}
+      <div>
+        <h2 className="text-base font-semibold">Billing configuration</h2>
+        <p className="text-sm text-muted-foreground">
+          Billing cycle is determined by the package selected in the previous step. The first billing date is set
+          automatically once payment is completed.
+        </p>
       </div>
 
-      <div className="rounded-lg border border-slate-200 bg-slate-50 text-sm">
-        <SummaryRow label="Selected Products" value={`${productNames.length > 0 ? productNames.join(', ') : '—'} + Funnel`} />
-        <SummaryRow label="Package" value={pkg.packageName} />
-        <SummaryRow label="Billing Cycle" value={CYCLE_LABEL[pkg.billingCycle]} />
-        <SummaryRow label="Price" value={`${formatCurrency(pkg.price)}/${pkg.billingCycle === 'annual' ? 'yr' : pkg.billingCycle === 'weekly' ? 'wk' : 'mo'}`} />
-        <SummaryRow label="Payment Provider" value="Stripe" />
-        <SummaryRow label="Estimated Start" value="Upon activation" last />
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label>Billing cycle</Label>
+          <Input readOnly value={CYCLE_LABEL[pkg.billingCycle]} className="bg-muted" />
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="ext-billing-email">Billing email *</Label>
+          <Input
+            id="ext-billing-email"
+            type="email"
+            placeholder="billing@company.com"
+            aria-invalid={!!errors.billingEmail}
+            {...register('billingEmail')}
+          />
+          {errors.billingEmail ? (
+            <p className="text-xs font-medium text-destructive">{errors.billingEmail.message}</p>
+          ) : null}
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="ext-currency">Currency</Label>
+          <Input id="ext-currency" readOnly value="USD — US Dollar" className="bg-muted" />
+        </div>
+
+        <div className="md:col-span-2 space-y-1.5">
+          <Label htmlFor="ext-billing-notes">Billing notes (optional)</Label>
+          <Textarea
+            id="ext-billing-notes"
+            rows={3}
+            placeholder="Any special billing instructions"
+            {...register('notes')}
+          />
+        </div>
       </div>
 
       <div className="flex justify-between pt-2">
@@ -72,14 +112,5 @@ export function BillingDetailsStep({ initial, defaultBillingEmail, products, pkg
         </Button>
       </div>
     </form>
-  );
-}
-
-function SummaryRow({ label, value, last }: { label: string; value: string; last?: boolean }) {
-  return (
-    <div className={`flex justify-between px-4 py-3 ${last ? '' : 'border-b border-slate-200'}`}>
-      <span className="text-slate-500">{label}</span>
-      <span className="font-semibold text-slate-900">{value}</span>
-    </div>
   );
 }
