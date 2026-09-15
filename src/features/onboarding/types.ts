@@ -19,6 +19,17 @@ export interface CompanySection {
   clientName?: string;
   /** The client's own email — distinct from the primary contact's `contactEmail` below. */
   clientEmail?: string;
+  /**
+   * Whether the primary contact below was typed fresh or picked from the
+   * selected company's existing people (CompanyStep.tsx's "Existing user"
+   * tab) — `existingUserId` is client-side bookkeeping only (drives which
+   * fields render read-only and gets cleared on company change); it's never
+   * sent to the backend. The backend's own find-or-create-by-email upsert
+   * is what actually reuses the person, keyed on `contactEmail` matching
+   * theirs exactly.
+   */
+  primaryUserMode: 'new' | 'existing';
+  existingUserId?: string;
   contactName: string;
   contactEmail: string;
   contactPhone?: string;

@@ -216,6 +216,11 @@ export default function OnboardingWizardPage() {
       company: {
         companyMode: 'existing',
         name: client.name,
+        // This resume path hydrates from an already-created backend record
+        // (a Client that already exists), not from the "Existing user"
+        // picker — always 'new' here so the form just shows the known
+        // contact as plain editable fields, matching pre-existing behavior.
+        primaryUserMode: 'new',
         contactName: client.contactName,
         contactEmail: client.contactEmail,
         ...(client.contactPhone !== undefined && { contactPhone: client.contactPhone }),

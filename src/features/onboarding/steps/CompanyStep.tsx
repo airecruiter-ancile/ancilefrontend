@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { Controller, useForm, useWatch, type FieldError } from 'react-hook-form';
 
@@ -14,7 +14,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useGetCompaniesDropdownQuery } from '@/features/clients/directoryApi';
+import { useGetClientUsersQuery } from '@/features/clientUsers/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
 import { cn } from '@/lib/utils';
@@ -81,6 +83,8 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
       companyId: undefined,
       name: '',
       clientName: '',
+      primaryUserMode: 'new',
+      existingUserId: undefined,
       contactName: '',
       contactEmail: '',
       contactPhone: '',
@@ -111,6 +115,76 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
 
   const companyMode = useWatch({ control, name: 'companyMode' });
   const hasChosenMode = companyMode === 'existing' || companyMode === 'new';
+  const watchedCompanyId = useWatch({ control, name: 'companyId' });
+  const primaryUserMode = useWatch({ control, name: 'primaryUserMode' });
+
+  // "Existing user" tab (Primary User Details) — scoped to whichever
+  // company is picked above, same pattern as AddClientUserDialog.tsx's own
+  // existing-user picker: ClientUserAssignment has no numeric companyId of
+  // its own, so company-scoping joins on companyName instead (backend
+  // guarantees it unique).
+  const { data: existingUsers = [], isLoading: existingUsersLoading } = useGetClientUsersQuery();
+  const sortedExistingUsers = useMemo(
+    () => [...existingUsers].sort((a, b) => a.fullName.localeCompare(b.fullName)),
+    [existingUsers],
+  );
+  const selectedCompanyName =
+    companyMode === 'existing'
+      ? companies.find((c) => c.companyId === watchedCompanyId)?.companyName
+      : undefined;
+  const existingUsersForCompany = useMemo(
+    () =>
+      selectedCompanyName === undefined
+        ? []
+        : sortedExistingUsers.filter((u) =>
+            u.assignments.some((a) => a.companyName === selectedCompanyName),
+          ),
+    [sortedExistingUsers, selectedCompanyName],
+  );
+  const existingUserId = useWatch({ control, name: 'existingUserId' });
+
+  // A brand-new company can't have existing users yet — force the tab back
+  // to "New user" if the admin switches company mode away from "existing"
+  // while it was selected (schema's own refine backstops this too).
+  useEffect(() => {
+    if (companyMode !== 'new') return;
+    setValue('primaryUserMode', 'new');
+    setValue('existingUserId', undefined);
+  }, [companyMode, setValue]);
+
+  // A pick only stays valid while it's still in the *current* company's
+  // list — clears itself if the company changed underneath it (switched to
+  // a different existing company) rather than silently leaving a
+  // Company-Two person's details filled in for a Company-One client.
+  // Skipped while `existingUsersForCompany` hasn't loaded yet, so a resumed
+  // draft's still-valid pick isn't wiped before the query even returns.
+  useEffect(() => {
+    if (existingUsersLoading || primaryUserMode !== 'existing' || !existingUserId) return;
+    if (existingUsersForCompany.some((u) => u.id === existingUserId)) return;
+    setValue('existingUserId', undefined);
+    setValue('contactName', '');
+    setValue('contactEmail', '');
+    setValue('contactPhone', '');
+  }, [existingUserId, existingUsersForCompany, existingUsersLoading, primaryUserMode, setValue]);
+
+  const handleExistingUserPick = (u: (typeof sortedExistingUsers)[number]) => {
+    setValue('existingUserId', u.id, { shouldValidate: true });
+    setValue('contactName', u.fullName, { shouldValidate: true });
+    setValue('contactEmail', u.email, { shouldValidate: true });
+    // Not returned by this endpoint (ClientUserPerson has no phone field) —
+    // left blank rather than guessed.
+    setValue('contactPhone', '');
+  };
+
+  const handlePrimaryUserModeChange = (mode: 'new' | 'existing') => {
+    setValue('primaryUserMode', mode, { shouldValidate: true });
+    // Switching tabs clears whichever side isn't active, so no stale pick
+    // (or stale typed-in name/email) lingers invisibly underneath.
+    setValue('existingUserId', undefined);
+    setValue('contactName', '');
+    setValue('contactEmail', '');
+    setValue('contactPhone', '');
+  };
 
   const isFormValid = useIsFormValid(control, companySchema);
 
@@ -320,36 +394,97 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <FieldRow label="User Name *" error={errors.contactName?.message}>
-          <Input
-            placeholder="Full name"
-            disabled={isSubmitting}
-            aria-invalid={!!errors.contactName}
-            {...register('contactName')}
-          />
-        </FieldRow>
-        <FieldRow label="User Email *" error={captionError(errors.contactEmail)}>
-          <Input
-            type="email"
-            placeholder="name@company.com"
-            disabled={isSubmitting}
-            aria-invalid={!!errors.contactEmail}
-            {...register('contactEmail')}
-          />
-        </FieldRow>
-        <CrossFieldAlert message={crossFieldAlertMessage(errors.contactEmail)} className="md:col-start-2" />
+      <Tabs
+        value={primaryUserMode ?? 'new'}
+        onValueChange={(v) => handlePrimaryUserModeChange(v as 'new' | 'existing')}
+      >
+        <TabsList className="grid w-full grid-cols-2 md:w-[360px]">
+          <TabsTrigger value="new">New user</TabsTrigger>
+          <TabsTrigger
+            value="existing"
+            disabled={!selectedCompanyName || existingUsersForCompany.length === 0}
+          >
+            Existing user
+          </TabsTrigger>
+        </TabsList>
 
-        <FieldRow className="md:col-span-2" label="User Phone Number" error={errors.contactPhone?.message}>
-          <Input
-            type="tel"
-            placeholder="+1 (555) 000-0000"
-            disabled={isSubmitting}
-            aria-invalid={!!errors.contactPhone}
-            {...register('contactPhone')}
-          />
-        </FieldRow>
-      </div>
+        <TabsContent value="new" className="pt-4">
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <FieldRow label="User Name *" error={errors.contactName?.message}>
+              <Input
+                placeholder="Full name"
+                disabled={isSubmitting}
+                aria-invalid={!!errors.contactName}
+                {...register('contactName')}
+              />
+            </FieldRow>
+            <FieldRow label="User Email *" error={captionError(errors.contactEmail)}>
+              <Input
+                type="email"
+                placeholder="name@company.com"
+                disabled={isSubmitting}
+                aria-invalid={!!errors.contactEmail}
+                {...register('contactEmail')}
+              />
+            </FieldRow>
+            <CrossFieldAlert message={crossFieldAlertMessage(errors.contactEmail)} className="md:col-start-2" />
+
+            <FieldRow className="md:col-span-2" label="User Phone Number" error={errors.contactPhone?.message}>
+              <Input
+                type="tel"
+                placeholder="+1 (555) 000-0000"
+                disabled={isSubmitting}
+                aria-invalid={!!errors.contactPhone}
+                {...register('contactPhone')}
+              />
+            </FieldRow>
+          </div>
+        </TabsContent>
+
+        <TabsContent value="existing" className="space-y-4 pt-4">
+          <div className="space-y-1.5">
+            <Label>Pick an existing user *</Label>
+            <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border px-3 py-2">
+              {!selectedCompanyName ? (
+                <p className="text-xs text-muted-foreground">Select a company first.</p>
+              ) : existingUsersForCompany.length === 0 ? (
+                <p className="text-xs text-muted-foreground">No existing users in this company.</p>
+              ) : (
+                existingUsersForCompany.map((u) => (
+                  <label key={u.id} className="flex items-center gap-2 py-1 text-sm">
+                    <input
+                      type="radio"
+                      name="existingUserPick"
+                      className="h-4 w-4 border-gray-300"
+                      checked={existingUserId === u.id}
+                      disabled={isSubmitting}
+                      onChange={() => handleExistingUserPick(u)}
+                    />
+                    <span className="truncate">
+                      {u.fullName} <span className="text-muted-foreground">— {u.email}</span>
+                    </span>
+                  </label>
+                ))
+              )}
+            </div>
+            {errors.existingUserId ? (
+              <p className="text-xs font-medium text-destructive">{errors.existingUserId.message}</p>
+            ) : null}
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <FieldRow label="User Name *" hint="From the selected user's existing record">
+              <Input disabled {...register('contactName')} />
+            </FieldRow>
+            <FieldRow label="User Email *" hint="From the selected user's existing record">
+              <Input type="email" disabled {...register('contactEmail')} />
+            </FieldRow>
+            <FieldRow className="md:col-span-2" label="User Phone Number">
+              <Input type="tel" placeholder="—" disabled {...register('contactPhone')} />
+            </FieldRow>
+          </div>
+        </TabsContent>
+      </Tabs>
       </div>
 
       <div className="flex shrink-0 items-center justify-between border-t border-border pt-5">

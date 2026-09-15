@@ -10,6 +10,7 @@ import { companySchema } from './schemas';
 const validNewCompany = {
   companyMode: 'new' as const,
   name: 'Acme Corp',
+  primaryUserMode: 'new' as const,
   contactName: 'Jane Doe',
   contactEmail: 'jane@acme.com',
 };
@@ -39,5 +40,47 @@ describe('companySchema — clientEmail vs contactEmail', () => {
   it('accepts no clientEmail at all (optional field)', () => {
     const result = companySchema.safeParse({ ...validNewCompany });
     expect(result.success).toBe(true);
+  });
+});
+
+// "Existing user" tab (Primary User Details) — CompanyStep.tsx, 2026-09-15.
+describe('companySchema — primaryUserMode', () => {
+  it('rejects primaryUserMode "existing" with no existingUserId picked', () => {
+    const result = companySchema.safeParse({
+      ...validNewCompany,
+      companyMode: 'existing',
+      companyId: 1,
+      primaryUserMode: 'existing',
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      const issue = result.error.issues.find((i) => i.path.join('.') === 'existingUserId');
+      expect(issue?.message).toBe('Select an existing user.');
+    }
+  });
+
+  it('accepts primaryUserMode "existing" once an existingUserId is set', () => {
+    const result = companySchema.safeParse({
+      ...validNewCompany,
+      companyMode: 'existing',
+      companyId: 1,
+      primaryUserMode: 'existing',
+      existingUserId: 'user-123',
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('rejects primaryUserMode "existing" on a brand-new company', () => {
+    const result = companySchema.safeParse({
+      ...validNewCompany,
+      companyMode: 'new',
+      primaryUserMode: 'existing',
+      existingUserId: 'user-123',
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      const issue = result.error.issues.find((i) => i.path.join('.') === 'primaryUserMode');
+      expect(issue?.message).toBe('A new company has no existing users yet.');
+    }
   });
 });
