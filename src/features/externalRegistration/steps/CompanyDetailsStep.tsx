@@ -1,18 +1,19 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowLeft, ArrowRight, Loader2 } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 
 import { useAppDispatch } from '@/app/hooks';
+import { CompanySearchInput, type CompanyOption } from '@/components/CompanySearchInput';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 
 import { useIsFormValid } from '@/features/onboarding/useIsFormValid';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
-import { ADDRESS_MAX_LENGTH } from '@/lib/validation';
 
+import { useCheckExternalEmailStatusQuery, useSearchExternalCompaniesQuery } from '../api';
 import { externalCompanySchema, type ExternalCompanyFormInput } from '../schemas';
 
 interface CompanyDetailsStepProps {
@@ -30,40 +31,90 @@ interface CompanyDetailsStepProps {
  */
 const BACKEND_TO_FORM_FIELD: Record<string, keyof ExternalCompanyFormInput> = {
   name: 'name',
-  registrationNumber: 'registrationNumber',
+  companyId: 'companyId',
+  clientName: 'clientName',
+  clientEmail: 'clientEmail',
   primaryContactName: 'contactName',
-  jobTitle: 'jobTitle',
   primaryEmail: 'contactEmail',
+  // userAlreadyExistsException() (backend) sets field: 'email', not
+  // 'primaryEmail' — the "this email is already registered" duplicate
+  // conflict needs its own entry here or it silently falls through to a
+  // toast-only error with no field highlighted.
+  email: 'contactEmail',
   phone: 'contactPhone',
-  address: 'address',
 };
+
+const DEBOUNCE_MS = 400;
+const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function CompanyDetailsStep({ initial, isSubmitting = false, onSubmit, onBack }: CompanyDetailsStepProps) {
   const dispatch = useAppDispatch();
-  const { register, control, handleSubmit, setError, formState: { errors } } = useForm<ExternalCompanyFormInput>({
+  const { register, control, handleSubmit, setValue, setError, formState: { errors } } = useForm<ExternalCompanyFormInput>({
     resolver: zodResolver(externalCompanySchema),
     mode: 'onChange',
     defaultValues: initial ?? {
+      companyMode: 'new',
+      companyId: undefined,
       name: '',
-      registrationNumber: '',
+      clientName: '',
+      clientEmail: '',
       contactName: '',
-      jobTitle: '',
       contactEmail: '',
       contactPhone: '',
-      address: '',
     },
   });
   const isFormValid = useIsFormValid(control, externalCompanySchema);
 
-  // Live remaining-character count for the address field — same pattern as
-  // the internal wizard's CompanyStep.tsx.
-  const addressValue = useWatch({ control, name: 'address' }) ?? '';
-  const addressRemaining = ADDRESS_MAX_LENGTH - addressValue.length;
+  const companyMode = useWatch({ control, name: 'companyMode' });
+  const watchedCompanyId = useWatch({ control, name: 'companyId' });
+  const [pickedCompany, setPickedCompany] = useState<CompanyOption | null>(
+    initial?.companyMode === 'existing' && initial.companyId !== undefined
+      ? { companyId: initial.companyId, companyName: initial.name ?? '' }
+      : null,
+  );
+
+  // Named with a `use` prefix (not just a plain callback) so
+  // eslint-plugin-react-hooks recognizes the useSearchExternalCompaniesQuery
+  // call inside it as a hook call, not a rule-of-hooks violation —
+  // CompanySearchInput calls this unconditionally on every render, same
+  // position every time, so it's a valid hooks-via-props pattern.
+  const useSearchCompanies = (query: string) =>
+    useSearchExternalCompaniesQuery(query, { skip: query.trim().length === 0 });
+
+  // Live "is this email already registered?" check — only meaningful once
+  // an existing company is picked (a brand-new company can't already have
+  // anyone on it, same short-circuit the internal wizard's CompanyStep.tsx
+  // uses). Public endpoint, so — unlike the internal wizard, which can
+  // check client-side against already-loaded staff data — this hits the
+  // new external/users/check-email route and never learns a matched
+  // person's name (see checkEmailStatus's own doc comment, backend).
+  const contactEmailValue = useWatch({ control, name: 'contactEmail' });
+  const [debouncedEmail, setDebouncedEmail] = useState('');
+  useEffect(() => {
+    if (companyMode !== 'existing' || watchedCompanyId === undefined) {
+      setDebouncedEmail('');
+      return;
+    }
+    const trimmed = (contactEmailValue ?? '').trim().toLowerCase();
+    const timer = setTimeout(() => setDebouncedEmail(trimmed), DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [contactEmailValue, companyMode, watchedCompanyId]);
+
+  const { data: emailStatus } = useCheckExternalEmailStatusQuery(
+    { email: debouncedEmail, companyId: watchedCompanyId! },
+    {
+      skip:
+        companyMode !== 'existing' ||
+        watchedCompanyId === undefined ||
+        !EMAIL_SHAPE.test(debouncedEmail),
+    },
+  );
 
   // Field-level state is preserved automatically — react-hook-form only
   // resets values on an explicit reset() call, and neither error path below
   // calls one, so a rejected submission leaves everything typed as-is.
   const handleFormSubmit = handleSubmit(async (values) => {
+    if (emailStatus?.status === 'different_company') return;
     try {
       await onSubmit(values);
     } catch (err) {
@@ -91,28 +142,76 @@ export function CompanyDetailsStep({ initial, isSubmitting = false, onSubmit, on
         return;
       }
 
-      // Anything else (network error, 5xx) is already surfaced by the
-      // parent's toast — nothing further to show inline here.
+      // Anything else (network error, 5xx — including a company deleted
+      // between search and submit, resolveCompany's own 404) is already
+      // surfaced by the parent's toast — nothing further to show inline
+      // here, there's no field left to attach a "company not found" to.
     }
   });
 
   return (
     <form onSubmit={handleFormSubmit} className="space-y-5">
-      <Field label="Company / Organisation" required error={errors.name?.message}>
-        <Input
-          placeholder="e.g. NovaHire Technologies Pvt Ltd"
+      {/* Same section-header pattern as the internal wizard's own
+          CompanyStep.tsx ("Company details" / "Primary User Details") —
+          the page-level chrome now matches exactly, this closes the gap at
+          the per-step level too. */}
+      <div>
+        <h2 className="text-base font-semibold">Company details</h2>
+        <p className="text-sm text-muted-foreground">
+          Search for your company if it's already registered with Ancile, or type a new name to register it.
+        </p>
+      </div>
+
+      <Field label="Company / Organisation" required error={errors.name?.message ?? errors.companyId?.message}>
+        <CompanySearchInput
+          value={pickedCompany}
+          onChange={(company) => {
+            setPickedCompany(company);
+            if (company) {
+              setValue('companyMode', 'existing', { shouldValidate: true });
+              setValue('companyId', company.companyId, { shouldValidate: true });
+              setValue('name', undefined);
+            } else {
+              setValue('companyMode', 'new', { shouldValidate: true });
+              setValue('companyId', undefined, { shouldValidate: true });
+            }
+          }}
+          onCreateNew={(typedName) => {
+            setPickedCompany(null);
+            setValue('companyMode', 'new', { shouldValidate: true });
+            setValue('companyId', undefined);
+            setValue('name', typedName, { shouldValidate: true });
+          }}
+          useSearch={useSearchCompanies}
+          placeholder="Search your company, or type a new name to register it"
           disabled={isSubmitting}
-          aria-invalid={!!errors.name}
-          {...register('name')}
+          aria-invalid={!!errors.name || !!errors.companyId}
         />
       </Field>
 
-      <Field label="Registration Number" error={errors.registrationNumber?.message}>
-        <Input placeholder="Company registration number" disabled={isSubmitting} {...register('registrationNumber')} />
+      <Field label="Client" error={errors.clientName?.message}>
+        <Input placeholder="Client name" disabled={isSubmitting} {...register('clientName')} />
       </Field>
 
+      <Field label="Client Email Address" error={errors.clientEmail?.message}>
+        <Input
+          type="email"
+          placeholder="client@company.com"
+          disabled={isSubmitting}
+          aria-invalid={!!errors.clientEmail}
+          {...register('clientEmail')}
+        />
+      </Field>
+
+      <div>
+        <h2 className="text-base font-semibold">Primary User Details</h2>
+        <p className="text-sm text-muted-foreground">
+          The main contact for this client — seeded as the primary client user on activation.
+        </p>
+      </div>
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="Primary Contact Name" required error={errors.contactName?.message}>
+        <Field label="User Name" required error={errors.contactName?.message}>
           <Input
             placeholder="Full name"
             disabled={isSubmitting}
@@ -120,22 +219,27 @@ export function CompanyDetailsStep({ initial, isSubmitting = false, onSubmit, on
             {...register('contactName')}
           />
         </Field>
-        <Field label="Job Title" error={errors.jobTitle?.message}>
-          <Input placeholder="e.g. HR Director" disabled={isSubmitting} {...register('jobTitle')} />
+        <Field label="User Email" required error={errors.contactEmail?.message}>
+          <Input
+            type="email"
+            placeholder="name@company.com"
+            disabled={isSubmitting}
+            aria-invalid={!!errors.contactEmail}
+            {...register('contactEmail')}
+          />
+          {emailStatus?.status === 'mapped' ? (
+            <p className="text-xs font-medium text-emerald-700">
+              This email is already registered under this company — you'll be added to it.
+            </p>
+          ) : emailStatus?.status === 'different_company' ? (
+            <p className="text-xs font-medium text-destructive">
+              This email is already registered under a different company and can't be used here.
+            </p>
+          ) : null}
         </Field>
       </div>
 
-      <Field label="Business Email" required error={errors.contactEmail?.message}>
-        <Input
-          type="email"
-          placeholder="name@company.com"
-          disabled={isSubmitting}
-          aria-invalid={!!errors.contactEmail}
-          {...register('contactEmail')}
-        />
-      </Field>
-
-      <Field label="Phone Number" error={errors.contactPhone?.message}>
+      <Field label="User Phone Number" error={errors.contactPhone?.message}>
         <Input
           type="tel"
           placeholder="+1 (555) 000-0000"
@@ -145,28 +249,15 @@ export function CompanyDetailsStep({ initial, isSubmitting = false, onSubmit, on
         />
       </Field>
 
-      <Field
-        label="Company Address"
-        error={errors.address?.message}
-        hint={`${addressRemaining} characters left`}
-        hintClassName={addressRemaining <= 10 ? 'text-destructive' : 'text-muted-foreground'}
-      >
-        <Textarea
-          rows={3}
-          maxLength={ADDRESS_MAX_LENGTH}
-          placeholder="Street, City, State, Country"
-          disabled={isSubmitting}
-          aria-invalid={!!errors.address}
-          {...register('address')}
-        />
-      </Field>
-
       <div className="flex justify-between pt-2">
         <Button type="button" variant="outline" onClick={onBack} disabled={isSubmitting}>
           <ArrowLeft className="mr-2 h-4 w-4" />
           Back
         </Button>
-        <Button type="submit" disabled={isSubmitting || !isFormValid}>
+        <Button
+          type="submit"
+          disabled={isSubmitting || !isFormValid || emailStatus?.status === 'different_company'}
+        >
           {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
           Continue
           <ArrowRight className="ml-2 h-4 w-4" />

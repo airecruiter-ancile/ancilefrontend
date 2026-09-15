@@ -216,11 +216,6 @@ export default function OnboardingWizardPage() {
       company: {
         companyMode: 'existing',
         name: client.name,
-        // This resume path hydrates from an already-created backend record
-        // (a Client that already exists), not from the "Existing user"
-        // picker — always 'new' here so the form just shows the known
-        // contact as plain editable fields, matching pre-existing behavior.
-        primaryUserMode: 'new',
         contactName: client.contactName,
         contactEmail: client.contactEmail,
         ...(client.contactPhone !== undefined && { contactPhone: client.contactPhone }),
@@ -864,9 +859,10 @@ export default function OnboardingWizardPage() {
         {result ? null : (
           <div className="rounded-t-xl border border-b-0 bg-card px-6 py-5 shadow-sm">
             <WizardStepper
+              steps={WIZARD_STEPS}
               currentStep={currentStep}
               completedSteps={completedSteps}
-              onStepClick={goToStep}
+              onStepClick={(key) => goToStep(key as WizardStepKey)}
             />
           </div>
         )}

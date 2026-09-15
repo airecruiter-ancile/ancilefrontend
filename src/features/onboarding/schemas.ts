@@ -14,13 +14,10 @@ export const companySchema = z
     name: z.string().trim().min(2, 'Company name is required.'),
     clientName: z.string().trim().optional().transform((v) => v || undefined),
     clientEmail: optionalEmailSchema,
-    // 'new' (default) captures a brand-new person in the three contact
-    // fields below; 'existing' instead picks a known person from the
-    // selected company (CompanyStep.tsx's tabs) — those same three fields
-    // still carry the values (read-only, filled from the pick), so the
-    // backend's find-or-create-by-email upsert can reuse them unchanged.
-    primaryUserMode: z.enum(['new', 'existing']),
-    existingUserId: z.string().optional(),
+    // Always a name+email pair, whether the person turns out to be brand
+    // new or an existing person the backend's find-or-create-by-email
+    // upsert reuses — CompanyStep.tsx live-checks the typed email (no
+    // picker/mode field needed) and surfaces the result inline.
     contactName: z.string().trim().min(2, 'Contact name is required.'),
     contactEmail: z.string().trim().email('A valid email is required.'),
     contactPhone: optionalPhoneSchema,
@@ -33,21 +30,6 @@ export const companySchema = z
   .refine((v) => v.companyMode !== 'existing' || v.companyId !== undefined, {
     message: 'Select a company.',
     path: ['companyId'],
-  })
-  // A brand-new company can't already have existing people to pick from —
-  // CompanyStep.tsx's "Existing user" tab is disabled in this case, this is
-  // just the defense-in-depth backstop matching the refine right above.
-  .refine((v) => v.companyMode !== 'new' || v.primaryUserMode === 'new', {
-    message: 'A new company has no existing users yet.',
-    path: ['primaryUserMode'],
-  })
-  // Mirrors the companyId refine above: "existing" primary-user mode hides
-  // the free-text contact inputs in favour of a picker, so its own
-  // required-pick error has to attach to existingUserId, the field the
-  // admin can actually see.
-  .refine((v) => v.primaryUserMode !== 'existing' || v.existingUserId !== undefined, {
-    message: 'Select an existing user.',
-    path: ['existingUserId'],
   })
   // Client Email Address (the client's own contact) vs. User Email (the
   // primary contact seeded as the client's first login) — two different

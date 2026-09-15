@@ -14,7 +14,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useGetCompaniesDropdownQuery } from '@/features/clients/directoryApi';
 import { useGetClientUsersQuery } from '@/features/clientUsers/api';
 import { toastPushed } from '@/features/ui/toastSlice';
@@ -32,6 +31,11 @@ import { useIsFormValid } from '../useIsFormValid';
  * simultaneously-active Client tenants, so any existing company is always a
  * valid pick. */
 const NEW_NAME_CHECK_DEBOUNCE_MS = 400;
+
+/** Loose shape check, not full validation (the zod schema's own `.email()`
+ * already owns that) — just enough to avoid firing the live email-check
+ * against an obviously-unfinished string while the admin is still typing. */
+const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 interface CompanyStepProps {
   initial?: CompanySection;
@@ -83,8 +87,6 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
       companyId: undefined,
       name: '',
       clientName: '',
-      primaryUserMode: 'new',
-      existingUserId: undefined,
       contactName: '',
       contactEmail: '',
       contactPhone: '',
@@ -116,12 +118,15 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
   const companyMode = useWatch({ control, name: 'companyMode' });
   const hasChosenMode = companyMode === 'existing' || companyMode === 'new';
   const watchedCompanyId = useWatch({ control, name: 'companyId' });
-  const primaryUserMode = useWatch({ control, name: 'primaryUserMode' });
 
-  // "Existing user" tab (Primary User Details) — scoped to whichever
-  // company is picked above, same pattern as AddClientUserDialog.tsx's own
-  // existing-user picker: ClientUserAssignment has no numeric companyId of
-  // its own, so company-scoping joins on companyName instead (backend
+  // Live "is this email already a known person?" check for the Primary User
+  // Details email field — client-side, against data already loaded for
+  // staff elsewhere in the app (no new backend call needed, unlike the
+  // public external-registration flow, which has no such data available and
+  // uses a dedicated minimal endpoint instead — see AddUserStep.tsx).
+  // Scoped to whichever company is picked above, same pattern
+  // AddClientUserDialog.tsx uses: ClientUserAssignment has no numeric
+  // companyId of its own, so this joins on companyName instead (backend
   // guarantees it unique).
   const { data: existingUsers = [], isLoading: existingUsersLoading } = useGetClientUsersQuery();
   const sortedExistingUsers = useMemo(
@@ -132,59 +137,6 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
     companyMode === 'existing'
       ? companies.find((c) => c.companyId === watchedCompanyId)?.companyName
       : undefined;
-  const existingUsersForCompany = useMemo(
-    () =>
-      selectedCompanyName === undefined
-        ? []
-        : sortedExistingUsers.filter((u) =>
-            u.assignments.some((a) => a.companyName === selectedCompanyName),
-          ),
-    [sortedExistingUsers, selectedCompanyName],
-  );
-  const existingUserId = useWatch({ control, name: 'existingUserId' });
-
-  // A brand-new company can't have existing users yet — force the tab back
-  // to "New user" if the admin switches company mode away from "existing"
-  // while it was selected (schema's own refine backstops this too).
-  useEffect(() => {
-    if (companyMode !== 'new') return;
-    setValue('primaryUserMode', 'new');
-    setValue('existingUserId', undefined);
-  }, [companyMode, setValue]);
-
-  // A pick only stays valid while it's still in the *current* company's
-  // list — clears itself if the company changed underneath it (switched to
-  // a different existing company) rather than silently leaving a
-  // Company-Two person's details filled in for a Company-One client.
-  // Skipped while `existingUsersForCompany` hasn't loaded yet, so a resumed
-  // draft's still-valid pick isn't wiped before the query even returns.
-  useEffect(() => {
-    if (existingUsersLoading || primaryUserMode !== 'existing' || !existingUserId) return;
-    if (existingUsersForCompany.some((u) => u.id === existingUserId)) return;
-    setValue('existingUserId', undefined);
-    setValue('contactName', '');
-    setValue('contactEmail', '');
-    setValue('contactPhone', '');
-  }, [existingUserId, existingUsersForCompany, existingUsersLoading, primaryUserMode, setValue]);
-
-  const handleExistingUserPick = (u: (typeof sortedExistingUsers)[number]) => {
-    setValue('existingUserId', u.id, { shouldValidate: true });
-    setValue('contactName', u.fullName, { shouldValidate: true });
-    setValue('contactEmail', u.email, { shouldValidate: true });
-    // Not returned by this endpoint (ClientUserPerson has no phone field) —
-    // left blank rather than guessed.
-    setValue('contactPhone', '');
-  };
-
-  const handlePrimaryUserModeChange = (mode: 'new' | 'existing') => {
-    setValue('primaryUserMode', mode, { shouldValidate: true });
-    // Switching tabs clears whichever side isn't active, so no stale pick
-    // (or stale typed-in name/email) lingers invisibly underneath.
-    setValue('existingUserId', undefined);
-    setValue('contactName', '');
-    setValue('contactEmail', '');
-    setValue('contactPhone', '');
-  };
 
   const isFormValid = useIsFormValid(control, companySchema);
 
@@ -221,7 +173,47 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
   }, [newAvailability, companyMode, setError, clearErrors]);
 
   const isCompanyAvailable = companyMode === 'new' ? newAvailability?.available !== false : true;
-  const canSubmit = isFormValid && isCompanyAvailable && !isCheckingNew;
+
+  // Live email check — same debounce pattern as the name-availability check
+  // above, watching contactEmail instead. Only meaningful in "Existing
+  // Company" mode: a brand-new company can't already have anyone on it
+  // (mirrors isCompanyAvailable's own new-mode short-circuit).
+  const contactEmailValue = useWatch({ control, name: 'contactEmail' });
+  const [debouncedContactEmail, setDebouncedContactEmail] = useState('');
+  useEffect(() => {
+    if (companyMode !== 'existing' || watchedCompanyId === undefined) {
+      setDebouncedContactEmail('');
+      return;
+    }
+    const trimmed = (contactEmailValue ?? '').trim().toLowerCase();
+    const timer = setTimeout(() => setDebouncedContactEmail(trimmed), NEW_NAME_CHECK_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [contactEmailValue, companyMode, watchedCompanyId]);
+
+  const emailCheck = useMemo(():
+    | { status: 'new' }
+    | { status: 'mapped'; person: (typeof sortedExistingUsers)[number] }
+    | { status: 'different_company' }
+    | undefined => {
+    if (existingUsersLoading || selectedCompanyName === undefined) return undefined;
+    if (!EMAIL_SHAPE.test(debouncedContactEmail)) return undefined;
+    const match = sortedExistingUsers.find((u) => u.email.toLowerCase() === debouncedContactEmail);
+    if (!match) return { status: 'new' };
+    const sameCompany = match.assignments.some((a) => a.companyName === selectedCompanyName);
+    return sameCompany ? { status: 'mapped', person: match } : { status: 'different_company' };
+  }, [debouncedContactEmail, existingUsersLoading, selectedCompanyName, sortedExistingUsers]);
+
+  // A matched person's own name replaces whatever was typed (and the field
+  // locks — see the Input below) since the backend's find-or-create-by-email
+  // upsert silently ignores a submitted name for a reused person anyway; an
+  // editable-but-ignored field would be misleading.
+  useEffect(() => {
+    if (emailCheck?.status !== 'mapped') return;
+    setValue('contactName', emailCheck.person.fullName, { shouldValidate: true });
+  }, [emailCheck, setValue]);
+
+  const canSubmit =
+    isFormValid && isCompanyAvailable && !isCheckingNew && emailCheck?.status !== 'different_company';
 
   // Field-level state is preserved automatically — react-hook-form only
   // resets values on an explicit reset() call, and neither the duplicate
@@ -394,97 +386,51 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
         </p>
       </div>
 
-      <Tabs
-        value={primaryUserMode ?? 'new'}
-        onValueChange={(v) => handlePrimaryUserModeChange(v as 'new' | 'existing')}
-      >
-        <TabsList className="grid w-full grid-cols-2 md:w-[360px]">
-          <TabsTrigger value="new">New user</TabsTrigger>
-          <TabsTrigger
-            value="existing"
-            disabled={!selectedCompanyName || existingUsersForCompany.length === 0}
-          >
-            Existing user
-          </TabsTrigger>
-        </TabsList>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <FieldRow label="User Name *" error={errors.contactName?.message}>
+          <Input
+            placeholder="Full name"
+            disabled={isSubmitting || emailCheck?.status === 'mapped'}
+            aria-invalid={!!errors.contactName}
+            {...register('contactName')}
+          />
+        </FieldRow>
+        <FieldRow label="User Email *" error={captionError(errors.contactEmail)}>
+          <Input
+            type="email"
+            placeholder="name@company.com"
+            disabled={isSubmitting}
+            aria-invalid={!!errors.contactEmail}
+            {...register('contactEmail')}
+          />
+        </FieldRow>
+        <CrossFieldAlert message={crossFieldAlertMessage(errors.contactEmail)} className="md:col-start-2" />
 
-        <TabsContent value="new" className="pt-4">
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <FieldRow label="User Name *" error={errors.contactName?.message}>
-              <Input
-                placeholder="Full name"
-                disabled={isSubmitting}
-                aria-invalid={!!errors.contactName}
-                {...register('contactName')}
-              />
-            </FieldRow>
-            <FieldRow label="User Email *" error={captionError(errors.contactEmail)}>
-              <Input
-                type="email"
-                placeholder="name@company.com"
-                disabled={isSubmitting}
-                aria-invalid={!!errors.contactEmail}
-                {...register('contactEmail')}
-              />
-            </FieldRow>
-            <CrossFieldAlert message={crossFieldAlertMessage(errors.contactEmail)} className="md:col-start-2" />
+        {/* No picker/checkbox list — the email itself is live-checked
+            (debounced, against staff's already-loaded client-user data) as
+            it's typed, only while an existing company is selected: a
+            brand-new company can't already have anyone on it. */}
+        {emailCheck?.status === 'mapped' ? (
+          <p className="md:col-span-2 text-xs font-medium text-emerald-700">
+            Existing user — {emailCheck.person.fullName} will be mapped to this client too.
+          </p>
+        ) : emailCheck?.status === 'different_company' ? (
+          <CrossFieldAlert
+            message="This email already belongs to a person in a different company and can't be added here."
+            className="md:col-span-2"
+          />
+        ) : null}
 
-            <FieldRow className="md:col-span-2" label="User Phone Number" error={errors.contactPhone?.message}>
-              <Input
-                type="tel"
-                placeholder="+1 (555) 000-0000"
-                disabled={isSubmitting}
-                aria-invalid={!!errors.contactPhone}
-                {...register('contactPhone')}
-              />
-            </FieldRow>
-          </div>
-        </TabsContent>
-
-        <TabsContent value="existing" className="space-y-4 pt-4">
-          <div className="space-y-1.5">
-            <Label>Pick an existing user *</Label>
-            <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border px-3 py-2">
-              {!selectedCompanyName ? (
-                <p className="text-xs text-muted-foreground">Select a company first.</p>
-              ) : existingUsersForCompany.length === 0 ? (
-                <p className="text-xs text-muted-foreground">No existing users in this company.</p>
-              ) : (
-                existingUsersForCompany.map((u) => (
-                  <label key={u.id} className="flex items-center gap-2 py-1 text-sm">
-                    <input
-                      type="radio"
-                      name="existingUserPick"
-                      className="h-4 w-4 border-gray-300"
-                      checked={existingUserId === u.id}
-                      disabled={isSubmitting}
-                      onChange={() => handleExistingUserPick(u)}
-                    />
-                    <span className="truncate">
-                      {u.fullName} <span className="text-muted-foreground">— {u.email}</span>
-                    </span>
-                  </label>
-                ))
-              )}
-            </div>
-            {errors.existingUserId ? (
-              <p className="text-xs font-medium text-destructive">{errors.existingUserId.message}</p>
-            ) : null}
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <FieldRow label="User Name *" hint="From the selected user's existing record">
-              <Input disabled {...register('contactName')} />
-            </FieldRow>
-            <FieldRow label="User Email *" hint="From the selected user's existing record">
-              <Input type="email" disabled {...register('contactEmail')} />
-            </FieldRow>
-            <FieldRow className="md:col-span-2" label="User Phone Number">
-              <Input type="tel" placeholder="—" disabled {...register('contactPhone')} />
-            </FieldRow>
-          </div>
-        </TabsContent>
-      </Tabs>
+        <FieldRow className="md:col-span-2" label="User Phone Number" error={errors.contactPhone?.message}>
+          <Input
+            type="tel"
+            placeholder="+1 (555) 000-0000"
+            disabled={isSubmitting}
+            aria-invalid={!!errors.contactPhone}
+            {...register('contactPhone')}
+          />
+        </FieldRow>
+      </div>
       </div>
 
       <div className="flex shrink-0 items-center justify-between border-t border-border pt-5">

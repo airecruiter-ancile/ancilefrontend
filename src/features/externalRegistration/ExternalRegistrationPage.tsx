@@ -1,9 +1,13 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import { useAppDispatch } from '@/app/hooks';
+import { PageHeader } from '@/components/PageHeader';
 import { ToastRegion } from '@/components/ToastRegion';
+import { Card, CardContent } from '@/components/ui/card';
+import { WizardStepper } from '@/features/onboarding/WizardStepper';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
+import { cn } from '@/lib/utils';
 
 import {
   useCreateExternalCustomerMutation,
@@ -11,7 +15,6 @@ import {
   useSubmitExternalFormsMutation,
   useSubmitExternalPlanMutation,
 } from './api';
-import { ExternalRegistrationChrome } from './ExternalRegistrationChrome';
 import { BillingCycleToBackend } from './schemas';
 import { AddUserStep } from './steps/AddUserStep';
 import { CompanyDetailsStep } from './steps/CompanyDetailsStep';
@@ -35,6 +38,15 @@ export default function ExternalRegistrationPage() {
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [isComplete, setIsComplete] = useState(false);
 
+  // 2026-09-15 — 'package' and 'forms' each now hold two sub-screens (what
+  // used to be their own top-level steps: product-then-package selection,
+  // form-then-add-user) so the outer wizard stays at exactly 5 steps like
+  // the internal one. These never move the outer stepper — only the phase
+  // within the current step — so goBack() (which does move the outer
+  // stepper) is only called from each pair's *first* phase.
+  const [packagePhase, setPackagePhase] = useState<'product' | 'package'>('product');
+  const [formsPhase, setFormsPhase] = useState<'form' | 'users'>('form');
+
   const goToStep = useCallback((step: ExternalStepKey) => {
     setCurrentStep(step);
     if (typeof window !== 'undefined') window.scrollTo({ top: 0 });
@@ -49,8 +61,18 @@ export default function ExternalRegistrationPage() {
     [goToStep],
   );
 
-  const activeStepMeta = EXTERNAL_STEPS.find((s) => s.key === currentStep)!;
   const stepIndex = EXTERNAL_STEPS.findIndex((s) => s.key === currentStep);
+
+  // 2026-09-15 — steps strictly before the current one are always safe to
+  // jump back to (each already has whatever draft state it needs, since you
+  // had to pass through it to get here) — same "completed = already visited"
+  // reasoning WizardStepper's internal-wizard caller uses, just without that
+  // caller's separate explicit tracking (nothing here needs to jump
+  // *forward*, so there's no distinct "submitted" state to track).
+  const completedSteps = useMemo(
+    () => EXTERNAL_STEPS.slice(0, stepIndex).map((s) => s.key),
+    [stepIndex],
+  );
 
   let body: React.ReactNode;
 
@@ -67,13 +89,14 @@ export default function ExternalRegistrationPage() {
               setDraft((d) => ({ ...d, company: values }));
               try {
                 const res = await createCustomer({
-                  name: values.name,
+                  ...(values.companyMode === 'existing'
+                    ? { companyId: values.companyId }
+                    : { name: values.name }),
+                  ...(values.clientName !== undefined && { clientName: values.clientName }),
+                  ...(values.clientEmail !== undefined && { clientEmail: values.clientEmail }),
                   primaryContactName: values.contactName,
                   primaryEmail: values.contactEmail,
-                  ...(values.registrationNumber !== undefined && { registrationNumber: values.registrationNumber }),
-                  ...(values.jobTitle !== undefined && { jobTitle: values.jobTitle }),
                   ...(values.contactPhone !== undefined && { phone: values.contactPhone }),
-                  ...(values.address !== undefined && { address: values.address }),
                 }).unwrap();
                 setCustomerId(res.id);
                 // The backend creates the primary ClientUser row atomically
@@ -85,7 +108,7 @@ export default function ExternalRegistrationPage() {
                   ...d,
                   users: [{ id: crypto.randomUUID(), fullName: values.contactName, email: values.contactEmail, isPrimary: true }],
                 }));
-                goToStep('product');
+                goToStep('package');
               } catch (err) {
                 const parsed = parseApiError(err, 'Failed to create your registration. Please try again.');
                 // Duplicate-conflict and field-validation errors render their
@@ -104,31 +127,33 @@ export default function ExternalRegistrationPage() {
         );
         break;
 
-      case 'product':
-        body = (
-          <SelectProductStep
-            initial={draft.products}
-            onSubmit={(selection) => {
-              setDraft((d) => ({ ...d, products: selection }));
-              goToStep('package');
-            }}
-            onBack={() => goBack('product')}
-          />
-        );
-        break;
-
+      // 2026-09-15 — was two top-level steps ('product' then 'package');
+      // now two phases of this one 'package' step so the outer stepper
+      // stays at 5 steps. Only the first phase's Back leaves the step
+      // (goBack, moving the outer stepper) — the second phase's Back just
+      // returns to the first phase of this same step.
       case 'package':
-        body = draft.products ? (
-          <SelectPackageStep
-            initial={draft.package}
-            products={draft.products}
-            onSubmit={(selection) => {
-              setDraft((d) => ({ ...d, package: selection }));
-              goToStep('billing');
-            }}
-            onBack={() => goBack('package')}
-          />
-        ) : null;
+        body =
+          packagePhase === 'product' ? (
+            <SelectProductStep
+              initial={draft.products}
+              onSubmit={(selection) => {
+                setDraft((d) => ({ ...d, products: selection }));
+                setPackagePhase('package');
+              }}
+              onBack={() => goBack('package')}
+            />
+          ) : draft.products ? (
+            <SelectPackageStep
+              initial={draft.package}
+              products={draft.products}
+              onSubmit={(selection) => {
+                setDraft((d) => ({ ...d, package: selection }));
+                goToStep('billing');
+              }}
+              onBack={() => setPackagePhase('product')}
+            />
+          ) : null;
         break;
 
       case 'billing':
@@ -177,37 +202,43 @@ export default function ExternalRegistrationPage() {
         ) : null;
         break;
 
+      // 2026-09-15 — same collapse as 'package' above: was two top-level
+      // steps ('forms' then 'users'), now two phases of this one 'forms'
+      // step.
       case 'forms':
-        body = draft.products ? (
-          <ProductInfoStep
-            backendProductIds={draft.products.backendProductIds}
-            onSubmit={async (formResponses) => {
-              if (!customerId) return;
-              try {
-                await submitForms({ customerId, formResponses }).unwrap();
-                goToStep('users');
-              } catch (err) {
-                const parsed = parseApiError(err, 'Failed to save form responses.');
-                dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
-              }
-            }}
-            onBack={() => goBack('forms')}
-          />
-        ) : null;
-        break;
-
-      case 'users':
-        body = (
-          <AddUserStep
-            initial={draft.users}
-            customerId={customerId ?? undefined}
-            onSubmit={(users) => {
-              setDraft((d) => ({ ...d, users }));
-              setIsComplete(true);
-            }}
-            onBack={() => goBack('users')}
-          />
-        );
+        body =
+          formsPhase === 'form' ? (
+            draft.products ? (
+              <ProductInfoStep
+                backendProductIds={draft.products.backendProductIds}
+                onSubmit={async (formResponses) => {
+                  if (!customerId) return;
+                  try {
+                    await submitForms({ customerId, formResponses }).unwrap();
+                    setFormsPhase('users');
+                  } catch (err) {
+                    const parsed = parseApiError(err, 'Failed to save form responses.');
+                    dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
+                  }
+                }}
+                onBack={() => goBack('forms')}
+              />
+            ) : null
+          ) : (
+            <AddUserStep
+              initial={draft.users}
+              customerId={customerId ?? undefined}
+              // Only meaningful for an existing company — a brand-new one
+              // can't already have anyone on it, so the live-check is skipped
+              // entirely in that case (see AddUserStep's own handling).
+              companyId={draft.company?.companyMode === 'existing' ? draft.company.companyId : undefined}
+              onSubmit={(users) => {
+                setDraft((d) => ({ ...d, users }));
+                setIsComplete(true);
+              }}
+              onBack={() => setFormsPhase('form')}
+            />
+          );
         break;
 
       default:
@@ -217,13 +248,32 @@ export default function ExternalRegistrationPage() {
 
   return (
     <>
-      <ExternalRegistrationChrome
-        currentStep={isComplete ? 'complete' : currentStep}
-        title={isComplete ? 'Registration Complete' : activeStepMeta.title}
-        subtitle={isComplete ? '' : `Step ${stepIndex + 1} of ${EXTERNAL_STEPS.length} — ${activeStepMeta.label}`}
-      >
-        {body}
-      </ExternalRegistrationChrome>
+      {/* 2026-09-15 — same Card+PageHeader+WizardStepper chrome as the
+          internal onboarding wizard (OnboardingWizardPage.tsx), not a
+          separate look — the only external-specific part is this outer
+          wrapper providing a page background/scroll region, since this is a
+          standalone public route with no AppShell around it to supply one. */}
+      <div className="flex h-screen justify-center overflow-y-auto bg-muted/30 px-4 py-8">
+        <div className="flex w-full max-w-3xl flex-col">
+          <PageHeader
+            title="Client Registration"
+            description="Public self-registration for prospective clients. A BM Admin reviews and activates your account after you submit."
+          />
+          {isComplete ? null : (
+            <div className="rounded-t-xl border border-b-0 bg-card px-6 py-5 shadow-sm">
+              <WizardStepper
+                steps={EXTERNAL_STEPS}
+                currentStep={currentStep}
+                completedSteps={completedSteps}
+                onStepClick={(key) => goToStep(key as ExternalStepKey)}
+              />
+            </div>
+          )}
+          <Card className={cn(isComplete ? undefined : 'rounded-t-none border-t-0')}>
+            <CardContent className="p-6">{body}</CardContent>
+          </Card>
+        </div>
+      </div>
       <ToastRegion />
     </>
   );
