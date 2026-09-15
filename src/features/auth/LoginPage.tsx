@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
@@ -89,8 +89,16 @@ export default function LoginPage() {
   // single global notification surface every other page uses (ToastRegion
   // is mounted at the app root specifically so it also covers this
   // unauthenticated page), not a bespoke inline banner.
+  //
+  // `errorShownRef` guards against dispatching the same error twice — the
+  // `setSearchParams` call below is what removes `errorCode` from the URL,
+  // but that update isn't synchronous, so this effect can otherwise re-run
+  // (e.g. a second render before the URL actually clears) and push a
+  // duplicate toast for the exact same failed sign-in attempt.
+  const errorShownRef = useRef(false);
   useEffect(() => {
-    if (errorCode) {
+    if (errorCode && !errorShownRef.current) {
+      errorShownRef.current = true;
       dispatch(
         toastPushed({
           variant: 'destructive',
@@ -100,6 +108,7 @@ export default function LoginPage() {
       sessionStorage.removeItem(AUTH_PENDING_KEY);
       setSearchParams({}, { replace: true });
     }
+    if (!errorCode) errorShownRef.current = false;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [errorCode, setSearchParams]);
 
