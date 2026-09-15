@@ -1,33 +1,131 @@
-import { baseApi, withLatency } from '@/lib/api/baseApi';
-import {
-  mutateNotificationTrigger,
-  notifications,
-  notificationTriggers,
-} from '@/lib/api/mockDb';
+import { baseApi } from '@/lib/api/baseApi';
 import type {
+  NotificationCategory,
   NotificationEntry,
+  NotificationSeverity,
   NotificationTrigger,
 } from '@/types/domain';
 
 /**
- * Notifications = two surfaces:
- *   (1) recent notification log (system events emitted outward)
- *   (2) trigger config (which events send email, to whom, and enabled toggle)
- *
- * BRD-010 explicitly scopes Phase 1 to email only; in-app centre is Phase 2.
- * The trigger `channel` field carries `inapp` / `both` for forward-compat but
- * the current toggle only flips `enabled`.
+ * Notifications = two surfaces, both real HTTP and fully live now
+ * (realtime-notifications.spec.md's channel-gating + read-tracking revision):
+ *   (1) recent notification log (system events emitted outward) —
+ *       `GET /notification-log`, pushed live over WebSocket by
+ *       `useNotificationSocket` as new events happen (see AppShell.tsx), plus
+ *       `GET /notification-log/summary` (unread count + latest 5 unread) for
+ *       `NotificationBell`. Whether an event reaches this feed at all is
+ *       governed server-side by its trigger's `channel` (below) — `EMAIL`-only
+ *       or disabled triggers never produce an entry here.
+ *   (2) trigger config (which events send email and/or push in-app, to whom,
+ *       and enabled toggle) — `ancilebackend`'s notification-triggers module
+ *       (notification-triggers.spec.md). `channel` is now editable, not just
+ *       `enabled`.
  */
 
-interface UpdateTriggerArgs {
+interface UpdateTriggerEnabledArgs {
   id: string;
   enabled: boolean;
 }
 
-const notificationsApi = baseApi.injectEndpoints({
+interface UpdateTriggerChannelArgs {
+  id: string;
+  channel: NotificationTrigger['channel'];
+}
+
+interface UpdateTriggerRolesArgs {
+  id: string;
+  roleIds: string[];
+}
+
+// ---- Backend response shapes ------------------------------------------------
+
+interface BackendNotificationTriggerRole {
+  role: { id: string; roleName: string };
+}
+
+type BackendNotificationChannel = 'EMAIL' | 'INAPP' | 'BOTH';
+
+interface BackendNotificationTrigger {
+  id: string;
+  eventKey: string;
+  description: string;
+  channel: BackendNotificationChannel;
+  enabled: boolean;
+  targetRoles: BackendNotificationTriggerRole[];
+}
+
+const CHANNEL_MAP: Record<BackendNotificationChannel, NotificationTrigger['channel']> = {
+  EMAIL: 'email',
+  INAPP: 'inapp',
+  BOTH: 'both',
+};
+
+const CHANNEL_MAP_REVERSE: Record<NotificationTrigger['channel'], BackendNotificationChannel> = {
+  email: 'EMAIL',
+  inapp: 'INAPP',
+  both: 'BOTH',
+};
+
+export interface BackendNotificationLogEntry {
+  id: string;
+  title: string;
+  detail: string;
+  category: NotificationCategory;
+  severity: NotificationSeverity;
+  clientId: number | null;
+  clientName: string | null;
+  createdAt: string;
+  isRead: boolean;
+}
+
+interface BackendNotificationSummary {
+  unreadCount: number;
+  latest: BackendNotificationLogEntry[];
+}
+
+export interface NotificationSummary {
+  unreadCount: number;
+  latest: NotificationEntry[];
+}
+
+export function toFrontendNotification(raw: BackendNotificationLogEntry): NotificationEntry {
+  return {
+    id: raw.id,
+    title: raw.title,
+    detail: raw.detail,
+    category: raw.category,
+    severity: raw.severity,
+    createdAt: raw.createdAt,
+    isRead: raw.isRead,
+    ...(raw.clientId !== null && { clientId: String(raw.clientId) }),
+    ...(raw.clientName !== null && { clientName: raw.clientName }),
+  };
+}
+
+function toFrontendSummary(raw: BackendNotificationSummary): NotificationSummary {
+  return {
+    unreadCount: raw.unreadCount,
+    latest: raw.latest.map(toFrontendNotification),
+  };
+}
+
+function toFrontendTrigger(raw: BackendNotificationTrigger): NotificationTrigger {
+  return {
+    id: raw.id,
+    event: raw.eventKey,
+    description: raw.description,
+    roleIds: raw.targetRoles.map((t) => t.role.id),
+    roleNames: raw.targetRoles.map((t) => t.role.roleName),
+    channel: CHANNEL_MAP[raw.channel],
+    enabled: raw.enabled,
+  };
+}
+
+export const notificationsApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     getNotifications: build.query<NotificationEntry[], void>({
-      queryFn: () => withLatency([...notifications]),
+      query: () => 'notification-log?limit=20',
+      transformResponse: (raw: BackendNotificationLogEntry[]) => raw.map(toFrontendNotification),
       providesTags: (result) =>
         result
           ? [
@@ -41,27 +139,78 @@ const notificationsApi = baseApi.injectEndpoints({
     }),
 
     getNotificationTriggers: build.query<NotificationTrigger[], void>({
-      queryFn: () => withLatency([...notificationTriggers]),
-      providesTags: [{ type: 'Notification' as const, id: 'TRIGGERS' }],
+      query: () => 'notification-triggers',
+      transformResponse: (raw: BackendNotificationTrigger[]) => raw.map(toFrontendTrigger),
+      providesTags: (result) =>
+        result
+          ? [
+              ...result.map((t) => ({ type: 'Notification' as const, id: t.id })),
+              { type: 'Notification' as const, id: 'TRIGGERS_LIST' },
+            ]
+          : [{ type: 'Notification' as const, id: 'TRIGGERS_LIST' }],
     }),
 
-    updateNotificationTrigger: build.mutation<
-      NotificationTrigger,
-      UpdateTriggerArgs
-    >({
-      queryFn: ({ id, enabled }) => {
-        const updated = mutateNotificationTrigger(id, (t) => ({
-          ...t,
-          enabled,
-        }));
-        if (!updated) {
-          return Promise.resolve({
-            error: { status: 404, data: { message: `Trigger ${id} not found` } },
-          });
-        }
-        return withLatency(updated);
-      },
-      invalidatesTags: [{ type: 'Notification', id: 'TRIGGERS' }],
+    getNotificationSummary: build.query<NotificationSummary, void>({
+      query: () => 'notification-log/summary',
+      transformResponse: toFrontendSummary,
+      providesTags: [{ type: 'Notification', id: 'SUMMARY' }],
+    }),
+
+    updateNotificationTriggerEnabled: build.mutation<NotificationTrigger, UpdateTriggerEnabledArgs>({
+      query: ({ id, enabled }) => ({
+        url: `notification-triggers/${id}`,
+        method: 'PATCH',
+        body: { enabled },
+      }),
+      transformResponse: (raw: BackendNotificationTrigger) => toFrontendTrigger(raw),
+      invalidatesTags: (_r, _e, arg) => [
+        { type: 'Notification', id: arg.id },
+        { type: 'Notification', id: 'TRIGGERS_LIST' },
+      ],
+    }),
+
+    updateNotificationTriggerChannel: build.mutation<NotificationTrigger, UpdateTriggerChannelArgs>({
+      query: ({ id, channel }) => ({
+        url: `notification-triggers/${id}`,
+        method: 'PATCH',
+        body: { channel: CHANNEL_MAP_REVERSE[channel] },
+      }),
+      transformResponse: (raw: BackendNotificationTrigger) => toFrontendTrigger(raw),
+      invalidatesTags: (_r, _e, arg) => [
+        { type: 'Notification', id: arg.id },
+        { type: 'Notification', id: 'TRIGGERS_LIST' },
+      ],
+    }),
+
+    markNotificationRead: build.mutation<NotificationSummary, string>({
+      query: (id) => ({ url: `notification-log/${id}/read`, method: 'PATCH' }),
+      transformResponse: toFrontendSummary,
+      invalidatesTags: [
+        { type: 'Notification', id: 'SUMMARY' },
+        { type: 'Notification', id: 'LIST' },
+      ],
+    }),
+
+    markAllNotificationsRead: build.mutation<NotificationSummary, void>({
+      query: () => ({ url: 'notification-log/read-all', method: 'PATCH' }),
+      transformResponse: toFrontendSummary,
+      invalidatesTags: [
+        { type: 'Notification', id: 'SUMMARY' },
+        { type: 'Notification', id: 'LIST' },
+      ],
+    }),
+
+    updateNotificationTriggerRoles: build.mutation<NotificationTrigger, UpdateTriggerRolesArgs>({
+      query: ({ id, roleIds }) => ({
+        url: `notification-triggers/${id}/roles`,
+        method: 'PUT',
+        body: { roleIds },
+      }),
+      transformResponse: (raw: BackendNotificationTrigger) => toFrontendTrigger(raw),
+      invalidatesTags: (_r, _e, arg) => [
+        { type: 'Notification', id: arg.id },
+        { type: 'Notification', id: 'TRIGGERS_LIST' },
+      ],
     }),
   }),
 });
@@ -69,5 +218,10 @@ const notificationsApi = baseApi.injectEndpoints({
 export const {
   useGetNotificationsQuery,
   useGetNotificationTriggersQuery,
-  useUpdateNotificationTriggerMutation,
+  useGetNotificationSummaryQuery,
+  useUpdateNotificationTriggerEnabledMutation,
+  useUpdateNotificationTriggerChannelMutation,
+  useMarkNotificationReadMutation,
+  useMarkAllNotificationsReadMutation,
+  useUpdateNotificationTriggerRolesMutation,
 } = notificationsApi;

@@ -6,6 +6,7 @@ import { Sidebar } from '@/app/layout/Sidebar';
 import { TopBar } from '@/app/layout/TopBar';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { RouteFallback } from '@/components/RouteFallback';
+import { useNotificationSocket } from '@/features/notifications/useNotificationSocket';
 import { selectSidebarCollapsed } from '@/features/ui/uiSlice';
 import { cn } from '@/lib/utils';
 
@@ -18,6 +19,7 @@ import { cn } from '@/lib/utils';
 export function AppShell() {
   const collapsed = useAppSelector(selectSidebarCollapsed);
   const location = useLocation();
+  useNotificationSocket();
 
   return (
     <div className="h-screen overflow-hidden bg-background">

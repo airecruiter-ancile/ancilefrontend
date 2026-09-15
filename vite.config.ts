@@ -22,6 +22,15 @@ export default defineConfig({
         target: 'http://localhost:8176',
         changeOrigin: true,
       },
+      // socket.io's default handshake path — proxied separately from '/api'
+      // so useNotificationSocket's WebSocket connection (namespace
+      // '/notifications') reaches the backend in local dev the same way
+      // fetch already does. `ws: true` upgrades the proxy connection itself.
+      '/socket.io': {
+        target: 'http://localhost:8176',
+        changeOrigin: true,
+        ws: true,
+      },
     },
   },
 });
