@@ -19,7 +19,7 @@ import { BillingCycleToBackend } from './schemas';
 import { AddUserStep } from './steps/AddUserStep';
 import { CompanyDetailsStep } from './steps/CompanyDetailsStep';
 import { CompleteStep } from './steps/CompleteStep';
-import { PaymentStep } from './steps/PaymentStep';
+import { GuestPaymentStep } from './steps/GuestPaymentStep';
 import { ProductInfoStep } from './steps/ProductInfoStep';
 import { SelectPackageStep } from './steps/SelectPackageStep';
 import { BillingDetailsStep } from './steps/BillingDetailsStep';
@@ -27,7 +27,11 @@ import { EXTERNAL_STEPS, type ExternalDraft, type ExternalStepKey } from './type
 
 export default function ExternalRegistrationPage() {
   const dispatch = useAppDispatch();
-  const [createCustomer, { isLoading: isCreatingCustomer }] = useCreateExternalCustomerMutation();
+  // 2026-09-15 — deferred-until-payment-succeeds: Company/Package/Billing
+  // stay pure draft state (no mutation fired), and the first real write is
+  // createCustomer at Payment step success (see the 'payment' case below) —
+  // not here at all anymore.
+  const [createCustomer] = useCreateExternalCustomerMutation();
   const [submitPlan] = useSubmitExternalPlanMutation();
   const [recordPayment] = useRecordExternalPaymentMutation();
   const [submitForms] = useSubmitExternalFormsMutation();
@@ -81,46 +85,16 @@ export default function ExternalRegistrationPage() {
   } else {
     switch (currentStep) {
       case 'company':
+        // 2026-09-15 — deferred-until-payment-succeeds: no backend call here
+        // anymore — Company/Package/Billing all stay pure local state until
+        // the Payment step's card charge actually succeeds (see the
+        // 'payment' case below, which is what creates this for real).
         body = (
           <CompanyDetailsStep
             initial={draft.company}
-            isSubmitting={isCreatingCustomer}
             onSubmit={async (values) => {
               setDraft((d) => ({ ...d, company: values }));
-              try {
-                const res = await createCustomer({
-                  ...(values.companyMode === 'existing'
-                    ? { companyId: values.companyId }
-                    : { name: values.name }),
-                  ...(values.clientName !== undefined && { clientName: values.clientName }),
-                  ...(values.clientEmail !== undefined && { clientEmail: values.clientEmail }),
-                  primaryContactName: values.contactName,
-                  primaryEmail: values.contactEmail,
-                  ...(values.contactPhone !== undefined && { phone: values.contactPhone }),
-                }).unwrap();
-                setCustomerId(res.id);
-                // The backend creates the primary ClientUser row atomically
-                // with the customer (from this same contact info) — seed the
-                // draft to match, so the Users step shows the primary as
-                // already added instead of prompting to re-add the same
-                // email (which would now 409 as a duplicate).
-                setDraft((d) => ({
-                  ...d,
-                  users: [{ id: crypto.randomUUID(), fullName: values.contactName, email: values.contactEmail, isPrimary: true }],
-                }));
-                goToStep('package');
-              } catch (err) {
-                const parsed = parseApiError(err, 'Failed to create your registration. Please try again.');
-                // Duplicate-conflict and field-validation errors render their
-                // own inline field highlight inside CompanyDetailsStep — only
-                // toast here for anything else, then re-throw so its catch
-                // block can react instead of double-surfacing the same
-                // failure as a toast too.
-                if (!isDuplicateConflict(parsed) && !isFieldValidationError(parsed)) {
-                  dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
-                }
-                throw err;
-              }
+              goToStep('package');
             }}
             onBack={() => goBack('company')}
           />
@@ -145,6 +119,8 @@ export default function ExternalRegistrationPage() {
         break;
 
       case 'billing':
+        // 2026-09-15 — local state only, same as Company above; no
+        // submitPlan call until Payment succeeds.
         body = draft.package ? (
           <BillingDetailsStep
             initial={draft.billing}
@@ -152,37 +128,66 @@ export default function ExternalRegistrationPage() {
             pkg={draft.package}
             onSubmit={async (values) => {
               setDraft((d) => ({ ...d, billing: values }));
-              if (!customerId || !draft.package) return;
-              try {
-                await submitPlan({
-                  customerId,
-                  planId: draft.package.packageId,
-                  billingCycle: BillingCycleToBackend[draft.package.billingCycle],
-                  billingEmail: values.billingEmail,
-                  ...(values.notes !== undefined && { planNotes: values.notes }),
-                }).unwrap();
-                goToStep('payment');
-              } catch (err) {
-                const parsed = parseApiError(err, 'Failed to save billing details.');
-                dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
-              }
+              goToStep('payment');
             }}
             onBack={() => goBack('billing')}
           />
         ) : null;
         break;
 
+      // 2026-09-15 — the deferred flow's actual commit point: a guest Stripe
+      // Customer is charged with no DB row behind it yet (GuestPaymentStep),
+      // and only once that charge succeeds do Company/Package/Billing all
+      // get written for real, in one sequence — mirrors the internal
+      // onboarding wizard's own Card-tab commit (onCommitCardPayment).
       case 'payment':
-        body = customerId ? (
-          <PaymentStep
-            customerId={customerId}
-            onSubmit={async (paymentMethodId) => {
+        body = draft.company && draft.package && draft.billing ? (
+          <GuestPaymentStep
+            company={draft.company}
+            pkg={draft.package}
+            onSubmit={async (stripeCustomerId, paymentMethodId) => {
+              const company = draft.company!;
+              const pkg = draft.package!;
+              const billing = draft.billing!;
               try {
-                await recordPayment({ customerId, paymentMethodId }).unwrap();
+                const res = await createCustomer({
+                  ...(company.companyMode === 'existing'
+                    ? { companyId: company.companyId }
+                    : { name: company.name }),
+                  ...(company.clientName !== undefined && { clientName: company.clientName }),
+                  ...(company.clientEmail !== undefined && { clientEmail: company.clientEmail }),
+                  primaryContactName: company.contactName,
+                  primaryEmail: company.contactEmail,
+                  ...(company.contactPhone !== undefined && { phone: company.contactPhone }),
+                  stripeCustomerId,
+                }).unwrap();
+
+                await submitPlan({
+                  customerId: res.id,
+                  planId: pkg.packageId,
+                  billingCycle: BillingCycleToBackend[pkg.billingCycle],
+                  billingEmail: billing.billingEmail,
+                  ...(billing.notes !== undefined && { planNotes: billing.notes }),
+                }).unwrap();
+
+                await recordPayment({ customerId: res.id, paymentMethodId }).unwrap();
+
+                setCustomerId(res.id);
+                // The backend creates the primary ClientUser row atomically
+                // with the customer (from this same contact info) — seed the
+                // draft to match, so the Users step shows the primary as
+                // already added instead of prompting to re-add the same
+                // email (which would now 409 as a duplicate).
+                setDraft((d) => ({
+                  ...d,
+                  users: [{ id: crypto.randomUUID(), fullName: company.contactName, email: company.contactEmail, isPrimary: true }],
+                }));
                 goToStep('forms');
               } catch (err) {
-                const parsed = parseApiError(err, 'Failed to record payment.');
-                dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
+                const parsed = parseApiError(err, 'Failed to complete your registration. Please try again.');
+                if (!isDuplicateConflict(parsed) && !isFieldValidationError(parsed)) {
+                  dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
+                }
               }
             }}
             onBack={() => goBack('payment')}

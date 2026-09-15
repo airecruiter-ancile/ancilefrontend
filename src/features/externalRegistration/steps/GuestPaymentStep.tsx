@@ -1,0 +1,263 @@
+import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
+import { loadStripe } from '@stripe/stripe-js';
+import { AlertCircle, ArrowLeft, Loader2, ShieldCheck } from 'lucide-react';
+import { useEffect, useState } from 'react';
+
+import { Button } from '@/components/ui/button';
+import { formatCurrency } from '@/lib/format';
+
+import {
+  useGuestCreateExternalCustomerMutation,
+  useGuestCreateExternalPaymentIntentMutation,
+  useGuestCreateExternalSetupIntentMutation,
+} from '../api';
+import { BillingCycleToBackend, type ExternalCompanyFormInput } from '../schemas';
+import type { PackageSelection } from '../types';
+
+const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY as string);
+
+/**
+ * Deferred-until-payment-succeeds checkout (2026-09-15) — nothing has been
+ * persisted yet at this point in `ExternalRegistrationPage.tsx`'s flow, so
+ * there's no real customerId to bootstrap against. Mirrors the internal
+ * onboarding wizard's own Card-tab bootstrap exactly: a guest Stripe
+ * Customer is created and charged with no Client/OnboardingRequest row
+ * behind it, and the resulting `stripeCustomerId`/`paymentMethodId` are
+ * handed back to the page, which is what actually persists everything (see
+ * ExternalRegistrationPage.tsx's Payment step `onSubmit`).
+ *
+ * `PaymentStep.tsx` (the real-`customerId` version) stays a separate
+ * component — it's still needed by `ClientResumePage.tsx` for finishing
+ * payment on an already-persisted `PENDING_PAYMENT` record reached via an
+ * emailed resume link, which this guest flow never produces.
+ */
+interface GuestPaymentStepProps {
+  company: ExternalCompanyFormInput;
+  pkg: PackageSelection;
+  onSubmit: (stripeCustomerId: string, paymentMethodId: string) => Promise<void>;
+  onBack: () => void;
+}
+
+// Verbatim copy of the internal onboarding wizard's own PaymentStep.tsx
+// PriceBreakdown (and this same file's PaymentStep.tsx sibling) — the
+// backend's guest-checkout pricing already computes/returns
+// baseCents/setupFeeCents/surchargeCents (3% card surcharge) the same way
+// regardless of who calls it.
+function PriceBreakdown({
+  baseCents,
+  setupFeeCents,
+  surchargeCents,
+}: {
+  baseCents: number;
+  setupFeeCents: number;
+  surchargeCents: number;
+}) {
+  const totalCents = baseCents + setupFeeCents + surchargeCents;
+  return (
+    <div className="space-y-1 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
+      <div className="flex justify-between text-slate-600">
+        <span>Package price</span>
+        <span>{formatCurrency(baseCents / 100)}</span>
+      </div>
+      {setupFeeCents > 0 && (
+        <div className="flex justify-between text-slate-600">
+          <span>Setup fee</span>
+          <span>{formatCurrency(setupFeeCents / 100)}</span>
+        </div>
+      )}
+      <div className="flex justify-between text-slate-600">
+        <span>Card processing fee (3%)</span>
+        <span>{formatCurrency(surchargeCents / 100)}</span>
+      </div>
+      <div className="flex justify-between border-t border-slate-200 pt-1 font-semibold text-slate-900">
+        <span>Total</span>
+        <span>{formatCurrency(totalCents / 100)}</span>
+      </div>
+    </div>
+  );
+}
+
+export function GuestPaymentStep({ company, pkg, onSubmit, onBack }: GuestPaymentStepProps) {
+  const [guestCreateCustomer, { error: customerError }] = useGuestCreateExternalCustomerMutation();
+  const [guestCreateIntent, { error: intentError }] = useGuestCreateExternalPaymentIntentMutation();
+  const [guestCreateSetupIntent, { error: setupIntentError }] = useGuestCreateExternalSetupIntentMutation();
+
+  const [stripeCustomerId, setStripeCustomerId] = useState<string | null>(null);
+  const [paymentClientSecret, setPaymentClientSecret] = useState<string | null>(null);
+  // Elements mounts with this (SetupIntent-mode) secret — the card is saved
+  // via confirmSetup first, then charged separately against
+  // paymentClientSecret, so a declined charge never loses the entered card.
+  const [setupClientSecret, setSetupClientSecret] = useState<string | null>(null);
+  const [priceBreakdown, setPriceBreakdown] = useState<{
+    baseCents: number;
+    setupFeeCents: number;
+    surchargeCents: number;
+  } | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const cust = await guestCreateCustomer({
+          name: company.clientName ?? company.name ?? company.contactName,
+          email: company.clientEmail ?? company.contactEmail,
+        }).unwrap();
+        if (cancelled) return;
+        setStripeCustomerId(cust.stripeCustomerId);
+
+        const [pi, si] = await Promise.all([
+          guestCreateIntent({
+            stripeCustomerId: cust.stripeCustomerId,
+            planId: pkg.packageId,
+            billingCycle: BillingCycleToBackend[pkg.billingCycle],
+          }).unwrap(),
+          guestCreateSetupIntent({ stripeCustomerId: cust.stripeCustomerId }).unwrap(),
+        ]);
+        if (cancelled) return;
+        setPaymentClientSecret(pi.clientSecret);
+        setPriceBreakdown({
+          baseCents: pi.baseCents,
+          setupFeeCents: pi.setupFeeCents,
+          surchargeCents: pi.surchargeCents,
+        });
+        setSetupClientSecret(si.clientSecret);
+      } catch {
+        // surfaced below via customerError/intentError/setupIntentError
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- bootstraps once per mount off the draft snapshot passed in
+  }, []);
+
+  return (
+    <div className="space-y-4">
+      <div className="overflow-hidden rounded-xl border border-dashed border-slate-300">
+        <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/60 px-5 py-3">
+          <span className="text-xl font-bold tracking-tight text-[#635bff]">stripe</span>
+        </div>
+        <div className="px-5 py-5">
+          {!paymentClientSecret || !setupClientSecret || !stripeCustomerId ? (
+            <div className="flex h-32 items-center justify-center">
+              {customerError || intentError || setupIntentError ? (
+                <div className="flex items-center gap-2 text-sm text-red-600">
+                  <AlertCircle className="h-4 w-4" />
+                  Failed to initialise payment. Please go back and try again.
+                </div>
+              ) : (
+                <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
+              )}
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {priceBreakdown && <PriceBreakdown {...priceBreakdown} />}
+              <Elements stripe={stripePromise} options={{ clientSecret: setupClientSecret, appearance: { theme: 'stripe' } }}>
+                <CardForm
+                  onSubmit={(paymentMethodId) => onSubmit(stripeCustomerId, paymentMethodId)}
+                  paymentClientSecret={paymentClientSecret}
+                />
+              </Elements>
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="flex items-center gap-2 rounded-lg border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-blue-800">
+        🔒 Card details are processed securely by Stripe. Ancile does not store your payment information.
+      </div>
+
+      <div className="flex justify-start pt-1">
+        <Button type="button" variant="outline" onClick={onBack}>
+          <ArrowLeft className="mr-2 h-4 w-4" />
+          Back
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function CardForm({
+  onSubmit,
+  paymentClientSecret,
+}: {
+  onSubmit: (paymentMethodId: string) => Promise<void>;
+  paymentClientSecret: string;
+}) {
+  const stripe = useStripe();
+  const elements = useElements();
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  // Set once the card is saved via SetupIntent — kept across a failed charge
+  // so a retry click re-charges the same already-saved card instead of
+  // re-running confirmSetup (a SetupIntent can only be confirmed once).
+  const [savedPmId, setSavedPmId] = useState<string | null>(null);
+
+  const handleSubmit = async () => {
+    setSubmitting(true);
+    setError(null);
+    try {
+      let pmId = savedPmId;
+      if (!pmId) {
+        if (!stripe || !elements) return;
+        const { error: setupError, setupIntent } = await stripe.confirmSetup({
+          elements,
+          confirmParams: { return_url: window.location.href },
+          redirect: 'if_required',
+        });
+        if (setupError) {
+          setError(setupError.message ?? 'Could not save card. Please try again.');
+          return;
+        }
+        pmId = typeof setupIntent?.payment_method === 'string' ? setupIntent.payment_method : null;
+        if (!pmId) {
+          setError('Could not save card. Please try again.');
+          return;
+        }
+        setSavedPmId(pmId);
+      }
+
+      if (!stripe) return;
+      const { error: chargeError, paymentIntent } = await stripe.confirmCardPayment(paymentClientSecret, {
+        payment_method: pmId,
+      });
+      if (chargeError) {
+        setError(`${chargeError.message ?? 'Payment failed.'} Your card has been saved — click Pay to try again.`);
+        return;
+      }
+      const finalPmId = typeof paymentIntent?.payment_method === 'string' ? paymentIntent.payment_method : pmId;
+      await onSubmit(finalPmId);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <PaymentElement options={{ layout: 'tabs', wallets: { link: 'never', applePay: 'never', googlePay: 'never' } }} />
+
+      {error ? (
+        <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          {error}
+        </div>
+      ) : null}
+
+      <div className="flex justify-end">
+        <Button type="button" onClick={handleSubmit} disabled={submitting || !stripe || !elements}>
+          {submitting ? (
+            <>
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              Processing…
+            </>
+          ) : (
+            <>
+              <ShieldCheck className="mr-2 h-4 w-4" />
+              Pay &amp; Continue
+            </>
+          )}
+        </Button>
+      </div>
+    </div>
+  );
+}
