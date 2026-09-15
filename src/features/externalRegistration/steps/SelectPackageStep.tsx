@@ -1,107 +1,85 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
-import { useEffect, useMemo, useRef } from 'react';
+import { useMemo } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 
-import { useAppDispatch } from '@/app/hooks';
 import { AppAlert } from '@/components/AppAlert';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useIsFormValid } from '@/features/onboarding/useIsFormValid';
-import { toastPushed } from '@/features/ui/toastSlice';
 import { formatCurrency } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
-import { useGetExternalPackagesByProductsQuery, useGetExternalProductsQuery } from '../api';
+import { useGetExternalPackageCatalogQuery } from '../api';
 import { externalPackageSchema, type ExternalBillingCycle } from '../schemas';
-import type { PackageSelection, ProductsSelection } from '../types';
+import type { PackageSelection } from '../types';
 
-interface PackageOption {
-  key: string;
-  packageId: string;
-  packageName: string;
-  cycle: ExternalBillingCycle;
+type BillingCycle = ExternalBillingCycle;
+
+interface CycleOption {
+  key: string; // `${packageId}:${cycle}`
+  cycle: BillingCycle;
   displayLabel: string;
   price: number;
 }
 
-const CYCLE_LABEL: Record<ExternalBillingCycle, string> = {
+interface SelectPackageStepProps {
+  initial?: PackageSelection;
+  onSubmit: (selection: PackageSelection) => void;
+  onBack: () => void;
+}
+
+const CYCLE_LABEL: Record<BillingCycle, string> = {
   weekly: 'wk',
   monthly: 'mo',
   annual: 'yr',
 };
 
-interface SelectPackageStepProps {
-  initial?: PackageSelection;
-  products: ProductsSelection;
-  onSubmit: (selection: PackageSelection) => void;
-  onBack: () => void;
-}
+const PRICE_TYPE_TO_CYCLE: Record<string, BillingCycle> = {
+  WEEKLY: 'weekly',
+  MONTHLY: 'monthly',
+  YEARLY: 'annual',
+};
+
+const PRICE_TYPE_TO_LABEL: Record<string, string> = {
+  WEEKLY: 'Weekly',
+  MONTHLY: 'Monthly',
+  YEARLY: 'Yearly',
+};
 
 /**
- * Mirrors the internal onboarding wizard's PlanStep.tsx: one or more
- * products in, `productType` derived from how many were selected
- * (INDIVIDUAL for exactly one, BUNDLED for two or more), one package+cycle
- * chosen for the whole selection.
+ * 2026-09-15 — rewritten to mirror the internal onboarding wizard's own
+ * PackageStep.tsx exactly: a registrant picks a package directly (each one
+ * already bundles a fixed set of products, shown alongside its own
+ * pricing) instead of picking products first and having packages filtered
+ * down to match — that two-step flow is gone, along with SelectProductStep.
  */
-export function SelectPackageStep({ initial, products, onSubmit, onBack }: SelectPackageStepProps) {
-  const dispatch = useAppDispatch();
-  const productType = products.backendProductIds.length === 1 ? 'INDIVIDUAL' : 'BUNDLED';
+export function SelectPackageStep({ initial, onSubmit, onBack }: SelectPackageStepProps) {
+  const { data: packages = [], isLoading: packagesLoading } = useGetExternalPackageCatalogQuery();
 
-  const { data: eligiblePackages = [], isLoading: packagesLoading } = useGetExternalPackagesByProductsQuery({
-    productIds: products.backendProductIds,
-    productType,
-  });
-  const { data: productsList = [] } = useGetExternalProductsQuery();
-
-  const redirectedRef = useRef(false);
-
-  useEffect(() => {
-    if (!packagesLoading && products.backendProductIds.length > 0 && eligiblePackages.length === 0 && !redirectedRef.current) {
-      redirectedRef.current = true;
-      onBack();
-      dispatch(toastPushed({ variant: 'destructive', message: 'No packages are available for the selected products. Please choose a different product.' }));
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [packagesLoading, eligiblePackages.length]);
-
-  const selectedProductNames = useMemo(
+  // Only packages with at least one priced cycle are selectable — one with
+  // none has nothing a registrant could actually choose to subscribe to.
+  const availablePackages = useMemo(
     () =>
-      products.backendProductIds
-        .map((id) => productsList.find((p) => p.backendId === id)?.name)
-        .filter(Boolean) as string[],
-    [products.backendProductIds, productsList],
+      packages
+        .map((pkg) => ({
+          pkg,
+          cycles: pkg.pricing
+            .filter((p) => p.priceValue > 0 && PRICE_TYPE_TO_CYCLE[p.priceType])
+            .map(
+              (p): CycleOption => ({
+                key: `${pkg.id}:${PRICE_TYPE_TO_CYCLE[p.priceType]!}`,
+                cycle: PRICE_TYPE_TO_CYCLE[p.priceType]!,
+                displayLabel: PRICE_TYPE_TO_LABEL[p.priceType] ?? p.priceType,
+                price: p.priceValue,
+              }),
+            ),
+        }))
+        .filter((entry) => entry.cycles.length > 0),
+    [packages],
   );
 
-  const packageOptions = useMemo<PackageOption[]>(() => {
-    const PRICE_TYPE_TO_CYCLE: Record<string, ExternalBillingCycle> = {
-      WEEKLY: 'weekly',
-      MONTHLY: 'monthly',
-      YEARLY: 'annual',
-    };
-    const PRICE_TYPE_TO_LABEL: Record<string, string> = {
-      WEEKLY: 'Weekly',
-      MONTHLY: 'Monthly',
-      YEARLY: 'Yearly',
-    };
-    const opts: PackageOption[] = [];
-    for (const pkg of eligiblePackages) {
-      for (const p of pkg.pricing) {
-        const cycle = PRICE_TYPE_TO_CYCLE[p.priceType];
-        if (!cycle || p.priceValue <= 0) continue;
-        opts.push({
-          key: `${pkg.id}:${cycle}`,
-          packageId: pkg.id,
-          packageName: pkg.name,
-          cycle,
-          displayLabel: PRICE_TYPE_TO_LABEL[p.priceType] ?? p.priceType,
-          price: p.priceValue,
-        });
-      }
-    }
-    return opts;
-  }, [eligiblePackages]);
-
-  const { control, handleSubmit, watch, formState: { errors } } = useForm({
+  const { control, handleSubmit, formState: { errors } } = useForm({
     resolver: zodResolver(externalPackageSchema),
     defaultValues: {
       planId: initial ? `${initial.packageId}:${initial.billingCycle}` : '',
@@ -109,103 +87,149 @@ export function SelectPackageStep({ initial, products, onSubmit, onBack }: Selec
   });
   const isFormValid = useIsFormValid(control, externalPackageSchema);
 
-  const selectedKey = watch('planId');
-  const selectedOption = packageOptions.find((o) => o.key === selectedKey);
+  const toPackageSelection = (values: { planId: string }): PackageSelection | null => {
+    const [pkgId, cycle] = values.planId.split(':') as [string, BillingCycle];
+    const entry = availablePackages.find((e) => e.pkg.id === pkgId);
+    const cycleOpt = entry?.cycles.find((c) => c.cycle === cycle);
+    if (!entry || !cycleOpt) return null;
+    return {
+      packageId: entry.pkg.id,
+      packageName: entry.pkg.name,
+      billingCycle: cycle,
+      price: cycleOpt.price,
+      backendProductIds: entry.pkg.products.map((p) => p.productId),
+    };
+  };
 
   const handleFormSubmit = handleSubmit((values) => {
-    const opt = packageOptions.find((o) => o.key === values.planId);
-    if (!opt) return;
-    onSubmit({ packageId: opt.packageId, packageName: opt.packageName, billingCycle: opt.cycle, price: opt.price });
+    const selection = toPackageSelection(values);
+    if (selection) onSubmit(selection);
   });
 
   return (
     <form onSubmit={handleFormSubmit} className="space-y-5">
-      <p className="text-sm text-slate-600">
-        Only packages linked to the products you selected are shown. Choose a package and billing cycle.
-      </p>
+      <div>
+        <h2 className="text-base font-semibold">Select package</h2>
+        <p className="text-sm text-muted-foreground">
+          Each package bundles a fixed set of products — its included products and pricing for every available
+          billing cycle are shown below. Funnel (client visibility portal) is always bundled — never separately
+          purchasable.
+        </p>
+      </div>
 
       {packagesLoading ? (
-        <AppAlert variant="info" description="Fetching available packages for your selected products…" />
-      ) : (
-        <>
-          <Controller
-            name="planId"
-            control={control}
-            render={({ field }) => (
-              <div className="space-y-2" role="radiogroup" aria-label="Package options">
-                {packageOptions.map((opt) => {
-                  const isSelected = field.value === opt.key;
-                  return (
-                    <button
-                      key={opt.key}
-                      type="button"
-                      role="radio"
-                      aria-checked={isSelected}
-                      onClick={() => field.onChange(opt.key)}
-                      className={cn(
-                        'relative flex w-full items-center justify-between rounded-xl border-2 p-4 text-left transition',
-                        isSelected
-                          ? 'border-primary bg-primary/5'
-                          : 'border-slate-200 bg-white hover:border-primary/40 hover:bg-primary/[0.02]',
-                      )}
-                    >
-                      <div className="space-y-0.5">
-                        <div className="text-sm font-semibold text-slate-900">{opt.packageName}</div>
-                        <div className="text-xs text-slate-500">{opt.displayLabel}</div>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <span className="text-sm font-medium text-slate-900">
-                          {formatCurrency(opt.price)}/{CYCLE_LABEL[opt.cycle]}
-                        </span>
-                        <div
-                          className={cn(
-                            'grid h-5 w-5 shrink-0 place-items-center rounded-full border-2 transition-colors',
-                            isSelected
-                              ? 'border-primary bg-primary text-primary-foreground'
-                              : 'border-slate-300',
-                          )}
-                        >
-                          {isSelected ? <Check className="h-3 w-3" /> : null}
-                        </div>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            )}
-          />
-          {errors.planId ? <p className="text-xs font-medium text-destructive">{errors.planId.message}</p> : null}
-
-          {selectedOption ? (
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm">
-              <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-500">Summary</div>
-              <SummaryRow label="Package" value={selectedOption.packageName} />
-              <SummaryRow label="Products" value={selectedProductNames.length > 0 ? selectedProductNames.join(', ') : '—'} />
-              <SummaryRow label="Price" value={`${formatCurrency(selectedOption.price)}/${CYCLE_LABEL[selectedOption.cycle]}`} />
+        <div className="space-y-3">
+          {[0, 1].map((i) => (
+            <div key={i} className="rounded-xl border-2 border-border p-4 space-y-2">
+              <Skeleton className="h-4 w-1/3" />
+              <Skeleton className="h-3 w-2/3" />
+              <Skeleton className="h-8 w-full" />
             </div>
-          ) : null}
-        </>
+          ))}
+        </div>
+      ) : availablePackages.length === 0 ? (
+        <AppAlert variant="warning" description="No packages with active pricing are available yet." />
+      ) : (
+        <Controller
+          name="planId"
+          control={control}
+          render={({ field }) => (
+            <div
+              className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+              role="radiogroup"
+              aria-label="Package options"
+            >
+              {availablePackages.map(({ pkg, cycles }) => {
+                const productNames = pkg.products.map((p) => p.name);
+                const isPackageSelected = cycles.some((c) => c.key === field.value);
+
+                return (
+                  <div
+                    key={pkg.id}
+                    className={cn(
+                      'relative flex flex-col rounded-xl border-2 p-4 transition',
+                      isPackageSelected
+                        ? 'border-primary bg-primary/5 shadow-md ring-2 ring-primary/20'
+                        : 'border-border bg-card hover:border-primary/40 hover:shadow-sm',
+                    )}
+                  >
+                    {isPackageSelected ? (
+                      <span className="absolute right-4 top-4 grid h-6 w-6 place-items-center rounded-full bg-primary text-primary-foreground">
+                        <Check className="h-3.5 w-3.5" />
+                      </span>
+                    ) : null}
+
+                    <div className="pr-8">
+                      <div className="font-semibold">{pkg.name}</div>
+                      {pkg.description ? (
+                        <p className="mt-0.5 text-xs text-muted-foreground">{pkg.description}</p>
+                      ) : null}
+                    </div>
+
+                    {productNames.length > 0 ? (
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        {productNames.map((name) => (
+                          <span
+                            key={name}
+                            className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground"
+                          >
+                            {name}
+                          </span>
+                        ))}
+                      </div>
+                    ) : null}
+
+                    <div className="mt-3.5 flex flex-wrap gap-2">
+                      {cycles.map((opt) => {
+                        const isSelected = field.value === opt.key;
+                        return (
+                          <button
+                            key={opt.key}
+                            type="button"
+                            role="radio"
+                            aria-checked={isSelected}
+                            aria-label={`${opt.displayLabel} — ${formatCurrency(opt.price)} per ${CYCLE_LABEL[opt.cycle]}`}
+                            onClick={() => field.onChange(isSelected ? '' : opt.key)}
+                            className={cn(
+                              'flex items-baseline gap-1 rounded-full border px-3 py-1.5 text-sm font-medium transition',
+                              isSelected
+                                ? 'border-primary bg-primary text-primary-foreground shadow-sm'
+                                : 'border-border bg-background text-foreground hover:border-primary/40 hover:bg-primary/5',
+                            )}
+                          >
+                            <span>{formatCurrency(opt.price)}</span>
+                            <span
+                              className={cn(
+                                'text-xs',
+                                isSelected ? 'text-primary-foreground/80' : 'text-muted-foreground',
+                              )}
+                            >
+                              /{CYCLE_LABEL[opt.cycle]}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        />
       )}
+
+      {errors.planId ? <p className="text-xs font-medium text-destructive">{errors.planId.message}</p> : null}
 
       <div className="flex justify-between pt-2">
         <Button type="button" variant="outline" onClick={onBack}>
           <ArrowLeft className="mr-2 h-4 w-4" />
           Back
         </Button>
-        <Button type="submit" disabled={packagesLoading || !selectedOption || !isFormValid}>
+        <Button type="submit" disabled={packagesLoading || !isFormValid}>
           Continue
           <ArrowRight className="ml-2 h-4 w-4" />
         </Button>
       </div>
     </form>
-  );
-}
-
-function SummaryRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex justify-between py-1 text-sm">
-      <span className="text-slate-500">{label}</span>
-      <span className="font-medium text-slate-900">{value}</span>
-    </div>
   );
 }

@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { Controller, useForm, useWatch, type FieldError } from 'react-hook-form';
 
@@ -15,6 +15,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useGetCompaniesDropdownQuery } from '@/features/clients/directoryApi';
+import { useGetClientUsersQuery } from '@/features/clientUsers/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
 import { cn } from '@/lib/utils';
@@ -30,6 +31,11 @@ import { useIsFormValid } from '../useIsFormValid';
  * simultaneously-active Client tenants, so any existing company is always a
  * valid pick. */
 const NEW_NAME_CHECK_DEBOUNCE_MS = 400;
+
+/** Loose shape check, not full validation (the zod schema's own `.email()`
+ * already owns that) — just enough to avoid firing the live email-check
+ * against an obviously-unfinished string while the admin is still typing. */
+const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 interface CompanyStepProps {
   initial?: CompanySection;
@@ -111,6 +117,26 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
 
   const companyMode = useWatch({ control, name: 'companyMode' });
   const hasChosenMode = companyMode === 'existing' || companyMode === 'new';
+  const watchedCompanyId = useWatch({ control, name: 'companyId' });
+
+  // Live "is this email already a known person?" check for the Primary User
+  // Details email field — client-side, against data already loaded for
+  // staff elsewhere in the app (no new backend call needed, unlike the
+  // public external-registration flow, which has no such data available and
+  // uses a dedicated minimal endpoint instead — see AddUserStep.tsx).
+  // Scoped to whichever company is picked above, same pattern
+  // AddClientUserDialog.tsx uses: ClientUserAssignment has no numeric
+  // companyId of its own, so this joins on companyName instead (backend
+  // guarantees it unique).
+  const { data: existingUsers = [], isLoading: existingUsersLoading } = useGetClientUsersQuery();
+  const sortedExistingUsers = useMemo(
+    () => [...existingUsers].sort((a, b) => a.fullName.localeCompare(b.fullName)),
+    [existingUsers],
+  );
+  const selectedCompanyName =
+    companyMode === 'existing'
+      ? companies.find((c) => c.companyId === watchedCompanyId)?.companyName
+      : undefined;
 
   const isFormValid = useIsFormValid(control, companySchema);
 
@@ -147,7 +173,47 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
   }, [newAvailability, companyMode, setError, clearErrors]);
 
   const isCompanyAvailable = companyMode === 'new' ? newAvailability?.available !== false : true;
-  const canSubmit = isFormValid && isCompanyAvailable && !isCheckingNew;
+
+  // Live email check — same debounce pattern as the name-availability check
+  // above, watching contactEmail instead. Only meaningful in "Existing
+  // Company" mode: a brand-new company can't already have anyone on it
+  // (mirrors isCompanyAvailable's own new-mode short-circuit).
+  const contactEmailValue = useWatch({ control, name: 'contactEmail' });
+  const [debouncedContactEmail, setDebouncedContactEmail] = useState('');
+  useEffect(() => {
+    if (companyMode !== 'existing' || watchedCompanyId === undefined) {
+      setDebouncedContactEmail('');
+      return;
+    }
+    const trimmed = (contactEmailValue ?? '').trim().toLowerCase();
+    const timer = setTimeout(() => setDebouncedContactEmail(trimmed), NEW_NAME_CHECK_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [contactEmailValue, companyMode, watchedCompanyId]);
+
+  const emailCheck = useMemo(():
+    | { status: 'new' }
+    | { status: 'mapped'; person: (typeof sortedExistingUsers)[number] }
+    | { status: 'different_company' }
+    | undefined => {
+    if (existingUsersLoading || selectedCompanyName === undefined) return undefined;
+    if (!EMAIL_SHAPE.test(debouncedContactEmail)) return undefined;
+    const match = sortedExistingUsers.find((u) => u.email.toLowerCase() === debouncedContactEmail);
+    if (!match) return { status: 'new' };
+    const sameCompany = match.assignments.some((a) => a.companyName === selectedCompanyName);
+    return sameCompany ? { status: 'mapped', person: match } : { status: 'different_company' };
+  }, [debouncedContactEmail, existingUsersLoading, selectedCompanyName, sortedExistingUsers]);
+
+  // A matched person's own name replaces whatever was typed (and the field
+  // locks — see the Input below) since the backend's find-or-create-by-email
+  // upsert silently ignores a submitted name for a reused person anyway; an
+  // editable-but-ignored field would be misleading.
+  useEffect(() => {
+    if (emailCheck?.status !== 'mapped') return;
+    setValue('contactName', emailCheck.person.fullName, { shouldValidate: true });
+  }, [emailCheck, setValue]);
+
+  const canSubmit =
+    isFormValid && isCompanyAvailable && !isCheckingNew && emailCheck?.status !== 'different_company';
 
   // Field-level state is preserved automatically — react-hook-form only
   // resets values on an explicit reset() call, and neither the duplicate
@@ -324,7 +390,7 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
         <FieldRow label="User Name *" error={errors.contactName?.message}>
           <Input
             placeholder="Full name"
-            disabled={isSubmitting}
+            disabled={isSubmitting || emailCheck?.status === 'mapped'}
             aria-invalid={!!errors.contactName}
             {...register('contactName')}
           />
@@ -339,6 +405,21 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
           />
         </FieldRow>
         <CrossFieldAlert message={crossFieldAlertMessage(errors.contactEmail)} className="md:col-start-2" />
+
+        {/* No picker/checkbox list — the email itself is live-checked
+            (debounced, against staff's already-loaded client-user data) as
+            it's typed, only while an existing company is selected: a
+            brand-new company can't already have anyone on it. */}
+        {emailCheck?.status === 'mapped' ? (
+          <p className="md:col-span-2 text-xs font-medium text-emerald-700">
+            Existing user — {emailCheck.person.fullName} will be mapped to this client too.
+          </p>
+        ) : emailCheck?.status === 'different_company' ? (
+          <CrossFieldAlert
+            message="This email already belongs to a person in a different company and can't be added here."
+            className="md:col-span-2"
+          />
+        ) : null}
 
         <FieldRow className="md:col-span-2" label="User Phone Number" error={errors.contactPhone?.message}>
           <Input

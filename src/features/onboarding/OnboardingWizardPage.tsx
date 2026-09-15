@@ -859,9 +859,10 @@ export default function OnboardingWizardPage() {
         {result ? null : (
           <div className="rounded-t-xl border border-b-0 bg-card px-6 py-5 shadow-sm">
             <WizardStepper
+              steps={WIZARD_STEPS}
               currentStep={currentStep}
               completedSteps={completedSteps}
-              onStepClick={goToStep}
+              onStepClick={(key) => goToStep(key as WizardStepKey)}
             />
           </div>
         )}

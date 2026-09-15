@@ -1,19 +1,18 @@
 import type { ExternalBillingCycle, ExternalBillingFormInput, ExternalCompanyFormInput } from './schemas';
 
-/** One or more products — mirrors the internal onboarding wizard's
- * ProductsSection exactly (`onboarding/types.ts`). Display names aren't
- * stored here; look them up via useGetExternalProductsQuery() by backendId,
- * same as the internal wizard's steps do. */
-export interface ProductsSelection {
-  productIds: string[];
-  backendProductIds: string[];
-}
-
+/**
+ * 2026-09-15 — a package is picked directly now (internal wizard's own
+ * PackageStep.tsx pattern), not derived from a separate product-selection
+ * step — `backendProductIds` comes from the *picked package's own* bundled
+ * products, same as internal's `PackageSection.backendProductIds`. There's
+ * no more standalone `ProductsSelection` in the draft at all.
+ */
 export interface PackageSelection {
   packageId: string;
   packageName: string;
   billingCycle: ExternalBillingCycle;
   price: number;
+  backendProductIds: string[];
 }
 
 /** Mirrors the internal onboarding wizard's UserInvite exactly
@@ -28,20 +27,23 @@ export interface UserInvite {
 
 export interface ExternalDraft {
   company?: ExternalCompanyFormInput;
-  products?: ProductsSelection;
   package?: PackageSelection;
   billing?: ExternalBillingFormInput;
   users?: UserInvite[];
 }
 
+// 2026-09-15 — collapsed from 7 steps to these exact 5, matching the
+// internal onboarding wizard's own WIZARD_STEPS one-for-one (same keys,
+// same labels): 'package' now picks a package directly (no separate
+// product-selection screen, same as internal's own PackageStep.tsx), and
+// 'users' is a second sub-phase of 'forms' instead of its own top-level
+// step — same pattern, so the outer stepper always shows exactly 5 circles.
 export const EXTERNAL_STEPS = [
-  { key: 'company', label: 'Company Details', title: 'Client Registration' },
-  { key: 'product', label: 'Select Product', title: 'Select Product' },
-  { key: 'package', label: 'Select Package', title: 'Select Package' },
-  { key: 'billing', label: 'Billing Details', title: 'Billing Details' },
-  { key: 'payment', label: 'Payment', title: 'Stripe Payment' },
-  { key: 'forms', label: 'Onboarding Form', title: 'Product Information' },
-  { key: 'users', label: 'Add User', title: 'Add Primary User' },
+  { key: 'company', label: 'Company' },
+  { key: 'package', label: 'Package' },
+  { key: 'billing', label: 'Billing' },
+  { key: 'payment', label: 'Payment' },
+  { key: 'forms', label: 'Forms' },
 ] as const;
 
 export type ExternalStepKey = (typeof EXTERNAL_STEPS)[number]['key'];

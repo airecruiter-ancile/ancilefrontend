@@ -14,6 +14,10 @@ export const companySchema = z
     name: z.string().trim().min(2, 'Company name is required.'),
     clientName: z.string().trim().optional().transform((v) => v || undefined),
     clientEmail: optionalEmailSchema,
+    // Always a name+email pair, whether the person turns out to be brand
+    // new or an existing person the backend's find-or-create-by-email
+    // upsert reuses — CompanyStep.tsx live-checks the typed email (no
+    // picker/mode field needed) and surfaces the result inline.
     contactName: z.string().trim().min(2, 'Contact name is required.'),
     contactEmail: z.string().trim().email('A valid email is required.'),
     contactPhone: optionalPhoneSchema,

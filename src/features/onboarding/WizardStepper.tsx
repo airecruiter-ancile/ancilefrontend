@@ -3,12 +3,20 @@ import { Fragment } from 'react';
 
 import { cn } from '@/lib/utils';
 
-import { WIZARD_STEPS, type WizardStepKey } from './types';
+export interface WizardStepMeta {
+  key: string;
+  label: string;
+}
 
 interface WizardStepperProps {
-  currentStep: WizardStepKey;
-  completedSteps: readonly WizardStepKey[];
-  onStepClick: (step: WizardStepKey) => void;
+  /** 2026-09-15 — generalized from a hardcoded WIZARD_STEPS import so the
+   * external self-registration wizard (EXTERNAL_STEPS, a different list)
+   * can render this exact same stepper instead of a separate look-alike —
+   * "exact same design," not just a visually similar copy. */
+  steps: readonly WizardStepMeta[];
+  currentStep: string;
+  completedSteps: readonly string[];
+  onStepClick: (step: string) => void;
 }
 
 /**
@@ -16,11 +24,12 @@ interface WizardStepperProps {
  * navigate back freely. Future steps are static (cannot be skipped forward).
  */
 export function WizardStepper({
+  steps,
   currentStep,
   completedSteps,
   onStepClick,
 }: WizardStepperProps) {
-  const currentIndex = WIZARD_STEPS.findIndex((s) => s.key === currentStep);
+  const currentIndex = steps.findIndex((s) => s.key === currentStep);
   const doneSet = new Set(completedSteps);
 
   return (
@@ -35,11 +44,11 @@ export function WizardStepper({
       className="flex items-start gap-0 overflow-x-auto px-3 pb-1 pt-3"
       aria-label="Onboarding progress"
     >
-      {WIZARD_STEPS.map((step, i) => {
+      {steps.map((step, i) => {
         const isDone = doneSet.has(step.key);
         const isActive = step.key === currentStep;
         const isClickable = isDone && !isActive;
-        const isFutureConnector = i < WIZARD_STEPS.length - 1;
+        const isFutureConnector = i < steps.length - 1;
         const nextDone = isFutureConnector && doneSet.has(step.key);
 
         // isActive always gets the glow ring, even once the step is also

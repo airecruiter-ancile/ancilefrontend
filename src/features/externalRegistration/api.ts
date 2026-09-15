@@ -1,3 +1,4 @@
+import type { CompanyOption } from '@/components/CompanySearchInput';
 import {
   toFrontendPackage,
   toFrontendProduct,
@@ -19,20 +20,30 @@ import type { Package, Product } from '@/types/domain';
  */
 
 export interface CreateExternalCustomerArgs {
-  name: string;
+  /** Mutually exclusive with `companyId` — a search-or-create combobox
+   * (`CompanyDetailsStep.tsx`) decides which one gets sent, same
+   * companyId/newCompanyName split as the internal wizard's own DTO. */
+  name?: string;
+  companyId?: number;
+  /** The client's own name/email — distinct from the primary contact
+   * (`primaryContactName`/`primaryEmail` below). Same optional fields
+   * `CreateOnboardingRequestDto` already accepts for the internal wizard;
+   * this controller uses the identical DTO. */
+  clientName?: string;
+  clientEmail?: string;
   primaryContactName: string;
   primaryEmail: string;
-  registrationNumber?: string;
-  jobTitle?: string;
   phone?: string;
-  address?: string;
 }
+
+export type EmailCheckStatus = 'new' | 'mapped' | 'different_company';
 
 export interface SubmitExternalPlanArgs {
   customerId: string;
   planId: string;
   billingCycle: 'WEEKLY' | 'MONTHLY' | 'ANNUAL';
   billingEmail: string;
+  planNotes?: string;
 }
 
 export interface SubmitExternalFormsArgs {
@@ -44,6 +55,13 @@ export interface ExternalPaymentIntentResult {
   clientSecret: string;
   amount: number;
   currency: string;
+  /** Same 3% card-processing surcharge the internal wizard's own Payment
+   * step shows — OnboardingService.createPaymentIntent computes and
+   * returns these generically, regardless of which actor calls it, so
+   * nothing backend-side needed changing here, just surfacing them. */
+  baseCents: number;
+  setupFeeCents: number;
+  surchargeCents: number;
 }
 
 export interface ExternalFormTemplateResult {
@@ -71,12 +89,16 @@ const externalRegistrationApi = baseApi.injectEndpoints({
       },
     }),
 
-    getExternalPackagesByProducts: build.query<Package[], { productIds: string[]; productType: 'INDIVIDUAL' | 'BUNDLED' }>({
-      query: ({ productIds, productType }) => ({
-        url: 'external/packages',
-        params: { packageIds: productIds.join(','), productType },
-      }),
-      transformResponse: (raw: BackendPackage[]) => raw.map(toFrontendPackage),
+    /** Package step — same as the internal wizard's own PackageStep.tsx:
+     * every package with pricing, picked directly (no separate "pick
+     * products first" screen — the chosen package's own bundled products
+     * become the registration's product list). */
+    getExternalPackageCatalog: build.query<Package[], void>({
+      query: () => 'external/packages/catalog',
+      transformResponse: (raw: BackendPageResult<BackendPackage> | BackendPackage[]) => {
+        const list = Array.isArray(raw) ? raw : raw.data;
+        return list.map(toFrontendPackage);
+      },
     }),
 
     getExternalFormTemplatesByProducts: build.query<ExternalFormTemplateResult[], string[]>({
@@ -104,6 +126,27 @@ const externalRegistrationApi = baseApi.injectEndpoints({
     /** Step 1 — create the customer record (DRAFT status). Returns the new customer ID. */
     createExternalCustomer: build.mutation<{ id: string }, CreateExternalCustomerArgs>({
       query: (body) => ({ url: 'external/customers', method: 'POST', body }),
+    }),
+
+    /** "Search or add a company" typeahead on the Company Details step —
+     * public, name-only, capped to 10 results server-side. Empty query
+     * short-circuits client-side (CompanySearchInput never calls this with
+     * one), but skip here too as a defensive backstop. */
+    searchExternalCompanies: build.query<CompanyOption[], string>({
+      query: (q) => ({ url: 'external/companies/search', params: { q } }),
+    }),
+
+    /** Live email check backing the Company Details (primary contact) and
+     * Add User (secondary) steps — see checkEmailStatus's own doc comment
+     * (backend) for why this never returns a name. */
+    checkExternalEmailStatus: build.query<
+      { status: EmailCheckStatus },
+      { email: string; companyId: number }
+    >({
+      query: ({ email, companyId }) => ({
+        url: 'external/users/check-email',
+        params: { email, companyId },
+      }),
     }),
 
     /** Step 3 — plan selection + billing cycle/email in one call. */
@@ -179,7 +222,7 @@ const externalRegistrationApi = baseApi.injectEndpoints({
 
 export const {
   useGetExternalProductsQuery,
-  useGetExternalPackagesByProductsQuery,
+  useGetExternalPackageCatalogQuery,
   useGetExternalFormTemplatesByProductsQuery,
   useCreateExternalCustomerMutation,
   useSubmitExternalPlanMutation,
@@ -189,4 +232,6 @@ export const {
   useSubmitExternalFormsMutation,
   useAddExternalUserMutation,
   useGetExternalResumeInfoQuery,
+  useSearchExternalCompaniesQuery,
+  useCheckExternalEmailStatusQuery,
 } = externalRegistrationApi;

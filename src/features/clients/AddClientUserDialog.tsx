@@ -5,6 +5,7 @@ import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { CompanySearchInput, type CompanyOption } from '@/components/CompanySearchInput';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -15,17 +16,11 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { parseApiError } from '@/lib/api/apiError';
 import { selectSession } from '@/features/auth/authSlice';
 import { useAddClientUserMutation, useGetClientsQuery } from '@/features/clients/api';
+import { useGetCompaniesDropdownQuery } from '@/features/clients/directoryApi';
 import { useDeactivateClientUserMutation, useGetClientUsersQuery } from '@/features/clientUsers/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 
@@ -64,6 +59,15 @@ const schema = z
 
 type Values = z.infer<typeof schema>;
 
+// A `data = []` destructuring default creates a brand-new array reference
+// on every render for as long as the query's own `data` is `undefined`
+// (still loading, or a fresh unauthenticated context) — that unstable
+// reference then flows into every useMemo/useEffect below that depends on
+// it, retriggering them each render and cascading into the pre-check
+// effect's own reset() call. One shared, referentially-stable empty array
+// for every `data = ...` fallback below breaks that cascade at the root.
+const EMPTY: never[] = [];
+
 interface AddClientUserDialogProps {
   defaultClientId: string;
   open: boolean;
@@ -85,8 +89,9 @@ export function AddClientUserDialog({
 }: AddClientUserDialogProps) {
   const dispatch = useAppDispatch();
   const session = useAppSelector(selectSession);
-  const { data: allClients = [] } = useGetClientsQuery();
-  const { data: existingUsers = [] } = useGetClientUsersQuery();
+  const { data: allClients = EMPTY } = useGetClientsQuery();
+  const { data: existingUsers = EMPTY } = useGetClientUsersQuery();
+  const { data: allCompanies = EMPTY } = useGetCompaniesDropdownQuery();
   const [addClientUser, { isLoading }] = useAddClientUserMutation();
   const [deactivateUser] = useDeactivateClientUserMutation();
 
@@ -101,20 +106,24 @@ export function AddClientUserDialog({
   // (defaultClientId === ''), staff must pick a company first.
   const isGlobalEntry = defaultClientId === '';
   const defaultCompanyId = allClients.find((c) => c.id === defaultClientId)?.companyId;
-  const [selectedCompanyId, setSelectedCompanyId] = useState('');
-  const effectiveCompanyId = isGlobalEntry
-    ? selectedCompanyId
-      ? Number(selectedCompanyId)
-      : undefined
-    : defaultCompanyId;
+  const [selectedCompany, setSelectedCompany] = useState<CompanyOption | null>(null);
+  const effectiveCompanyId = isGlobalEntry ? selectedCompany?.companyId : defaultCompanyId;
 
-  const companies = useMemo(() => {
-    const byId = new Map<number, string>();
-    for (const c of allClients) {
-      if (c.companyId !== undefined) byId.set(c.companyId, c.name);
-    }
-    return [...byId.entries()].map(([id, name]) => ({ id, name }));
-  }, [allClients]);
+  // 2026-09-15 — switched from deriving the company list off allClients
+  // (which silently hid any company with zero clients yet) to the real
+  // companies/dropdown endpoint, now that the picker itself is a typeahead
+  // rather than a full <Select> — same data useGetCompaniesDropdownQuery
+  // already backs everywhere else.
+  const searchCompanies = (query: string): { data: CompanyOption[]; isFetching: boolean } => {
+    const q = query.trim().toLowerCase();
+    return {
+      data:
+        q === ''
+          ? []
+          : allCompanies.filter((c) => c.companyName.toLowerCase().includes(q)).slice(0, 10),
+      isFetching: false,
+    };
+  };
 
   const selectableClients = useMemo(
     () => allClients.filter((c) => c.companyId === effectiveCompanyId),
@@ -130,7 +139,9 @@ export function AddClientUserDialog({
   // this dialog's own — see AddClientUserDialog's other company-scoping
   // comments), so this matches on `companyName` instead, which the backend
   // already guarantees unique.
-  const effectiveCompanyName = companies.find((co) => co.id === effectiveCompanyId)?.name;
+  const effectiveCompanyName = isGlobalEntry
+    ? selectedCompany?.companyName
+    : allClients.find((c) => c.id === defaultClientId)?.name;
   const existingUsersForCompany = useMemo(
     () =>
       effectiveCompanyName === undefined
@@ -173,7 +184,7 @@ export function AddClientUserDialog({
   // always pins one specific company anyway.
   useEffect(() => {
     if (!open) return;
-    setSelectedCompanyId('');
+    setSelectedCompany(null);
     const defaultClient = allClients.find((c) => c.id === defaultClientId);
     const defaultClientName = defaultClient?.clientName ?? defaultClient?.name;
     const defaultPersonIds = defaultClientName
@@ -472,28 +483,20 @@ export function AddClientUserDialog({
 
           {isGlobalEntry && (
             <div className="space-y-1.5">
-              <Label>
+              <Label htmlFor="acu-company">
                 Company <span className="text-destructive">*</span>
               </Label>
-              <Select
-                value={selectedCompanyId}
-                onValueChange={(v) => {
-                  setSelectedCompanyId(v);
+              <CompanySearchInput
+                id="acu-company"
+                value={selectedCompany}
+                onChange={(company) => {
+                  setSelectedCompany(company);
                   setValue('clientIds', []);
                   setValue('personIds', []);
                 }}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select a company" />
-                </SelectTrigger>
-                <SelectContent>
-                  {companies.map((co) => (
-                    <SelectItem key={co.id} value={String(co.id)}>
-                      {co.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                useSearch={searchCompanies}
+                placeholder="Search companies…"
+              />
               <p className="text-xs text-muted-foreground">
                 A person can only be mapped to clients within one company.
               </p>
