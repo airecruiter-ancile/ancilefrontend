@@ -1,5 +1,5 @@
 import { Check, Copy, Eye, EyeOff, RefreshCw } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { useAppDispatch } from '@/app/hooks';
 import { Button } from '@/components/ui/button';
@@ -21,6 +21,7 @@ import {
 import {
   useRegenerateProductKeyMutation,
   useRegenerateProductSecretMutation,
+  useRevealProductSecretMutation,
 } from '@/features/products/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { copyToClipboard } from '@/lib/clipboard';
@@ -77,11 +78,19 @@ function CredentialRow({
   value,
   onRegenerate,
   isRegenerating,
+  onReveal,
+  isRevealLoading,
 }: {
   label: string;
   value: string;
   onRegenerate?: () => void;
   isRegenerating?: boolean;
+  /** Called the first time the user reveals an empty value — e.g. to fetch
+   *  and decrypt a stored secret on demand. Returns whether it succeeded;
+   *  a false/thrown result keeps the row hidden instead of flipping to a
+   *  "revealed" empty field. */
+  onReveal?: () => Promise<boolean>;
+  isRevealLoading?: boolean;
 }) {
   const [revealed, setRevealed] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -99,6 +108,18 @@ function CredentialRow({
       });
   };
 
+  const toggleReveal = async () => {
+    if (revealed) {
+      setRevealed(false);
+      return;
+    }
+    if (!value && onReveal) {
+      const ok = await onReveal();
+      if (!ok) return;
+    }
+    setRevealed(true);
+  };
+
   return (
     <div className="space-y-1.5">
       <div className="flex items-center gap-2">
@@ -113,7 +134,9 @@ function CredentialRow({
         <IconButton
           icon={revealed ? EyeOff : Eye}
           label={revealed ? 'Hide' : 'Reveal'}
-          onClick={() => setRevealed((r) => !r)}
+          onClick={toggleReveal}
+          disabled={isRevealLoading}
+          spinning={isRevealLoading}
         />
         {copied ? (
           <Button
@@ -155,15 +178,34 @@ export function ProductDetailsDialog({ open, onClose, product }: Props) {
   const dispatch = useAppDispatch();
   const [regenerateKey, { isLoading: isRegeneratingKey }] = useRegenerateProductKeyMutation();
   const [regenerateSecret, { isLoading: isRegeneratingSecret }] = useRegenerateProductSecretMutation();
+  const [revealSecret, { isLoading: isRevealingSecret }] = useRevealProductSecretMutation();
 
   const [newKey, setNewKey] = useState<string | null>(null);
   const [newSecret, setNewSecret] = useState<string | null>(null);
+  const [revealedSecret, setRevealedSecret] = useState<string | null>(null);
 
   const handleClose = () => {
     setNewKey(null);
     setNewSecret(null);
+    setRevealedSecret(null);
     onClose();
   };
+
+  // Load the existing secret (masked, same as Product Key) as soon as the
+  // dialog opens, instead of waiting for the user to click Reveal — mirrors
+  // Product Key, whose value is already on hand from the product list.
+  // Fails silently (no toast) when a product has no secret configured yet;
+  // that's a normal, expected state, not an error to surface.
+  useEffect(() => {
+    if (!open) return;
+    setRevealedSecret(null);
+    revealSecret(product.numericId)
+      .unwrap()
+      .then((result) => setRevealedSecret(result.productSecret))
+      .catch(() => {
+        /* no secret configured yet — leave blank */
+      });
+  }, [open, product.numericId, revealSecret]);
 
   const handleRegenerateKey = async () => {
     try {
@@ -190,6 +232,22 @@ export function ProductDetailsDialog({ open, onClose, product }: Props) {
     }
   };
 
+  const handleRevealSecret = async (): Promise<boolean> => {
+    try {
+      const result = await revealSecret(product.numericId).unwrap();
+      setRevealedSecret(result.productSecret);
+      return true;
+    } catch {
+      dispatch(
+        toastPushed({
+          variant: 'destructive',
+          message: 'No secret configured for this product yet — regenerate to create one.',
+        }),
+      );
+      return false;
+    }
+  };
+
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) handleClose(); }}>
       <DialogContent className="sm:max-w-[480px]">
@@ -198,27 +256,29 @@ export function ProductDetailsDialog({ open, onClose, product }: Props) {
         </DialogHeader>
 
         <div className="space-y-4 py-1">
-          {(product.productKey || newKey) && (
-            <CredentialRow
-              label="Product Key"
-              value={newKey ?? product.productKey ?? ''}
-              onRegenerate={handleRegenerateKey}
-              isRegenerating={isRegeneratingKey}
-            />
-          )}
+          <CredentialRow
+            label="Product Key"
+            value={newKey ?? product.productKey ?? ''}
+            onRegenerate={handleRegenerateKey}
+            isRegenerating={isRegeneratingKey}
+          />
 
-          {(product.productSecretHash || newSecret) && (
-            <CredentialRow
-              label="Product Secret"
-              value={newSecret ?? product.productSecretHash ?? ''}
-              onRegenerate={handleRegenerateSecret}
-              isRegenerating={isRegeneratingSecret}
-            />
-          )}
-
-          {!product.productKey && !newKey && !product.productSecretHash && !newSecret && (
-            <p className="text-sm text-muted-foreground">No credentials available.</p>
-          )}
+          {/*
+            The stored secret is encrypted server-side and never included in
+            the product record (security-auditor.AGENT.md) — so this starts
+            blank. newSecret (just regenerated) or revealedSecret (fetched
+            on demand via reveal-secret, decrypting the existing value
+            without invalidating it) are the only two ways this ever shows
+            a real value.
+          */}
+          <CredentialRow
+            label="Product Secret"
+            value={newSecret ?? revealedSecret ?? ''}
+            onRegenerate={handleRegenerateSecret}
+            isRegenerating={isRegeneratingSecret}
+            onReveal={handleRevealSecret}
+            isRevealLoading={isRevealingSecret}
+          />
         </div>
 
         <DialogFooter>

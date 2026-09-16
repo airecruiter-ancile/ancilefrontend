@@ -106,7 +106,6 @@ export interface Product {
   productCode: string;
   description: string;
   productKey?: string;
-  productSecretHash?: string;
   usageMetric: UsageMetric;
   executionSystem: 'ATS' | 'Funnel' | 'External';
   funnel: 'bundled' | 'not_applicable';

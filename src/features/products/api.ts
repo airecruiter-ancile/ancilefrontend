@@ -10,7 +10,6 @@ export interface BackendProduct {
   name: string;
   description: string | null;
   productKey: string | null;
-  productSecretHash: string | null;
   status: 'ACTIVE' | 'INACTIVE';
 }
 
@@ -116,7 +115,6 @@ export function toFrontendProduct(p: BackendProduct): Product {
     productCode: p.productCode,
     description: p.description ?? '',
     productKey: p.productKey ?? undefined,
-    productSecretHash: p.productSecretHash ?? undefined,
     usageMetric: 'unlimited',
     executionSystem: 'ATS',
     funnel: 'bundled',
@@ -332,6 +330,16 @@ const productsApi = baseApi.injectEndpoints({
       invalidatesTags: [{ type: 'Product', id: 'LIST' }],
     }),
 
+    // A mutation (not a query) even though the backend route is a GET —
+    // this is a deliberate on-demand reveal action triggered by a button
+    // click, not something to auto-fetch/cache like the product list.
+    revealProductSecret: build.mutation<RegenerateSecretResult, number>({
+      query: (numericId) => ({
+        url: `products/${numericId}/reveal-secret`,
+        method: 'GET',
+      }),
+    }),
+
     updateProduct: build.mutation<Product, UpdateProductArgs>({
       query: ({ backendId, ...args }) => ({
         url: `products/${backendId}`,
@@ -509,6 +517,7 @@ export const {
   useCreateProductMutation,
   useRegenerateProductKeyMutation,
   useRegenerateProductSecretMutation,
+  useRevealProductSecretMutation,
   useUpdateProductMutation,
   useGetPackagesQuery,
   useGetPackagesByProductsQuery,
