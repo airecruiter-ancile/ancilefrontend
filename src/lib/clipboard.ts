@@ -10,20 +10,33 @@ export function copyToClipboard(text: string): Promise<void> {
   }
 
   return new Promise((resolve, reject) => {
+    // Both real callers (ProductDetailsDialog, CreatePaymentLinkDialog) run
+    // inside a Radix Dialog, which traps focus within itself. Appending the
+    // textarea straight to document.body puts it OUTSIDE that trap — calling
+    // .select() (which focuses it first) gets immediately reverted by the
+    // trap's focus guard, so the selection never sticks and execCommand
+    // silently copies nothing. Anchoring next to whatever element currently
+    // has focus (the button that was just clicked, still inside the trap)
+    // keeps the textarea in a focusable location the trap won't fight.
+    const anchor = (document.activeElement as HTMLElement | null)?.parentElement ?? document.body;
     const textarea = document.createElement('textarea');
     textarea.value = text;
     textarea.style.position = 'fixed';
     textarea.style.opacity = '0';
-    document.body.appendChild(textarea);
+    anchor.appendChild(textarea);
     textarea.select();
 
     try {
       const succeeded = document.execCommand('copy');
-      succeeded ? resolve() : reject(new Error('execCommand(\'copy\') failed'));
+      if (succeeded) {
+        resolve();
+      } else {
+        reject(new Error("execCommand('copy') failed"));
+      }
     } catch (error) {
       reject(error);
     } finally {
-      document.body.removeChild(textarea);
+      anchor.removeChild(textarea);
     }
   });
 }
