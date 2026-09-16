@@ -1,4 +1,4 @@
-import { Copy, Eye, EyeOff, RefreshCw } from 'lucide-react';
+import { Check, Copy, Eye, EyeOff, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 
 import { useAppDispatch } from '@/app/hooks';
@@ -83,12 +83,15 @@ function CredentialRow({
   isRegenerating?: boolean;
 }) {
   const [revealed, setRevealed] = useState(false);
+  const [copied, setCopied] = useState(false);
   const dispatch = useAppDispatch();
 
   const copy = () => {
-    navigator.clipboard
-      .writeText(value)
-      .then(() => dispatch(toastPushed({ variant: 'success', message: `${label} copied.` })));
+    navigator.clipboard.writeText(value).then(() => {
+      dispatch(toastPushed({ variant: 'success', message: `${label} copied.` }));
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    });
   };
 
   return (
@@ -107,7 +110,20 @@ function CredentialRow({
           label={revealed ? 'Hide' : 'Reveal'}
           onClick={() => setRevealed((r) => !r)}
         />
-        <IconButton icon={Copy} label="Copy to clipboard" onClick={copy} />
+        {copied ? (
+          <Button
+            type="button"
+            size="icon"
+            variant="outline"
+            className="h-8 w-8 shrink-0 bg-white hover:bg-white"
+            disabled
+          >
+            <Check size={36} color="#15803d" strokeWidth={3} />
+            <span className="sr-only">Copied</span>
+          </Button>
+        ) : (
+          <IconButton icon={Copy} label="Copy to clipboard" onClick={copy} />
+        )}
         {onRegenerate && (
           <IconButton
             icon={RefreshCw}

@@ -362,16 +362,13 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
 
   const handlePublish = async () => {
     try {
-      const next = await setStatus({
+      await setStatus({
         formId: form.id,
         status: 'published',
       }).unwrap();
-      dispatch(
-        toastPushed({
-          variant: 'success',
-          message: `Published ${next.version}.`,
-        }),
-      );
+      // No local success toast — form.published is now a real-time
+      // notification event; the global toast from useNotificationSocket
+      // already confirms this without a second one stacking on top.
     } catch {
       dispatch(
         toastPushed({ variant: 'destructive', message: 'Could not publish.' }),

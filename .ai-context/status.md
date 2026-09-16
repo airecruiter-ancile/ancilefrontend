@@ -1,6 +1,6 @@
 # Project Status Board — Ancile BM Frontend
 
-_Last updated: 2026-09-11_
+_Last updated: 2026-09-15_
 
 ---
 
@@ -65,6 +65,9 @@ _Last updated: 2026-09-11_
 | `<Can />` component (declarative RBAC UI wrapper)   | Med      | File exists but is unused; needed by `rbac-admin` spec + gating above. |
 
 ## Daily Execution Log
+
+### 2026-09-15
+- **notification-triggers — moved off mockDb onto a real backend** — the Notification Triggers table (event catalog, enable/disable, Target Roles chips, built 2026-09-14) was 100% frontend mock; user asked for real Prisma tables + a real NestJS module + seed data + full frontend rewire, with the mock removed afterward. Full plan-mode pass (2 parallel Explore agents mapping backend/frontend conventions first). `NotificationTrigger` (`ancile_notification_trigger`) gained `roleIds: string[]` (the real wire format — Role UUID, since role names are user-renameable) alongside the existing `roleNames: string[]` (display only, resolved by the api.ts mapper). `features/notifications/api.ts` fully rewired to real HTTP (`GET/PATCH/PUT notification-triggers`), the single mock mutation split into `useUpdateNotificationTriggerEnabledMutation`/`useUpdateNotificationTriggerRolesMutation` matching the backend's two real endpoints; `EditTriggerRolesDialog.tsx`'s role picker now keys by `Role.id`. `mockDb.ts`'s `notificationTriggers` array + `mutateNotificationTrigger` deleted entirely (confirmed nothing else referenced either); the separate "Recent notifications" log feed is a wholly unrelated mock concern and stayed untouched. `type-check`/`lint` clean, production build succeeds. Full backend-side details in `ancilebackend`'s `specs/notification-triggers.spec.md` and `prompt_history.md` — this repo's half is purely the api.ts/type/dialog rewire described here.
 
 ### 2026-09-11 (5)
 - **Prorated client credit when pausing a subscription mid-cycle** — looking at Stripe's own pause dialog (which offers crediting unused time), user confirmed a real business need for the same here: an immediate Stripe refund for the client's unused remaining time, staff-confirmed before it's applied (both decided via `AskUserQuestion`, over a balance-credit-for-later and a fully-automatic no-review alternative). `PauseSubscriptionDialog.tsx` now fetches a new `useGetPausePreviewQuery` (uncached, refetched fresh each open) when it opens; when eligible, shows a "Credit to client for unused time (optional)" amount field defaulted to the suggested prorated amount (via `setValue`, not `reset`, so it never clobbers an in-progress reason), editable, clearable to 0 to pause with no credit. `pauseSubscriptionSchema` gained an optional `refundAmount`; the mutation omits `refundAmountCents` entirely unless positive. Backend (`ancilebackend`) does the real work — see that repo's `recurring-subscription-billing.spec.md` addendum for the full design, including a real correctness gap (a subscription's first billing cycle has no real Stripe Invoice to refund against) caught and fixed before shipping via a live DB check rather than by hitting the failure first. 8 new `pauseSubscriptionSchema` tests; `type-check`/lint clean; full suite 61/69 (same pre-existing 8-test jsdom-gap baseline). Full writeup: `.ai-context/specs/subscription-actions.spec.md`'s newest 2026-09-11 addendum.

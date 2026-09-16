@@ -50,7 +50,7 @@ export function ToastRegion() {
 
   return createPortal(
     <div
-      className="pointer-events-none fixed right-4 z-50 flex w-full max-w-sm flex-col gap-2"
+      className="pointer-events-none fixed right-4 z-[400] flex w-full max-w-sm flex-col gap-2"
       style={{ top: 'calc(var(--topbar-height) + 1rem)' }}
       role="region"
       aria-label="Notifications"

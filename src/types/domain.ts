@@ -429,7 +429,8 @@ export type NotificationCategory =
   | 'onboarding'
   | 'user'
   | 'subscription'
-  | 'renewal';
+  | 'renewal'
+  | 'admin';
 
 export type NotificationSeverity = 'info' | 'success' | 'warning' | 'danger';
 
@@ -439,7 +440,8 @@ export interface NotificationEntry {
   detail: string;
   category: NotificationCategory;
   severity: NotificationSeverity;
-  occurredAt: string;
+  createdAt: string;
+  isRead: boolean;
   clientId?: string;
   clientName?: string;
 }
@@ -450,7 +452,8 @@ export interface NotificationTrigger {
   id: string;
   event: string;
   description: string;
-  recipients: string;
+  roleIds: string[];
+  roleNames: string[];
   channel: NotificationChannel;
   enabled: boolean;
 }

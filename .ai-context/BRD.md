@@ -134,6 +134,8 @@ Client feedback (screenshot of the Form Builder FIELD TYPES palette, Products �
 **Decided:** Phase 1 = email only. In-app notification centre is Phase 2 (BRD §17). Email templates configurable by Admin. Internal alerts respect RBAC (only sent to users with the relevant module permission). All notifications logged.
 **Notes:** BRD §14.
 
+**Implementation addendum (2026-09-15) — Phase 2 delivered:** The in-app notification centre described above as Phase 2 is now built: a real-time notification log + WebSocket push (built same-day, prior session pass) plus, this pass, per-trigger `channel` selection (Email / Internal / Both, editable from the Notification Triggers table — previously seed-only data) and a notification-bell dropdown (unread badge, 5 latest unread, per-item mark-read, mark-all-read, "view all" → this page), backed by a new per-user read-receipt table. Whether an event reaches the in-app centre at all is now governed by its trigger's `channel`/`enabled` state server-side. Real email dispatch for `Email`/`Both`-channel triggers remains unbuilt (no SMTP-trigger wiring exists anywhere in this codebase) — an existing, unchanged gap, not part of this delivery. See `.ai-context/specs/notification-center.spec.md` and `ancilebackend/.ai-context/specs/realtime-notifications.spec.md`.
+
 ### BRD-011: Audit log
 **Raised by:** Security + Compliance · **Sponsor:** CISO · **Priority:** High
 **Business need:** Regulatory + internal-trust requirement to reconstruct who did what and when across every commercial and access-control action.

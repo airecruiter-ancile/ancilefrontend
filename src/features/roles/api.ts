@@ -104,6 +104,25 @@ function emptyMatrix(): RolePermissionMatrix {
   return out;
 }
 
+/**
+ * Super Admin stores zero real `RolePermission` rows by design — it bypasses
+ * RBAC entirely at runtime via the backend's `isSuperAdmin` flag
+ * (`EffectivePermissionsService`), not by being granted every permission
+ * individually (see `seed-rbac.ts`'s `DEFAULT_ROLE_GRANTS` doc comment).
+ * `toFrontendMatrix` on an empty grant list would render every checkbox
+ * unchecked, visually misrepresenting a role that actually has full access.
+ * Used only for display — `RoleEditor` already treats this role as
+ * `readOnly` (`role.type === 'system'`), so there's no save path that could
+ * write this synthetic all-true matrix back as real grants.
+ */
+function fullMatrix(): RolePermissionMatrix {
+  const out = {} as RolePermissionMatrix;
+  for (const module of PERMISSION_MODULE_KEYS) {
+    out[module] = { view: true, add: true, edit: true, delete: true };
+  }
+  return out;
+}
+
 // Builds a full matrix from a role's granted (resource, action) pairs —
 // anything not granted defaults to false (rbac-admin.AC28).
 export function toFrontendMatrix(rolePermissions: BackendRolePermission[]): RolePermissionMatrix {
@@ -185,7 +204,10 @@ const rolesApi = baseApi.injectEndpoints({
     getRoleById: build.query<Role, string>({
       query: (id) => `roles/${id}`,
       transformResponse: (raw: BackendRoleWithPermissions) =>
-        toFrontendRole(raw, toFrontendMatrix(raw.rolePermissions)),
+        toFrontendRole(
+          raw,
+          roleType(raw.roleCode) === 'system' ? fullMatrix() : toFrontendMatrix(raw.rolePermissions),
+        ),
       providesTags: (_r, _e, id) => [{ type: 'Role', id }],
     }),
 
