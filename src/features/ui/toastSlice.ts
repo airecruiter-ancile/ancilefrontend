@@ -1,5 +1,7 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 
+import { generateId } from '@/lib/uuid';
+
 import type { RootState } from '@/app/store';
 
 /**
@@ -40,7 +42,7 @@ const toastSlice = createSlice({
       }) {
         return {
           payload: {
-            id: crypto.randomUUID(),
+            id: generateId(),
             message: payload.message,
             variant: payload.variant ?? 'info',
             durationMs: payload.durationMs ?? 3200,

@@ -55,203 +55,206 @@ const ExternalRegistrationPage = lazy(
 const ClientDashboardPage = lazy(
   () => import('@/features/clientAuth/ClientDashboardPage'),
 );
-export const router = createBrowserRouter([
-  {
-    path: '/login',
-    element: (
-      <Suspense fallback={<LoginFallback />}>
-        <LoginPage />
-      </Suspense>
-    ),
-  },
-  {
-    // Public, unauthenticated self-registration for prospective clients —
-    // outside RequireAuth/AppShell, same tier as /login. See
-    // .ai-context/specs/external-client-registration.spec.md.
-    path: '/register',
-    element: (
-      <Suspense fallback={<LoginFallback />}>
-        <ExternalRegistrationPage />
-      </Suspense>
-    ),
-  },
-  {
-    // ClientUser-facing dashboard (2026-09-10) — its own tiny surface, not
-    // nested under the staff AppShell/RequireAuth (no staff sidebar/nav).
-    // See features/clientAuth/RequireClientAuth.tsx.
-    path: '/client/dashboard',
-    element: (
-      <Suspense fallback={<LoginFallback />}>
-        <RequireClientAuth>
-          <ClientDashboardPage />
-        </RequireClientAuth>
-      </Suspense>
-    ),
-  },
-  {
-    path: '/',
-    element: (
-      <RequireAuth>
-        <AppShell />
-      </RequireAuth>
-    ),
-    children: [
-      { index: true, element: <DashboardPage /> },
-      { path: 'dashboard', element: <Navigate to="/" replace /> },
-      {
-        path: 'clients',
-        element: (
-          <RequirePermission permission="customer:view">
-            <ClientsListPage />
-          </RequirePermission>
-        ),
-      },
-      {
-        path: 'client-contacts',
-        element: (
-          <RequirePermission permission="customer:view">
-            <ClientsPage />
-          </RequirePermission>
-        ),
-      },
-      {
-        path: 'clients/:clientId',
-        element: (
-          <RequirePermission permission="customer:view">
-            <ClientDetailPage />
-          </RequirePermission>
-        ),
-      },
-      {
-        // The Companies list ("Companies" nav item) actually lives at
-        // /clients (ClientsListPage) — pre-existing naming, not this
-        // route's doing. Deliberately a separate top-level path rather
-        // than nested under /clients, which /clients/:clientId already
-        // claims for individual Client detail.
-        path: 'companies/:companyId',
-        element: (
-          <RequirePermission permission="customer:view">
-            <CompanyDetailPage />
-          </RequirePermission>
-        ),
-      },
-      {
-        path: 'subscriptions',
-        element: (
-          <RequirePermission permission="subscriptions:view">
-            <SubscriptionsListPage />
-          </RequirePermission>
-        ),
-      },
-      {
-        path: 'products',
-        element: (
-          <RequirePermission permission="products:view">
-            <ProductsPage />
-          </RequirePermission>
-        ),
-      },
-      {
-        path: 'usage',
-        element: (
-          <RequirePermission permission="usage:view">
-            <UsagePage />
-          </RequirePermission>
-        ),
-      },
-      {
-        // The wizard/creation form — reached via the "New Onboarding Request"
-        // button on the list below, not directly from the sidebar.
-        path: 'onboarding',
-        element: (
-          <RequirePermission permission="customer:add">
-            <OnboardingWizardPage />
-          </RequirePermission>
-        ),
-      },
-      {
-        // The list — what the sidebar's "Onboarding Request" nav item
-        // actually links to; a view permission since it's read-only.
-        path: 'onboarding-requests',
-        element: (
-          <RequirePermission permission="customer:view">
-            <OnboardingRequestsListPage />
-          </RequirePermission>
-        ),
-      },
-      {
-        path: 'billing',
-        element: (
-          <RequirePermission permission="billing:view">
-            <BillingPage />
-          </RequirePermission>
-        ),
-      },
-      {
-        path: 'client-users',
-        element: (
-          <RequirePermission permission="users:view">
-            <ClientUsersPage />
-          </RequirePermission>
-        ),
-      },
-      {
-        path: 'notifications',
-        element: (
-          <RequirePermission permission="notifications:view">
-            <NotificationsPage />
-          </RequirePermission>
-        ),
-      },
-      {
-        path: 'audit',
-        element: (
-          <RequirePermission permission="audit-log:view">
-            <AuditLogPage />
-          </RequirePermission>
-        ),
-      },
-      {
-        path: 'packages',
-        element: (
-          <RequirePermission permission="products:view">
-            <PlansPage />
-          </RequirePermission>
-        ),
-      },
-      {
-        path: 'form-builder',
-        element: (
-          <RequirePermission permission="forms:view">
-            <FormBuilderPage />
-          </RequirePermission>
-        ),
-      },
-      {
-        path: 'staff',
-        element: (
-          <RequirePermission permission="staff:view">
-            <StaffPage />
-          </RequirePermission>
-        ),
-      },
-      {
-        path: 'roles',
-        element: (
-          <RequirePermission permission="staff:view">
-            <RolesPage />
-          </RequirePermission>
-        ),
-      },
-      {
-        path: 'settings',
-        element: (
-          <RequirePermission permission="settings:view">
-            <SettingsPage />
-          </RequirePermission>
-        ),
-      },
-      { path: '*', element: <NotFoundPage /> },
-    ],
-  },
-]);
+export const router = createBrowserRouter(
+  [
+    {
+      path: '/login',
+      element: (
+        <Suspense fallback={<LoginFallback />}>
+          <LoginPage />
+        </Suspense>
+      ),
+    },
+    {
+      // Public, unauthenticated self-registration for prospective clients —
+      // outside RequireAuth/AppShell, same tier as /login. See
+      // .ai-context/specs/external-client-registration.spec.md.
+      path: '/register',
+      element: (
+        <Suspense fallback={<LoginFallback />}>
+          <ExternalRegistrationPage />
+        </Suspense>
+      ),
+    },
+    {
+      // ClientUser-facing dashboard (2026-09-10) — its own tiny surface, not
+      // nested under the staff AppShell/RequireAuth (no staff sidebar/nav).
+      // See features/clientAuth/RequireClientAuth.tsx.
+      path: '/client/dashboard',
+      element: (
+        <Suspense fallback={<LoginFallback />}>
+          <RequireClientAuth>
+            <ClientDashboardPage />
+          </RequireClientAuth>
+        </Suspense>
+      ),
+    },
+    {
+      path: '/',
+      element: (
+        <RequireAuth>
+          <AppShell />
+        </RequireAuth>
+      ),
+      children: [
+        { index: true, element: <DashboardPage /> },
+        { path: 'dashboard', element: <Navigate to="/" replace /> },
+        {
+          path: 'clients',
+          element: (
+            <RequirePermission permission="customer:view">
+              <ClientsListPage />
+            </RequirePermission>
+          ),
+        },
+        {
+          path: 'client-contacts',
+          element: (
+            <RequirePermission permission="customer:view">
+              <ClientsPage />
+            </RequirePermission>
+          ),
+        },
+        {
+          path: 'clients/:clientId',
+          element: (
+            <RequirePermission permission="customer:view">
+              <ClientDetailPage />
+            </RequirePermission>
+          ),
+        },
+        {
+          // The Companies list ("Companies" nav item) actually lives at
+          // /clients (ClientsListPage) — pre-existing naming, not this
+          // route's doing. Deliberately a separate top-level path rather
+          // than nested under /clients, which /clients/:clientId already
+          // claims for individual Client detail.
+          path: 'companies/:companyId',
+          element: (
+            <RequirePermission permission="customer:view">
+              <CompanyDetailPage />
+            </RequirePermission>
+          ),
+        },
+        {
+          path: 'subscriptions',
+          element: (
+            <RequirePermission permission="subscriptions:view">
+              <SubscriptionsListPage />
+            </RequirePermission>
+          ),
+        },
+        {
+          path: 'products',
+          element: (
+            <RequirePermission permission="products:view">
+              <ProductsPage />
+            </RequirePermission>
+          ),
+        },
+        {
+          path: 'usage',
+          element: (
+            <RequirePermission permission="usage:view">
+              <UsagePage />
+            </RequirePermission>
+          ),
+        },
+        {
+          // The wizard/creation form — reached via the "New Onboarding Request"
+          // button on the list below, not directly from the sidebar.
+          path: 'onboarding',
+          element: (
+            <RequirePermission permission="customer:add">
+              <OnboardingWizardPage />
+            </RequirePermission>
+          ),
+        },
+        {
+          // The list — what the sidebar's "Onboarding Request" nav item
+          // actually links to; a view permission since it's read-only.
+          path: 'onboarding-requests',
+          element: (
+            <RequirePermission permission="customer:view">
+              <OnboardingRequestsListPage />
+            </RequirePermission>
+          ),
+        },
+        {
+          path: 'billing',
+          element: (
+            <RequirePermission permission="billing:view">
+              <BillingPage />
+            </RequirePermission>
+          ),
+        },
+        {
+          path: 'client-users',
+          element: (
+            <RequirePermission permission="users:view">
+              <ClientUsersPage />
+            </RequirePermission>
+          ),
+        },
+        {
+          path: 'notifications',
+          element: (
+            <RequirePermission permission="notifications:view">
+              <NotificationsPage />
+            </RequirePermission>
+          ),
+        },
+        {
+          path: 'audit',
+          element: (
+            <RequirePermission permission="audit-log:view">
+              <AuditLogPage />
+            </RequirePermission>
+          ),
+        },
+        {
+          path: 'packages',
+          element: (
+            <RequirePermission permission="products:view">
+              <PlansPage />
+            </RequirePermission>
+          ),
+        },
+        {
+          path: 'form-builder',
+          element: (
+            <RequirePermission permission="forms:view">
+              <FormBuilderPage />
+            </RequirePermission>
+          ),
+        },
+        {
+          path: 'staff',
+          element: (
+            <RequirePermission permission="staff:view">
+              <StaffPage />
+            </RequirePermission>
+          ),
+        },
+        {
+          path: 'roles',
+          element: (
+            <RequirePermission permission="staff:view">
+              <RolesPage />
+            </RequirePermission>
+          ),
+        },
+        {
+          path: 'settings',
+          element: (
+            <RequirePermission permission="settings:view">
+              <SettingsPage />
+            </RequirePermission>
+          ),
+        },
+        { path: '*', element: <NotFoundPage /> },
+      ],
+    },
+  ],
+  { basename: import.meta.env.BASE_URL },
+);

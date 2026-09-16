@@ -8,6 +8,7 @@ import { useGetClientByIdQuery } from '@/features/clients/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
 import { cn } from '@/lib/utils';
+import { generateId } from '@/lib/uuid';
 
 import {
   useActivateOnboardingCustomerMutation,
@@ -228,7 +229,7 @@ export default function OnboardingWizardPage() {
         backendProductIds: products.map((p) => p.backendId),
       },
       users: [
-        { id: crypto.randomUUID(), fullName: client.contactName, email: client.contactEmail, isPrimary: true },
+        { id: generateId(), fullName: client.contactName, email: client.contactEmail, isPrimary: true },
       ],
     });
 
@@ -368,7 +369,7 @@ export default function OnboardingWizardPage() {
           // now 409).
           setDraft((d) => ({
             ...d,
-            users: [{ id: crypto.randomUUID(), fullName: company.contactName, email: company.contactEmail, isPrimary: true }],
+            users: [{ id: generateId(), fullName: company.contactName, email: company.contactEmail, isPrimary: true }],
           }));
           return res.id;
         } catch (err) {

@@ -8,6 +8,7 @@ import { WizardStepper } from '@/features/onboarding/WizardStepper';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
 import { cn } from '@/lib/utils';
+import { generateId } from '@/lib/uuid';
 
 import {
   useCreateExternalCustomerMutation,
@@ -180,7 +181,7 @@ export default function ExternalRegistrationPage() {
                 // email (which would now 409 as a duplicate).
                 setDraft((d) => ({
                   ...d,
-                  users: [{ id: crypto.randomUUID(), fullName: company.contactName, email: company.contactEmail, isPrimary: true }],
+                  users: [{ id: generateId(), fullName: company.contactName, email: company.contactEmail, isPrimary: true }],
                 }));
                 goToStep('forms');
               } catch (err) {

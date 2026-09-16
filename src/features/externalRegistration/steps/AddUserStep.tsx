@@ -11,6 +11,7 @@ import { Label } from '@/components/ui/label';
 import { useIsFormValid } from '@/features/onboarding/useIsFormValid';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
+import { generateId } from '@/lib/uuid';
 
 import { useAddExternalUserMutation, useCheckExternalEmailStatusQuery } from '../api';
 import { externalInviteSchema, type ExternalInviteFormInput } from '../schemas';
@@ -77,7 +78,7 @@ export function AddUserStep({ initial, customerId, companyId, onSubmit, onBack }
     }
 
     if (!customerId) {
-      setUsers((prev) => [...prev, { id: crypto.randomUUID(), fullName: values.fullName, email: values.email, isPrimary: false }]);
+      setUsers((prev) => [...prev, { id: generateId(), fullName: values.fullName, email: values.email, isPrimary: false }]);
       reset({ fullName: '', email: '' });
       return;
     }

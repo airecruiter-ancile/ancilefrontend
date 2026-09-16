@@ -9,6 +9,7 @@ import {
   webhookEvents,
 } from '@/lib/api/mockDb';
 import { formatDate } from '@/lib/format';
+import { generateId } from '@/lib/uuid';
 import type {
   BillingKpis,
   Invoice,
@@ -237,7 +238,7 @@ const billingApi = baseApi.injectEndpoints({
           });
         }
         pushActivity({
-          id: crypto.randomUUID(),
+          id: generateId(),
           timestamp: at,
           actor,
           kind: 'payment.succeeded',
