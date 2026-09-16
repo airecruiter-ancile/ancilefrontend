@@ -296,9 +296,9 @@ function deriveProducts(subs: BackendSubscription[]): Product[] {
       result.push({
         id: frontendId,
         backendId,
+        numericId,
         name: PRODUCT_NAME_MAP[numericId] ?? String(numericId),
         productCode: '',
-        productType: 'STARTER',
         description: '',
         usageMetric: 'unlimited',
         executionSystem: 'ATS',

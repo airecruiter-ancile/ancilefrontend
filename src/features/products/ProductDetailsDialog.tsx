@@ -150,7 +150,7 @@ export function ProductDetailsDialog({ open, onClose, product }: Props) {
       setNewKey(result.productKey);
       dispatch(toastPushed({ variant: 'success', message: 'Product key regenerated.' }));
     } catch {
-      dispatch(toastPushed({ variant: 'error', message: 'Failed to regenerate product key.' }));
+      dispatch(toastPushed({ variant: 'destructive', message: 'Failed to regenerate product key.' }));
     }
   };
 
@@ -165,7 +165,7 @@ export function ProductDetailsDialog({ open, onClose, product }: Props) {
         }),
       );
     } catch {
-      dispatch(toastPushed({ variant: 'error', message: 'Failed to regenerate secret.' }));
+      dispatch(toastPushed({ variant: 'destructive', message: 'Failed to regenerate secret.' }));
     }
   };
 

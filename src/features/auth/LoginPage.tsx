@@ -109,20 +109,6 @@ export default function LoginPage() {
     if (!errorCode) sessionStorage.removeItem(AUTH_PENDING_KEY);
   }, [errorCode]);
 
-  // Auto-initiate SSO on mount — skip in development (the Staff tab shows
-  // the dev-bypass form there instead, see DevLoginForm below), skip when
-  // returning from a failed OAuth attempt, and skip unless the Staff tab is
-  // the one showing (the default), so landing on this page doesn't yank the
-  // user away from the User tab before they can see it.
-  useEffect(() => {
-    if (import.meta.env.DEV) return;
-    if (errorCode) return;
-    if (tab !== 'staff') return;
-    if (sessionStorage.getItem(AUTH_PENDING_KEY)) return;
-    handleSignIn();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab]);
-
   if (authenticated) {
     return <Navigate to="/" replace />;
   }
@@ -146,7 +132,15 @@ export default function LoginPage() {
             </TabsList>
 
             <TabsContent value="staff" className="space-y-6">
-              {import.meta.env.DEV && showDevLogin ? (
+              {/* TEMPORARY: dev sign-in shown in every build (not just
+                  import.meta.env.DEV) while the ancile_bm_dev staging
+                  deployment's Azure AD redirect URI isn't registered yet.
+                  Re-gate behind import.meta.env.DEV once real Microsoft
+                  sign-in works there — this bypass must never ship to an
+                  actual production deployment. The backend's own
+                  NODE_ENV==='development' hard-gate on /auth/dev-login still
+                  applies regardless of this frontend condition. */}
+              {showDevLogin ? (
                 <>
                   <DevLoginForm />
                   <button
@@ -179,15 +173,13 @@ export default function LoginPage() {
                     Microsoft Azure Active Directory.
                   </div>
 
-                  {import.meta.env.DEV && (
-                    <button
-                      type="button"
-                      className="block w-full text-center text-sm font-medium text-primary hover:underline"
-                      onClick={() => setShowDevLogin(true)}
-                    >
-                      Use dev sign-in instead
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    className="block w-full text-center text-sm font-medium text-primary hover:underline"
+                    onClick={() => setShowDevLogin(true)}
+                  >
+                    Use dev sign-in instead
+                  </button>
                 </>
               )}
             </TabsContent>
