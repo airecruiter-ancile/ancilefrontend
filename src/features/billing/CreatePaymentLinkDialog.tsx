@@ -28,6 +28,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useCreatePaymentLinkMutation } from '@/features/billing/paymentLinkApi';
 import { useGetPackagesQuery } from '@/features/products/api';
 import { toastPushed } from '@/features/ui/toastSlice';
+import { copyToClipboard } from '@/lib/clipboard';
 import { formatCurrency } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { PriceType } from '@/types/domain';
@@ -142,9 +143,9 @@ export function CreatePaymentLinkDialog({ open, onOpenChange }: CreatePaymentLin
 
   const copyUrl = () => {
     if (!resultUrl) return;
-    navigator.clipboard
-      .writeText(resultUrl)
-      .then(() => dispatch(toastPushed({ variant: 'success', message: 'Link copied.' })));
+    copyToClipboard(resultUrl)
+      .then(() => dispatch(toastPushed({ variant: 'success', message: 'Link copied.' })))
+      .catch(() => dispatch(toastPushed({ variant: 'destructive', message: "Couldn't copy link." })));
   };
 
   const handleClose = (o: boolean) => {

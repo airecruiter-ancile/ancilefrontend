@@ -23,6 +23,7 @@ import {
   useRegenerateProductSecretMutation,
 } from '@/features/products/api';
 import { toastPushed } from '@/features/ui/toastSlice';
+import { copyToClipboard } from '@/lib/clipboard';
 import type { Product } from '@/types/domain';
 
 // ---- Mask helper -----------------------------------------------------------
@@ -87,11 +88,15 @@ function CredentialRow({
   const dispatch = useAppDispatch();
 
   const copy = () => {
-    navigator.clipboard.writeText(value).then(() => {
-      dispatch(toastPushed({ variant: 'success', message: `${label} copied.` }));
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1500);
-    });
+    copyToClipboard(value)
+      .then(() => {
+        dispatch(toastPushed({ variant: 'success', message: `${label} copied.` }));
+        setCopied(true);
+        window.setTimeout(() => setCopied(false), 1500);
+      })
+      .catch(() => {
+        dispatch(toastPushed({ variant: 'destructive', message: `Couldn't copy ${label.toLowerCase()}.` }));
+      });
   };
 
   return (
