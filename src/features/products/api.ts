@@ -1,5 +1,5 @@
 import { baseApi } from '@/lib/api/baseApi';
-import type { DataRequirement, Feature, LimitRange, Package, PackageProduct, PackagePricing, PriceType, Product, ProductId } from '@/types/domain';
+import type { DataRequirement, Feature, LimitRange, Package, PackageProduct, PackagePricing, PriceType, Product } from '@/types/domain';
 
 // ---- Backend response shapes -----------------------------------------------
 
@@ -85,30 +85,9 @@ interface BackendResponseWrapper<T> {
   data: T;
 }
 
-// ---- ID mapping -------------------------------------------------------------
-// Stable seed UUIDs — must match prisma/migrations/.../migration.sql seed values.
-
-export const BACKEND_PRODUCT_IDS: Record<ProductId, string> = {
-  'manual-recruitment': 'a1b2c3d4-e5f6-4789-abcd-000000000001',
-  'ai-recruitment':     'a1b2c3d4-e5f6-4789-abcd-000000000002',
-  'video-interview':    'a1b2c3d4-e5f6-4789-abcd-000000000003',
-  'complete-suite':     'a1b2c3d4-e5f6-4789-abcd-000000000004',
-};
-
-const UUID_TO_FRONTEND_PRODUCT_ID: Record<string, ProductId> = {
-  'a1b2c3d4-e5f6-4789-abcd-000000000001': 'manual-recruitment',
-  'a1b2c3d4-e5f6-4789-abcd-000000000002': 'ai-recruitment',
-  'a1b2c3d4-e5f6-4789-abcd-000000000003': 'video-interview',
-  'a1b2c3d4-e5f6-4789-abcd-000000000004': 'complete-suite',
-};
-
-function toFrontendProductId(backendUuid: string): ProductId {
-  return UUID_TO_FRONTEND_PRODUCT_ID[backendUuid] ?? (backendUuid as ProductId);
-}
-
 export function toFrontendProduct(p: BackendProduct): Product {
   return {
-    id: toFrontendProductId(p.id),
+    id: p.id,
     backendId: p.id,
     numericId: p.productId,
     name: p.name,

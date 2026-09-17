@@ -5,7 +5,6 @@ import {
   mutateClient,
   nextStripeSubscriptionId,
   nextSubscriptionId,
-  products,
   pushActivity,
   pushAuditEntry,
 } from '@/lib/api/mockDb';
@@ -185,12 +184,6 @@ const FRONTEND_PRODUCT_ID_MAP: Record<number, ProductId> = {
   3: 'video-interview',
 };
 
-const NUMERIC_PRODUCT_UUID_MAP: Record<number, string> = {
-  1: 'a1b2c3d4-e5f6-4789-abcd-000000000001',
-  2: 'a1b2c3d4-e5f6-4789-abcd-000000000002',
-  3: 'a1b2c3d4-e5f6-4789-abcd-000000000003',
-};
-
 /** Every numeric product id a subscription's package actually includes — its
  * bundle (BUNDLED plan) if any, else just its own productId (INDIVIDUAL plan). */
 function subscriptionProductIds(sub: BackendSubscription): number[] {
@@ -284,6 +277,15 @@ function toFrontendClientUser(
   };
 }
 
+/**
+ * `backendId` is deliberately left empty here — this endpoint's own payload
+ * (`BackendSubscription.plan.packageProducts`) only ever carries the numeric
+ * product id, never the real backend UUID, and this is a pure
+ * `transformResponse` helper with no hook access to cross-reference the real
+ * products list. The one real consumer that needs the actual UUID
+ * (`OnboardingWizardPage.tsx`'s resume flow) resolves it itself via
+ * `useGetProductsQuery()` instead of trusting this field — see there.
+ */
 function deriveProducts(subs: BackendSubscription[]): Product[] {
   const seen = new Set<number>();
   const result: Product[] = [];
@@ -291,11 +293,10 @@ function deriveProducts(subs: BackendSubscription[]): Product[] {
     if (seen.has(numericId)) continue;
     seen.add(numericId);
     const frontendId = FRONTEND_PRODUCT_ID_MAP[numericId];
-    const backendId = NUMERIC_PRODUCT_UUID_MAP[numericId] ?? '';
     if (frontendId) {
       result.push({
         id: frontendId,
-        backendId,
+        backendId: '',
         numericId,
         name: PRODUCT_NAME_MAP[numericId] ?? String(numericId),
         productCode: '',
@@ -353,6 +354,9 @@ export interface AddClientUserPayload {
 export interface CreateSubscriptionPayload {
   clientId: string;
   productId: ProductId;
+  /** Resolved by the caller from real `/products` data — same reasoning as
+   * `planName` below, no local product catalogue to look this up from. */
+  productName: string;
   /** The selected Package's real backend UUID (`Package.id`) — not looked up locally; carried through for a future real create-subscription endpoint. */
   planId: string;
   /** Package name + billing cycle, resolved by the caller from real `/packages` data — no local plan catalogue to look this up from any more. */
@@ -480,12 +484,11 @@ const clientsApi = baseApi.injectEndpoints({
     }),
 
     createSubscription: build.mutation<Subscription, CreateSubscriptionPayload>({
-      queryFn: ({ clientId, productId, planName, amount, billingCycle, startDate, notes, actor }) => {
+      queryFn: ({ clientId, productName, planName, amount, billingCycle, startDate, notes, actor }) => {
         const client = clients.find((c) => c.id === clientId);
-        const product = products.find((p) => p.id === productId);
-        if (!client || !product) {
+        if (!client) {
           return Promise.resolve({
-            error: { status: 404, data: { message: 'Client or product not found' } },
+            error: { status: 404, data: { message: 'Client not found' } },
           });
         }
         const startDateObj = new Date(startDate);
@@ -501,7 +504,7 @@ const clientsApi = baseApi.injectEndpoints({
           subscriptionId: Number(newSubId.replace(/\D/g, '')),
           clientId,
           clientName: client.name,
-          productOrPackage: product.name,
+          productOrPackage: productName,
           planName,
           amount,
           billingCycle,

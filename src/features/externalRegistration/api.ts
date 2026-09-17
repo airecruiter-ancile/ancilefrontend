@@ -130,7 +130,7 @@ const externalRegistrationApi = baseApi.injectEndpoints({
           const raw = result.data as BackendOnboardingFormTemplate[];
           results.push({
             productId,
-            template: raw.length > 0 ? toFrontendTemplateFromOnboarding(raw[0]!) : null,
+            template: raw.length > 0 ? toFrontendTemplateFromOnboarding(raw[0]!, productId) : null,
             error: false,
           });
         }

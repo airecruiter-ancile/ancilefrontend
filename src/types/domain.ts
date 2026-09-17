@@ -94,7 +94,11 @@ export interface Client {
 
 // ------------------------------------------------------------ Product / Plan / Package
 
-export type ProductId = 'manual-recruitment' | 'ai-recruitment' | 'video-interview' | 'complete-suite';
+// Real backend product UUID (or, on a handful of legacy display-only checks,
+// one of the 4 original seed slugs below) — widened from a closed union since
+// a dynamically-created product (e.g. a new one an admin registers) has
+// neither a slug nor any fixed identity to add to a literal union.
+export type ProductId = string;
 
 export type UsageMetric = 'unlimited' | 'ai_credits' | 'video_sessions';
 

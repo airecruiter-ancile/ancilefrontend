@@ -137,11 +137,13 @@ export function AddSubscriptionDialog({
 
   const onSubmit = async (values: Values) => {
     const plan = filteredPlans.find((p) => p.id === values.planId);
-    if (!plan) return;
+    const product = allProducts.find((p) => p.id === values.productId);
+    if (!plan || !product) return;
     try {
       await createSubscription({
         clientId,
         productId: values.productId as ProductId,
+        productName: product.name,
         planId: plan.id,
         planName: plan.name,
         amount: plan.price,

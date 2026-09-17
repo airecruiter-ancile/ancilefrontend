@@ -56,7 +56,6 @@ import {
   useUpdateFieldMutation,
 } from '@/features/formBuilder/api';
 import { groupFieldsIntoRows } from '@/features/formBuilder/formLayout';
-import { BACKEND_PRODUCT_IDS } from '@/features/products/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatDate } from '@/lib/format';
 import { getFieldKind, type DataRequirement, type FormField, type FormFieldType, type FormTemplate } from '@/types/domain';
@@ -145,9 +144,10 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
   // True while the user is configuring a brand-new field that hasn't been POSTed yet.
   const [isAddingNew, setIsAddingNew] = useState(false);
 
-  const backendProductId = BACKEND_PRODUCT_IDS[form.productId];
-  const { data: dataRequirements = [] } = useGetProductDataRequirementsQuery(backendProductId, {
-    skip: !backendProductId,
+  // `form.productId` is already the real backend product UUID (toFrontendTemplate
+  // reads it straight from the API response) — no lookup table needed.
+  const { data: dataRequirements = [] } = useGetProductDataRequirementsQuery(form.productId, {
+    skip: !form.productId,
   });
 
   useEffect(() => {

@@ -6,7 +6,6 @@ import {
   type FormFieldType,
   type FormTemplate,
   type FormTemplateStatus,
-  type ProductId,
 } from '@/types/domain';
 
 // --- Backend response shapes -------------------------------------------------
@@ -76,13 +75,6 @@ interface BackendFormTemplate {
  */
 export type BackendOnboardingFormTemplate = Omit<BackendFormTemplate, 'product'>;
 
-const PRODUCT_CODE_TO_ID: Record<string, ProductId> = {
-  MANUAL_RECRUITMENT: 'manual-recruitment',
-  AI_RECRUITMENT: 'ai-recruitment',
-  VIDEO_INTERVIEW: 'video-interview',
-  COMPLETE_SUITE: 'complete-suite',
-};
-
 export function toFrontendField(f: BackendFormField): FormField {
   const type = f.type.toLowerCase() as FormFieldType;
   return {
@@ -104,7 +96,7 @@ function toFrontendTemplate(t: BackendFormTemplate): FormTemplate {
   return {
     id: t.id,
     name: t.name,
-    productId: PRODUCT_CODE_TO_ID[t.product.productCode] ?? ('ai-recruitment' as ProductId),
+    productId: t.product.id,
     productName: t.product.name,
     version: t.version,
     status: t.status.toLowerCase() as FormTemplateStatus,
@@ -118,15 +110,20 @@ function toFrontendTemplate(t: BackendFormTemplate): FormTemplate {
 
 /**
  * Same shape as `toFrontendTemplate` but for the onboarding route's response,
- * which carries no `product` relation. `productId`/`productName` aren't known
- * here — callers of `getFormTemplateByProduct` already have the product id
- * they queried with and only consume `.fields`.
+ * which carries no `product` relation — its own `productId`/`productName`
+ * aren't in the payload. `productId` is passed in instead: every caller
+ * (`getFormTemplateByProduct`/`getFormTemplatesByProducts`) already queried
+ * with this exact real backend UUID, so it's just threaded straight through
+ * rather than re-derived.
  */
-export function toFrontendTemplateFromOnboarding(t: BackendOnboardingFormTemplate): FormTemplate {
+export function toFrontendTemplateFromOnboarding(
+  t: BackendOnboardingFormTemplate,
+  productId: string,
+): FormTemplate {
   return {
     id: t.id,
     name: t.name,
-    productId: 'ai-recruitment' as ProductId,
+    productId,
     productName: t.name,
     version: t.version,
     status: t.status.toLowerCase() as FormTemplateStatus,
@@ -333,8 +330,8 @@ const formBuilderApi = baseApi.injectEndpoints({
     getFormTemplateByProduct: build.query<FormTemplate | null, string>({
       query: (productId) =>
         `onboarding/form-templates?productId=${encodeURIComponent(productId)}&status=PUBLISHED`,
-      transformResponse: (raw: BackendOnboardingFormTemplate[]) =>
-        raw.length > 0 ? toFrontendTemplateFromOnboarding(raw[0]!) : null,
+      transformResponse: (raw: BackendOnboardingFormTemplate[], _meta, productId) =>
+        raw.length > 0 ? toFrontendTemplateFromOnboarding(raw[0]!, productId) : null,
       providesTags: (_r, _e, productId) => [
         { type: 'FormTemplate' as const, id: `product-${productId}` },
         { type: 'FormTemplate' as const, id: 'LIST' },
@@ -361,7 +358,7 @@ const formBuilderApi = baseApi.injectEndpoints({
           const raw = result.data as BackendOnboardingFormTemplate[];
           results.push({
             productId,
-            template: raw.length > 0 ? toFrontendTemplateFromOnboarding(raw[0]!) : null,
+            template: raw.length > 0 ? toFrontendTemplateFromOnboarding(raw[0]!, productId) : null,
             error: false,
           });
         }

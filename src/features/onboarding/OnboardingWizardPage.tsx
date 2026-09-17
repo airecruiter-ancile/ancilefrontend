@@ -5,6 +5,7 @@ import { useAppDispatch } from '@/app/hooks';
 import { PageHeader } from '@/components/PageHeader';
 import { Card, CardContent } from '@/components/ui/card';
 import { useGetClientByIdQuery } from '@/features/clients/api';
+import { useGetProductsQuery } from '@/features/products/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
 import { cn } from '@/lib/utils';
@@ -168,6 +169,11 @@ export default function OnboardingWizardPage() {
   // within the same invocation, so the second StrictMode pass sees it flip.
   const hasHydratedResumeRef = useRef(false);
   const { data: resumeBundle } = useGetClientByIdQuery(resumeId ?? '', { skip: !resumeId });
+  // Real backend UUIDs for the resume flow below — resumeBundle.products'
+  // own `backendId` is intentionally always empty (see deriveProducts() in
+  // clients/api.ts); this is the actual, live products list, cross-referenced
+  // by numericId instead.
+  const { data: realProducts = [] } = useGetProductsQuery(undefined, { skip: !resumeId });
   const hasHydratedDraftResumeRef = useRef(false);
   const { data: draftBundle } = useGetOnboardingDraftQuery(resumeDraftId ?? '', { skip: !resumeDraftId });
 
@@ -202,7 +208,10 @@ export default function OnboardingWizardPage() {
   }, [dispatch, draftBundle, resumeDraftId]);
 
   useEffect(() => {
-    if (!resumeId || !resumeBundle || hasHydratedResumeRef.current) return;
+    // Also waits on realProducts (needed to resolve real backend product
+    // ids below) — without this, a resumeBundle that resolves first would
+    // hydrate against an empty cross-reference table and drop every product.
+    if (!resumeId || !resumeBundle || realProducts.length === 0 || hasHydratedResumeRef.current) return;
     hasHydratedResumeRef.current = true;
 
     const { client, products } = resumeBundle;
@@ -211,6 +220,15 @@ export default function OnboardingWizardPage() {
       setResult({ clientId: resumeId, clientName: client.name, usersInvited: client.clientUserCount });
       return;
     }
+
+    // products' own `backendId` is always '' (see deriveProducts() in
+    // clients/api.ts) — resolve the real UUID by numericId against the live
+    // products list instead. A product with no match (e.g. deleted since)
+    // is dropped rather than passed through as an empty/invalid id.
+    const backendIdByNumericId = new Map(realProducts.map((p) => [p.numericId, p.backendId]));
+    const backendProductIds = products
+      .map((p) => backendIdByNumericId.get(p.numericId))
+      .filter((id): id is string => !!id);
 
     setCustomerId(resumeId);
     setDraft({
@@ -226,7 +244,7 @@ export default function OnboardingWizardPage() {
         planId: '',
         planType: 'monthly',
         chargeCycle: 'monthly',
-        backendProductIds: products.map((p) => p.backendId),
+        backendProductIds,
       },
       users: [
         { id: generateId(), fullName: client.contactName, email: client.contactEmail, isPrimary: true },
@@ -242,7 +260,7 @@ export default function OnboardingWizardPage() {
     }
 
     dispatch(toastPushed({ variant: 'info', message: `Resumed onboarding for ${client.name}.` }));
-  }, [dispatch, resumeBundle, resumeId]);
+  }, [dispatch, resumeBundle, resumeId, realProducts]);
 
   const goToStep = useCallback(
     (step: WizardStepKey) => {

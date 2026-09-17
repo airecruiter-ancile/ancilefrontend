@@ -22,7 +22,6 @@ import type {
   DashboardKpis,
   FormTemplate,
   Invoice,
-  Product,
   RegistrationRequest,
   StaffUser,
   Subscription,
@@ -32,86 +31,6 @@ import type {
   UsageRow,
   WebhookEvent,
 } from '@/types/domain';
-
-// ---------------------------------------------------------------- Products
-
-export const products: Product[] = [
-  {
-    id: 'manual-recruitment',
-    backendId: 'a1b2c3d4-e5f6-4789-abcd-000000000001',
-    numericId: 1,
-    name: 'Manual Recruitment',
-    productCode: 'MANUAL_RECRUITMENT',
-    description: 'Recruiter-managed hiring workflow',
-    usageMetric: 'unlimited',
-    executionSystem: 'ATS',
-    funnel: 'bundled',
-    status: 'active',
-    activeSubscriberCount: 42,
-  },
-  {
-    id: 'ai-recruitment',
-    backendId: 'a1b2c3d4-e5f6-4789-abcd-000000000002',
-    numericId: 2,
-    name: 'AI-Based Recruitment',
-    productCode: 'AI_RECRUITMENT',
-    description: 'AI-assisted candidate screening and shortlisting',
-    usageMetric: 'ai_credits',
-    executionSystem: 'ATS',
-    funnel: 'bundled',
-    status: 'active',
-    activeSubscriberCount: 98,
-  },
-  {
-    id: 'video-interview',
-    backendId: 'a1b2c3d4-e5f6-4789-abcd-000000000003',
-    numericId: 3,
-    name: 'Video Interview',
-    productCode: 'VIDEO_INTERVIEW',
-    description: 'Structured video interview platform',
-    usageMetric: 'video_sessions',
-    executionSystem: 'ATS',
-    funnel: 'bundled',
-    status: 'active',
-    activeSubscriberCount: 54,
-  },
-  {
-    id: 'complete-suite',
-    backendId: 'a1b2c3d4-e5f6-4789-abcd-000000000004',
-    numericId: 4,
-    name: 'Complete Suite',
-    productCode: 'COMPLETE_SUITE',
-    description: 'All three products bundled + Funnel',
-    usageMetric: 'unlimited',
-    executionSystem: 'ATS',
-    funnel: 'bundled',
-    status: 'active',
-    activeSubscriberCount: 0,
-  },
-];
-
-export function addProduct(product: Product): void {
-  products.push(product);
-}
-
-export function mutateProduct(
-  id: string,
-  updater: (p: Product) => Product,
-): Product | undefined {
-  const idx = products.findIndex((p) => p.id === id);
-  if (idx === -1) return undefined;
-  products[idx] = updater(products[idx]);
-  return products[idx];
-}
-
-export function nextProductId(name: string): string {
-  const slug = name
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-|-$/g, '');
-  return products.some((p) => p.id === slug) ? `${slug}-${Date.now()}` : slug;
-}
 
 // ---------------------------------------------------------------- Clients
 
