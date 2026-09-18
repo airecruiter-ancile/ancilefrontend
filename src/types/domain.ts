@@ -115,6 +115,10 @@ export interface Product {
   funnel: 'bundled' | 'not_applicable';
   status: 'active' | 'inactive' | 'archived';
   activeSubscriberCount: number;
+  /** URL Business Suite POSTs subscription events to. Settable here or via
+   * the machine-to-machine feature-sync webhook (POST /products/features) —
+   * same underlying column either way. */
+  syncEndpoint?: string;
 }
 
 export interface Feature {

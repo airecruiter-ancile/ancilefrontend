@@ -255,6 +255,20 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
                 </div>
               </div>
             )}
+
+            {/* Read-only — set by Business Suite's own feature-sync webhook
+                call (POST /products/features), not editable from here. */}
+            {isEdit && product.syncEndpoint && (
+              <div className="space-y-1.5">
+                <Label htmlFor="prod-sync-endpoint">Sync Endpoint</Label>
+                <Input
+                  id="prod-sync-endpoint"
+                  value={product.syncEndpoint}
+                  readOnly
+                  disabled
+                />
+              </div>
+            )}
           </div>
 
           {/* footer — always visible */}

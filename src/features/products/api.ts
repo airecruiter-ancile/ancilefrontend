@@ -11,6 +11,7 @@ export interface BackendProduct {
   description: string | null;
   productKey: string | null;
   status: 'ACTIVE' | 'INACTIVE';
+  syncEndpoint?: string | null;
 }
 
 interface BackendProductWithSecret extends BackendProduct {
@@ -99,6 +100,7 @@ export function toFrontendProduct(p: BackendProduct): Product {
     funnel: 'bundled',
     status: p.status === 'ACTIVE' ? 'active' : 'inactive',
     activeSubscriberCount: 0,
+    syncEndpoint: p.syncEndpoint ?? undefined,
   };
 }
 
@@ -162,6 +164,7 @@ export interface CreateProductArgs {
   name: string;
   description?: string;
   status?: 'ACTIVE' | 'INACTIVE';
+  syncEndpoint?: string;
 }
 
 export interface CreateProductResult {
@@ -175,6 +178,8 @@ export interface UpdateProductArgs {
   name?: string;
   description?: string;
   status?: 'ACTIVE' | 'INACTIVE';
+  /** Pass null to clear an existing sync endpoint; omit to leave unchanged. */
+  syncEndpoint?: string | null;
 }
 
 export interface RegenerateKeyResult {
@@ -283,6 +288,7 @@ const productsApi = baseApi.injectEndpoints({
           name: args.name,
           ...(args.description !== undefined && { description: args.description }),
           ...(args.status !== undefined && { status: args.status }),
+          ...(args.syncEndpoint !== undefined && { syncEndpoint: args.syncEndpoint }),
         },
       }),
       transformResponse: (raw: BackendProductWithSecret): CreateProductResult => ({
@@ -327,6 +333,7 @@ const productsApi = baseApi.injectEndpoints({
           ...(args.name !== undefined && { name: args.name }),
           ...(args.description !== undefined && { description: args.description }),
           ...(args.status !== undefined && { status: args.status }),
+          ...(args.syncEndpoint !== undefined && { syncEndpoint: args.syncEndpoint }),
         },
       }),
       transformResponse: (raw: BackendProduct) => toFrontendProduct(raw),
