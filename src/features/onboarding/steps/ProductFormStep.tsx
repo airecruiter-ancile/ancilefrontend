@@ -14,6 +14,7 @@ import {
 import { mergeFieldsAcrossProducts } from '@/features/formBuilder/fieldDedup';
 import { groupFieldsIntoRows } from '@/features/formBuilder/formLayout';
 import type { AutofillSource } from '@/features/formBuilder/requirementAutofill';
+import { getFieldKind } from '@/types/domain';
 
 import { useIsFormValid } from '../useIsFormValid';
 import type { BillingSection, CompanySection } from '../types';
@@ -120,6 +121,9 @@ export function ProductFormStep({
       results.map((r) => [r.productId, {}]),
     );
     for (const g of groups) {
+      if (getFieldKind(g.field.type) === 'display') {
+        continue;
+      }
       // A hidden group's value (react-hook-form still carries its default
       // regardless of visibility) is left out of the submitted payload
       // entirely, not just skipped in the UI.
