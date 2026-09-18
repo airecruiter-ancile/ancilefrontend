@@ -708,6 +708,10 @@ export type FormFieldType =
   | 'checkbox'
   | 'textarea'
   | 'file'
+  /** Drawable signature pad — captured value is a PNG data URL string
+   * (see formBuilder/SignaturePad.tsx). Stored the same as any other field's
+   * answer, in the OnboardingFormResponse JSON blob; no schema change. */
+  | 'signature'
   // Layout/display-only types (form-builder.spec.md) — presentational rows,
   // no captured value. See `getFieldKind`.
   | 'heading'
@@ -736,7 +740,17 @@ export interface FormField {
   placeholder?: string;
   helpText?: string;
   required: boolean;
+  /** Configurable option values — Dropdown/Multi-select's picklist, or (when
+   * non-empty) a Checkbox rendered as one tickable box per value instead of a
+   * single boolean toggle. */
   options?: string[];
+  /** Conditional visibility ("show this field only when…") — both undefined/
+   * null means always shown (every field before this feature, unchanged).
+   * The referenced field is always another field on the same template whose
+   * type is 'checkbox' with configured `options`; `dependsOnValue` must be
+   * one of those options. */
+  dependsOnFieldId?: string | null;
+  dependsOnValue?: string | null;
   /** 12-column grid width (1-12). Adjacent fields whose colSpan sums to <=12 render side by side. */
   colSpan: number;
   dataRequirementId?: number | null;

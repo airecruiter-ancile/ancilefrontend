@@ -1,11 +1,16 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertCircle, FileQuestion, Loader2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 
 import { Button } from '@/components/ui/button';
 import { useGetFormTemplatesByProductsQuery, type ProductFormTemplateResult } from '@/features/formBuilder/api';
-import { buildDynamicFormSchema, DynamicField, dynamicFieldDefault } from '@/features/formBuilder/dynamicFields';
+import {
+  buildDynamicFormSchema,
+  DynamicField,
+  dynamicFieldDefault,
+  isFieldVisible,
+} from '@/features/formBuilder/dynamicFields';
 import { mergeFieldsAcrossProducts } from '@/features/formBuilder/fieldDedup';
 import { groupFieldsIntoRows } from '@/features/formBuilder/formLayout';
 import type { AutofillSource } from '@/features/formBuilder/requirementAutofill';
@@ -93,6 +98,16 @@ export function ProductFormStep({
   });
   const isFormValid = useIsFormValid(control, schema);
 
+  // Conditional visibility ("show this field only when…") — re-evaluated
+  // live as the form changes (useWatch triggers a re-render on every
+  // change; recomputing this cheap filter each time, unmemoized, is simpler
+  // and just as correct as trying to memo against a watch snapshot that's a
+  // new object every render anyway). Hidden fields are simply excluded from
+  // the canvas grid below; `toFormResponses` independently excludes their
+  // values from the submitted payload using the same check.
+  const watchedValues = (useWatch({ control }) ?? {}) as Record<string, unknown>;
+  const visibleFields = renderFields.filter((f) => isFieldVisible(f, renderFields, watchedValues));
+
   // Templates load after mount, so the schema/defaultValues computed above
   // arrive later than useForm's initial (empty) snapshot — reset once they do.
   useEffect(() => {
@@ -105,6 +120,11 @@ export function ProductFormStep({
       results.map((r) => [r.productId, {}]),
     );
     for (const g of groups) {
+      // A hidden group's value (react-hook-form still carries its default
+      // regardless of visibility) is left out of the submitted payload
+      // entirely, not just skipped in the UI.
+      const representative = { ...g.field, id: g.key };
+      if (!isFieldVisible(representative, renderFields, values)) continue;
       const value = values[g.key];
       for (const member of g.members) {
         responsesByProduct.get(member.productId)![member.field.id] = value;
@@ -173,7 +193,7 @@ export function ProductFormStep({
 
           {renderFields.length > 0 ? (
             <div className="space-y-4">
-              {groupFieldsIntoRows(renderFields).map((row, rowIdx) => (
+              {groupFieldsIntoRows(visibleFields).map((row, rowIdx) => (
                 <div key={row.map((f) => f.id).join('-') || rowIdx} className="grid grid-cols-12 gap-4">
                   {row.map((field) => (
                     <div key={field.id} style={{ gridColumn: `span ${field.colSpan}` }}>

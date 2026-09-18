@@ -1,10 +1,15 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertCircle, ArrowLeft, ArrowRight, Loader2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 
 import { Button } from '@/components/ui/button';
-import { buildDynamicFormSchema, DynamicField, dynamicFieldDefault } from '@/features/formBuilder/dynamicFields';
+import {
+  buildDynamicFormSchema,
+  DynamicField,
+  dynamicFieldDefault,
+  isFieldVisible,
+} from '@/features/formBuilder/dynamicFields';
 import { mergeFieldsAcrossProducts } from '@/features/formBuilder/fieldDedup';
 import { groupFieldsIntoRows } from '@/features/formBuilder/formLayout';
 import type { AutofillSource } from '@/features/formBuilder/requirementAutofill';
@@ -64,6 +69,11 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
   });
   const isFormValid = useIsFormValid(control, schema);
 
+  // Conditional visibility ("show this field only when…") — mirrors
+  // ProductFormStep.tsx's identical wiring exactly (see its comments).
+  const watchedValues = (useWatch({ control }) ?? {}) as Record<string, unknown>;
+  const visibleFields = renderFields.filter((f) => isFieldVisible(f, renderFields, watchedValues));
+
   useEffect(() => {
     reset(defaultValues);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -74,6 +84,8 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
       results.map((r) => [r.productId, {}]),
     );
     for (const g of groups) {
+      const representative = { ...g.field, id: g.key };
+      if (!isFieldVisible(representative, renderFields, values as Record<string, unknown>)) continue;
       const value = (values as Record<string, unknown>)[g.key];
       for (const member of g.members) {
         responsesByProduct.get(member.productId)![member.field.id] = value;
@@ -114,7 +126,7 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
 
           {renderFields.length > 0 ? (
             <div className="space-y-4">
-              {groupFieldsIntoRows(renderFields).map((row, rowIdx) => (
+              {groupFieldsIntoRows(visibleFields).map((row, rowIdx) => (
                 <div key={row.map((f) => f.id).join('-') || rowIdx} className="grid grid-cols-12 gap-4">
                   {row.map((field) => (
                     <div key={field.id} style={{ gridColumn: `span ${field.colSpan}` }}>

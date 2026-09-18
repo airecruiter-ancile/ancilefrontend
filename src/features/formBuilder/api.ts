@@ -51,6 +51,8 @@ interface BackendFormField {
   helpText?: string | null;
   required: boolean;
   options: string[];
+  dependsOnFieldId?: string | null;
+  dependsOnValue?: string | null;
   fieldOrder: number;
   colSpan: number;
   dataRequirementId?: number | null;
@@ -86,6 +88,8 @@ export function toFrontendField(f: BackendFormField): FormField {
     helpText: f.helpText ?? undefined,
     required: f.required,
     options: f.options.length > 0 ? f.options : undefined,
+    dependsOnFieldId: f.dependsOnFieldId ?? undefined,
+    dependsOnValue: f.dependsOnValue ?? undefined,
     colSpan: f.colSpan ?? 12,
     dataRequirementId: f.dataRequirementId ?? undefined,
     requirementCode: f.requirementCode ?? undefined,
@@ -166,6 +170,9 @@ interface AddFieldArgs {
   placeholder?: string;
   helpText?: string;
   required?: boolean;
+  options?: string[];
+  dependsOnFieldId?: string;
+  dependsOnValue?: string;
   colSpan?: number;
   dataRequirementId?: number;
   requirementCode?: string;
@@ -230,7 +237,20 @@ const formBuilderApi = baseApi.injectEndpoints({
     }),
 
     addField: build.mutation<FormTemplate, AddFieldArgs>({
-      query: ({ formId, type, label, placeholder, helpText, required, colSpan, dataRequirementId, requirementCode }) => ({
+      query: ({
+        formId,
+        type,
+        label,
+        placeholder,
+        helpText,
+        required,
+        options,
+        dependsOnFieldId,
+        dependsOnValue,
+        colSpan,
+        dataRequirementId,
+        requirementCode,
+      }) => ({
         url: `form-templates/${formId}/fields`,
         method: 'POST',
         body: {
@@ -239,6 +259,9 @@ const formBuilderApi = baseApi.injectEndpoints({
           ...(placeholder !== undefined && { placeholder }),
           ...(helpText !== undefined && { helpText }),
           ...(required !== undefined && { required }),
+          ...(options !== undefined && { options }),
+          ...(dependsOnFieldId !== undefined && { dependsOnFieldId }),
+          ...(dependsOnValue !== undefined && { dependsOnValue }),
           ...(colSpan !== undefined && { colSpan }),
           ...(dataRequirementId !== undefined && { dataRequirementId }),
           ...(requirementCode !== undefined && { requirementCode }),

@@ -15,7 +15,7 @@ import {
   useSortable,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { GripVertical, Heading1, Heading2, Info, Loader2, Pilcrow, Plus, Trash2, X, type LucideIcon } from 'lucide-react';
+import { GripVertical, Heading1, Heading2, Info, Loader2, Pilcrow, Plus, Signature, Trash2, X, type LucideIcon } from 'lucide-react';
 import { FORM_TEMPLATE_STATUS } from '@/components/StatusBadge';
 import {
   Dialog,
@@ -99,6 +99,7 @@ export const FIELD_TYPES: { type: FormFieldType; label: string; icon: string | L
   { type: 'checkbox', label: 'Checkbox', icon: '☑' },
   { type: 'textarea', label: 'Long text', icon: '¶' },
   { type: 'file', label: 'File upload', icon: '📎' },
+  { type: 'signature', label: 'Signature', icon: Signature },
   { type: 'heading', label: 'Heading', icon: Heading1 },
   { type: 'subheading', label: 'Sub heading', icon: Heading2 },
   { type: 'paragraph', label: 'Paragraph', icon: Pilcrow },
@@ -137,7 +138,25 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
   const [selectedFieldId, setSelectedFieldId] = useState<string | null>(null);
   // Local draft — synced from server only when the selected field changes.
   // Saved explicitly via the Save button to avoid a PATCH on every keystroke.
-  const [draft, setDraft] = useState<{ type: FormFieldType; label: string; placeholder: string; helpText: string; required: boolean }>({ type: 'text', label: '', placeholder: '', helpText: '', required: false });
+  const [draft, setDraft] = useState<{
+    type: FormFieldType;
+    label: string;
+    placeholder: string;
+    helpText: string;
+    required: boolean;
+    options: string[];
+    dependsOnFieldId: string | null;
+    dependsOnValue: string | null;
+  }>({
+    type: 'text',
+    label: '',
+    placeholder: '',
+    helpText: '',
+    required: false,
+    options: [],
+    dependsOnFieldId: null,
+    dependsOnValue: null,
+  });
   // Optimistic requirement selection: set immediately on dropdown pick so the
   // badge appears before the async PATCH completes. undefined = use server value.
   const [pendingReqId, setPendingReqId] = useState<number | null | undefined>(undefined);
@@ -168,6 +187,9 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
         placeholder: f?.placeholder ?? '',
         helpText: f?.helpText ?? '',
         required: f?.required ?? false,
+        options: f?.options ?? [],
+        dependsOnFieldId: f?.dependsOnFieldId ?? null,
+        dependsOnValue: f?.dependsOnValue ?? null,
       });
       setPendingReqId(undefined);
     }
@@ -219,14 +241,35 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
   // heading show only Label; Paragraph shows only a multi-line Text field.
   const visibleControls = getVisibleFieldControls(draft.type);
 
+  // Fields this one could depend on — a Checkbox-with-options field that
+  // appears strictly earlier in the form. `form.fields` is already sorted by
+  // fieldOrder (toFrontendTemplate), so array index doubles as order; a
+  // brand-new field is always appended last (form-template.repository.ts),
+  // so every existing field qualifies as "earlier" for it.
+  const selectedIndex = isAddingNew
+    ? form.fields.length
+    : form.fields.findIndex((f) => f.id === selectedFieldId);
+  const eligibleTriggers = useMemo(
+    () =>
+      form.fields.filter(
+        (f, idx) => idx < selectedIndex && f.type === 'checkbox' && (f.options?.length ?? 0) > 0,
+      ),
+    [form.fields, selectedIndex],
+  );
+
   const hasUnsavedChanges = useMemo(() => {
     if (!selectedField) return false;
+    const savedOptions = selectedField.options ?? [];
     return (
       draft.type !== selectedField.type ||
       draft.label !== selectedField.label ||
       draft.placeholder !== (selectedField.placeholder ?? '') ||
       draft.helpText !== (selectedField.helpText ?? '') ||
-      draft.required !== selectedField.required
+      draft.required !== selectedField.required ||
+      draft.options.length !== savedOptions.length ||
+      draft.options.some((opt, i) => opt !== savedOptions[i]) ||
+      draft.dependsOnFieldId !== (selectedField.dependsOnFieldId ?? null) ||
+      draft.dependsOnValue !== (selectedField.dependsOnValue ?? null)
     );
   }, [draft, selectedField]);
 
@@ -236,7 +279,16 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
     setSelectedFieldId(null);
     prevSelectedIdRef.current = null;
     setPendingReqId(undefined);
-    setDraft({ type, label: '', placeholder: '', helpText: '', required: false });
+    setDraft({
+      type,
+      label: '',
+      placeholder: '',
+      helpText: '',
+      required: false,
+      options: [],
+      dependsOnFieldId: null,
+      dependsOnValue: null,
+    });
   };
 
   // Sidebar type button: change type of pending/selected field, or start a new one.
@@ -250,6 +302,13 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
 
   // Save button: creates when isAddingNew, updates when editing existing field.
   const handleSaveField = async () => {
+    // Blank rows (started via "Add option" but never typed into) are dropped
+    // at save time, not as the user types — keeping them in `draft.options`
+    // while editing lets an in-progress row stay visible instead of
+    // vanishing the instant it's added.
+    const cleanedOptions = draft.options.map((o) => o.trim()).filter((o) => o.length > 0);
+    const hasCondition = draft.dependsOnFieldId != null && draft.dependsOnValue != null;
+
     if (isAddingNew) {
       try {
         const pendingReq = pendingReqId != null
@@ -262,6 +321,11 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
           ...(draft.placeholder && { placeholder: draft.placeholder }),
           ...(draft.helpText && { helpText: draft.helpText }),
           required: draft.required,
+          ...(cleanedOptions.length > 0 && { options: cleanedOptions }),
+          ...(hasCondition && {
+            dependsOnFieldId: draft.dependsOnFieldId as string,
+            dependsOnValue: draft.dependsOnValue as string,
+          }),
           ...(pendingReq && { dataRequirementId: pendingReq.dataRequirementId, requirementCode: pendingReq.code }),
         }).unwrap();
         setIsAddingNew(false);
@@ -279,6 +343,9 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
         placeholder: draft.placeholder,
         helpText: draft.helpText,
         required: draft.required,
+        options: cleanedOptions,
+        dependsOnFieldId: hasCondition ? draft.dependsOnFieldId : null,
+        dependsOnValue: hasCondition ? draft.dependsOnValue : null,
       });
     }
   };
@@ -485,6 +552,11 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                             key={field.id}
                             field={field}
                             active={field.id === selectedFieldId && !isAddingNew}
+                            conditionLabel={
+                              field.dependsOnFieldId
+                                ? form.fields.find((f) => f.id === field.dependsOnFieldId)?.label
+                                : undefined
+                            }
                             onSelect={() => { setIsAddingNew(false); setSelectedFieldId(field.id); }}
                             onWidthChange={(colSpan) => handleFieldWidthChange(field, colSpan)}
                           />
@@ -574,6 +646,102 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                     checked={draft.required}
                     onCheckedChange={(next) => setDraft((d) => ({ ...d, required: next }))}
                   />
+                </div>
+              )}
+
+              {visibleControls.options && (
+                <div className="space-y-1.5">
+                  <Label>
+                    Options
+                    {draft.type === 'checkbox' && (
+                      <span className="ml-1 font-normal text-muted-foreground">
+                        (leave empty for a plain yes/no toggle)
+                      </span>
+                    )}
+                  </Label>
+                  <div className="space-y-1.5">
+                    {draft.options.map((opt, idx) => (
+                      <div key={idx} className="flex items-center gap-1.5">
+                        <Input
+                          value={opt}
+                          placeholder={`Option ${idx + 1}`}
+                          onChange={(e) =>
+                            setDraft((d) => ({
+                              ...d,
+                              options: d.options.map((o, i) => (i === idx ? e.target.value : o)),
+                            }))
+                          }
+                        />
+                        <button
+                          type="button"
+                          aria-label="Remove option"
+                          onClick={() =>
+                            setDraft((d) => ({ ...d, options: d.options.filter((_, i) => i !== idx) }))
+                          }
+                          className="shrink-0 text-muted-foreground hover:text-destructive"
+                        >
+                          <X className="h-3.5 w-3.5" aria-hidden />
+                        </button>
+                      </div>
+                    ))}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="w-full"
+                      onClick={() => setDraft((d) => ({ ...d, options: [...d.options, ''] }))}
+                    >
+                      <Plus className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                      Add option
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {visibleControls.conditional && eligibleTriggers.length > 0 && (
+                <div className="space-y-1.5">
+                  <Label>Show this field only when…</Label>
+                  <Select
+                    value={draft.dependsOnFieldId ?? '__none__'}
+                    onValueChange={(val) =>
+                      setDraft((d) => ({
+                        ...d,
+                        dependsOnFieldId: val === '__none__' ? null : val,
+                        dependsOnValue: null,
+                      }))
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Always shown" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">Always shown</SelectItem>
+                      {eligibleTriggers.map((t) => (
+                        <SelectItem key={t.id} value={t.id}>
+                          {t.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {draft.dependsOnFieldId && (
+                    <Select
+                      value={draft.dependsOnValue ?? undefined}
+                      onValueChange={(val) => setDraft((d) => ({ ...d, dependsOnValue: val }))}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="equals…" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(eligibleTriggers.find((t) => t.id === draft.dependsOnFieldId)?.options ?? []).map(
+                          (opt) => (
+                            <SelectItem key={opt} value={opt}>
+                              {opt}
+                            </SelectItem>
+                          ),
+                        )}
+                      </SelectContent>
+                    </Select>
+                  )}
                 </div>
               )}
 
@@ -768,19 +936,40 @@ export interface PropertiesPanelVisibility {
   placeholder: boolean;
   helpText: boolean;
   required: boolean;
+  /** Configurable value list — Dropdown, Multi-select, and Checkbox (a
+   * Checkbox with options renders one tickable box per value instead of a
+   * single boolean toggle). */
+  options: boolean;
+  /** "Show this field only when…" — any input-kind field may be a dependent;
+   * only a Checkbox-with-options field may be the trigger it points at. */
+  conditional: boolean;
   dataRequirement: boolean;
 }
+
+const OPTION_FIELD_TYPES: ReadonlySet<FormFieldType> = new Set(['dropdown', 'multiselect', 'checkbox']);
 
 /**
  * Which properties-panel controls show for a given field type (form-builder.AC2,
  * AC2_REV1). Input types show every control. Heading/Sub heading show only
  * Label. Paragraph shows only a multi-line Text field in place of Label.
  * Placeholder, Help text, Required, and Data Requirement are hidden for all
- * three display types.
+ * three display types. Options is additionally restricted to Dropdown/
+ * Multi-select/Checkbox; conditional visibility is offered to every input
+ * type (not just choice fields — any field may be a dependent).
  */
 export function getVisibleFieldControls(type: FormFieldType): PropertiesPanelVisibility {
   if (getFieldKind(type) === 'input') {
-    return { label: true, text: false, placeholder: true, helpText: true, required: true, dataRequirement: true };
+    return {
+      label: true,
+      text: false,
+      // A signature pad has no placeholder concept — nothing to type into.
+      placeholder: type !== 'signature',
+      helpText: true,
+      required: true,
+      options: OPTION_FIELD_TYPES.has(type),
+      conditional: true,
+      dataRequirement: true,
+    };
   }
   return {
     label: type !== 'paragraph',
@@ -788,6 +977,8 @@ export function getVisibleFieldControls(type: FormFieldType): PropertiesPanelVis
     placeholder: false,
     helpText: false,
     required: false,
+    options: false,
+    conditional: false,
     dataRequirement: false,
   };
 }
@@ -855,11 +1046,16 @@ function FieldWidthSelect({
 function SortableFieldCard({
   field,
   active,
+  conditionLabel,
   onSelect,
   onWidthChange,
 }: {
   field: FormField;
   active: boolean;
+  /** The trigger field's label, when `field.dependsOnFieldId` is set — shown
+   * as a small caption so an admin can see at a glance which fields are
+   * conditionally gated, without simulating the live show/hide here. */
+  conditionLabel?: string;
   onSelect: () => void;
   onWidthChange: (colSpan: number) => void;
 }) {
@@ -909,6 +1105,12 @@ function SortableFieldCard({
                 {field.requirementCode}
               </span>
             )}
+          </div>
+        )}
+        {conditionLabel && field.dependsOnValue && (
+          <div className="mt-1 text-[10px] italic text-muted-foreground">
+            Shows when <span className="font-medium">{conditionLabel}</span> = "
+            {field.dependsOnValue}"
           </div>
         )}
       </div>
@@ -964,9 +1166,41 @@ function PreviewInput({ field }: { field: FormField }) {
     case 'textarea':
       return <Textarea placeholder={field.placeholder} rows={3} disabled />;
     case 'checkbox':
+      // A Checkbox with configured options renders one tickable box per
+      // value (the "multiselected checkbox" this app calls it) instead of a
+      // single boolean toggle — see dynamicFields.tsx's DynamicField, which
+      // renders the real (non-preview) equivalent the same way.
+      if (field.options && field.options.length > 0) {
+        return (
+          <div className="space-y-1.5">
+            {field.options.map((opt, idx) => (
+              <div key={opt} className="flex items-center gap-2">
+                <input
+                  id={`prev-${field.id}-${idx}`}
+                  type="checkbox"
+                  disabled
+                  className="h-4 w-4 rounded border-input"
+                />
+                <label htmlFor={`prev-${field.id}-${idx}`} className="text-sm text-muted-foreground">
+                  {opt}
+                </label>
+              </div>
+            ))}
+          </div>
+        );
+      }
+      // No options configured — a plain single checkbox ("checklist" item),
+      // matching dynamicFields.tsx's real (non-preview) rendering exactly.
+      // Previously a Switch here, which looked like a settings toggle rather
+      // than the yes/no question a checkbox actually asks.
       return (
         <div className="flex items-center gap-2">
-          <Switch id={`prev-${field.id}`} disabled />
+          <input
+            id={`prev-${field.id}`}
+            type="checkbox"
+            disabled
+            className="h-4 w-4 rounded border-input"
+          />
           <label htmlFor={`prev-${field.id}`} className="text-sm text-muted-foreground">
             {field.placeholder || field.label}
           </label>
@@ -1009,6 +1243,18 @@ function PreviewInput({ field }: { field: FormField }) {
         <div className="flex items-center gap-2 rounded-md border border-dashed px-3 py-2.5 text-sm text-muted-foreground opacity-60 cursor-not-allowed">
           <Plus className="h-4 w-4" aria-hidden />
           Choose file
+        </div>
+      );
+    case 'signature':
+      return (
+        <div className="space-y-2">
+          <div className="flex h-24 items-center justify-center gap-2 rounded-md border border-dashed text-sm text-muted-foreground opacity-60 cursor-not-allowed">
+            <Signature className="h-4 w-4" aria-hidden />
+            Signature will be collected here
+          </div>
+          <Button type="button" variant="secondary" size="sm" disabled>
+            Clear Signature
+          </Button>
         </div>
       );
     default:
