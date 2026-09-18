@@ -263,7 +263,10 @@ function CardForm({
   const footer = confirmedValues ? (
     <div className="flex items-center justify-between">
       {onBack ? (
-        <Button type="button" variant="outline" onClick={onBack} disabled={advancing}>
+        // Disabled once the charge has actually gone through (not just while
+        // `advancing`) — a card payment can't be undone by going back to
+        // Billing, so Back is never a real option again after this point.
+        <Button type="button" variant="outline" onClick={onBack} disabled>
           Back
         </Button>
       ) : (
