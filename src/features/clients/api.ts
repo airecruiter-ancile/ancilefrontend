@@ -105,9 +105,19 @@ interface BackendCustomer {
   paid?: boolean;
 }
 
+/** One product's submitted Forms-step answers — `responses` is keyed by that
+ * product's published-form-template field ids (opaque UUIDs, not labels);
+ * resolving them to readable labels needs that same template, fetched
+ * separately client-side (see ClientDetailPage.tsx's Form Data tab). */
+interface BackendOnboardingFormResponse {
+  responses: Record<string, unknown>;
+  product: { id: string; name: string };
+}
+
 /** Detail endpoint (`getById`) only — the full nested Client relation, including its ClientUsers. */
 interface BackendCustomerDetail extends BackendCustomer {
   client: BackendClientRow;
+  onboardingFormResponses: BackendOnboardingFormResponse[];
 }
 
 /** The primary ClientUser's assignment on this client — the contact identity
@@ -318,6 +328,16 @@ export interface ClientListFilters {
   search?: string;
 }
 
+/** One product's raw submitted Forms-step answers, as returned by the
+ * backend — field-id-keyed, not yet resolved to readable labels. See
+ * ClientDetailPage.tsx's Form Data tab, which combines this with that
+ * product's own form template (fetched separately) to resolve labels. */
+export interface FormResponseGroup {
+  productId: string;
+  productName: string;
+  responses: Record<string, unknown>;
+}
+
 interface ClientDetailBundle {
   client: Client;
   products: Product[];
@@ -327,7 +347,7 @@ interface ClientDetailBundle {
   clientUsers: ClientUser[];
   invoices: Invoice[];
   auditLog: AuditLogEntry[];
-  formResponses: { label: string; value: string }[];
+  formResponseGroups: FormResponseGroup[];
 }
 
 export interface UpdateClientPayload {
@@ -414,7 +434,11 @@ const clientsApi = baseApi.injectEndpoints({
           usageRows: [],
           invoices: [],
           auditLog: [],
-          formResponses: [],
+          formResponseGroups: raw.onboardingFormResponses.map((fr) => ({
+            productId: fr.product.id,
+            productName: fr.product.name,
+            responses: fr.responses,
+          })),
         };
       },
       providesTags: (_result, _error, clientId) => [

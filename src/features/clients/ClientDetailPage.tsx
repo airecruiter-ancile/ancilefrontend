@@ -41,6 +41,7 @@ import {
   useReactivateClientUserMutation,
   useResendClientUserInviteMutation,
 } from '@/features/clientUsers/api';
+import { useGetFormTemplatesByProductsQuery } from '@/features/formBuilder/api';
 import { useActivateOnboardingCustomerMutation } from '@/features/onboarding/api';
 import { ChangeNextBillingDateDialog } from '@/features/subscriptions/ChangeNextBillingDateDialog';
 import { useAppDispatch } from '@/app/hooks';
@@ -77,6 +78,14 @@ function DefRow({ label, value }: { label: string; value: React.ReactNode }) {
 export default function ClientDetailPage() {
   const { clientId = '' } = useParams<{ clientId: string }>();
   const { data, isLoading, isError } = useGetClientByIdQuery(clientId);
+  // Called unconditionally (before the loading/error early-returns below) so
+  // hook order stays stable across renders — falls back to an empty array
+  // until `data` itself has loaded, and `skip` avoids firing at all when
+  // there's nothing to resolve labels for.
+  const formResponseProductIds = data?.formResponseGroups.map((g) => g.productId) ?? [];
+  const { data: formTemplateResults = [] } = useGetFormTemplatesByProductsQuery(formResponseProductIds, {
+    skip: formResponseProductIds.length === 0,
+  });
   const dispatch = useAppDispatch();
   const [addUserOpen, setAddUserOpen] = useState(false);
   const [addSubOpen, setAddSubOpen] = useState(false);
@@ -129,7 +138,27 @@ export default function ClientDetailPage() {
     );
   }
 
-  const { client, subscriptions, usageRows, clientUsers, invoices, formResponses } = data;
+  const { client, subscriptions, usageRows, clientUsers, invoices, formResponseGroups } = data;
+
+  // Resolve each submitted answer's field id to its readable label via that
+  // product's own (currently published) form template — the response itself
+  // only stores field ids (DynamicField/ProductFormStep write answers keyed
+  // by field.id, not label). A field that's since been deleted/renamed in
+  // the template falls back to showing its raw id, rather than dropping the
+  // answer silently.
+  const resolvedFormData = formResponseGroups.map((group) => {
+    const template = formTemplateResults.find((r) => r.productId === group.productId)?.template ?? null;
+    const rows = Object.entries(group.responses).map(([fieldId, value]) => {
+      const field = template?.fields.find((f) => f.id === fieldId);
+      const displayValue = Array.isArray(value)
+        ? value.join(', ')
+        : value === null || value === undefined || value === ''
+          ? '—'
+          : String(value);
+      return { label: field?.label ?? fieldId, value: displayValue };
+    });
+    return { productId: group.productId, productName: group.productName, version: template?.version, rows };
+  });
 
   // Build subtitle
   const firstSub = subscriptions[0];
@@ -732,28 +761,36 @@ export default function ClientDetailPage() {
 
         {/* FORM DATA TAB */}
         <TabsContent value="formdata" className="mt-4">
-          {formResponses.length === 0 ? (
+          {resolvedFormData.length === 0 ? (
             <Card>
               <CardContent className="py-12 text-center text-sm text-muted-foreground">
                 No form data on record for this customer.
               </CardContent>
             </Card>
           ) : (
-            <Card>
-              <CardHeader>
-                <CardTitle>Onboarding Form — AI Recruitment (v1.2)</CardTitle>
-              </CardHeader>
-              <CardContent>
-                {formResponses.map((row) => (
-                  <DefRow key={row.label} label={row.label} value={row.value} />
-                ))}
-                <Separator className="mt-4 mb-3" />
-                <p className="detail-label">
-                  Submitted {formatDate(client.createdAt)} via self-service portal ·{' '}
-                  Form version 1.2 · Stored against Customer {client.id}
-                </p>
-              </CardContent>
-            </Card>
+            <div className="space-y-4">
+              {resolvedFormData.map((group) => (
+                <Card key={group.productId}>
+                  <CardHeader>
+                    <CardTitle>
+                      Onboarding Form — {group.productName}
+                      {group.version ? ` (${group.version})` : ''}
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    {group.rows.length === 0 ? (
+                      <p className="text-sm text-muted-foreground">No answers recorded.</p>
+                    ) : (
+                      group.rows.map((row, i) => <DefRow key={`${row.label}-${i}`} label={row.label} value={row.value} />)
+                    )}
+                    <Separator className="mt-4 mb-3" />
+                    <p className="detail-label">
+                      Submitted {formatDate(client.createdAt)} · Stored against Customer {client.id}
+                    </p>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
           )}
         </TabsContent>
 
