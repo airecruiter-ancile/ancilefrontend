@@ -21,6 +21,7 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Progress } from '@/components/ui/progress';
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -90,6 +91,7 @@ export default function ClientDetailPage() {
   const [addUserOpen, setAddUserOpen] = useState(false);
   const [addSubOpen, setAddSubOpen] = useState(false);
   const [billingDateTarget, setBillingDateTarget] = useState<Subscription | null>(null);
+  const [signaturePreview, setSignaturePreview] = useState<{ label: string; src: string } | null>(null);
   const [activate, { isLoading: isActivating }] = useActivateOnboardingCustomerMutation();
   const [resendInvite] = useResendClientUserInviteMutation();
   const [deactivateUser] = useDeactivateClientUserMutation();
@@ -150,12 +152,32 @@ export default function ClientDetailPage() {
     const template = formTemplateResults.find((r) => r.productId === group.productId)?.template ?? null;
     const rows = Object.entries(group.responses).map(([fieldId, value]) => {
       const field = template?.fields.find((f) => f.id === fieldId);
+      const label = field?.label ?? fieldId;
+
+      // A signature answer is a PNG data URL (see FormField 'signature' /
+      // SignaturePad.tsx) — far too long to show as text, and not useful as
+      // text anyway. Detected via the template field's type, falling back to
+      // sniffing the value itself when the field's since been deleted from
+      // the template (so `field` is undefined but the stored answer is still
+      // recognizably an image).
+      const isSignature =
+        field?.type === 'signature' || (typeof value === 'string' && value.startsWith('data:image'));
+      if (isSignature) {
+        const src = typeof value === 'string' ? value : '';
+        const rowValue: React.ReactNode = src ? (
+          <Button variant="outline" size="sm" onClick={() => setSignaturePreview({ label, src })}>
+            Preview
+          </Button>
+        ) : '—';
+        return { label, value: rowValue };
+      }
+
       const displayValue = Array.isArray(value)
         ? value.join(', ')
         : value === null || value === undefined || value === ''
           ? '—'
           : String(value);
-      return { label: field?.label ?? fieldId, value: displayValue };
+      return { label, value: displayValue };
     });
     return { productId: group.productId, productName: group.productName, version: template?.version, rows };
   });
@@ -278,6 +300,20 @@ export default function ClientDetailPage() {
       open={billingDateTarget !== null}
       onOpenChange={(open) => { if (!open) setBillingDateTarget(null); }}
     />
+    <Dialog open={signaturePreview !== null} onOpenChange={(open) => { if (!open) setSignaturePreview(null); }}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{signaturePreview?.label ?? 'Signature'}</DialogTitle>
+        </DialogHeader>
+        {signaturePreview ? (
+          <img
+            src={signaturePreview.src}
+            alt={signaturePreview.label}
+            className="w-full rounded-md border bg-white"
+          />
+        ) : null}
+      </DialogContent>
+    </Dialog>
     <div className="space-y-5">
       {/* ---- Breadcrumb ---- */}
       <Breadcrumb>
