@@ -7,12 +7,19 @@ import { Button } from '@/components/ui/button';
 import { buildDynamicFormSchema, DynamicField, dynamicFieldDefault } from '@/features/formBuilder/dynamicFields';
 import { mergeFieldsAcrossProducts } from '@/features/formBuilder/fieldDedup';
 import { groupFieldsIntoRows } from '@/features/formBuilder/formLayout';
+import type { AutofillSource } from '@/features/formBuilder/requirementAutofill';
 import { useIsFormValid } from '@/features/onboarding/useIsFormValid';
 
 import { useGetExternalFormTemplatesByProductsQuery } from '../api';
+import type { ExternalBillingFormInput, ExternalCompanyFormInput } from '../schemas';
 
 interface ProductInfoStepProps {
   backendProductIds: string[];
+  /** Already-collected registration data — a tagged field (e.g.
+   * `CONTACT_EMAIL`) auto-fills from these instead of starting blank. See
+   * `formBuilder/requirementAutofill.ts`. */
+  company?: ExternalCompanyFormInput;
+  billing?: ExternalBillingFormInput;
   onSubmit: (formResponses: { productId: string; responses: Record<string, unknown> }[]) => Promise<void>;
   /** Omitted by the client-resume flow, which isn't a wizard — there's no
    * previous step to go back to there. */
@@ -26,7 +33,7 @@ interface ProductInfoStepProps {
  * same duplicate-field problem (e.g. one product's "Name" field and
  * another's "full name" field) the internal wizard already solves.
  */
-export function ProductInfoStep({ backendProductIds, onSubmit, onBack }: ProductInfoStepProps) {
+export function ProductInfoStep({ backendProductIds, company, billing, onSubmit, onBack }: ProductInfoStepProps) {
   const { data: results = [], isLoading } = useGetExternalFormTemplatesByProductsQuery(backendProductIds);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -34,9 +41,21 @@ export function ProductInfoStep({ backendProductIds, onSubmit, onBack }: Product
   const renderFields = useMemo(() => groups.map((g) => ({ ...g.field, id: g.key })), [groups]);
 
   const schema = useMemo(() => buildDynamicFormSchema(renderFields), [renderFields]);
+  const autofillSource: AutofillSource = useMemo(
+    () => ({
+      contactName: company?.contactName,
+      contactEmail: company?.contactEmail,
+      contactPhone: company?.contactPhone,
+      clientName: company?.clientName,
+      clientEmail: company?.clientEmail,
+      companyName: company?.name,
+      billingEmail: billing?.billingEmail,
+    }),
+    [company, billing],
+  );
   const defaultValues = useMemo(
-    () => Object.fromEntries(renderFields.map((f) => [f.id, dynamicFieldDefault(f)])),
-    [renderFields],
+    () => Object.fromEntries(renderFields.map((f) => [f.id, dynamicFieldDefault(f, autofillSource)])),
+    [renderFields, autofillSource],
   );
 
   const { register, control, handleSubmit, reset, formState: { errors } } = useForm({

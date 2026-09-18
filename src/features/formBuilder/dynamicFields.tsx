@@ -13,6 +13,8 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import type { FormField } from '@/types/domain';
 
+import { resolveFieldAutofillValue, type AutofillSource } from './requirementAutofill';
+
 /**
  * Renders a form-builder `FormField` as a bound react-hook-form control, and
  * builds the matching zod schema/defaults. Shared between the internal
@@ -81,9 +83,13 @@ export function buildDynamicFormSchema(fields: FormField[]): z.ZodObject<Record<
   return z.object(shape);
 }
 
-export function dynamicFieldDefault(f: FormField): unknown {
+export function dynamicFieldDefault(f: FormField, autofillSource?: AutofillSource): unknown {
   if (f.type === 'checkbox') return false;
   if (f.type === 'multiselect') return [];
+  if (autofillSource) {
+    const autofilled = resolveFieldAutofillValue(f, autofillSource);
+    if (autofilled !== undefined) return autofilled;
+  }
   return '';
 }
 

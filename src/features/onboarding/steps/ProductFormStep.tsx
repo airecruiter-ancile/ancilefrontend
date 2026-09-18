@@ -8,8 +8,10 @@ import { useGetFormTemplatesByProductsQuery, type ProductFormTemplateResult } fr
 import { buildDynamicFormSchema, DynamicField, dynamicFieldDefault } from '@/features/formBuilder/dynamicFields';
 import { mergeFieldsAcrossProducts } from '@/features/formBuilder/fieldDedup';
 import { groupFieldsIntoRows } from '@/features/formBuilder/formLayout';
+import type { AutofillSource } from '@/features/formBuilder/requirementAutofill';
 
 import { useIsFormValid } from '../useIsFormValid';
+import type { BillingSection, CompanySection } from '../types';
 
 export interface ProductFormResponse {
   productId: string;
@@ -26,6 +28,13 @@ const EMPTY_RESULTS: ProductFormTemplateResult[] = [];
 
 interface ProductFormStepProps {
   backendProductIds: string[];
+  /** Already-collected wizard data — a tagged field (e.g. `CONTACT_EMAIL`)
+   * auto-fills from these instead of starting blank. See
+   * `formBuilder/requirementAutofill.ts`. Optional so this step still works
+   * if reached with an incomplete draft (defensive, not expected in the
+   * normal forward flow). */
+  company?: CompanySection;
+  billing?: BillingSection;
   onSubmit: (formResponses: ProductFormResponse[]) => Promise<void>;
   /** Persists the current answers without activating the customer — unlike
    * `onSubmit` ("Submit & activate"), this just saves progress. */
@@ -33,7 +42,14 @@ interface ProductFormStepProps {
   onBack: () => void;
 }
 
-export function ProductFormStep({ backendProductIds, onSubmit, onSaveDraft, onBack }: ProductFormStepProps) {
+export function ProductFormStep({
+  backendProductIds,
+  company,
+  billing,
+  onSubmit,
+  onSaveDraft,
+  onBack,
+}: ProductFormStepProps) {
   const { data: results = EMPTY_RESULTS, isLoading } = useGetFormTemplatesByProductsQuery(backendProductIds, {
     skip: backendProductIds.length === 0,
   });
@@ -54,9 +70,21 @@ export function ProductFormStep({ backendProductIds, onSubmit, onSaveDraft, onBa
   const renderFields = useMemo(() => groups.map((g) => ({ ...g.field, id: g.key })), [groups]);
 
   const schema = useMemo(() => buildDynamicFormSchema(renderFields), [renderFields]);
+  const autofillSource: AutofillSource = useMemo(
+    () => ({
+      contactName: company?.contactName,
+      contactEmail: company?.contactEmail,
+      contactPhone: company?.contactPhone,
+      clientName: company?.clientName,
+      clientEmail: company?.clientEmail,
+      companyName: company?.name,
+      billingEmail: billing?.billingEmail,
+    }),
+    [company, billing],
+  );
   const defaultValues = useMemo(
-    () => Object.fromEntries(renderFields.map((f) => [f.id, dynamicFieldDefault(f)])),
-    [renderFields],
+    () => Object.fromEntries(renderFields.map((f) => [f.id, dynamicFieldDefault(f, autofillSource)])),
+    [renderFields, autofillSource],
   );
 
   const { register, control, handleSubmit, reset, formState: { errors } } = useForm({

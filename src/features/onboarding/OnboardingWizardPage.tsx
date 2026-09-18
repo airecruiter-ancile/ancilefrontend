@@ -756,6 +756,8 @@ export default function OnboardingWizardPage() {
         return (
           <ProductFormStep
             backendProductIds={draft.package?.backendProductIds ?? []}
+            company={draft.company}
+            billing={draft.billing}
             onSubmit={async (formResponses) => {
               if (customerId) {
                 // Payment-Link/Manual-Invoice carve-out — unchanged sequence.

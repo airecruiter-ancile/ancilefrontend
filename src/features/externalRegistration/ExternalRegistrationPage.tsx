@@ -205,6 +205,8 @@ export default function ExternalRegistrationPage() {
             draft.package ? (
               <ProductInfoStep
                 backendProductIds={draft.package.backendProductIds}
+                company={draft.company}
+                billing={draft.billing}
                 onSubmit={async (formResponses) => {
                   if (!customerId) return;
                   try {
