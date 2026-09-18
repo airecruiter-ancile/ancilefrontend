@@ -85,8 +85,16 @@ export function CompanyDetailsStep({ initial, isSubmitting = false, onSubmit, on
     skip: debouncedCompanyText.length < 2,
   });
 
+  // The match check itself stays exactly as safe as before (single exact
+  // match or null, never a list — see matchExternalCompany's own doc
+  // comment) — this only controls whether a found match is SHOWN to the
+  // visitor and can be rejected, instead of silently auto-linking them.
+  // Reset on every keystroke so a fresh edit gets a fresh chance to match.
+  const [matchDismissed, setMatchDismissed] = useState(false);
+
   const handleCompanyTextChange = (value: string) => {
     setCompanyText(value);
+    setMatchDismissed(false);
     // Optimistic default for every keystroke — upgraded to 'existing' below
     // once the debounced match check resolves. Keeps `name` (the field
     // actually submitted) in sync even if the user hits Continue before the
@@ -97,13 +105,24 @@ export function CompanyDetailsStep({ initial, isSubmitting = false, onSubmit, on
   };
 
   useEffect(() => {
-    if (debouncedCompanyText.length < 2 || !companyMatch) {
+    if (debouncedCompanyText.length < 2 || !companyMatch || matchDismissed) {
       return;
     }
     setValue('companyMode', 'existing', { shouldValidate: true });
     setValue('companyId', companyMatch.companyId, { shouldValidate: true });
     setValue('name', undefined);
-  }, [companyMatch, debouncedCompanyText, setValue]);
+  }, [companyMatch, debouncedCompanyText, matchDismissed, setValue]);
+
+  // "Not your company?" — explicitly overrides the auto-applied match back
+  // to a brand-new company, without touching what's typed.
+  const handleRejectMatch = () => {
+    setMatchDismissed(true);
+    setValue('companyMode', 'new', { shouldValidate: true });
+    setValue('companyId', undefined);
+    setValue('name', companyText, { shouldValidate: true });
+  };
+
+  const showCompanyMatch = !!companyMatch && debouncedCompanyText.length >= 2 && !matchDismissed;
 
   // Live "is this email already registered?" check — only meaningful once
   // an existing company is picked (a brand-new company can't already have
@@ -195,6 +214,14 @@ export function CompanyDetailsStep({ initial, isSubmitting = false, onSubmit, on
           disabled={isSubmitting}
           aria-invalid={!!errors.name || !!errors.companyId}
         />
+        {showCompanyMatch ? (
+          <p className="text-xs font-medium text-emerald-700">
+            Matched to an existing company: <strong>{companyMatch!.companyName}</strong>.{' '}
+            <button type="button" className="underline" onClick={handleRejectMatch}>
+              Not your company?
+            </button>
+          </p>
+        ) : null}
       </Field>
 
       <Field label="Client" error={errors.clientName?.message}>
