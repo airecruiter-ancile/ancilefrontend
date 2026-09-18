@@ -9,6 +9,7 @@ import { mergeFieldsAcrossProducts } from '@/features/formBuilder/fieldDedup';
 import { groupFieldsIntoRows } from '@/features/formBuilder/formLayout';
 import type { AutofillSource } from '@/features/formBuilder/requirementAutofill';
 import { useIsFormValid } from '@/features/onboarding/useIsFormValid';
+import { getFieldKind } from '@/types/domain';
 
 import { useGetExternalFormTemplatesByProductsQuery } from '../api';
 import type { ExternalBillingFormInput, ExternalCompanyFormInput } from '../schemas';
@@ -74,6 +75,9 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
       results.map((r) => [r.productId, {}]),
     );
     for (const g of groups) {
+      if (getFieldKind(g.field.type) === 'display') {
+        continue;
+      }
       const value = (values as Record<string, unknown>)[g.key];
       for (const member of g.members) {
         responsesByProduct.get(member.productId)![member.field.id] = value;

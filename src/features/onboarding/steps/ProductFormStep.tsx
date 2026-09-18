@@ -9,6 +9,7 @@ import { buildDynamicFormSchema, DynamicField, dynamicFieldDefault } from '@/fea
 import { mergeFieldsAcrossProducts } from '@/features/formBuilder/fieldDedup';
 import { groupFieldsIntoRows } from '@/features/formBuilder/formLayout';
 import type { AutofillSource } from '@/features/formBuilder/requirementAutofill';
+import { getFieldKind } from '@/types/domain';
 
 import { useIsFormValid } from '../useIsFormValid';
 import type { BillingSection, CompanySection } from '../types';
@@ -105,6 +106,9 @@ export function ProductFormStep({
       results.map((r) => [r.productId, {}]),
     );
     for (const g of groups) {
+      if (getFieldKind(g.field.type) === 'display') {
+        continue;
+      }
       const value = values[g.key];
       for (const member of g.members) {
         responsesByProduct.get(member.productId)![member.field.id] = value;

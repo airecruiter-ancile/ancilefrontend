@@ -11,7 +11,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import type { FormField } from '@/types/domain';
+import { getFieldKind, type FormField } from '@/types/domain';
 
 import { resolveFieldAutofillValue, type AutofillSource } from './requirementAutofill';
 
@@ -70,6 +70,9 @@ function textFieldValidator(f: FormField): z.ZodTypeAny {
 export function buildDynamicFormSchema(fields: FormField[]): z.ZodObject<Record<string, z.ZodTypeAny>> {
   const shape: Record<string, z.ZodTypeAny> = {};
   for (const f of fields) {
+    if (getFieldKind(f.type) === 'display') {
+      continue;
+    }
     if (f.type === 'checkbox') {
       shape[f.id] = z.boolean().optional();
     } else if (f.type === 'multiselect') {
@@ -84,6 +87,7 @@ export function buildDynamicFormSchema(fields: FormField[]): z.ZodObject<Record<
 }
 
 export function dynamicFieldDefault(f: FormField, autofillSource?: AutofillSource): unknown {
+  if (getFieldKind(f.type) === 'display') return undefined;
   if (f.type === 'checkbox') return false;
   if (f.type === 'multiselect') return [];
   if (autofillSource) {
@@ -104,6 +108,10 @@ export function DynamicField({
   control: Control<FieldValues>;
   error?: string;
 }) {
+  if (getFieldKind(field.type) === 'display') {
+    return <DisplayField field={field} />;
+  }
+
   const inputType =
     field.type === 'email' ? 'email' :
     field.type === 'number' ? 'number' :
@@ -187,4 +195,19 @@ export function DynamicField({
       {error ? <p className="text-xs font-medium text-destructive">{error}</p> : null}
     </div>
   );
+}
+
+// Layout/display types (heading/subheading/paragraph) render as plain
+// styled text using `label` as the content — no Label wrapper, no input
+// control, matching FormEditor.tsx's own canvas preview (PreviewDisplayField).
+function DisplayField({ field }: { field: FormField }) {
+  switch (field.type) {
+    case 'heading':
+      return <h3 className="text-lg font-semibold">{field.label}</h3>;
+    case 'subheading':
+      return <h4 className="text-sm font-medium text-muted-foreground">{field.label}</h4>;
+    case 'paragraph':
+    default:
+      return <p className="text-sm text-muted-foreground">{field.label}</p>;
+  }
 }
