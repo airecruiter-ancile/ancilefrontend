@@ -162,6 +162,10 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
   const [pendingReqId, setPendingReqId] = useState<number | null | undefined>(undefined);
   // True while the user is configuring a brand-new field that hasn't been POSTed yet.
   const [isAddingNew, setIsAddingNew] = useState(false);
+  // Filters the "Requirement tag" dropdown's option list as the admin types —
+  // reset whenever the dropdown closes so it doesn't stay filtered next time
+  // it's reopened (possibly for a different field).
+  const [reqSearch, setReqSearch] = useState('');
 
   // `form.productId` is already the real backend product UUID (toFrontendTemplate
   // reads it straight from the API response) — no lookup table needed.
@@ -224,6 +228,12 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
     () => dataRequirements.filter((r) => !usedReqIds.has(r.dataRequirementId)),
     [dataRequirements, usedReqIds],
   );
+
+  const filteredRequirements = useMemo(() => {
+    const q = reqSearch.trim().toLowerCase();
+    if (!q) return availableRequirements;
+    return availableRequirements.filter((r) => r.name.toLowerCase().includes(q));
+  }, [availableRequirements, reqSearch]);
 
   const suggestions = useMemo(() => {
     const label = isAddingNew ? draft.label : selectedField?.label;
@@ -795,6 +805,9 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                       <>
                         <Select
                           value="__none__"
+                          onOpenChange={(open) => {
+                            if (!open) setReqSearch('');
+                          }}
                           onValueChange={(val) => {
                             if (val === '__none__') return;
                             const req = dataRequirements.find(
@@ -815,11 +828,27 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                             <SelectValue placeholder="+ Tag a requirement" />
                           </SelectTrigger>
                           <SelectContent>
-                            {availableRequirements.map((req) => (
-                              <SelectItem key={req.id} value={req.dataRequirementId.toString()}>
-                                {req.name}
-                              </SelectItem>
-                            ))}
+                            <div className="sticky top-0 z-10 bg-popover p-1.5">
+                              <Input
+                                autoFocus
+                                placeholder="Search…"
+                                value={reqSearch}
+                                onChange={(e) => setReqSearch(e.target.value)}
+                                onKeyDown={(e) => e.stopPropagation()}
+                                className="h-8 text-xs"
+                              />
+                            </div>
+                            {filteredRequirements.length === 0 ? (
+                              <div className="px-2 py-1.5 text-xs text-muted-foreground">
+                                No matching requirements
+                              </div>
+                            ) : (
+                              filteredRequirements.map((req) => (
+                                <SelectItem key={req.id} value={req.dataRequirementId.toString()}>
+                                  {req.name}
+                                </SelectItem>
+                              ))
+                            )}
                           </SelectContent>
                         </Select>
                         {suggestions.length > 0 && (
