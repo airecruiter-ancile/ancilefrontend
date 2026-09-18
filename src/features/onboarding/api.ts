@@ -24,6 +24,17 @@ export interface CompanyNameAvailability {
   message?: string;
 }
 
+export interface CheckClientEmailAvailableArgs {
+  clientEmail: string;
+}
+
+/** A client's name may repeat; its email may not — this is the live
+ * availability check for that email, mirroring CompanyNameAvailability. */
+export interface ClientEmailAvailability {
+  available: boolean;
+  message?: string;
+}
+
 export interface GuestCustomerResult {
   stripeCustomerId: string;
 }
@@ -151,6 +162,16 @@ const onboardingApi = baseApi.injectEndpoints({
      * come for free from createOnboardingCustomer firing at Step 1. */
     checkCompanyNameAvailable: build.query<CompanyNameAvailability, CheckCompanyNameAvailableArgs>({
       query: (params) => ({ url: 'onboarding/company-name-available', params }),
+    }),
+
+    /** Step 1 pre-check — is this client email available? A client's name
+     * may repeat; its email may not (see the backend's Client.email doc
+     * comment). Read-only, creates nothing. */
+    checkClientEmailAvailable: build.query<
+      ClientEmailAvailability,
+      CheckClientEmailAvailableArgs
+    >({
+      query: (params) => ({ url: 'onboarding/client-email-available', params }),
     }),
 
     /** Deferred-commit Card checkout — creates a Stripe Customer with no DB record behind it yet. */
@@ -352,6 +373,8 @@ export const {
   useCreateOnboardingCustomerMutation,
   useCheckCompanyNameAvailableQuery,
   useLazyCheckCompanyNameAvailableQuery,
+  useCheckClientEmailAvailableQuery,
+  useLazyCheckClientEmailAvailableQuery,
   useGuestCreateCustomerMutation,
   useGuestCreatePaymentIntentMutation,
   useGuestCreateSetupIntentMutation,

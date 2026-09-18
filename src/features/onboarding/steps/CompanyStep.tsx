@@ -20,7 +20,7 @@ import { toastPushed } from '@/features/ui/toastSlice';
 import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
 import { cn } from '@/lib/utils';
 
-import { useCheckCompanyNameAvailableQuery } from '../api';
+import { useCheckClientEmailAvailableQuery, useCheckCompanyNameAvailableQuery } from '../api';
 import { companySchema, type CompanyFormInput } from '../schemas';
 import type { CompanySection } from '../types';
 import { useIsFormValid } from '../useIsFormValid';
@@ -174,6 +174,35 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
 
   const isCompanyAvailable = companyMode === 'new' ? newAvailability?.available !== false : true;
 
+  // Live "is this client email available" check — a Client's name may
+  // repeat (see BRD/schema doc comment), its email may not. The field
+  // itself is optional, so an empty/unfinished value skips the check
+  // entirely rather than reporting a false duplicate.
+  const clientEmailValue = useWatch({ control, name: 'clientEmail' });
+  const [debouncedClientEmail, setDebouncedClientEmail] = useState('');
+  useEffect(() => {
+    const trimmed = (clientEmailValue ?? '').trim();
+    const timer = setTimeout(() => setDebouncedClientEmail(trimmed), NEW_NAME_CHECK_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [clientEmailValue]);
+
+  const { data: clientEmailAvailability, isFetching: isCheckingClientEmail } =
+    useCheckClientEmailAvailableQuery(
+      { clientEmail: debouncedClientEmail },
+      { skip: !EMAIL_SHAPE.test(debouncedClientEmail) },
+    );
+
+  useEffect(() => {
+    if (!EMAIL_SHAPE.test(debouncedClientEmail)) return;
+    if (clientEmailAvailability?.available === false) {
+      setError('clientEmail', { type: 'server', message: clientEmailAvailability.message });
+    } else if (clientEmailAvailability?.available === true) {
+      clearErrors('clientEmail');
+    }
+  }, [clientEmailAvailability, debouncedClientEmail, setError, clearErrors]);
+
+  const isClientEmailAvailable = clientEmailAvailability?.available !== false;
+
   // Live email check — same debounce pattern as the name-availability check
   // above, watching contactEmail instead. Only meaningful in "Existing
   // Company" mode: a brand-new company can't already have anyone on it
@@ -213,7 +242,12 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
   }, [emailCheck, setValue]);
 
   const canSubmit =
-    isFormValid && isCompanyAvailable && !isCheckingNew && emailCheck?.status !== 'different_company';
+    isFormValid &&
+    isCompanyAvailable &&
+    isClientEmailAvailable &&
+    !isCheckingNew &&
+    !isCheckingClientEmail &&
+    emailCheck?.status !== 'different_company';
 
   // Field-level state is preserved automatically — react-hook-form only
   // resets values on an explicit reset() call, and neither the duplicate
