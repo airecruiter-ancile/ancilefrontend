@@ -1223,20 +1223,34 @@ function PreviewInput({ field }: { field: FormField }) {
         </Select>
       );
     case 'multiselect':
+      // Matches dynamicFields.tsx's real (non-preview) rendering exactly —
+      // Multi-select ties multiple options via a checkbox list there
+      // (CheckboxGroupInput), not a single dropdown. Previously showed a
+      // disabled Select here, which didn't reflect what the end user will
+      // actually see.
+      if (!field.options || field.options.length === 0) {
+        return (
+          <p className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
+            No options configured
+          </p>
+        );
+      }
       return (
-        <Select disabled>
-          <SelectTrigger>
-            <SelectValue placeholder={field.placeholder || 'Select options'} />
-          </SelectTrigger>
-          <SelectContent>
-            {(field.options ?? []).map((opt) => (
-              <SelectItem key={opt} value={opt}>{opt}</SelectItem>
-            ))}
-            {(!field.options || field.options.length === 0) && (
-              <div className="px-2 py-1.5 text-xs text-muted-foreground">No options configured</div>
-            )}
-          </SelectContent>
-        </Select>
+        <div className="space-y-1.5">
+          {field.options.map((opt, idx) => (
+            <div key={opt} className="flex items-center gap-2">
+              <input
+                id={`prev-${field.id}-${idx}`}
+                type="checkbox"
+                disabled
+                className="h-4 w-4 rounded border-input"
+              />
+              <label htmlFor={`prev-${field.id}-${idx}`} className="text-sm text-muted-foreground">
+                {opt}
+              </label>
+            </div>
+          ))}
+        </div>
       );
     case 'file':
       return (
