@@ -5,7 +5,7 @@ import { useAppDispatch } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
-import { PaginationFooter } from '@/components/PaginationFooter';
+import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
 import { ClientUserStatusBadge } from '@/components/StatusBadge';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Button } from '@/components/ui/button';
@@ -47,6 +47,7 @@ export default function ClientUsersPage() {
   const [clientId, setClientId] = useState<string | 'all'>('all');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [addUserOpen, setAddUserOpen] = useState(false);
   const [editingPerson, setEditingPerson] = useState<ClientUserPerson | null>(null);
 
@@ -60,6 +61,7 @@ export default function ClientUsersPage() {
     search,
     clientId: clientId === 'all' ? undefined : clientId,
     page,
+    pageSize,
   });
   const clientsQ = useGetClientsQuery();
 
@@ -368,6 +370,8 @@ export default function ClientUsersPage() {
             totalPages={usersQ.data.totalPages}
             total={usersQ.data.total}
             onPageChange={setPage}
+            pageSize={pageSize}
+            onPageSizeChange={resetToFirstPage(setPageSize)}
           />
         ) : null}
       </Card>

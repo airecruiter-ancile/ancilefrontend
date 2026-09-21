@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
-import { PaginationFooter } from '@/components/PaginationFooter';
+import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
 import { StaffStatusBadge } from '@/components/StatusBadge';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { PageHeader } from '@/components/PageHeader';
@@ -58,6 +58,7 @@ export default function StaffPage() {
   const [department, setDepartment] = useState<DeptFilter>('all');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<StaffUser | null>(null);
 
@@ -66,7 +67,7 @@ export default function StaffPage() {
     setPage(1);
   };
 
-  const { data: staffData, isLoading: staffIsLoading, isError: staffIsError, refetch: staffRefetch } = useGetStaffQuery({ status, department, search, page });
+  const { data: staffData, isLoading: staffIsLoading, isError: staffIsError, refetch: staffRefetch } = useGetStaffQuery({ status, department, search, page, pageSize });
   const [setStatusMutation] = useSetStaffStatusMutation();
 
   const rows = useMemo(() => staffData?.rows ?? [], [staffData]);
@@ -319,6 +320,8 @@ export default function StaffPage() {
             totalPages={staffData.totalPages}
             total={staffData.total}
             onPageChange={setPage}
+            pageSize={pageSize}
+            onPageSizeChange={resetToFirstPage(setPageSize)}
           />
         ) : null}
       </Card>

@@ -1,3 +1,4 @@
+import { DEFAULT_PAGE_SIZE } from '@/components/PaginationFooter';
 import { baseApi } from '@/lib/api/baseApi';
 import type { BillingCycle, CancelReason, Subscription, SubscriptionStatus } from '@/types/domain';
 
@@ -14,6 +15,7 @@ export interface SubscriptionListFilters {
   status?: SubscriptionStatus | 'all';
   cycle?: BillingCycle | 'all';
   page?: number;
+  pageSize?: number;
 }
 
 /** Inverse of STATUS_MAP below — 'payment_failed' has no backend equivalent
@@ -155,7 +157,7 @@ const subscriptionsApi = baseApi.injectEndpoints({
       query: (filters) => ({
         url: 'subscriptions',
         params: {
-          limit: 10,
+          limit: filters?.pageSize ?? DEFAULT_PAGE_SIZE,
           page: filters?.page ?? 1,
           ...(filters?.search && { search: filters.search }),
           ...(filters?.status &&

@@ -1,10 +1,11 @@
-import { Bot, ChevronLeft, ChevronRight, Download, FileText, User } from 'lucide-react';
+import { Bot, Download, FileText, User } from 'lucide-react';
 import { useState } from 'react';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
+import { PaginationFooter } from '@/components/PaginationFooter';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -284,48 +285,15 @@ export default function AuditLogPage() {
           </DataTable>
         </CardContent>
         {!auditQ.isLoading && !auditQ.isError && rows.length > 0 ? (
-          <div className="flex items-center justify-between border-t px-4 py-2 text-xs text-muted-foreground">
-            <div className="flex items-center gap-2">
-              <span>
-                Page {page} of {totalPages} · {total.toLocaleString('en-US')} total
-              </span>
-              <Select
-                value={String(pageSize)}
-                onValueChange={resetToFirstPage((v: string) => setPageSize(Number(v)))}
-              >
-                <SelectTrigger className="h-7 w-[70px] text-xs" aria-label="Rows per page">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {AUDIT_LOG_PAGE_SIZE_OPTIONS.map((size) => (
-                    <SelectItem key={size} value={String(size)}>
-                      {size}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="flex items-center gap-1">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page <= 1}
-              >
-                <ChevronLeft className="h-4 w-4" />
-                Prev
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={page >= totalPages}
-              >
-                Next
-                <ChevronRight className="h-4 w-4" />
-              </Button>
-            </div>
-          </div>
+          <PaginationFooter
+            page={page}
+            totalPages={totalPages}
+            total={total}
+            onPageChange={setPage}
+            pageSize={pageSize}
+            onPageSizeChange={resetToFirstPage(setPageSize)}
+            pageSizeOptions={AUDIT_LOG_PAGE_SIZE_OPTIONS}
+          />
         ) : null}
       </Card>
     </>

@@ -5,7 +5,7 @@ import { Link, useParams } from 'react-router-dom';
 import { useAppDispatch } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
 import { PageHeader } from '@/components/PageHeader';
-import { PaginationFooter } from '@/components/PaginationFooter';
+import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
 import { CompanyStatusBadge } from '@/components/StatusBadge';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Button } from '@/components/ui/button';
@@ -47,6 +47,13 @@ export default function CompanyDetailPage() {
   const dispatch = useAppDispatch();
   const { companyId } = useParams<{ companyId: string }>();
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+
+  const resetToFirstPage = <T,>(setter: (value: T) => void) => (value: T) => {
+    setter(value);
+    setPage(1);
+  };
+
   const {
     data: company,
     isLoading: companyLoading,
@@ -54,7 +61,7 @@ export default function CompanyDetailPage() {
   } = useGetCompanyByIdQuery(companyId ?? '', { skip: !companyId });
   const { data, isLoading: clientsLoading, isError: clientsError, refetch } =
     useGetDirectoryClientsQuery(
-      { companyId: company?.id, page },
+      { companyId: company?.id, page, pageSize },
       { skip: !company?.id },
     );
   const [updateClientStatus, { isLoading: isUpdatingClientStatus }] = useUpdateClientStatusMutation();
@@ -212,6 +219,8 @@ export default function CompanyDetailPage() {
             totalPages={data.totalPages}
             total={data.total}
             onPageChange={setPage}
+            pageSize={pageSize}
+            onPageSizeChange={resetToFirstPage(setPageSize)}
           />
         ) : null}
       </Card>

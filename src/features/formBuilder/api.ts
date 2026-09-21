@@ -1,3 +1,4 @@
+import { DEFAULT_PAGE_SIZE } from '@/components/PaginationFooter';
 import { baseApi } from '@/lib/api/baseApi';
 import {
   getFieldKind,
@@ -87,6 +88,7 @@ interface BackendPageResult<T> {
 
 export interface FormTemplatesListFilters {
   page?: number;
+  pageSize?: number;
 }
 
 export interface FormTemplatesPageResult {
@@ -223,7 +225,7 @@ interface SetStatusArgs {
 const formBuilderApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     getFormTemplates: build.query<FormTemplatesPageResult, FormTemplatesListFilters | void>({
-      query: (filters) => ({ url: 'form-templates', params: { limit: 10, page: filters?.page ?? 1 } }),
+      query: (filters) => ({ url: 'form-templates', params: { limit: filters?.pageSize ?? DEFAULT_PAGE_SIZE, page: filters?.page ?? 1 } }),
       transformResponse: (raw: BackendPageResult<BackendFormTemplate>): FormTemplatesPageResult => ({
         rows: raw.data.map(toFrontendTemplate),
         page: raw.page,

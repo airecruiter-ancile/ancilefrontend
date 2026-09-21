@@ -6,7 +6,7 @@ import { useAppDispatch } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
-import { PaginationFooter } from '@/components/PaginationFooter';
+import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
 import { CompanyStatusBadge } from '@/components/StatusBadge';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Button } from '@/components/ui/button';
@@ -39,6 +39,7 @@ export default function ClientsListPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
 
   // A filter change is a real server-side re-query now — always land back on
   // page 1 so the new filter's own first page shows, not whatever page
@@ -52,6 +53,7 @@ export default function ClientsListPage() {
     search,
     status: statusFilter as CompanyStatus | 'all',
     page,
+    pageSize,
   });
   const [updateStatus, { isLoading: isUpdatingStatus }] = useUpdateCompanyStatusMutation();
 
@@ -215,6 +217,8 @@ export default function ClientsListPage() {
             totalPages={data.totalPages}
             total={data.total}
             onPageChange={setPage}
+            pageSize={pageSize}
+            onPageSizeChange={resetToFirstPage(setPageSize)}
           />
         ) : null}
       </Card>

@@ -1,28 +1,70 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+
+export const PAGE_SIZE_OPTIONS = [10, 20, 30, 50, 100] as const;
+export const DEFAULT_PAGE_SIZE = 10;
 
 interface PaginationFooterProps {
   page: number;
   totalPages: number;
   total: number;
   onPageChange: (page: number) => void;
+  /** Both omitted → no rows-per-page selector is rendered (Prev/Next + the
+   * "Page X of Y" label only). Pass both to let the viewer change how many
+   * rows come back per page — matches AuditLogPage's original reference bar. */
+  pageSize?: number;
+  onPageSizeChange?: (size: number) => void;
+  pageSizeOptions?: readonly number[];
 }
 
 /**
- * Shared Prev/Next footer for every server-paginated list page — extracted
- * from AuditLogPage.tsx's own footer (the first page in this app to get real
- * pagination), so every page added after it stays visually/behaviorally
- * identical instead of re-implementing the same bar per page. AuditLogPage
- * itself keeps its own inline version (it also has a page-size selector this
- * component doesn't need to support), so it isn't switched over to this.
+ * The one shared pagination bar for every server-paginated list page —
+ * originally AuditLogPage.tsx's own inline footer (the first page in this
+ * app to get real pagination, page-size selector included); extracted here
+ * so every list page, AuditLogPage included, renders and behaves identically
+ * instead of re-implementing this bar per page.
  */
-export function PaginationFooter({ page, totalPages, total, onPageChange }: PaginationFooterProps) {
+export function PaginationFooter({
+  page,
+  totalPages,
+  total,
+  onPageChange,
+  pageSize,
+  onPageSizeChange,
+  pageSizeOptions = PAGE_SIZE_OPTIONS,
+}: PaginationFooterProps) {
   return (
     <div className="flex items-center justify-between border-t px-4 py-2 text-xs text-muted-foreground">
-      <span>
-        Page {page} of {totalPages} · {total.toLocaleString('en-US')} total
-      </span>
+      <div className="flex items-center gap-2">
+        <span>
+          Page {page} of {totalPages} · {total.toLocaleString('en-US')} total
+        </span>
+        {pageSize !== undefined && onPageSizeChange ? (
+          <Select
+            value={String(pageSize)}
+            onValueChange={(v) => onPageSizeChange(Number(v))}
+          >
+            <SelectTrigger className="h-7 w-[70px] text-xs" aria-label="Rows per page">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {pageSizeOptions.map((size) => (
+                <SelectItem key={size} value={String(size)}>
+                  {size}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        ) : null}
+      </div>
       <div className="flex items-center gap-1">
         <Button
           variant="outline"
