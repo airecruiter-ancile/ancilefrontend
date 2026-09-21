@@ -29,8 +29,6 @@ import {
 import { toastPushed } from '@/features/ui/toastSlice';
 import type { Client, ClientUserPerson } from '@/types/domain';
 
-type Mode = 'new' | 'existing';
-
 // 2026-09-10 (redesign) — two tabs instead of one form + a dropdown toggle:
 // "New user" (the original single fullName/email form) and "Existing user"
 // (pick any number of known people at once — a real multi-select, not a
@@ -71,6 +69,8 @@ type Values = z.infer<typeof schema>;
 // it, retriggering them each render and cascading into the pre-check
 // effect's own reset() call. One shared, referentially-stable empty array
 // for every `data = ...` fallback below breaks that cascade at the root.
+type Mode = 'new' | 'existing';
+
 const EMPTY: never[] = [];
 
 /** First row of a multi-select checklist: ticks/clears every option at once,
@@ -204,18 +204,11 @@ export function AddClientUserDialog({
     [allClients, effectiveCompanyId],
   );
 
-  // The "Existing user" picker must obey the same same-company rule as the
-  // Clients checklist below — a Company Two person picked for a Company
-  // One client would just 409 on submit (assertSameCompany, backend), but
-  // hiding the invalid pick here is better than letting it fail after the
-  // fact. `ClientUserAssignment` doesn't carry the numeric companyId
-  // (`clientId` there is the real Client.id, a different uuid space from
-  // this dialog's own — see AddClientUserDialog's other company-scoping
-  // comments), so this matches on `companyName` instead, which the backend
-  // already guarantees unique.
-  const effectiveCompanyName = isGlobalEntry
-    ? selectedCompany?.companyName
-    : allClients.find((c) => c.id === defaultClientId)?.name;
+  // The "Existing user" picker (only offered when opened from a specific
+  // client's Users tab, where the company is implicit) must obey the same
+  // same-company rule as the Clients checklist — matched on `companyName`
+  // since `ClientUserAssignment` doesn't carry the numeric companyId.
+  const effectiveCompanyName = allClients.find((c) => c.id === defaultClientId)?.name;
   const existingUsersForCompany = useMemo(
     () =>
       effectiveCompanyName === undefined
@@ -225,6 +218,9 @@ export function AddClientUserDialog({
           ),
     [sortedExistingUsers, effectiveCompanyName],
   );
+  // Tabs (New / Existing) only make sense from a specific client, not the
+  // global Client Users page (company unknown up front) and not Edit.
+  const showTabs = !isGlobalEntry && !editingPerson;
 
   const {
     register,
@@ -551,126 +547,124 @@ export function AddClientUserDialog({
             </div>
           )}
 
-          {editingPerson ? (
-            <div className="space-y-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="acu-full-name">
-                  Full Name <span className="text-destructive">*</span>
-                </Label>
-                <Input id="acu-full-name" placeholder="User's full name" {...register('fullName')} />
-                {errors.fullName && (
-                  <p className="text-xs text-destructive">{errors.fullName.message}</p>
-                )}
-              </div>
+          {showTabs ? (
+            <Tabs
+              value={mode}
+              onValueChange={(v) => setValue('mode', v as Mode, { shouldValidate: true })}
+            >
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="new">New user</TabsTrigger>
+                <TabsTrigger value="existing" disabled={existingUsersForCompany.length === 0}>
+                  Existing user
+                </TabsTrigger>
+              </TabsList>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="acu-email">
-                  Email Address <span className="text-destructive">*</span>
-                </Label>
-                <Input
-                  id="acu-email"
-                  type="email"
-                  placeholder="user@company.com"
-                  {...register('email')}
-                />
-                {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
-              </div>
-            </div>
-          ) : (
-          <Tabs
-            value={mode}
-            onValueChange={(v) => setValue('mode', v as Mode, { shouldValidate: true })}
-          >
-            <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="new">New user</TabsTrigger>
-              <TabsTrigger value="existing" disabled={existingUsersForCompany.length === 0}>
-                Existing user
-              </TabsTrigger>
-            </TabsList>
-
-            <TabsContent value="new" className="space-y-4 pt-4">
-              <div className="space-y-1.5">
-                <Label htmlFor="acu-full-name">
-                  Full Name <span className="text-destructive">*</span>
-                </Label>
-                <Input id="acu-full-name" placeholder="User's full name" {...register('fullName')} />
-                {errors.fullName && (
-                  <p className="text-xs text-destructive">{errors.fullName.message}</p>
-                )}
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="acu-email">
-                  Email Address <span className="text-destructive">*</span>
-                </Label>
-                <Input
-                  id="acu-email"
-                  type="email"
-                  placeholder="user@company.com"
-                  {...register('email')}
-                />
-                {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
-              </div>
-            </TabsContent>
-
-            <TabsContent value="existing" className="space-y-1.5 pt-4">
-              <Label>
-                Pick one or more people <span className="text-destructive">*</span>
-              </Label>
-              <p className="text-xs text-muted-foreground">
-                Each person picked is mapped to every client checked below.
-              </p>
-              <Controller
-                name="personIds"
-                control={control}
-                render={({ field }) => (
-                  <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border px-3 py-2">
-                    {effectiveCompanyId === undefined ? (
-                      <p className="text-xs text-muted-foreground">Select a company first.</p>
-                    ) : existingUsersForCompany.length === 0 ? (
-                      <p className="text-xs text-muted-foreground">
-                        No existing users in this company.
-                      </p>
-                    ) : (
-                      <>
-                      <SelectAllRow
-                        total={existingUsersForCompany.length}
-                        selected={existingUsersForCompany.filter((u) => (field.value ?? []).includes(u.id)).length}
-                        onToggle={(all) => field.onChange(all ? existingUsersForCompany.map((u) => u.id) : [])}
-                      />
-                      {existingUsersForCompany.map((u) => {
-                        const checked = (field.value ?? []).includes(u.id);
-                        return (
-                          <label key={u.id} className="flex items-center gap-2 py-1 text-sm">
-                            <input
-                              type="checkbox"
-                              className="h-4 w-4 rounded border-gray-300"
-                              checked={checked}
-                              onChange={(e) => {
-                                const current = field.value ?? [];
-                                field.onChange(
-                                  e.target.checked
-                                    ? [...current, u.id]
-                                    : current.filter((id) => id !== u.id),
-                                );
-                              }}
-                            />
-                            <span className="truncate">
-                              {u.fullName} <span className="text-muted-foreground">— {u.email}</span>
-                            </span>
-                          </label>
-                        );
-                      })}
-                      </>
+              <TabsContent value="new" className="pt-4">
+          <div className="space-y-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="acu-full-name">
+                      Full Name <span className="text-destructive">*</span>
+                    </Label>
+                    <Input id="acu-full-name" placeholder="User's full name" {...register('fullName')} />
+                    {errors.fullName && (
+                      <p className="text-xs text-destructive">{errors.fullName.message}</p>
                     )}
                   </div>
+    
+                  <div className="space-y-1.5">
+                    <Label htmlFor="acu-email">
+                      Email Address <span className="text-destructive">*</span>
+                    </Label>
+                    <Input
+                      id="acu-email"
+                      type="email"
+                      placeholder="user@company.com"
+                      {...register('email')}
+                    />
+                    {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
+                  </div>
+              </div>
+              </TabsContent>
+
+              <TabsContent value="existing" className="space-y-1.5 pt-4">
+                <Label>
+                  Pick one or more people <span className="text-destructive">*</span>
+                </Label>
+                <p className="text-xs text-muted-foreground">
+                  Each person picked is mapped to every client checked below.
+                </p>
+                <Controller
+                  name="personIds"
+                  control={control}
+                  render={({ field }) => (
+                    <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border px-3 py-2">
+                      {existingUsersForCompany.length === 0 ? (
+                        <p className="text-xs text-muted-foreground">No existing users in this company.</p>
+                      ) : (
+                        <>
+                          <SelectAllRow
+                            total={existingUsersForCompany.length}
+                            selected={existingUsersForCompany.filter((u) => (field.value ?? []).includes(u.id)).length}
+                            onToggle={(all) => field.onChange(all ? existingUsersForCompany.map((u) => u.id) : [])}
+                          />
+                          {existingUsersForCompany.map((u) => {
+                            const checked = (field.value ?? []).includes(u.id);
+                            return (
+                              <label key={u.id} className="flex items-center gap-2 py-1 text-sm">
+                                <input
+                                  type="checkbox"
+                                  className="h-4 w-4 rounded border-gray-300"
+                                  checked={checked}
+                                  onChange={(e) => {
+                                    const current = field.value ?? [];
+                                    field.onChange(
+                                      e.target.checked
+                                        ? [...current, u.id]
+                                        : current.filter((id) => id !== u.id),
+                                    );
+                                  }}
+                                />
+                                <span className="truncate">
+                                  {u.fullName} <span className="text-muted-foreground">— {u.email}</span>
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </>
+                      )}
+                    </div>
+                  )}
+                />
+                {errors.personIds && (
+                  <p className="text-xs text-destructive">{errors.personIds.message}</p>
                 )}
-              />
-              {errors.personIds && (
-                <p className="text-xs text-destructive">{errors.personIds.message}</p>
-              )}
-            </TabsContent>
-          </Tabs>
+              </TabsContent>
+            </Tabs>
+          ) : (
+          <div className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="acu-full-name">
+                  Full Name <span className="text-destructive">*</span>
+                </Label>
+                <Input id="acu-full-name" placeholder="User's full name" {...register('fullName')} />
+                {errors.fullName && (
+                  <p className="text-xs text-destructive">{errors.fullName.message}</p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="acu-email">
+                  Email Address <span className="text-destructive">*</span>
+                </Label>
+                <Input
+                  id="acu-email"
+                  type="email"
+                  placeholder="user@company.com"
+                  {...register('email')}
+                />
+                {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
+              </div>
+          </div>
           )}
 
           {editingPerson && (
