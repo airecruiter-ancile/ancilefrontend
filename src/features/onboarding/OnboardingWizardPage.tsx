@@ -33,7 +33,7 @@ import { ProductFormStep } from './steps/ProductFormStep';
 import { SuccessStep } from './steps/SuccessStep';
 import type { CompanySection, OnboardingDraft, PaymentSubmitValues, WizardStepKey } from './types';
 import { WIZARD_STEPS } from './types';
-import { clearStoredWizardDraft } from './wizardDraftStorage';
+import { clearStoredWizardDraft, readStoredWizardDraft, writeStoredWizardDraft } from './wizardDraftStorage';
 
 const STEP_ORDER: WizardStepKey[] = WIZARD_STEPS.map((s) => s.key);
 
@@ -177,20 +177,45 @@ export default function OnboardingWizardPage() {
   const hasHydratedDraftResumeRef = useRef(false);
   const { data: draftBundle } = useGetOnboardingDraftQuery(resumeDraftId ?? '', { skip: !resumeDraftId });
 
-  // 2026-09-08 (explicit user request: "when page refresh remove these
-  // details from session") — a refresh must always land on a genuinely
-  // blank wizard, never silently restore what was typed before. This used
-  // to be a whole local sessionStorage draft shim (read on mount, written
-  // on every change via useLayoutEffect) for refresh-resilience; that's
-  // exactly the behavior now being removed. All that's left is a one-time
-  // purge on mount, so a leftover key written by a browser tab still running
-  // the old code (or before a logout, before that cleanup existed) doesn't
-  // linger — see wizardDraftStorage.ts. The banner text above ("Nothing is
-  // saved until Save Draft is clicked or Forms is submitted") already
-  // promised this; the local shim was quietly breaking that promise.
+  // 2026-09-21 (explicit user request, reversing 2026-09-08's removal):
+  // an unplanned interruption — crash, accidental tab close, lost
+  // connection, plain refresh — should never lose already-answered steps.
+  // Restores from this browser's own sessionStorage snapshot on mount, but
+  // only when neither `?resume=` nor `?draftId=` is present — those are
+  // their own, deliberate hydration paths (further below) and take
+  // priority over a same-browser leftover from an unrelated session.
+  const hasHydratedSessionDraftRef = useRef(false);
   useEffect(() => {
-    clearStoredWizardDraft();
-  }, []);
+    if (resumeId || resumeDraftId || hasHydratedSessionDraftRef.current) return;
+    hasHydratedSessionDraftRef.current = true;
+    const stored = readStoredWizardDraft();
+    if (!stored) return;
+    setDraft(stored.draft);
+    setCurrentStep(stored.currentStep);
+    setCompletedSteps(stored.completedSteps);
+    dispatch(toastPushed({ variant: 'info', message: 'Recovered your in-progress work from this browser.' }));
+  }, [dispatch, resumeDraftId, resumeId]);
+
+  // Mirrors every committed change — the same trigger handleSaveDraft
+  // already uses — to sessionStorage, debounced so a burst of state updates
+  // (e.g. a step submit that both sets draft and advances currentStep)
+  // writes once. Stops once the wizard reaches SuccessStep (see the effect
+  // below) so a completed activation's data can't resurface as if it were
+  // still in progress.
+  useEffect(() => {
+    if (result) return;
+    const timeout = window.setTimeout(() => {
+      writeStoredWizardDraft({ draft, currentStep, completedSteps });
+    }, 500);
+    return () => window.clearTimeout(timeout);
+  }, [draft, currentStep, completedSteps, result]);
+
+  // The request is now genuinely created (and, for Card/carve-out paths,
+  // activated) — a fresh /onboarding visit after this must start blank, not
+  // resurrect a wizard that already did its job.
+  useEffect(() => {
+    if (result) clearStoredWizardDraft();
+  }, [result]);
 
   // `?draftId=` resume — the Card/ACH counterpart to `?resume=` below: a
   // saved draft blob, not a real record, so there's no `customerId` to set.
@@ -758,6 +783,7 @@ export default function OnboardingWizardPage() {
             backendProductIds={draft.package?.backendProductIds ?? []}
             company={draft.company}
             billing={draft.billing}
+            initial={draft.formResponses}
             onSubmit={async (formResponses) => {
               if (customerId) {
                 // Payment-Link/Manual-Invoice carve-out — unchanged sequence.
@@ -871,7 +897,7 @@ export default function OnboardingWizardPage() {
       <div className="shrink-0 -mx-4 bg-background px-4 pb-4 md:-mx-6 md:px-6">
         <PageHeader
           title="Onboard new client"
-          description="Internal 5-step client onboarding wizard. Nothing is saved until Save Draft is clicked or Forms is submitted — Card/ACH payment commits and activates everything in one step; Payment Link and Manual Invoice create the record right away instead, since a client needs something real to pay against independently."
+          description="Internal 5-step client onboarding wizard. Progress in this browser is recovered automatically if the page reloads or closes unexpectedly — Save Draft is still the durable checkpoint for resuming from the Onboarding Requests list or a different browser. Card/ACH payment commits and activates everything in one step; Payment Link and Manual Invoice create the record right away instead, since a client needs something real to pay against independently."
           breadcrumbs={[
             { label: 'Dashboard', href: '/' },
             { label: 'Onboarding Wizard' },

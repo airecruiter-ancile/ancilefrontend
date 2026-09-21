@@ -55,6 +55,9 @@ const ExternalRegistrationPage = lazy(
 const ClientDashboardPage = lazy(
   () => import('@/features/clientAuth/ClientDashboardPage'),
 );
+const ClientResumePage = lazy(
+  () => import('@/features/externalRegistration/ClientResumePage'),
+);
 export const router = createBrowserRouter(
   [
     {
@@ -73,6 +76,18 @@ export const router = createBrowserRouter(
       element: (
         <Suspense fallback={<LoginFallback />}>
           <ExternalRegistrationPage />
+        </Suspense>
+      ),
+    },
+    {
+      // Public, unauthenticated resume link — the target of the signed
+      // client-resume token sent by sendStaleFormsReminders (backend). Same
+      // tier as /login and /register: no RequireAuth/RequireClientAuth, the
+      // token itself is the credential.
+      path: '/resume/:token',
+      element: (
+        <Suspense fallback={<LoginFallback />}>
+          <ClientResumePage />
         </Suspense>
       ),
     },

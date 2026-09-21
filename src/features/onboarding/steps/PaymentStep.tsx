@@ -334,10 +334,12 @@ function CardForm({
 const ACH_FORM_ID = 'onboarding-payment-ach-form';
 
 function AchForm({
+  initial,
   onSubmit,
   onBack,
   onFooterChange,
 }: {
+  initial?: PaymentSection;
   onSubmit: (v: PaymentSubmitValues) => void | Promise<void>;
   onBack: () => void;
   onFooterChange: (footer: ReactNode) => void;
@@ -347,10 +349,10 @@ function AchForm({
   const form = useForm<AchFormInput>({
     resolver: zodResolver(achSchema),
     defaultValues: {
-      accountHolderName: '',
-      routingNumber: '',
-      accountNumber: '',
-      accountType: 'checking',
+      accountHolderName: initial?.method === 'ach' ? initial.accountHolderName ?? '' : '',
+      routingNumber: initial?.method === 'ach' ? initial.routingNumber ?? '' : '',
+      accountNumber: initial?.method === 'ach' ? initial.accountNumber ?? '' : '',
+      accountType: initial?.method === 'ach' ? initial.accountType ?? 'checking' : 'checking',
     },
   });
 
@@ -713,7 +715,18 @@ function planTypeToBillingCycle(planType: PackageSection['planType']): 'WEEKLY' 
   return 'MONTHLY';
 }
 
+/** A resumed Card/Link/Invoice selection has nothing left to replay (a
+ * Stripe SetupIntent/PaymentIntent can't be resumed, and Link/Invoice are
+ * one-shot carve-outs) — restoring those just re-opens the same tab instead
+ * of the blank selection grid. 'test_paid' has no matching tab. */
+function paymentMethodToTab(method: PaymentSection['method'] | undefined): ActiveTab | null {
+  if (method === 'card' || method === 'ach' || method === 'invoice') return method;
+  if (method === 'stripe_link') return 'link';
+  return null;
+}
+
 export function PaymentStep({
+  initial,
   company,
   pkg,
   clientEmail,
@@ -723,8 +736,9 @@ export function PaymentStep({
   onBack,
 }: PaymentStepProps) {
   // null = the 4-card method-selection grid; a method = that method's form
-  // panel, exclusively — never both on screen at once.
-  const [selectedMethod, setSelectedMethod] = useState<ActiveTab | null>(null);
+  // panel, exclusively — never both on screen at once. Seeded from a resumed
+  // draft's already-chosen method, if any.
+  const [selectedMethod, setSelectedMethod] = useState<ActiveTab | null>(() => paymentMethodToTab(initial?.method));
   const [savingGridDraft, setSavingGridDraft] = useState(false);
 
   const handleGridSaveDraft = async () => {
@@ -884,7 +898,9 @@ export function PaymentStep({
 
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
             {selectedMethod === 'card' && renderCardTab()}
-            {selectedMethod === 'ach' && <AchForm onSubmit={onSubmit} onBack={onBack} onFooterChange={setFooter} />}
+            {selectedMethod === 'ach' && (
+              <AchForm initial={initial} onSubmit={onSubmit} onBack={onBack} onFooterChange={setFooter} />
+            )}
             {selectedMethod === 'link' && (
               <LinkPanel onCommitCarveOut={onCommitCarveOut} onBack={onBack} clientEmail={clientEmail} onFooterChange={setFooter} />
             )}
