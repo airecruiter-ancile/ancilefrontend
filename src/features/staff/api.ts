@@ -1,3 +1,4 @@
+import { DEFAULT_PAGE_SIZE } from '@/components/PaginationFooter';
 import { baseApi } from '@/lib/api/baseApi';
 import type { StaffDepartment, StaffStatus, StaffUser } from '@/types/domain';
 
@@ -93,6 +94,7 @@ export interface StaffFilters {
   department?: StaffDepartment | 'all';
   search?: string;
   page?: number;
+  pageSize?: number;
 }
 
 export interface StaffPageResult {
@@ -131,7 +133,7 @@ const staffApi = baseApi.injectEndpoints({
       query: (filters) => ({
         url: 'users',
         params: {
-          limit: 10,
+          limit: filters?.pageSize ?? DEFAULT_PAGE_SIZE,
           page: filters?.page ?? 1,
           ...(filters?.status && filters.status !== 'all' && { status: filters.status === 'suspended' ? 'INACTIVE' : 'ACTIVE' }),
           ...(filters?.department && filters.department !== 'all' && { department: DEPARTMENT_TO_BACKEND[filters.department] }),

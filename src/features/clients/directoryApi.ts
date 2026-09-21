@@ -1,3 +1,4 @@
+import { DEFAULT_PAGE_SIZE } from '@/components/PaginationFooter';
 import { baseApi } from '@/lib/api/baseApi';
 import type { CompanyDetail, CompanyRow, CompanyStatus, DirectoryClientRow } from '@/types/domain';
 
@@ -67,12 +68,14 @@ export interface DirectoryClientFilters {
   companyId?: string;
   search?: string;
   page?: number;
+  pageSize?: number;
 }
 
 export interface CompanyFilters {
   search?: string;
   status?: CompanyStatus | 'all';
   page?: number;
+  pageSize?: number;
 }
 
 export interface CompaniesPageResult {
@@ -161,7 +164,7 @@ const directoryApi = baseApi.injectEndpoints({
       query: (filters) => ({
         url: 'companies',
         params: {
-          limit: 10,
+          limit: filters?.pageSize ?? DEFAULT_PAGE_SIZE,
           page: filters?.page ?? 1,
           ...(filters?.search && { search: filters.search }),
           ...(filters?.status && filters.status !== 'all' && { status: filters.status.toUpperCase() }),
@@ -200,7 +203,7 @@ const directoryApi = baseApi.injectEndpoints({
       query: (filters) => ({
         url: 'clients',
         params: {
-          limit: 10,
+          limit: filters?.pageSize ?? DEFAULT_PAGE_SIZE,
           page: filters?.page ?? 1,
           ...(filters?.companyId && { companyId: filters.companyId }),
           ...(filters?.search && { search: filters.search }),

@@ -1,3 +1,4 @@
+import { DEFAULT_PAGE_SIZE } from '@/components/PaginationFooter';
 import { baseApi } from '@/lib/api/baseApi';
 import type { ClientUserAssignment, ClientUserPerson, ClientUserStatus } from '@/types/domain';
 
@@ -18,6 +19,7 @@ export interface ClientUserFilters {
   clientId?: string;
   search?: string;
   page?: number;
+  pageSize?: number;
 }
 
 export interface ClientUsersPageResult {
@@ -104,7 +106,7 @@ const clientUsersApi = baseApi.injectEndpoints({
       query: (filters) => ({
         url: 'client-users',
         params: {
-          limit: 10,
+          limit: filters?.pageSize ?? DEFAULT_PAGE_SIZE,
           page: filters?.page ?? 1,
           ...(filters?.status && filters.status !== 'all' && { status: filters.status.toUpperCase() }),
           ...(filters?.clientId && { clientId: filters.clientId }),

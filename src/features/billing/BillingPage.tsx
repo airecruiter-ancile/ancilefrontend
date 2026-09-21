@@ -9,7 +9,7 @@ import {
 import { useMemo, useState } from 'react';
 
 import { PageHeader } from '@/components/PageHeader';
-import { PaginationFooter } from '@/components/PaginationFooter';
+import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
 import { StatCard } from '@/components/StatCard';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -45,6 +45,7 @@ export default function BillingPage() {
   const [status, setStatus] = useState<InvoiceStatus | 'all'>('all');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [paymentLinkOpen, setPaymentLinkOpen] = useState(false);
 
   const resetToFirstPage = <T,>(setter: (value: T) => void) => (value: T) => {
@@ -52,7 +53,7 @@ export default function BillingPage() {
     setPage(1);
   };
 
-  const invoicesQ = useGetInvoicesQuery({ status, search, page });
+  const invoicesQ = useGetInvoicesQuery({ status, search, page, pageSize });
   const rows = useMemo(() => invoicesQ.data?.rows ?? [], [invoicesQ.data]);
 
   return (
@@ -169,6 +170,8 @@ export default function BillingPage() {
                 totalPages={invoicesQ.data.totalPages}
                 total={invoicesQ.data.total}
                 onPageChange={setPage}
+                pageSize={pageSize}
+                onPageSizeChange={resetToFirstPage(setPageSize)}
               />
             ) : null}
           </Card>

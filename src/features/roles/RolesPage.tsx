@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
 import { PageHeader } from '@/components/PageHeader';
-import { PaginationFooter } from '@/components/PaginationFooter';
+import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -34,7 +34,14 @@ export default function RolesPage() {
   const dispatch = useAppDispatch();
   const session = useAppSelector(selectSession);
   const [page, setPage] = useState(1);
-  const rolesQ = useGetRolesQuery({ page });
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+
+  const resetToFirstPage = <T,>(setter: (value: T) => void) => (value: T) => {
+    setter(value);
+    setPage(1);
+  };
+
+  const rolesQ = useGetRolesQuery({ page, pageSize });
   const { isError, refetch } = rolesQ;
   const [deleteRole] = useDeleteRoleMutation();
   const [createOpen, setCreateOpen] = useState(false);
@@ -223,6 +230,8 @@ export default function RolesPage() {
               totalPages={rolesQ.data.totalPages}
               total={rolesQ.data.total}
               onPageChange={setPage}
+              pageSize={pageSize}
+              onPageSizeChange={resetToFirstPage(setPageSize)}
             />
           ) : null}
         </Card>

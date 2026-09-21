@@ -1,3 +1,4 @@
+import { DEFAULT_PAGE_SIZE } from '@/components/PaginationFooter';
 import { baseApi } from '@/lib/api/baseApi';
 import {
   PERMISSION_MODULE_KEYS,
@@ -58,6 +59,7 @@ export interface RolesPageResult {
 
 export interface RolesListFilters {
   page?: number;
+  pageSize?: number;
 }
 
 export interface RoleDropdownItem {
@@ -205,7 +207,7 @@ const rolesApi = baseApi.injectEndpoints({
       // List endpoint doesn't include permission grants (a role's matrix is
       // only fetched, per role, by getRoleById) — list rows carry an empty
       // matrix; RoleEditor loads the real one for whichever role is selected.
-      query: (filters) => ({ url: 'roles', params: { limit: 10, page: filters?.page ?? 1 } }),
+      query: (filters) => ({ url: 'roles', params: { limit: filters?.pageSize ?? DEFAULT_PAGE_SIZE, page: filters?.page ?? 1 } }),
       transformResponse: (raw: BackendPageResult<BackendRole>): RolesPageResult => ({
         rows: raw.data.map((r) => toFrontendRole(r, emptyMatrix())),
         page: raw.page,

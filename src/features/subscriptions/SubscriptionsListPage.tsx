@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
-import { PaginationFooter } from '@/components/PaginationFooter';
+import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { StatCard } from '@/components/StatCard';
 import { SubscriptionStatusBadge } from '@/components/StatusBadge';
@@ -34,6 +34,7 @@ export default function SubscriptionsListPage() {
   // processor, but with no push channel to the browser) shows up here without
   // requiring a manual action or a page reload. Stops automatically on unmount.
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<SubscriptionStatus | 'all'>('all');
   const [cycle, setCycle] = useState<BillingCycle | 'all'>('all');
@@ -44,7 +45,7 @@ export default function SubscriptionsListPage() {
   };
 
   const { data, isLoading, isError, refetch } = useGetSubscriptionsQuery(
-    { search, status: statusFilter, cycle, page },
+    { search, status: statusFilter, cycle, page, pageSize },
     { pollingInterval: 20000 },
   );
 
@@ -210,6 +211,8 @@ export default function SubscriptionsListPage() {
             totalPages={data.totalPages}
             total={data.total}
             onPageChange={setPage}
+            pageSize={pageSize}
+            onPageSizeChange={resetToFirstPage(setPageSize)}
           />
         ) : null}
       </Card>

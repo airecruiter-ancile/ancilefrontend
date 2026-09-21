@@ -6,7 +6,7 @@ import { useAppDispatch } from '@/app/hooks';
 import { Can } from '@/features/auth/Can';
 import { DataTable } from '@/components/DataTable';
 import { PageHeader } from '@/components/PageHeader';
-import { PaginationFooter } from '@/components/PaginationFooter';
+import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { FormTemplateStatusBadge } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
@@ -34,7 +34,14 @@ import { toastPushed } from '@/features/ui/toastSlice';
 export default function FormBuilderPage() {
   const dispatch = useAppDispatch();
   const [page, setPage] = useState(1);
-  const formsQ = useGetFormTemplatesQuery({ page });
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+
+  const resetToFirstPage = <T,>(setter: (value: T) => void) => (value: T) => {
+    setter(value);
+    setPage(1);
+  };
+
+  const formsQ = useGetFormTemplatesQuery({ page, pageSize });
   const { isError, refetch } = formsQ;
   const [setStatus] = useSetFormStatusMutation();
   const [newFormOpen, setNewFormOpen] = useState(false);
@@ -237,6 +244,8 @@ export default function FormBuilderPage() {
               totalPages={formsQ.data.totalPages}
               total={formsQ.data.total}
               onPageChange={setPage}
+              pageSize={pageSize}
+              onPageSizeChange={resetToFirstPage(setPageSize)}
             />
           ) : null}
         </Card>

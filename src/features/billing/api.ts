@@ -1,3 +1,4 @@
+import { DEFAULT_PAGE_SIZE } from '@/components/PaginationFooter';
 import { baseApi, withLatency } from '@/lib/api/baseApi';
 import { billingKpis, mutateWebhookEvent, webhookEvents } from '@/lib/api/mockDb';
 import { formatDate } from '@/lib/format';
@@ -30,6 +31,7 @@ export interface InvoiceFilters {
   clientId?: string;
   search?: string;
   page?: number;
+  pageSize?: number;
 }
 
 export interface InvoicesPageResult {
@@ -161,7 +163,7 @@ const billingApi = baseApi.injectEndpoints({
 
     getInvoices: build.query<InvoicesPageResult, InvoiceFilters | void>({
       query: (filters) => {
-        const params = new URLSearchParams({ limit: '10', page: String(filters?.page ?? 1) });
+        const params = new URLSearchParams({ limit: String(filters?.pageSize ?? DEFAULT_PAGE_SIZE), page: String(filters?.page ?? 1) });
         if (filters?.status && filters.status !== 'all') {
           params.set('status', INVOICE_STATUS_TO_BACKEND[filters.status]);
         }

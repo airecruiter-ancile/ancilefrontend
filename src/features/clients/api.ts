@@ -1,3 +1,4 @@
+import { DEFAULT_PAGE_SIZE } from '@/components/PaginationFooter';
 import { baseApi, withLatency } from '@/lib/api/baseApi';
 import {
   addSubscription,
@@ -343,6 +344,7 @@ export interface OnboardingRequestsListFilters {
   search?: string;
   status?: OnboardingStatus | 'all';
   page?: number;
+  pageSize?: number;
 }
 
 export interface OnboardingRequestsPageResult {
@@ -456,7 +458,7 @@ const clientsApi = baseApi.injectEndpoints({
       query: (filters) => ({
         url: 'onboarding-requests',
         params: {
-          limit: 10,
+          limit: filters?.pageSize ?? DEFAULT_PAGE_SIZE,
           page: filters?.page ?? 1,
           ...(filters?.search && { search: filters.search }),
           ...(filters?.status && filters.status !== 'all' && { status: filters.status }),

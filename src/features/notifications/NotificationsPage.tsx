@@ -5,7 +5,7 @@ import { Link } from "react-router-dom";
 import { useAppDispatch } from "@/app/hooks";
 import { EmptyState } from "@/components/EmptyState";
 import { PageHeader } from "@/components/PageHeader";
-import { PaginationFooter } from "@/components/PaginationFooter";
+import { DEFAULT_PAGE_SIZE, PaginationFooter } from "@/components/PaginationFooter";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -70,7 +70,14 @@ const CHANNEL_LABEL: Record<NotificationTrigger["channel"], string> = {
 export default function NotificationsPage() {
   const dispatch = useAppDispatch();
   const [page, setPage] = useState(1);
-  const notifQ = useGetNotificationsQuery({ page });
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+
+  const resetToFirstPage = <T,>(setter: (value: T) => void) => (value: T) => {
+    setter(value);
+    setPage(1);
+  };
+
+  const notifQ = useGetNotificationsQuery({ page, pageSize });
   const triggersQ = useGetNotificationTriggersQuery();
   const [updateEnabled] = useUpdateNotificationTriggerEnabledMutation();
   const [updateChannel] = useUpdateNotificationTriggerChannelMutation();
@@ -193,6 +200,8 @@ export default function NotificationsPage() {
               totalPages={notifQ.data.totalPages}
               total={notifQ.data.total}
               onPageChange={setPage}
+              pageSize={pageSize}
+              onPageSizeChange={resetToFirstPage(setPageSize)}
             />
           ) : null}
         </Card>

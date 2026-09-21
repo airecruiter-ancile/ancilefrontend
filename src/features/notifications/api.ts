@@ -1,3 +1,4 @@
+import { DEFAULT_PAGE_SIZE } from '@/components/PaginationFooter';
 import { baseApi } from '@/lib/api/baseApi';
 import type {
   NotificationCategory,
@@ -130,6 +131,7 @@ interface BackendPageResult<T> {
 
 export interface NotificationsListFilters {
   page?: number;
+  pageSize?: number;
 }
 
 export interface NotificationsPageResult {
@@ -175,7 +177,7 @@ function toFrontendTrigger(raw: BackendNotificationTrigger): NotificationTrigger
 export const notificationsApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     getNotifications: build.query<NotificationsPageResult, NotificationsListFilters | void>({
-      query: (filters) => ({ url: 'notification-log', params: { limit: 20, page: filters?.page ?? 1 } }),
+      query: (filters) => ({ url: 'notification-log', params: { limit: filters?.pageSize ?? DEFAULT_PAGE_SIZE, page: filters?.page ?? 1 } }),
       transformResponse: (raw: BackendPageResult<BackendNotificationLogEntry>): NotificationsPageResult => ({
         rows: raw.data.map(toFrontendNotification),
         page: raw.page,

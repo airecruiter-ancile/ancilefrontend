@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
-import { PaginationFooter } from '@/components/PaginationFooter';
+import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
 import { OnboardingStatusBadge, RegistrationSourceBadge } from '@/components/StatusBadge';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Badge } from '@/components/ui/badge';
@@ -72,11 +72,13 @@ export default function OnboardingRequestsListPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<OnboardingStatus | 'all'>('all');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
 
   const { data, isLoading, isError, refetch } = useGetOnboardingRequestsListQuery({
     search,
     status: statusFilter,
     page,
+    pageSize,
   });
   const {
     data: drafts,
@@ -279,6 +281,8 @@ export default function OnboardingRequestsListPage() {
             totalPages={data.totalPages}
             total={data.total}
             onPageChange={setPage}
+            pageSize={pageSize}
+            onPageSizeChange={resetToFirstPage(setPageSize)}
           />
         ) : null}
       </Card>

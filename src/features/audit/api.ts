@@ -1,3 +1,4 @@
+import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '@/components/PaginationFooter';
 import { baseApi } from '@/lib/api/baseApi';
 import type {
   AuditActionCode,
@@ -14,8 +15,8 @@ import type {
  * backend), never through this API surface directly.
  */
 
-export const AUDIT_LOG_PAGE_SIZE_OPTIONS = [10, 20, 30, 50, 100] as const;
-export const AUDIT_LOG_DEFAULT_PAGE_SIZE = 10;
+export const AUDIT_LOG_PAGE_SIZE_OPTIONS = PAGE_SIZE_OPTIONS;
+export const AUDIT_LOG_DEFAULT_PAGE_SIZE = DEFAULT_PAGE_SIZE;
 
 export interface AuditLogFilters {
   action?: AuditActionCode | 'all';

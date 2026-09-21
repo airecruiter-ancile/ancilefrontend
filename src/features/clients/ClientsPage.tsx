@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
-import { PaginationFooter } from '@/components/PaginationFooter';
+import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -44,12 +44,14 @@ export default function ClientsPage() {
   const [search, setSearch] = useState('');
   const [companyFilter, setCompanyFilter] = useState<string>('all');
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [editingClient, setEditingClient] = useState<DirectoryClientRow | null>(null);
   const { data: companies = [] } = useGetCompaniesDropdownQuery();
   const { data, isLoading, isError, refetch } = useGetDirectoryClientsQuery({
     companyId: companyFilter === 'all' ? undefined : companyFilter,
     search,
     page,
+    pageSize,
   });
 
   // Every filter change here is a real server-side re-query now — always
@@ -236,6 +238,8 @@ export default function ClientsPage() {
             totalPages={data.totalPages}
             total={data.total}
             onPageChange={setPage}
+            pageSize={pageSize}
+            onPageSizeChange={resetToFirstPage(setPageSize)}
           />
         ) : null}
       </Card>
