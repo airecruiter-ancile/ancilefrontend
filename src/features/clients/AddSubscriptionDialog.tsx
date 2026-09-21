@@ -24,7 +24,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { selectSession } from '@/features/auth/authSlice';
 import { useCreateSubscriptionMutation } from '@/features/clients/api';
-import { useGetPackagesQuery, useGetProductsQuery } from '@/features/products/api';
+import { useGetPackagesDropdownQuery, useGetProductsQuery } from '@/features/products/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatCurrency } from '@/lib/format';
 import type { BillingCycle, PriceType, ProductId } from '@/types/domain';
@@ -80,7 +80,7 @@ export function AddSubscriptionDialog({
   const dispatch = useAppDispatch();
   const session = useAppSelector(selectSession);
   const { data: allProducts = [] } = useGetProductsQuery();
-  const { data: allPackages = [] } = useGetPackagesQuery({});
+  const { data: allPackages = [] } = useGetPackagesDropdownQuery();
   const [createSubscription, { isLoading }] = useCreateSubscriptionMutation();
 
   const {

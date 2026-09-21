@@ -5,6 +5,7 @@ import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { PageHeader } from '@/components/PageHeader';
+import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
 import { PackageStatusBadge } from '@/components/StatusBadge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -17,8 +18,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Switch } from '@/components/ui/switch';
-import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   TableCell,
   TableHead,
@@ -31,7 +37,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import {
-  useGetPackagesQuery,
+  useGetPackagesListQuery,
   useGetProductsQuery,
   useDeletePackageMutation,
 } from '@/features/products/api';
@@ -63,13 +69,34 @@ export default function PlansPage() {
   const dispatch = useAppDispatch();
 
   const [search, setSearch] = useState('');
-  const [showInactive, setShowInactive] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const debouncedSearch = useDebounce(search, 350);
 
-  const { data: packages = [], isLoading: pkgsLoading, isError, refetch } = useGetPackagesQuery({
+  const resetToFirstPage = <T,>(setter: (value: T) => void) => (value: T) => {
+    setter(value);
+    setPage(1);
+  };
+
+  // debouncedSearch changing is the actual re-query trigger (not raw
+  // `search`) — reset back to page 1 whenever it settles on a new value.
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedSearch]);
+
+  const {
+    data: packagesData,
+    isLoading: pkgsLoading,
+    isError,
+    refetch,
+  } = useGetPackagesListQuery({
     search: debouncedSearch || undefined,
-    include_inactive: showInactive || undefined,
+    status: statusFilter,
+    page,
+    pageSize,
   });
+  const packages = packagesData?.rows ?? [];
   const productsQ = useGetProductsQuery();
   const [deletePackage, deleteState] = useDeletePackageMutation();
 
@@ -143,19 +170,22 @@ export default function PlansPage() {
                     onChange={(e) => setSearch(e.target.value)}
                   />
                 </div>
-                <div className="flex items-center gap-2">
-                  <Switch
-                    id="show-inactive"
-                    checked={showInactive}
-                    onCheckedChange={setShowInactive}
-                  />
-                  <Label htmlFor="show-inactive" className="text-sm font-normal cursor-pointer">
-                    Show inactive
-                  </Label>
-                </div>
+                <Select
+                  value={statusFilter}
+                  onValueChange={resetToFirstPage((v: string) => setStatusFilter(v as 'all' | 'active' | 'inactive'))}
+                >
+                  <SelectTrigger className="w-[140px]">
+                    <SelectValue placeholder="All Status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Status</SelectItem>
+                    <SelectItem value="active">Active</SelectItem>
+                    <SelectItem value="inactive">Inactive</SelectItem>
+                  </SelectContent>
+                </Select>
               </>
             }
-            count={`${packages.length} package${packages.length === 1 ? '' : 's'}`}
+            count={`${packagesData?.total ?? packages.length} package${(packagesData?.total ?? packages.length) === 1 ? '' : 's'}`}
           />
         </CardContent>
       </Card>
@@ -184,7 +214,7 @@ export default function PlansPage() {
             emptyState={
               <TableEmpty
                 entity="packages"
-                filtered={!!debouncedSearch}
+                filtered={!!debouncedSearch || statusFilter !== 'all'}
                 onRetry={refetch}
               />
             }
@@ -284,6 +314,16 @@ export default function PlansPage() {
             })}
           </DataTable>
         </CardContent>
+        {!isLoading && !isError && packagesData && packages.length > 0 ? (
+          <PaginationFooter
+            page={packagesData.page}
+            totalPages={packagesData.totalPages}
+            total={packagesData.total}
+            onPageChange={setPage}
+            pageSize={pageSize}
+            onPageSizeChange={resetToFirstPage(setPageSize)}
+          />
+        ) : null}
       </Card>
 
       {editingPkg ? (

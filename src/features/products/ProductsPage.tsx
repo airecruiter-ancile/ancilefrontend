@@ -6,11 +6,17 @@ import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { PageHeader } from '@/components/PageHeader';
+import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   TableCell,
   TableHead,
@@ -24,12 +30,27 @@ import {
 } from '@/components/ui/tooltip';
 import { CreateEditProductDialog } from '@/features/products/CreateEditProductDialog';
 import { ProductDetailsDialog } from '@/features/products/ProductDetailsDialog';
-import { useGetProductsQuery } from '@/features/products/api';
+import { useGetProductsListQuery } from '@/features/products/api';
 import type { Product } from '@/types/domain';
 
 export default function ProductsPage() {
   const navigate = useNavigate();
-  const { data: productsData, isLoading: productsIsLoading, isError: productsIsError, refetch: productsRefetch } = useGetProductsQuery();
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+
+  const resetToFirstPage = <T,>(setter: (value: T) => void) => (value: T) => {
+    setter(value);
+    setPage(1);
+  };
+
+  const {
+    data: productsData,
+    isLoading: productsIsLoading,
+    isError: productsIsError,
+    refetch: productsRefetch,
+  } = useGetProductsListQuery({ search, status: statusFilter, page, pageSize });
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editProduct, setEditProduct] = useState<Product | undefined>(undefined);
   const [detailProduct, setDetailProduct] = useState<Product | null>(null);
@@ -46,19 +67,8 @@ export default function ProductsPage() {
   const [credentialsTooltipProductId, setCredentialsTooltipProductId] = useState<string | null>(
     null,
   );
-  const [search, setSearch] = useState('');
-  const [showInactive, setShowInactive] = useState(false);
 
-  const filteredProducts = (productsData ?? []).filter((p) => {
-    if (!showInactive && p.status !== 'active') return false;
-    if (!search.trim()) return true;
-    const q = search.toLowerCase();
-    return (
-      p.name.toLowerCase().includes(q) ||
-      p.productCode.toLowerCase().includes(q) ||
-      p.description.toLowerCase().includes(q)
-    );
-  });
+  const filteredProducts = productsData?.rows ?? [];
 
   const handleAdd = () => {
     setEditProduct(undefined);
@@ -92,28 +102,31 @@ export default function ProductsPage() {
           <FilterBar
             search={{
               value: search,
-              onChange: setSearch,
+              onChange: resetToFirstPage(setSearch),
               placeholder: 'Search by name, code…',
               width: 'w-[260px]',
             }}
             filters={
-              <div className="flex items-center gap-2">
-                <Switch
-                  id="show-inactive-products"
-                  checked={showInactive}
-                  onCheckedChange={setShowInactive}
-                />
-                <Label htmlFor="show-inactive-products" className="text-sm font-normal cursor-pointer">
-                  Show inactive
-                </Label>
-              </div>
+              <Select
+                value={statusFilter}
+                onValueChange={resetToFirstPage((v: string) => setStatusFilter(v as 'all' | 'active' | 'inactive'))}
+              >
+                <SelectTrigger className="w-[140px]">
+                  <SelectValue placeholder="All Status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Status</SelectItem>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="inactive">Inactive</SelectItem>
+                </SelectContent>
+              </Select>
             }
-            count={`${filteredProducts.length} ${filteredProducts.length === 1 ? 'product' : 'products'}`}
+            count={`${productsData?.total ?? filteredProducts.length} ${(productsData?.total ?? filteredProducts.length) === 1 ? 'product' : 'products'}`}
           />
         </CardContent>
       </Card>
 
-      <Card className="mb-4 flex h-[calc(100vh-22rem)] flex-col">
+      <Card className="flex h-[calc(100vh-20rem)] flex-col">
         <CardContent className="flex-1 overflow-hidden p-0">
           <DataTable
             className="table-fixed"
@@ -129,7 +142,7 @@ export default function ProductsPage() {
             isEmpty={filteredProducts.length === 0}
             isError={productsIsError}
             errorState={<TableError entity="products" onRetry={productsRefetch} />}
-            emptyState={<TableEmpty entity="products" filtered={search.trim() !== ''} onRetry={productsRefetch} />}
+            emptyState={<TableEmpty entity="products" filtered={search.trim() !== '' || statusFilter !== 'all'} onRetry={productsRefetch} />}
           >
             {filteredProducts.map((product) => (
               <TableRow key={product.id}>
@@ -234,6 +247,16 @@ export default function ProductsPage() {
             ))}
           </DataTable>
         </CardContent>
+        {!productsIsLoading && !productsIsError && productsData && filteredProducts.length > 0 ? (
+          <PaginationFooter
+            page={productsData.page}
+            totalPages={productsData.totalPages}
+            total={productsData.total}
+            onPageChange={setPage}
+            pageSize={pageSize}
+            onPageSizeChange={resetToFirstPage(setPageSize)}
+          />
+        ) : null}
       </Card>
 
       <CreateEditProductDialog

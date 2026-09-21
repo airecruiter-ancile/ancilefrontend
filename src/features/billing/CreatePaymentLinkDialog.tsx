@@ -26,7 +26,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useCreatePaymentLinkMutation } from '@/features/billing/paymentLinkApi';
-import { useGetPackagesQuery } from '@/features/products/api';
+import { useGetPackagesDropdownQuery } from '@/features/products/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { copyToClipboard } from '@/lib/clipboard';
 import { formatCurrency } from '@/lib/format';
@@ -69,7 +69,7 @@ export function CreatePaymentLinkDialog({ open, onOpenChange }: CreatePaymentLin
   const [selectedPackageId, setSelectedPackageId] = useState<string | null>(null);
   const [selectedPriceType, setSelectedPriceType] = useState<PriceType | null>(null);
 
-  const { data: packages = [], isLoading: packagesLoading } = useGetPackagesQuery({});
+  const { data: packages = [], isLoading: packagesLoading } = useGetPackagesDropdownQuery();
 
   // Only packages with at least one active priced cycle are selectable — one
   // with none has nothing a payment link could actually charge.

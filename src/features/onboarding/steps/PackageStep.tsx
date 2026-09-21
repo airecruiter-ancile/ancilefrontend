@@ -6,7 +6,7 @@ import { Controller, useForm } from 'react-hook-form';
 import { AppAlert } from '@/components/AppAlert';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useGetPackagesQuery } from '@/features/products/api';
+import { useGetPackagesDropdownQuery } from '@/features/products/api';
 import { formatCurrency } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
@@ -51,7 +51,7 @@ const PRICE_TYPE_TO_LABEL: Record<string, string> = {
 };
 
 export function PackageStep({ initial, isSubmitting = false, onSubmit, onSaveDraft, onBack }: PackageStepProps) {
-  const { data: packages = [], isLoading: packagesLoading } = useGetPackagesQuery({});
+  const { data: packages = [], isLoading: packagesLoading } = useGetPackagesDropdownQuery();
 
   // Only packages with at least one priced cycle are selectable — one with
   // none has nothing an admin could actually choose to bill.

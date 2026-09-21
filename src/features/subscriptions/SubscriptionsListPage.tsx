@@ -81,141 +81,148 @@ export default function SubscriptionsListPage() {
 
   return (
     <>
-      <PageHeader
-        title="Subscriptions"
-        description="Recurring commercial commitments, lifecycle status, billing cycles and entitlements."
-        breadcrumbs={[
-          { label: 'Dashboard', href: '/' },
-          { label: 'Subscriptions' },
-        ]}
-      />
-
-      <div className="mb-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <StatCard label="Total in view" value={stats.total.toString()} />
-        <StatCard
-          label="Active"
-          value={stats.active.toString()}
-          changeLabel="Recurring"
-          changeDirection="up"
+      {/* Fills <main>'s real available height (AppShell.tsx) exactly, so the
+          table card below gets whatever's actually left after the header/
+          stat-cards/filter-bar — no guessed viewport-relative rem subtraction
+          that can drift and trigger <main>'s own outer scroll on top of the
+          table's internal one. */}
+      <div className="flex h-full flex-col">
+        <PageHeader
+          title="Subscriptions"
+          description="Recurring commercial commitments, lifecycle status, billing cycles and entitlements."
+          breadcrumbs={[
+            { label: 'Dashboard', href: '/' },
+            { label: 'Subscriptions' },
+          ]}
         />
-        <StatCard
-          label="Paused"
-          value={stats.paused.toString()}
-          changeLabel="Services restricted"
-          changeDirection="warning"
-        />
-        <StatCard
-          label="Payment failed / suspended"
-          value={stats.failedOrSuspended.toString()}
-          changeLabel="Finance follow-up"
-          changeDirection="down"
-        />
-      </div>
 
-      {/* Filter card */}
-      <Card className="mb-4">
-        <CardContent className="p-4">
-          <FilterBar
-            search={{
-              value: search,
-              onChange: resetToFirstPage(setSearch),
-              placeholder: 'Search client or plan…',
-              width: 'w-[220px]',
-            }}
-            filters={
-              <>
-                <Select
-                  value={statusFilter}
-                  onValueChange={resetToFirstPage((v: string) => setStatusFilter(v as SubscriptionStatus | 'all'))}
-                >
-                  <SelectTrigger className="w-[150px]">
-                    <SelectValue placeholder="All Status" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Status</SelectItem>
-                    <SelectItem value="active">Active</SelectItem>
-                    <SelectItem value="paused">Paused</SelectItem>
-                    <SelectItem value="payment_failed">Payment Failed</SelectItem>
-                    <SelectItem value="cancelled">Cancelled</SelectItem>
-                  </SelectContent>
-                </Select>
-
-                <Select
-                  value={cycle}
-                  onValueChange={resetToFirstPage((v: string) => setCycle(v as BillingCycle | 'all'))}
-                >
-                  <SelectTrigger className="w-[130px]">
-                    <SelectValue placeholder="All Cycles" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Cycles</SelectItem>
-                    <SelectItem value="monthly">Monthly</SelectItem>
-                    <SelectItem value="annual">Annual</SelectItem>
-                  </SelectContent>
-                </Select>
-              </>
-            }
-            count={`${data?.total ?? rows.length} subscriptions`}
+        <div className="mb-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <StatCard label="Total in view" value={stats.total.toString()} />
+          <StatCard
+            label="Active"
+            value={stats.active.toString()}
+            changeLabel="Recurring"
+            changeDirection="up"
           />
-        </CardContent>
-      </Card>
+          <StatCard
+            label="Paused"
+            value={stats.paused.toString()}
+            changeLabel="Services restricted"
+            changeDirection="warning"
+          />
+          <StatCard
+            label="Payment failed / suspended"
+            value={stats.failedOrSuspended.toString()}
+            changeLabel="Finance follow-up"
+            changeDirection="down"
+          />
+        </div>
 
-      {/* Table card */}
-      <Card className="flex h-[calc(100vh-30rem)] flex-col">
-        <CardContent className="flex-1 overflow-hidden p-0">
-          <DataTable
-            className="table-fixed"
-            header={tableHeader}
-            isLoading={isLoading}
-            isError={isError}
-            errorState={<TableError entity="subscriptions" onRetry={refetch} />}
-            isEmpty={rows.length === 0}
-            emptyState={<TableEmpty entity="subscriptions" filtered={search.length > 0 || statusFilter !== 'all' || cycle !== 'all'} onRetry={refetch} />}
-          >
-            {rows.map((s) => (
-              <TableRow key={s.id}>
-                <TableCell>
-                  <Link
-                    to={`/clients/${s.clientId}`}
-                    className="font-medium text-foreground hover:underline"
+        {/* Filter card */}
+        <Card className="mb-4 shrink-0">
+          <CardContent className="p-4">
+            <FilterBar
+              search={{
+                value: search,
+                onChange: resetToFirstPage(setSearch),
+                placeholder: 'Search client or plan…',
+                width: 'w-[220px]',
+              }}
+              filters={
+                <>
+                  <Select
+                    value={statusFilter}
+                    onValueChange={resetToFirstPage((v: string) => setStatusFilter(v as SubscriptionStatus | 'all'))}
                   >
-                    {s.clientName}
-                  </Link>
-                </TableCell>
-                <TableCell>{s.productOrPackage}</TableCell>
-                <TableCell>{s.planName}</TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {formatCurrency(s.amount)}
-                </TableCell>
-                <TableCell className="capitalize">{s.billingCycle}</TableCell>
-                <TableCell className="text-center">
-                  <SubscriptionStatusBadge status={s.status} />
-                </TableCell>
-                <TableCell>
-                  {s.nextBillingDate ? formatDate(s.nextBillingDate) : '—'}
-                </TableCell>
-                <TableCell className="text-right">
-                  <SubscriptionActionsMenu
-                    subscription={s}
-                    onPauseRequested={setPauseTarget}
-                    onCancelRequested={setCancelTarget}
-                  />
-                </TableCell>
-              </TableRow>
-            ))}
-          </DataTable>
-        </CardContent>
-        {!isLoading && !isError && data && rows.length > 0 ? (
-          <PaginationFooter
-            page={data.page}
-            totalPages={data.totalPages}
-            total={data.total}
-            onPageChange={setPage}
-            pageSize={pageSize}
-            onPageSizeChange={resetToFirstPage(setPageSize)}
-          />
-        ) : null}
-      </Card>
+                    <SelectTrigger className="w-[150px]">
+                      <SelectValue placeholder="All Status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All Status</SelectItem>
+                      <SelectItem value="active">Active</SelectItem>
+                      <SelectItem value="paused">Paused</SelectItem>
+                      <SelectItem value="payment_failed">Payment Failed</SelectItem>
+                      <SelectItem value="cancelled">Cancelled</SelectItem>
+                    </SelectContent>
+                  </Select>
+
+                  <Select
+                    value={cycle}
+                    onValueChange={resetToFirstPage((v: string) => setCycle(v as BillingCycle | 'all'))}
+                  >
+                    <SelectTrigger className="w-[130px]">
+                      <SelectValue placeholder="All Cycles" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All Cycles</SelectItem>
+                      <SelectItem value="monthly">Monthly</SelectItem>
+                      <SelectItem value="annual">Annual</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </>
+              }
+              count={`${data?.total ?? rows.length} subscriptions`}
+            />
+          </CardContent>
+        </Card>
+
+        {/* Table card — fills whatever's left of the flex column above */}
+        <Card className="flex min-h-0 flex-1 flex-col">
+          <CardContent className="flex-1 overflow-hidden p-0">
+            <DataTable
+              className="table-fixed"
+              header={tableHeader}
+              isLoading={isLoading}
+              isError={isError}
+              errorState={<TableError entity="subscriptions" onRetry={refetch} />}
+              isEmpty={rows.length === 0}
+              emptyState={<TableEmpty entity="subscriptions" filtered={search.length > 0 || statusFilter !== 'all' || cycle !== 'all'} onRetry={refetch} />}
+            >
+              {rows.map((s) => (
+                <TableRow key={s.id}>
+                  <TableCell>
+                    <Link
+                      to={`/clients/${s.clientId}`}
+                      className="font-medium text-foreground hover:underline"
+                    >
+                      {s.clientName}
+                    </Link>
+                  </TableCell>
+                  <TableCell>{s.productOrPackage}</TableCell>
+                  <TableCell>{s.planName}</TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatCurrency(s.amount)}
+                  </TableCell>
+                  <TableCell className="capitalize">{s.billingCycle}</TableCell>
+                  <TableCell className="text-center">
+                    <SubscriptionStatusBadge status={s.status} />
+                  </TableCell>
+                  <TableCell>
+                    {s.nextBillingDate ? formatDate(s.nextBillingDate) : '—'}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <SubscriptionActionsMenu
+                      subscription={s}
+                      onPauseRequested={setPauseTarget}
+                      onCancelRequested={setCancelTarget}
+                    />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </DataTable>
+          </CardContent>
+          {!isLoading && !isError && data && rows.length > 0 ? (
+            <PaginationFooter
+              page={data.page}
+              totalPages={data.totalPages}
+              total={data.total}
+              onPageChange={setPage}
+              pageSize={pageSize}
+              onPageSizeChange={resetToFirstPage(setPageSize)}
+            />
+          ) : null}
+        </Card>
+      </div>
 
       <PauseSubscriptionDialog
         subscription={pauseTarget}

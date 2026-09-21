@@ -58,126 +58,131 @@ export default function BillingPage() {
 
   return (
     <>
-      <PageHeader
-        title="Billing &amp; Stripe"
-        description="Recurring billing, invoice history, refunds, and Stripe webhook health."
-        breadcrumbs={[
-          { label: 'Dashboard', href: '/' },
-          { label: 'Billing & Payments' },
-        ]}
-        actions={
-          <Button onClick={() => setPaymentLinkOpen(true)}>
-            <Link2 className="mr-2 h-4 w-4" />
-            Create Payment Link
-          </Button>
-        }
-      />
+      {/* Fills <main>'s real available height (AppShell.tsx) exactly, so the
+          invoice/webhook row below gets whatever's actually left after the
+          header/KPI row — no guessed viewport-relative rem subtraction that
+          can drift and trigger <main>'s own outer scroll on top of each
+          card's own internal one. */}
+      <div className="flex h-full flex-col">
+        <PageHeader
+          title="Billing &amp; Stripe"
+          description="Recurring billing, invoice history, refunds, and Stripe webhook health."
+          breadcrumbs={[
+            { label: 'Dashboard', href: '/' },
+            { label: 'Billing & Payments' },
+          ]}
+          actions={
+            <Button onClick={() => setPaymentLinkOpen(true)}>
+              <Link2 className="mr-2 h-4 w-4" />
+              Create Payment Link
+            </Button>
+          }
+        />
 
-      <CreatePaymentLinkDialog open={paymentLinkOpen} onOpenChange={setPaymentLinkOpen} />
+        <CreatePaymentLinkDialog open={paymentLinkOpen} onOpenChange={setPaymentLinkOpen} />
 
-      <div className="mb-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {kpisQ.isLoading || !kpisQ.data ? (
-          Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-28" />
-          ))
-        ) : (
-          <>
-            <StatCard
-              label="Monthly recurring revenue"
-              value={formatCurrency(kpisQ.data.mrr, { compact: true })}
-              changeLabel={`${formatPercent(kpisQ.data.mrrDelta)} vs last month`}
-              changeDirection="up"
-              icon={<CreditCard className="h-5 w-5" />}
-            />
-            <StatCard
-              label="Payment success rate"
-              value={formatPercent(kpisQ.data.paymentSuccessRate)}
-              changeLabel="Last 30 days"
-              changeDirection="up"
-              icon={<CheckCircle2 className="h-5 w-5" />}
-            />
-            <StatCard
-              label="Failed payments"
-              value={kpisQ.data.failedPaymentsCount.toString()}
-              changeLabel="Dunning active"
-              changeDirection={
-                kpisQ.data.failedPaymentsCount > 0 ? 'down' : 'flat'
-              }
-              icon={<AlertTriangle className="h-5 w-5" />}
-            />
-            <StatCard
-              label="Renewals due (7 days)"
-              value={kpisQ.data.upcomingRenewalsCount.toString()}
-              changeLabel={`Total ${formatCurrency(
-                kpisQ.data.upcomingRenewalsAmount,
-                { compact: true },
-              )}`}
-              changeDirection="flat"
-              icon={<CalendarClock className="h-5 w-5" />}
-            />
-          </>
-        )}
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="lg:col-span-2">
-          <Card className="flex h-full flex-col">
-            <CardHeader className="flex-row items-center justify-between gap-3">
-              <CardTitle>Invoice history</CardTitle>
-              <div className="flex items-center gap-2">
-                <div className="relative">
-                  <Search
-                    className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
-                    aria-hidden
-                  />
-                  <Input
-                    type="search"
-                    placeholder="Search invoice or customer"
-                    value={search}
-                    onChange={(e) => resetToFirstPage(setSearch)(e.target.value)}
-                    className="h-9 w-[220px] pl-8"
-                    aria-label="Search invoices"
-                  />
-                </div>
-                <Select
-                  value={status}
-                  onValueChange={resetToFirstPage((v: string) => setStatus(v as InvoiceStatus | 'all'))}
-                >
-                  <SelectTrigger className="w-[140px]">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {STATUS_TABS.map((t) => (
-                      <SelectItem key={t.value} value={t.value}>
-                        {t.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </CardHeader>
-            <CardContent className="flex-1 overflow-hidden p-0">
-              <InvoicesTable
-                invoices={rows}
-                isLoading={invoicesQ.isLoading}
-                isError={invoicesQ.isError}
-                onRetry={invoicesQ.refetch}
+        <div className="mb-5 grid shrink-0 grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {kpisQ.isLoading || !kpisQ.data ? (
+            Array.from({ length: 4 }).map((_, i) => (
+              <Skeleton key={i} className="h-28" />
+            ))
+          ) : (
+            <>
+              <StatCard
+                label="Monthly recurring revenue"
+                value={formatCurrency(kpisQ.data.mrr, { compact: true })}
+                changeLabel={`${formatPercent(kpisQ.data.mrrDelta)} vs last month`}
+                changeDirection="up"
+                icon={<CreditCard className="h-5 w-5" />}
               />
-            </CardContent>
-            {!invoicesQ.isLoading && !invoicesQ.isError && invoicesQ.data && rows.length > 0 ? (
-              <PaginationFooter
-                page={invoicesQ.data.page}
-                totalPages={invoicesQ.data.totalPages}
-                total={invoicesQ.data.total}
-                onPageChange={setPage}
-                pageSize={pageSize}
-                onPageSizeChange={resetToFirstPage(setPageSize)}
+              <StatCard
+                label="Payment success rate"
+                value={formatPercent(kpisQ.data.paymentSuccessRate)}
+                changeLabel="Last 30 days"
+                changeDirection="up"
+                icon={<CheckCircle2 className="h-5 w-5" />}
               />
-            ) : null}
-          </Card>
+              <StatCard
+                label="Failed payments"
+                value={kpisQ.data.failedPaymentsCount.toString()}
+                changeLabel="Dunning active"
+                changeDirection={
+                  kpisQ.data.failedPaymentsCount > 0 ? 'down' : 'flat'
+                }
+                icon={<AlertTriangle className="h-5 w-5" />}
+              />
+              <StatCard
+                label="Renewals due (7 days)"
+                value={kpisQ.data.upcomingRenewalsCount.toString()}
+                changeLabel={`Total ${formatCurrency(
+                  kpisQ.data.upcomingRenewalsAmount,
+                  { compact: true },
+                )}`}
+                changeDirection="flat"
+                icon={<CalendarClock className="h-5 w-5" />}
+              />
+            </>
+          )}
         </div>
 
-        <div className="[&>*]:h-full">
+        <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-3">
+          <div className="lg:col-span-2">
+            <Card className="flex h-full flex-col">
+              <CardHeader className="flex-row items-center justify-between gap-3">
+                <CardTitle>Invoice history</CardTitle>
+                <div className="flex items-center gap-2">
+                  <div className="relative">
+                    <Search
+                      className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+                      aria-hidden
+                    />
+                    <Input
+                      type="search"
+                      placeholder="Search invoice or customer"
+                      value={search}
+                      onChange={(e) => resetToFirstPage(setSearch)(e.target.value)}
+                      className="h-9 w-[220px] pl-8"
+                      aria-label="Search invoices"
+                    />
+                  </div>
+                  <Select
+                    value={status}
+                    onValueChange={resetToFirstPage((v: string) => setStatus(v as InvoiceStatus | 'all'))}
+                  >
+                    <SelectTrigger className="w-[140px]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {STATUS_TABS.map((t) => (
+                        <SelectItem key={t.value} value={t.value}>
+                          {t.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </CardHeader>
+              <CardContent className="flex-1 overflow-hidden p-0">
+                <InvoicesTable
+                  invoices={rows}
+                  isLoading={invoicesQ.isLoading}
+                  isError={invoicesQ.isError}
+                  onRetry={invoicesQ.refetch}
+                />
+              </CardContent>
+              {!invoicesQ.isLoading && !invoicesQ.isError && invoicesQ.data && rows.length > 0 ? (
+                <PaginationFooter
+                  page={invoicesQ.data.page}
+                  totalPages={invoicesQ.data.totalPages}
+                  total={invoicesQ.data.total}
+                  onPageChange={setPage}
+                  pageSize={pageSize}
+                  onPageSizeChange={resetToFirstPage(setPageSize)}
+                />
+              ) : null}
+            </Card>
+          </div>
+
           <WebhookStatusPanel limit={6} />
         </div>
       </div>
