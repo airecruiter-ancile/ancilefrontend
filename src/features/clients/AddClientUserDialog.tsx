@@ -22,7 +22,7 @@ import { selectSession } from '@/features/auth/authSlice';
 import { useAddClientUserMutation, useGetClientsQuery } from '@/features/clients/api';
 import { useGetCompaniesDropdownQuery } from '@/features/clients/directoryApi';
 import {
-  useDeactivateClientUserMutation,
+  useRemoveClientUserAssignmentMutation,
   useGetClientUsersDropdownQuery,
   useUpdateClientUserMutation,
 } from '@/features/clientUsers/api';
@@ -121,7 +121,7 @@ export function AddClientUserDialog({
   const { data: allCompanies = EMPTY } = useGetCompaniesDropdownQuery();
   const [addClientUser, { isLoading: adding }] = useAddClientUserMutation();
   const [updateClientUser, { isLoading: updating }] = useUpdateClientUserMutation();
-  const [deactivateUser] = useDeactivateClientUserMutation();
+  const [removeAssignment] = useRemoveClientUserAssignmentMutation();
   const isLoading = adding || updating;
 
   const sortedExistingUsers = useMemo(
@@ -300,7 +300,7 @@ export function AddClientUserDialog({
       const assignment = person.assignments.find((a) => a.clientName === clientName);
       if (!assignment) continue;
       jobs.push({
-        promise: deactivateUser({ id: assignment.assignmentId }).unwrap(),
+        promise: removeAssignment({ id: assignment.assignmentId }).unwrap(),
         label: clientName,
       });
     }
@@ -421,7 +421,7 @@ export function AddClientUserDialog({
         ),
       ),
       Promise.allSettled(
-        removeJobs.map((job) => deactivateUser({ id: job.assignmentId }).unwrap().then(() => job)),
+        removeJobs.map((job) => removeAssignment({ id: job.assignmentId }).unwrap().then(() => job)),
       ),
     ]);
 
@@ -507,14 +507,14 @@ export function AddClientUserDialog({
         </DialogHeader>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 pt-1">
-          {/* Info banner — add-only; editing identity fields doesn't
-              trigger a fresh invitation email. */}
+          {/* Add-only note. No invitation step: a created user is Active
+              immediately (status is per person, across all their clients). */}
           {!editingPerson && (
             <div className="flex items-start gap-3 rounded-md bg-blue-50 border border-blue-200 px-4 py-3 text-[13px] text-blue-700">
               <Info className="h-4 w-4 mt-0.5 shrink-0 text-blue-500" aria-hidden />
               <span>
-                The user will receive an email invitation to activate their Funnel
-                account. Their record will be pushed to Funnel automatically.
+                The user is created as Active and their login details are emailed to them.
+                Their record will be pushed to Funnel automatically.
               </span>
             </div>
           )}
@@ -725,7 +725,7 @@ export function AddClientUserDialog({
                 ? 'Saving…'
                 : editingPerson
                   ? 'Save Changes'
-                  : 'Create User & Send Invite'}
+                  : 'Create User'}
             </Button>
           </DialogFooter>
         </form>

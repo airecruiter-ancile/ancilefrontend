@@ -1,4 +1,4 @@
-import { FileText, Plus, RotateCcw, SquarePen } from 'lucide-react';
+import { FileText, Plus, SquarePen } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
@@ -42,7 +42,7 @@ import { EditFormResponseDialog } from '@/features/clients/EditFormResponseDialo
 import {
   useDeactivateClientUserMutation,
   useReactivateClientUserMutation,
-  useResendClientUserInviteMutation,
+  useRemoveClientUserAssignmentMutation,
 } from '@/features/clientUsers/api';
 import { useGetFormTemplatesByProductsQuery } from '@/features/formBuilder/api';
 import { ChangeNextBillingDateDialog } from '@/features/subscriptions/ChangeNextBillingDateDialog';
@@ -99,7 +99,7 @@ export default function ClientDetailPage() {
     template: FormTemplate | null;
     responses: Record<string, unknown>;
   } | null>(null);
-  const [resendInvite] = useResendClientUserInviteMutation();
+  const [removeAssignment] = useRemoveClientUserAssignmentMutation();
   const [deactivateUser] = useDeactivateClientUserMutation();
   const [reactivateUser] = useReactivateClientUserMutation();
 
@@ -216,27 +216,12 @@ export default function ClientDetailPage() {
     dispatch(toastPushed({ message: `${label} — coming soon`, variant: 'info' }));
   }
 
-  // Assignment id (`user.id` here — not the person's own id, see
-  // toFrontendClientUser's doc comment), same three actions the global
-  // Client Users page already wires — this per-client Users tab used to
-  // only have stubs.
-  async function handleResendInvite(assignmentId: string, fullName: string) {
+  // `user.id` is this mapping's ASSIGNMENT id (Remove acts on just this
+  // client); `user.personId` is the person (Deactivate/Reactivate act on the
+  // person across ALL their clients — status is per person).
+  async function handleRemoveFromClient(assignmentId: string, fullName: string) {
     try {
-      await resendInvite({ id: assignmentId }).unwrap();
-      dispatch(toastPushed({ variant: 'success', message: `Invitation re-sent to ${fullName}.` }));
-    } catch (err) {
-      dispatch(
-        toastPushed({
-          variant: 'destructive',
-          message: extractErrorMessage(err, 'Could not resend invitation.'),
-        }),
-      );
-    }
-  }
-
-  async function handleDeactivateUser(assignmentId: string, fullName: string) {
-    try {
-      await deactivateUser({ id: assignmentId }).unwrap();
+      await removeAssignment({ id: assignmentId }).unwrap();
       dispatch(toastPushed({ variant: 'success', message: `${fullName} removed from this client.` }));
     } catch (err) {
       dispatch(
@@ -248,12 +233,24 @@ export default function ClientDetailPage() {
     }
   }
 
-  async function handleReactivateUser(assignmentId: string, fullName: string) {
+  async function handleDeactivateUser(personId: string, fullName: string) {
     try {
-      await reactivateUser({ id: assignmentId }).unwrap();
+      await deactivateUser({ id: personId }).unwrap();
+      dispatch(toastPushed({ variant: 'success', message: `${fullName} deactivated on all clients.` }));
+    } catch (err) {
       dispatch(
-        toastPushed({ variant: 'success', message: `${fullName} reactivated — invitation re-sent.` }),
+        toastPushed({
+          variant: 'destructive',
+          message: extractErrorMessage(err, 'Could not deactivate this user.'),
+        }),
       );
+    }
+  }
+
+  async function handleReactivateUser(personId: string, fullName: string) {
+    try {
+      await reactivateUser({ id: personId }).unwrap();
+      dispatch(toastPushed({ variant: 'success', message: `${fullName} reactivated on all clients.` }));
     } catch (err) {
       dispatch(
         toastPushed({
@@ -638,36 +635,114 @@ export default function ClientDetailPage() {
                         <TableCell>{user.createdByName ?? '—'}</TableCell>
                         <TableCell>
                           <div className="flex items-center gap-1.5 justify-end">
-                            {user.status === 'invited' && (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => handleResendInvite(user.id, user.fullName)}
-                              >
-                                <RotateCcw className="h-3.5 w-3.5" />
-                                Resend
-                              </Button>
-                            )}
-                            {(user.status === 'active' || user.status === 'invited') && (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                className="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
-                                onClick={() => handleDeactivateUser(user.id, user.fullName)}
-                              >
-                                Remove
-                              </Button>
-                            )}
-                            {user.status === 'inactive' && (
+                            {user.status === 'inactive' ? (
                               <Button
                                 variant="outline"
                                 size="sm"
                                 className="border-green-200 text-green-600 hover:bg-green-50 hover:text-green-700"
-                                onClick={() => handleReactivateUser(user.id, user.fullName)}
+                                onClick={() => handleReactivateUser(user.personId ?? user.id, user.fullName)}
                               >
                                 Reactivate
                               </Button>
+                            ) : (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleDeactivateUser(user.personId ?? user.id, user.fullName)}
+                              >
+                                Deactivate
+                              </Button>
                             )}
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
+                              onClick={() => handleRemoveFromClient(user.id, user.fullName)}
+                            >
+                              Remove
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        {/* USERS TAB */}
+        <TabsContent value="users" className="mt-4">
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-0">
+              <CardTitle>Users</CardTitle>
+              <Button size="sm" onClick={() => setAddUserOpen(true)}>
+                <Plus className="h-4 w-4" />
+                Add User
+              </Button>
+            </CardHeader>
+            <CardContent className="p-0 mt-4">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Name</TableHead>
+                    <TableHead>Email</TableHead>
+                    <TableHead className="text-center">Status</TableHead>
+                    <TableHead>Invited</TableHead>
+                    <TableHead>Activated</TableHead>
+                    <TableHead>Created By</TableHead>
+                    <TableHead className="text-right" />
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {clientUsers.length === 0 ? (
+                    <TableRow>
+                      <TableCell colSpan={7} className="text-center text-muted-foreground py-8">
+                        No users found.
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    clientUsers.map((user) => (
+                      <TableRow key={user.id}>
+                        <TableCell className="font-semibold">{user.fullName}</TableCell>
+                        <TableCell>{user.email}</TableCell>
+                        <TableCell className="text-center">
+                          <ClientUserStatusBadge status={user.status} />
+                        </TableCell>
+                        <TableCell>{formatDate(user.invitedAt)}</TableCell>
+                        <TableCell>
+                          {user.activatedAt ? formatDate(user.activatedAt) : '—'}
+                        </TableCell>
+                        <TableCell>{user.createdByName ?? '—'}</TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-1.5 justify-end">
+                            {user.status === 'inactive' ? (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                className="border-green-200 text-green-600 hover:bg-green-50 hover:text-green-700"
+                                onClick={() => handleReactivateUser(user.personId ?? user.id, user.fullName)}
+                              >
+                                Reactivate
+                              </Button>
+                            ) : (
+                              <Button
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleDeactivateUser(user.personId ?? user.id, user.fullName)}
+                              >
+                                Deactivate
+                              </Button>
+                            )}
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
+                              onClick={() => handleRemoveFromClient(user.id, user.fullName)}
+                            >
+                              Remove
+                            </Button>
                           </div>
                         </TableCell>
                       </TableRow>

@@ -1,4 +1,4 @@
-import { Pencil, Plus, ShieldCheck, ShieldMinus, Star, Undo2 } from 'lucide-react';
+import { Pencil, Plus, ShieldCheck, ShieldMinus, Star } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { useAppDispatch } from '@/app/hooks';
@@ -34,11 +34,21 @@ import {
   useDeactivateClientUserMutation,
   useGetClientUsersQuery,
   useReactivateClientUserMutation,
-  useResendClientUserInviteMutation,
 } from '@/features/clientUsers/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatDate } from '@/lib/format';
-import type { ClientUserAssignment, ClientUserPerson, ClientUserStatus } from '@/types/domain';
+import type { ClientUserPerson, ClientUserStatus } from '@/types/domain';
+
+/** One status per person: inactive only when every mapping is inactive. */
+function personStatus(u: ClientUserPerson): ClientUserStatus {
+  if (u.assignments.every((a) => a.status === 'inactive')) return 'inactive';
+  if (u.assignments.some((a) => a.status === 'active')) return 'active';
+  return 'invited';
+}
+
+function earliestAddedAt(u: ClientUserPerson): string {
+  return u.assignments.map((a) => a.invitedAt).filter(Boolean).sort()[0] ?? u.createdAt;
+}
 
 export default function ClientUsersPage() {
   const dispatch = useAppDispatch();
@@ -65,46 +75,26 @@ export default function ClientUsersPage() {
   });
   const clientsQ = useGetClientsQuery();
 
-  const [resendInvite, { isLoading: resending }] = useResendClientUserInviteMutation();
   const [deactivateUser, { isLoading: deactivating }] = useDeactivateClientUserMutation();
   const [reactivateUser, { isLoading: reactivating }] = useReactivateClientUserMutation();
 
   const rows = useMemo(() => usersQ.data?.rows ?? [], [usersQ.data]);
 
-  // All three act on a specific (person, client) assignment now, not the
-  // person as a whole — a person mapped to several clients keeps whatever
-  // access they have on the ones not being acted on here.
-  const handleResend = async (assignment: ClientUserAssignment, email: string) => {
+  // Status is per PERSON — deactivate/reactivate apply to every client the
+  // person is mapped to (the API takes the person id).
+  const handleDeactivate = async (person: ClientUserPerson) => {
     try {
-      await resendInvite({ id: assignment.assignmentId }).unwrap();
-      dispatch(
-        toastPushed({ variant: 'success', message: `Invitation re-sent to ${email} for ${assignment.clientName}.` }),
-      );
-    } catch {
-      dispatch(toastPushed({ variant: 'destructive', message: 'Could not resend invitation.' }));
-    }
-  };
-
-  const handleDeactivate = async (assignment: ClientUserAssignment, fullName: string) => {
-    try {
-      await deactivateUser({ id: assignment.assignmentId }).unwrap();
-      dispatch(
-        toastPushed({ variant: 'success', message: `${fullName} deactivated on ${assignment.clientName}.` }),
-      );
+      await deactivateUser({ id: person.id }).unwrap();
+      dispatch(toastPushed({ variant: 'success', message: `${person.fullName} deactivated on all clients.` }));
     } catch {
       dispatch(toastPushed({ variant: 'destructive', message: 'Could not deactivate user.' }));
     }
   };
 
-  const handleReactivate = async (assignment: ClientUserAssignment, fullName: string) => {
+  const handleReactivate = async (person: ClientUserPerson) => {
     try {
-      await reactivateUser({ id: assignment.assignmentId }).unwrap();
-      dispatch(
-        toastPushed({
-          variant: 'success',
-          message: `${fullName} reactivated on ${assignment.clientName} — invitation re-sent.`,
-        }),
-      );
+      await reactivateUser({ id: person.id }).unwrap();
+      dispatch(toastPushed({ variant: 'success', message: `${person.fullName} reactivated on all clients.` }));
     } catch {
       dispatch(toastPushed({ variant: 'destructive', message: 'Could not reactivate user.' }));
     }
@@ -116,7 +106,7 @@ export default function ClientUsersPage() {
       <TableHead className="w-[14%]">Client</TableHead>
       <TableHead className="w-[14%]">Company</TableHead>
       <TableHead className="w-[10%] text-center">Status</TableHead>
-      <TableHead className="w-[12%]">Invited</TableHead>
+      <TableHead className="w-[12%]">Added</TableHead>
       <TableHead className="w-[14%]">Created By</TableHead>
       <TableHead className="w-[9%] text-right">Actions</TableHead>
     </TableRow>
@@ -173,7 +163,6 @@ export default function ClientUsersPage() {
                   <SelectContent>
                     <SelectItem value="all">All Status</SelectItem>
                     <SelectItem value="active">Active</SelectItem>
-                    <SelectItem value="invited">Invited</SelectItem>
                     <SelectItem value="inactive">Inactive</SelectItem>
                   </SelectContent>
                 </Select>
@@ -210,9 +199,8 @@ export default function ClientUsersPage() {
             isEmpty={rows.length === 0}
             emptyState={<TableEmpty entity="users" filtered={search.length > 0 || status !== 'all' || clientId !== 'all'} onRetry={usersQ.refetch} />}
           >
-            {/* One row per person; the Client/Company/Status/Invited/Actions
-                cells each stack one line per client they're mapped to, in
-                the same order, so the lines stay aligned across columns. */}
+            {/* One row per person; only Client lists one line per client
+                (Company is shown once — one company per person). */}
             {rows.map((u) => (
               <TableRow key={u.id}>
                 {/* User */}
@@ -248,34 +236,20 @@ export default function ClientUsersPage() {
                   {[...new Set(u.assignments.map((a) => a.companyName))].join(', ')}
                 </TableCell>
 
-                {/* Status */}
+                {/* Status — per person (across all their clients), not per client */}
                 <TableCell className="text-center">
-                  <div className="space-y-2">
-                    {u.assignments.map((a) => (
-                      <div key={a.assignmentId}>
-                        <ClientUserStatusBadge status={a.status} />
-                      </div>
-                    ))}
-                  </div>
+                  <ClientUserStatusBadge status={personStatus(u)} />
                 </TableCell>
 
-                {/* Invited */}
-                <TableCell>
-                  <div className="space-y-2">
-                    {u.assignments.map((a) => (
-                      <div key={a.assignmentId}>{a.invitedAt ? formatDate(a.invitedAt) : '—'}</div>
-                    ))}
-                  </div>
-                </TableCell>
+                {/* Added */}
+                <TableCell>{formatDate(earliestAddedAt(u))}</TableCell>
 
                 {/* Created By */}
                 <TableCell className="text-muted-foreground">{u.createdByName ?? '—'}</TableCell>
 
-                {/* Actions — Edit is person-level (name/email/clients), so
-                    it renders once per row, not stacked per assignment
-                    like Resend/Deactivate/Reactivate below. */}
+                {/* Actions — all person-level */}
                 <TableCell className="text-right">
-                  <div className="flex items-start justify-end gap-1">
+                  <div className="flex items-center justify-end gap-1">
                     <TooltipProvider delayDuration={300}>
                       <Tooltip>
                         <TooltipTrigger asChild>
@@ -292,69 +266,43 @@ export default function ClientUsersPage() {
                         <TooltipContent>Edit</TooltipContent>
                       </Tooltip>
                     </TooltipProvider>
-                    <div className="space-y-2">
-                    {u.assignments.map((a) => (
-                      <div key={a.assignmentId} className="flex items-center justify-end gap-1">
-                        {a.status === 'invited' && (
-                          <TooltipProvider delayDuration={300}>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  size="icon"
-                                  variant="ghost"
-                                  className="h-8 w-8"
-                                  disabled={resending}
-                                  onClick={() => handleResend(a, u.email)}
-                                >
-                                  <Undo2 className="h-4 w-4" />
-                                  <span className="sr-only">Resend invitation</span>
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>Resend invitation</TooltipContent>
-                            </Tooltip>
-                          </TooltipProvider>
-                        )}
-                        {(a.status === 'active' || a.status === 'invited') && (
-                          <TooltipProvider delayDuration={300}>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  size="icon"
-                                  variant="ghost"
-                                  className="h-8 w-8 text-red-600 hover:bg-red-50 hover:text-red-700"
-                                  disabled={deactivating}
-                                  onClick={() => handleDeactivate(a, u.fullName)}
-                                >
-                                  <ShieldMinus className="h-4 w-4" />
-                                  <span className="sr-only">Deactivate</span>
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>Deactivate</TooltipContent>
-                            </Tooltip>
-                          </TooltipProvider>
-                        )}
-                        {a.status === 'inactive' && (
-                          <TooltipProvider delayDuration={300}>
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <Button
-                                  size="icon"
-                                  variant="ghost"
-                                  className="h-8 w-8 text-green-600 hover:bg-green-50 hover:text-green-700"
-                                  disabled={reactivating}
-                                  onClick={() => handleReactivate(a, u.fullName)}
-                                >
-                                  <ShieldCheck className="h-4 w-4" />
-                                  <span className="sr-only">Reactivate</span>
-                                </Button>
-                              </TooltipTrigger>
-                              <TooltipContent>Reactivate</TooltipContent>
-                            </Tooltip>
-                          </TooltipProvider>
-                        )}
-                      </div>
-                    ))}
-                    </div>
+                    {personStatus(u) === 'inactive' ? (
+                      <TooltipProvider delayDuration={300}>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8 text-green-600 hover:bg-green-50 hover:text-green-700"
+                              disabled={reactivating}
+                              onClick={() => handleReactivate(u)}
+                            >
+                              <ShieldCheck className="h-4 w-4" />
+                              <span className="sr-only">Reactivate</span>
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>Reactivate on all clients</TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
+                    ) : (
+                      <TooltipProvider delayDuration={300}>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8 text-red-600 hover:bg-red-50 hover:text-red-700"
+                              disabled={deactivating}
+                              onClick={() => handleDeactivate(u)}
+                            >
+                              <ShieldMinus className="h-4 w-4" />
+                              <span className="sr-only">Deactivate</span>
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>Deactivate on all clients</TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
+                    )}
                   </div>
                 </TableCell>
               </TableRow>

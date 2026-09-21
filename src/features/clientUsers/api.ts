@@ -159,11 +159,14 @@ const clientUsersApi = baseApi.injectEndpoints({
       ],
     }),
 
-    resendClientUserInvite: build.mutation<{ id: string }, ActionArgs>({
-      query: ({ id }) => ({ url: `client-users/${id}/resend-invite`, method: 'PATCH' }),
-      invalidatesTags: (_r, _e, { id }) => [
-        { type: 'ClientUser', id },
+    /** Removes ONE (person, client) mapping — `id` is the ASSIGNMENT id. The
+     * person and their other clients are untouched. (Deactivate/reactivate
+     * below are person-level: `id` is the PERSON id.) */
+    removeClientUserAssignment: build.mutation<{ id: string }, ActionArgs>({
+      query: ({ id }) => ({ url: `client-users/assignments/${id}`, method: 'DELETE' }),
+      invalidatesTags: [
         { type: 'ClientUser', id: 'LIST' },
+        { type: 'Client', id: 'LIST' },
       ],
     }),
 
@@ -189,7 +192,7 @@ export const {
   useGetClientUsersQuery,
   useGetClientUsersDropdownQuery,
   useUpdateClientUserMutation,
-  useResendClientUserInviteMutation,
+  useRemoveClientUserAssignmentMutation,
   useDeactivateClientUserMutation,
   useReactivateClientUserMutation,
 } = clientUsersApi;

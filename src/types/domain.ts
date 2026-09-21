@@ -403,6 +403,8 @@ export type FunnelChannel = 'web' | 'mobile' | 'both' | 'pending' | 'none';
  * since role/status can now differ per client the person is mapped to). */
 export interface ClientUser {
   id: string;
+  /** The person (ClientUser) id — what person-level deactivate/reactivate act on; `id` above is this mapping's assignment id. */
+  personId?: string;
   fullName: string;
   email: string;
   clientId: string;
