@@ -157,6 +157,18 @@ const onboardingApi = baseApi.injectEndpoints({
       query: (body) => ({ url: 'onboarding/request', method: 'POST', body }),
     }),
 
+    /**
+     * Company step's "Use an existing client" path (2026-09-21) — opens a
+     * new subscription/onboarding request against an ALREADY-REAL Client
+     * (a Client can hold any number of Subscriptions), instead of
+     * `createOnboardingCustomer`'s always-a-brand-new-Client. Created
+     * eagerly, not deferred — there's no "abandoned wizard leaves an
+     * orphan Client" risk to defer against when no new Client is created.
+     */
+    createOnboardingForExistingClient: build.mutation<{ id: string }, { clientId: string }>({
+      query: (body) => ({ url: 'onboarding/request/existing-client', method: 'POST', body }),
+    }),
+
     /** Step 1 pre-check — is this company/client name available? Read-only,
      * creates nothing. Replaces the immediate duplicate-check that used to
      * come for free from createOnboardingCustomer firing at Step 1. */
@@ -316,6 +328,21 @@ const onboardingApi = baseApi.injectEndpoints({
       query: ({ email }) => `onboarding/lookup-payment-methods?email=${encodeURIComponent(email)}`,
     }),
 
+    /**
+     * Forms step "does this client already have answers for these
+     * products" check (2026-09-21) — the "add a subscription for an
+     * existing client" path's counterpart to the existing-card check:
+     * this client's most recent saved answers for the given products, from
+     * any of their OTHER onboarding requests. Empty for a brand-new client.
+     */
+    getPriorFormResponses: build.query<
+      { productId: string; responses: Record<string, unknown> }[],
+      { customerId: string; productIds: string[] }
+    >({
+      query: ({ customerId, productIds }) =>
+        `onboarding/${customerId}/prior-form-responses?productIds=${productIds.map(encodeURIComponent).join(',')}`,
+    }),
+
     /** Step 5b — creates and emails a Stripe Invoice; returns hostedInvoiceUrl. */
     sendPaymentLink: build.mutation<PaymentLinkResult, { customerId: string }>({
       query: ({ customerId }) => ({
@@ -384,6 +411,7 @@ const onboardingApi = baseApi.injectEndpoints({
 
 export const {
   useCreateOnboardingCustomerMutation,
+  useCreateOnboardingForExistingClientMutation,
   useCheckCompanyNameAvailableQuery,
   useLazyCheckCompanyNameAvailableQuery,
   useCheckClientEmailAvailableQuery,
@@ -408,4 +436,5 @@ export const {
   useSendPaymentLinkMutation,
   useGetSavedPaymentMethodsQuery,
   useLookupPaymentMethodsByEmailQuery,
+  useGetPriorFormResponsesQuery,
 } = onboardingApi;

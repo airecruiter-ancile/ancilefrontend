@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Check } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 
 import { AppAlert } from '@/components/AppAlert';
 import { Button } from '@/components/ui/button';
@@ -26,6 +26,13 @@ interface CycleOption {
 interface PackageStepProps {
   initial?: PackageSection;
   isSubmitting?: boolean;
+  /** Set when this package is being chosen for an ALREADY-EXISTING client
+   * (see CompanyStep.tsx's "Use an existing client" picker) — once a
+   * package is picked, shows a confirmation naming the client and the
+   * specific subscription about to be opened for them. The "subscription"
+   * framing lives here, not on Company (nothing to name a subscription
+   * after until a package is actually picked). */
+  existingClientName?: string;
   onSubmit: (values: PackageSection) => void;
   /** Persists the current selection without advancing — same shape as `onSubmit`. */
   onSaveDraft: (values: PackageSection) => void;
@@ -50,7 +57,14 @@ const PRICE_TYPE_TO_LABEL: Record<string, string> = {
   YEARLY: 'Yearly',
 };
 
-export function PackageStep({ initial, isSubmitting = false, onSubmit, onSaveDraft, onBack }: PackageStepProps) {
+export function PackageStep({
+  initial,
+  isSubmitting = false,
+  existingClientName,
+  onSubmit,
+  onSaveDraft,
+  onBack,
+}: PackageStepProps) {
   const { data: packages = [], isLoading: packagesLoading } = useGetPackagesDropdownQuery();
 
   // Only packages with at least one priced cycle are selectable — one with
@@ -96,6 +110,18 @@ export function PackageStep({ initial, isSubmitting = false, onSubmit, onSaveDra
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initial]);
+
+  // Only meaningful once a package is actually picked — there's nothing to
+  // name a subscription after before then. See `existingClientName` above.
+  const watchedPlanId = useWatch({ control, name: 'planId' });
+  const selectedPackageSummary = useMemo(() => {
+    if (!watchedPlanId) return null;
+    const [pkgId, cycle] = watchedPlanId.split(':') as [string, BillingCycle];
+    const entry = availablePackages.find((e) => e.pkg.id === pkgId);
+    if (!entry) return null;
+    const cycleOpt = entry.cycles.find((c) => c.cycle === cycle);
+    return { name: entry.pkg.name, cycleLabel: cycleOpt?.displayLabel };
+  }, [watchedPlanId, availablePackages]);
 
   const toPackageSection = (values: PackageFormInput): PackageSection => {
     const [pkgId, planType] = values.planId.split(':') as [string, BillingCycle];
@@ -238,6 +264,16 @@ export function PackageStep({ initial, isSubmitting = false, onSubmit, onSaveDra
 
       {errors.planId ? (
         <p className="text-xs font-medium text-destructive">{errors.planId.message}</p>
+      ) : null}
+
+      {existingClientName && selectedPackageSummary ? (
+        <div className="shrink-0 rounded-md border border-emerald-200 bg-emerald-50 px-3.5 py-2.5">
+          <p className="text-sm font-medium text-emerald-900">
+            Adding a new subscription ({selectedPackageSummary.name}
+            {selectedPackageSummary.cycleLabel ? ` — ${selectedPackageSummary.cycleLabel}` : ''}) for{' '}
+            {existingClientName}.
+          </p>
+        </div>
       ) : null}
 
       <div className="flex shrink-0 items-center justify-between">

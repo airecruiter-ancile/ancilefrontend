@@ -11,6 +11,12 @@ export const companySchema = z
   .object({
     companyMode: z.enum(['existing', 'new']),
     companyId: z.number().int().positive().optional(),
+    /** Set only via the "Use an existing client" picker (Existing Company
+     * mode) — a Client can hold any number of Subscriptions, so this opens a
+     * new one against an already-real Client instead of creating another.
+     * Client Name/Client Email Address are moot in that case (inherited
+     * from the picked Client, never submitted) — see CompanyStep.tsx. */
+    existingClientId: z.string().optional(),
     name: z.string().trim().min(2, 'Company name is required.'),
     clientName: z.string().trim().optional().transform((v) => v || undefined),
     clientEmail: optionalEmailSchema,

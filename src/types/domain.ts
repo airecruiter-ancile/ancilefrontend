@@ -191,6 +191,10 @@ export interface DirectoryClientRow {
   id: string;
   clientCode: string;
   clientName: string;
+  /** The client's own billing email — distinct from any ClientUser contact's
+   * email. Nullable: optional at creation, so an older/never-set client may
+   * have none on file. */
+  email: string | null;
   companyId: number;
   companyName: string;
   status: CompanyStatus;

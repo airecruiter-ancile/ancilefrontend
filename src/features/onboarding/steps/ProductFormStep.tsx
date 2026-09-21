@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, FileQuestion, Loader2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2, FileQuestion, Loader2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 
@@ -16,6 +16,7 @@ import { groupFieldsIntoRows } from '@/features/formBuilder/formLayout';
 import type { AutofillSource } from '@/features/formBuilder/requirementAutofill';
 import { getFieldKind } from '@/types/domain';
 
+import { useGetPriorFormResponsesQuery } from '../api';
 import { useIsFormValid } from '../useIsFormValid';
 import type { BillingSection, CompanySection } from '../types';
 
@@ -31,6 +32,9 @@ export interface ProductFormResponse {
 // `useEffect(..., [results])` fired every render, called `reset()`, which
 // triggered another render, forever ("Maximum update depth exceeded").
 const EMPTY_RESULTS: ProductFormTemplateResult[] = [];
+// Same stable-reference reasoning as EMPTY_RESULTS above, for the prior-
+// answers query.
+const EMPTY_PRODUCT_RESPONSES: { productId: string; responses: Record<string, unknown> }[] = [];
 
 interface ProductFormStepProps {
   backendProductIds: string[];
@@ -41,6 +45,11 @@ interface ProductFormStepProps {
    * normal forward flow). */
   company?: CompanySection;
   billing?: BillingSection;
+  /** The real backend request id, once one exists — used to look up this
+   * client's own prior answers for these products (see `customerId` below).
+   * `null`/unset for a still-uncommitted new client, which has no prior
+   * history to find. */
+  customerId?: string | null;
   /** Previously-saved answers (resumed draft/request) — pre-fills matching
    * fields instead of starting blank, taking priority over the
    * autofill-from-company-details default below. */
@@ -56,6 +65,7 @@ export function ProductFormStep({
   backendProductIds,
   company,
   billing,
+  customerId,
   initial,
   onSubmit,
   onSaveDraft,
@@ -64,6 +74,17 @@ export function ProductFormStep({
   const { data: results = EMPTY_RESULTS, isLoading } = useGetFormTemplatesByProductsQuery(backendProductIds, {
     skip: backendProductIds.length === 0,
   });
+  // "Add a subscription for an existing client" (2026-09-21) — this
+  // client's own most recent answers for these products, from any of
+  // their OTHER onboarding requests, so they don't have to re-answer a
+  // product they've already onboarded before. Naturally empty for a
+  // still-uncommitted new client (skipped entirely) or a genuinely new
+  // product they've never answered. Still just a starting point for a
+  // normal, editable form — never applied silently.
+  const { data: priorResponses = EMPTY_PRODUCT_RESPONSES } = useGetPriorFormResponsesQuery(
+    { customerId: customerId ?? '', productIds: backendProductIds },
+    { skip: !customerId || backendProductIds.length === 0 },
+  );
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Fields that ask the same question across two or more selected products'
@@ -102,6 +123,43 @@ export function ProductFormStep({
     for (const r of initial ?? []) m.set(r.productId, r.responses);
     return m;
   }, [initial]);
+  // Same shape, one priority tier below `initial` — an in-session save
+  // (including one just resumed via draftId/resume) always wins over this
+  // client's older answers from a different subscription.
+  const priorByProduct = useMemo(() => {
+    const m = new Map<string, Record<string, unknown>>();
+    for (const r of priorResponses) m.set(r.productId, r.responses);
+    return m;
+  }, [priorResponses]);
+
+  // "Add a subscription for an existing client" (2026-09-21 follow-up) — a
+  // field this client has already answered in a genuinely PRIOR, separate
+  // onboarding request (priorByProduct, not this same in-progress draft's
+  // own initialByProduct) is carried forward automatically and hidden from
+  // the canvas entirely instead of just pre-filled-for-review: the admin
+  // shouldn't have to re-confirm an answer that was already collected and
+  // committed once. A brand-new field on the product's template (no prior
+  // answer for it anywhere) still always shows, so a template change since
+  // the client's last answer surfaces normally instead of being silently
+  // skipped. `initialByProduct` (this same request's own resumed/saved
+  // draft) intentionally does NOT count here — that's still open, unsaved
+  // work on THIS request, not a past, already-committed one.
+  const priorAnsweredGroupKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const g of groups) {
+      const hasOwnDraftAnswer = g.members.some((member) => {
+        const responses = initialByProduct.get(member.productId);
+        return responses ? member.field.id in responses : false;
+      });
+      if (hasOwnDraftAnswer) continue;
+      const hasPriorAnswer = g.members.some((member) => {
+        const responses = priorByProduct.get(member.productId);
+        return responses ? member.field.id in responses : false;
+      });
+      if (hasPriorAnswer) keys.add(g.key);
+    }
+    return keys;
+  }, [groups, initialByProduct, priorByProduct]);
 
   const defaultValues = useMemo(
     () =>
@@ -109,7 +167,8 @@ export function ProductFormStep({
         groups.map((g) => {
           let saved: unknown;
           for (const member of g.members) {
-            const productResponses = initialByProduct.get(member.productId);
+            const productResponses =
+              initialByProduct.get(member.productId) ?? priorByProduct.get(member.productId);
             if (productResponses && member.field.id in productResponses) {
               saved = productResponses[member.field.id];
               break;
@@ -119,7 +178,7 @@ export function ProductFormStep({
           return [g.key, saved !== undefined ? saved : dynamicFieldDefault(field, autofillSource)];
         }),
       ),
-    [groups, autofillSource, initialByProduct],
+    [groups, autofillSource, initialByProduct, priorByProduct],
   );
 
   const { register, control, handleSubmit, reset, formState: { errors } } = useForm({
@@ -136,14 +195,25 @@ export function ProductFormStep({
   // the canvas grid below; `toFormResponses` independently excludes their
   // values from the submitted payload using the same check.
   const watchedValues = (useWatch({ control }) ?? {}) as Record<string, unknown>;
-  const visibleFields = renderFields.filter((f) => isFieldVisible(f, renderFields, watchedValues));
+  const visibleFields = renderFields.filter(
+    (f) => isFieldVisible(f, renderFields, watchedValues) && !priorAnsweredGroupKeys.has(f.id),
+  );
+  // A field hidden here purely because it was already answered in a prior
+  // request still keeps its carried-forward value in the form state (RHF
+  // retains defaultValues for fields that never mount an input) — it's
+  // included in `toFormResponses`'s output below exactly as if it were
+  // still on screen, just not shown for re-review.
 
   // Templates load after mount, so the schema/defaultValues computed above
-  // arrive later than useForm's initial (empty) snapshot — reset once they do.
+  // arrive later than useForm's initial (empty) snapshot — reset once they
+  // do. Also re-applies if the prior-answers query (a separate, independent
+  // fetch) resolves after `results` already did — otherwise a later-arriving
+  // prior answer would recompute `defaultValues` but never actually reach
+  // the form, since `reset()` wouldn't fire again for it.
   useEffect(() => {
     reset(defaultValues);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [results]);
+  }, [results, priorResponses]);
 
   const toFormResponses = (values: Record<string, unknown>): ProductFormResponse[] => {
     const responsesByProduct = new Map<string, Record<string, unknown>>(
@@ -224,7 +294,7 @@ export function ProductFormStep({
             </div>
           ))}
 
-          {renderFields.length > 0 ? (
+          {visibleFields.length > 0 ? (
             <div className="space-y-4">
               {groupFieldsIntoRows(visibleFields).map((row, rowIdx) => (
                 <div key={row.map((f) => f.id).join('-') || rowIdx} className="grid grid-cols-12 gap-4">
@@ -240,6 +310,20 @@ export function ProductFormStep({
                   ))}
                 </div>
               ))}
+            </div>
+          ) : renderFields.length > 0 ? (
+            // Every field on the selected product(s) already has an answer
+            // from a prior onboarding request for this same client — see
+            // `priorAnsweredGroupKeys` above. Nothing left to ask; their
+            // existing answers are carried forward automatically on submit.
+            <div className="flex flex-col items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-6 py-10 text-center text-sm text-emerald-800">
+              <CheckCircle2 className="h-6 w-6" />
+              <p className="font-medium">Nothing new to fill out</p>
+              <p className="text-emerald-700">
+                This client has already answered every question for the selected product(s) in an earlier
+                onboarding request — their existing answers will be reused. You can submit &amp; activate
+                directly.
+              </p>
             </div>
           ) : results.every((r) => !r.error) ? (
             // No `error` (that has its own banner above) and no fields at
@@ -257,10 +341,11 @@ export function ProductFormStep({
           ) : null}
           </div>
 
-          <div className="flex shrink-0 items-center justify-between pt-2">
-            <Button type="button" variant="outline" onClick={onBack} disabled={isSubmitting}>
-              Back
-            </Button>
+          {/* No Back button here — Forms always immediately follows Payment
+              in the step order, and once Forms is reached Payment is locked
+              (see OnboardingWizardPage's `goToStep`, 2026-09-21), so a Back
+              button here could never actually go anywhere. */}
+          <div className="flex shrink-0 items-center justify-end pt-2">
             <div className="flex gap-2">
               <Button type="button" variant="outline" disabled={isSubmitting || !isFormValid} onClick={handleSaveDraft}>
                 Save Draft

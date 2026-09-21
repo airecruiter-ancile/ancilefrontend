@@ -1,6 +1,6 @@
 import { ClipboardCheck } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 
 import { AppAlert } from '@/components/AppAlert';
 import { DataTable } from '@/components/DataTable';
@@ -12,6 +12,14 @@ import { TableEmpty, TableError } from '@/components/TableStates';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import {
   Select,
   SelectContent,
@@ -76,6 +84,7 @@ const STATUS_OPTIONS: { value: OnboardingStatus | 'all'; label: string }[] = [
  * is reached from here via the "New Onboarding Request" button, not directly.
  */
 export default function OnboardingRequestsListPage() {
+  const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<OnboardingStatus | 'all'>('all');
   const [page, setPage] = useState(1);
@@ -107,6 +116,31 @@ export default function OnboardingRequestsListPage() {
   const handleDiscardLocalSession = () => {
     clearStoredWizardDraft();
     setLocalSession(null);
+  };
+
+  // "New Onboarding Request" would otherwise silently abandon an unsaved
+  // local session the moment the fresh wizard's own autosave overwrites it —
+  // interrupt with a choice instead of losing it without asking.
+  const [confirmNewOnboardingOpen, setConfirmNewOnboardingOpen] = useState(false);
+
+  const handleNewOnboardingClick = () => {
+    if (localSession) {
+      setConfirmNewOnboardingOpen(true);
+    } else {
+      navigate('/onboarding');
+    }
+  };
+
+  const handleContinueExistingSession = () => {
+    setConfirmNewOnboardingOpen(false);
+    navigate('/onboarding?resumeLocal=1');
+  };
+
+  const handleStartNewDiscardingSession = () => {
+    clearStoredWizardDraft();
+    setLocalSession(null);
+    setConfirmNewOnboardingOpen(false);
+    navigate('/onboarding');
   };
 
   const resetToFirstPage = <T,>(setter: (value: T) => void) => (value: T) => {
@@ -205,11 +239,9 @@ export default function OnboardingRequestsListPage() {
           { label: 'Onboarding Requests' },
         ]}
         actions={
-          <Button asChild>
-            <Link to="/onboarding">
-              <ClipboardCheck className="h-4 w-4" />
-              New Onboarding Request
-            </Link>
+          <Button onClick={handleNewOnboardingClick}>
+            <ClipboardCheck className="h-4 w-4" />
+            New Onboarding Request
           </Button>
         }
       />
@@ -347,6 +379,30 @@ export default function OnboardingRequestsListPage() {
           />
         ) : null}
       </Card>
+
+      <Dialog open={confirmNewOnboardingOpen} onOpenChange={setConfirmNewOnboardingOpen}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Continue your unsaved session?</DialogTitle>
+            <DialogDescription>
+              {localSession && (
+                <>
+                  {localSession.draft.company?.name ?? 'New onboarding'} — left off at{' '}
+                  {WIZARD_STEP_LABEL[localSession.currentStep] ?? localSession.currentStep},{' '}
+                  {formatRelative(localSession.savedAt)}. Starting a new request will discard
+                  this unsaved progress.
+                </>
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={handleStartNewDiscardingSession}>
+              No, start new
+            </Button>
+            <Button onClick={handleContinueExistingSession}>Yes, continue</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }

@@ -30,6 +30,7 @@ interface BackendDirectoryClient {
   clientId: number;
   clientCode: string;
   clientName: string;
+  email: string | null;
   companyId: number;
   company: { id: string; companyId: number; companyName: string };
   createdBy: string;
@@ -134,6 +135,7 @@ function toFrontendDirectoryClient(c: BackendDirectoryClient): DirectoryClientRo
     id: c.id,
     clientCode: c.clientCode,
     clientName: c.clientName,
+    email: c.email,
     companyId: c.companyId,
     companyName: c.company.companyName,
     status: c.isActive ? 'active' : 'inactive',

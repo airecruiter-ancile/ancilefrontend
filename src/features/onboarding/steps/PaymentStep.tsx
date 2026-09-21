@@ -73,6 +73,15 @@ function useHideStripeBadge() {
 }
 
 // ── Tab config ─────────────────────────────────────────────────────────────────
+// 2026-09-21 — the fresh-method grid is scoped to a genuinely NEW client
+// only (`company.companyMode === 'new'`): every onboarding always checks
+// Stripe for an existing saved card first (see ExistingMethodPanel below),
+// and for an EXISTING company/client that check is the only Payment UI ever
+// shown — no fresh-entry fallback, even if nothing is found (a data/email
+// mismatch to go fix, not a reason to silently spin up a parallel new
+// card/subscription for someone who should already have one). A brand-new
+// client has no existing Stripe presence to find, so once the check comes
+// back empty, this grid is the fallback (see the render branch below).
 type ActiveTab = 'card' | 'ach' | 'link' | 'invoice';
 
 const PAYMENT_TABS: { id: ActiveTab; label: string; desc: string; Icon: LucideIcon }[] = [
@@ -81,19 +90,6 @@ const PAYMENT_TABS: { id: ActiveTab; label: string; desc: string; Icon: LucideIc
   { id: 'link',    label: 'Payment Link',          desc: 'Email Stripe checkout link',Icon: Link2      },
   { id: 'invoice', label: 'Manual Invoice',        desc: 'Net 30 / offline billing',  Icon: FileText   },
 ];
-
-// ── Shared header (stripe brand + encryption badge) ────────────────────────────
-function CardHeader() {
-  return (
-    <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/60 px-5 py-3">
-      <span className="text-xl font-bold tracking-tight text-[#635bff]">stripe</span>
-      <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
-        <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
-        256-bit Encrypted
-      </div>
-    </div>
-  );
-}
 
 // ── Method selector grid ───────────────────────────────────────────────────────
 function TabSelector({
@@ -139,6 +135,19 @@ function TabSelector({
           </button>
         );
       })}
+    </div>
+  );
+}
+
+// ── Shared header (stripe brand + encryption badge) ────────────────────────────
+function CardHeader() {
+  return (
+    <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/60 px-5 py-3">
+      <span className="text-xl font-bold tracking-tight text-[#635bff]">stripe</span>
+      <div className="flex items-center gap-1.5 text-xs font-medium text-slate-500">
+        <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
+        256-bit Encrypted
+      </div>
     </div>
   );
 }
@@ -699,11 +708,54 @@ function InvoiceForm({
   );
 }
 
+// ── Payment already recorded ────────────────────────────────────────────────────
+// 2026-09-21 — Back navigation into Payment used to be blocked outright once
+// payment was recorded (a one-way door), specifically to stop this exact
+// scenario: re-entering would re-seed `selectedMethod` from the already-used
+// method and re-mount its raw entry form (CardForm bootstraps a brand new
+// guest Stripe customer + PaymentIntent every mount; LinkPanel/InvoiceForm
+// would let "Send"/"Issue" fire a second time). Removing that one-way door
+// (so Back works normally, like every other step) means this case has to be
+// handled here instead: once a real record exists (`customerId` set), Payment
+// is genuinely done — always show this read-only summary, never any entry
+// form, regardless of which method was used or what `selectedMethod` holds.
+const PAYMENT_METHOD_LABEL: Record<string, string> = {
+  card: 'Credit / Debit Card',
+  ach: 'US Bank / ACH',
+  stripe_link: 'Payment Link',
+  invoice: 'Manual Invoice',
+  test_paid: 'Test payment',
+};
+
+function PaymentRecordedSummary({
+  method,
+  onContinue,
+}: {
+  method?: string;
+  onContinue: () => void;
+}) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 rounded-xl border border-slate-200 bg-white p-8 text-center shadow-sm">
+      <CheckCircle2 className="h-8 w-8 text-emerald-500" aria-hidden />
+      <p className="text-sm font-medium text-slate-800">Thank you for the payment!</p>
+      <p className="max-w-sm text-sm text-slate-500">
+        {PAYMENT_METHOD_LABEL[method ?? ''] ?? 'Payment'} for this client has already been processed —
+        there&apos;s nothing more to do on this step. Company, Package, and Billing are locked at this
+        point, so there&apos;s nothing to go back to either.
+      </p>
+      <Button type="button" onClick={onContinue} className="mt-2">
+        Continue
+      </Button>
+    </div>
+  );
+}
+
 // ── Existing payment method panel ──────────────────────────────────────────────
-// 2026-09-21 — a resumed/already-real client (one that already has a Stripe
-// customer with a saved card on file, e.g. from a prior carve-out or a
-// previous payment attempt) shouldn't be forced through the fresh-card grid
-// again. Picking a saved card here only marks it as the customer's default
+// 2026-09-21 — every onboarding always checks Stripe for an existing saved
+// card first (either via the already-committed customer's own record, or by
+// email for a still-uncommitted new one) and this is the only Payment UI
+// shown — no fresh-method grid to fall back to or switch into. Picking a
+// saved card here only marks it as the customer's default
 // (`recordOnboardingPayment`) — there is no backend support for charging a
 // saved card immediately, unlike a brand-new card's upfront charge via
 // Stripe Elements below. The actual charge happens automatically as the
@@ -711,15 +763,29 @@ function InvoiceForm({
 function ExistingMethodPanel({
   methods,
   onUse,
-  onUseDifferent,
   onSaveDraft,
+  onContinue,
   onBack,
+  paymentAlreadyRecorded = false,
 }: {
   methods: SavedPaymentMethod[];
   onUse: (paymentMethodId: string) => void | Promise<void>;
-  onUseDifferent: () => void;
-  onSaveDraft: () => void | Promise<void>;
-  onBack: () => void;
+  /** Not-yet-recorded case: nothing to save but the grid-level draft. */
+  onSaveDraft?: () => void | Promise<void>;
+  /** Already-recorded case: this is just a review of which card is on
+   * file — "Use this card" re-confirms it (harmless, idempotent) and
+   * advances same as Continue, but Continue lets the admin move on without
+   * re-touching anything. Mutually exclusive with `onSaveDraft`. */
+  onContinue?: () => void;
+  /** Omitted entirely in the already-recorded case — Company/Package/Billing
+   * are locked once payment is recorded, so there's nowhere for Back to
+   * actually go; showing a button that can't do anything is worse than not
+   * showing one. */
+  onBack?: () => void;
+  /** Swaps the actionable "pick a card" copy/buttons for a read-only
+   * "Thank you for the payment" success view — the card is already in use,
+   * so there's nothing left to pick. */
+  paymentAlreadyRecorded?: boolean;
 }) {
   const [submittingId, setSubmittingId] = useState<string | null>(null);
   const [savingDraft, setSavingDraft] = useState(false);
@@ -734,6 +800,7 @@ function ExistingMethodPanel({
   };
 
   const handleSaveDraft = async () => {
+    if (!onSaveDraft) return;
     setSavingDraft(true);
     try {
       await onSaveDraft();
@@ -747,49 +814,74 @@ function ExistingMethodPanel({
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto">
-        <p className="text-sm text-slate-600">
-          This client already has a payment method on file with Stripe. Selecting one marks it as the
-          default — it will be charged automatically when the subscription is activated.
-        </p>
-        {methods.map((m) => (
-          <div
-            key={m.id}
-            className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/60 p-3"
-          >
-            <div className="flex items-center gap-3">
-              <CreditCard className="h-4 w-4 shrink-0 text-slate-400" />
-              <div>
-                <p className="text-sm font-medium capitalize text-slate-800">
-                  {m.brand} •••• {m.last4}
-                </p>
-                <p className="text-xs text-slate-500">
-                  Expires {String(m.expMonth).padStart(2, '0')}/{m.expYear}
-                </p>
-              </div>
-            </div>
-            <Button type="button" size="sm" disabled={busy} onClick={() => void handleUse(m.id)}>
-              {submittingId === m.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-              Use this card
-            </Button>
+        {paymentAlreadyRecorded ? (
+          <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 py-8 text-center">
+            <CheckCircle2 className="h-8 w-8 text-emerald-500" aria-hidden />
+            <p className="text-sm font-medium text-slate-800">Thank you for the payment!</p>
+            <p className="max-w-sm text-sm text-slate-500">
+              Payment for this client has already been processed — there&apos;s nothing more to do on this
+              step.
+            </p>
           </div>
-        ))}
-        <button
-          type="button"
-          onClick={onUseDifferent}
-          disabled={busy}
-          className="text-sm font-medium text-indigo-600 transition-colors hover:text-indigo-700 disabled:opacity-50"
-        >
-          Use a different payment method instead
-        </button>
+        ) : (
+          <>
+            <p className="text-sm text-slate-600">
+              This client already has a payment method on file with Stripe. Selecting one marks it as the
+              default — it will be charged automatically when the subscription is activated.
+            </p>
+            {methods.map((m) => (
+              <div
+                key={m.id}
+                className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/60 p-3"
+              >
+                <div className="flex items-center gap-3">
+                  <CreditCard className="h-4 w-4 shrink-0 text-slate-400" />
+                  <div>
+                    <p className="text-sm font-medium capitalize text-slate-800">
+                      {m.brand} •••• {m.last4}
+                    </p>
+                    <p className="text-xs text-slate-500">
+                      Expires {String(m.expMonth).padStart(2, '0')}/{m.expYear}
+                    </p>
+                  </div>
+                </div>
+                <Button type="button" size="sm" disabled={busy} onClick={() => void handleUse(m.id)}>
+                  {submittingId === m.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                  Use this card
+                </Button>
+              </div>
+            ))}
+          </>
+        )}
       </div>
       <div className="flex shrink-0 items-center justify-between border-t border-slate-100 pt-4">
-        <Button type="button" variant="outline" onClick={onBack} disabled={busy}>
-          Back
-        </Button>
-        <Button type="button" variant="outline" disabled={busy} onClick={() => void handleSaveDraft()}>
-          {savingDraft ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-          Save Draft
-        </Button>
+        {onBack ? (
+          <Button type="button" variant="outline" onClick={onBack} disabled={busy}>
+            Back
+          </Button>
+        ) : (
+          <span />
+        )}
+        {onContinue ? (
+          <Button type="button" disabled={busy} onClick={onContinue}>
+            Continue
+          </Button>
+        ) : onSaveDraft ? (
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" disabled={busy} onClick={() => void handleSaveDraft()}>
+              {savingDraft ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              Save Draft
+            </Button>
+            {/* Disabled until a saved card is actually used — "Use this
+                card" above both records the payment and advances the
+                wizard itself, so this never needs to be clicked; it's here
+                so Payment shows the same Back/Save Draft/Next shape every
+                other step does. */}
+            <Button type="button" disabled>
+              Next
+            </Button>
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -804,6 +896,17 @@ interface PaymentStepProps {
    * method already on file. `null` for a brand-new, not-yet-committed
    * onboarding, which has no backend customer to check against yet. */
   customerId: string | null;
+  /** Whether Payment has actually been completed for THIS request — not
+   * the same thing as `customerId` being set. A `customerId` can exist
+   * before payment ever happens now (the "add a subscription for an
+   * existing client" path creates its OnboardingRequest eagerly, at
+   * Company step), so `customerId` alone can no longer be used to infer
+   * "payment already recorded" the way it safely could before. Comes from
+   * the wizard's own `completedSteps` — the same flag that gates the
+   * stepper's own clickability and gets set correctly either way (by a
+   * genuine Payment-step submission, or by the `?resume=` hydration effect
+   * reading the resumed request's real status). */
+  paymentCompleted: boolean;
   company: CompanySection;
   pkg: PackageSection;
   clientEmail?: string;
@@ -818,6 +921,10 @@ interface PaymentStepProps {
    * data, unlike every other step's onSaveDraft which takes form values. */
   onSaveDraft: () => Promise<void>;
   onBack: () => void;
+  /** Advances past Payment without submitting anything — used only by the
+   * "already recorded" summary (see PaymentRecordedSummary above), reached
+   * by navigating back into a completed Payment step. */
+  onContinue: () => void;
 }
 
 /** Maps the wizard's PackageSection.planType to the guest-checkout endpoint's billing-cycle enum. */
@@ -840,6 +947,7 @@ function paymentMethodToTab(method: PaymentSection['method'] | undefined): Activ
 export function PaymentStep({
   initial,
   customerId,
+  paymentCompleted,
   company,
   pkg,
   clientEmail,
@@ -848,12 +956,29 @@ export function PaymentStep({
   onCommitCarveOut,
   onSaveDraft,
   onBack,
+  onContinue,
 }: PaymentStepProps) {
-  // null = the 4-card method-selection grid; a method = that method's form
-  // panel, exclusively — never both on screen at once. Seeded from a resumed
-  // draft's already-chosen method, if any.
-  const [selectedMethod, setSelectedMethod] = useState<ActiveTab | null>(() => paymentMethodToTab(initial?.method));
+  // null = nothing chosen yet (existing-card check, or the fresh-method
+  // grid for a new client); a method = that method's form panel, exclusively
+  // — never both on screen at once. Seeded from a resumed draft's
+  // already-chosen method — but only for a genuinely new client. An
+  // "Existing Company" pick always forces back through the existing-card
+  // check instead, even if a stale/earlier session had already chosen a
+  // fresh method — an existing client should never land on a raw entry form.
+  const [selectedMethod, setSelectedMethod] = useState<ActiveTab | null>(() =>
+    company.companyMode === 'existing' ? null : paymentMethodToTab(initial?.method),
+  );
   const [savingGridDraft, setSavingGridDraft] = useState(false);
+
+  // Payment has actually been completed for this request — NOT the same as
+  // `!!customerId` (see the prop's own doc comment: the "existing client"
+  // path sets customerId eagerly, well before Payment is ever reached).
+  // Declared this early (not just near the render) so the CardForm
+  // bootstrap effect below can also skip on it — otherwise it would
+  // silently mint a fresh guest Stripe customer + PaymentIntent in the
+  // background even while the UI shows the read-only summary instead of
+  // CardForm.
+  const paymentAlreadyRecorded = paymentCompleted;
 
   // A real, already-committed customer (resumed, or a carve-out earlier in
   // this session) may already have a saved Stripe card — checked directly
@@ -877,10 +1002,6 @@ export function PaymentStep({
   // created at commit time needs to be pointed at this same Stripe
   // customer, so the card it already has on file is what actually gets used.
   const foundStripeCustomerId = customerId ? undefined : lookupByEmail?.stripeCustomerId;
-
-  // Explicit escape hatch out of the existing-method panel, even when saved
-  // cards exist — "Use a different payment method instead" below.
-  const [useNewMethod, setUseNewMethod] = useState(false);
 
   const handleGridSaveDraft = async () => {
     setSavingGridDraft(true);
@@ -916,7 +1037,7 @@ export function PaymentStep({
   const [footer, setFooter] = useState<ReactNode>(null);
 
   useEffect(() => {
-    if (selectedMethod !== 'card' || bootstrapStarted.current) return;
+    if (paymentAlreadyRecorded || selectedMethod !== 'card' || bootstrapStarted.current) return;
     bootstrapStarted.current = true;
 
     (async () => {
@@ -990,13 +1111,34 @@ export function PaymentStep({
     );
   };
 
-  // Nothing chosen yet — check for/offer a saved card before falling back to
-  // the fresh-method grid, whether via an already-committed customerId or,
-  // for a still-uncommitted new client, the email lookup above.
-  const canCheckExisting = !!customerId || !!clientEmail;
-  const checkingExistingMethod = canCheckExisting && !useNewMethod && selectedMethod === null && savedMethodsLoading;
+  // Nothing chosen yet — always checking for an existing saved card first,
+  // whether via an already-committed customerId or, for a still-uncommitted
+  // new client, the email lookup above. Runs (and, if found, is shown)
+  // regardless of `paymentAlreadyRecorded` too — an existing client's older,
+  // still-active subscription can have a saved card independent of whether
+  // THIS particular new subscription has recorded payment yet, so a
+  // completed Payment step still shows which card is on file instead of a
+  // bare "done" message. What happens when nothing's found and payment
+  // ISN'T recorded yet depends on whether this is actually a new client: an
+  // "Existing Company" pick has no fresh-method fallback at all (see
+  // noExistingMethodFoundExisting below); only a genuinely new client falls
+  // through to the method grid. Already-recorded-but-nothing-found (e.g.
+  // ACH) falls through to the plain PaymentRecordedSummary instead.
+  const checkingExistingMethod = selectedMethod === null && savedMethodsLoading;
   const showExistingMethodPanel =
-    canCheckExisting && !useNewMethod && selectedMethod === null && !savedMethodsLoading && savedMethods.length > 0;
+    selectedMethod === null && !savedMethodsLoading && savedMethods.length > 0;
+  const noExistingMethodFoundNewClient =
+    !paymentAlreadyRecorded &&
+    selectedMethod === null &&
+    !savedMethodsLoading &&
+    savedMethods.length === 0 &&
+    company.companyMode === 'new';
+  const noExistingMethodFoundExistingClient =
+    !paymentAlreadyRecorded &&
+    selectedMethod === null &&
+    !savedMethodsLoading &&
+    savedMethods.length === 0 &&
+    company.companyMode === 'existing';
 
   const handleUseExisting = async (paymentMethodId: string) => {
     if (customerId) {
@@ -1023,11 +1165,41 @@ export function PaymentStep({
         <ExistingMethodPanel
           methods={savedMethods}
           onUse={handleUseExisting}
-          onUseDifferent={() => setUseNewMethod(true)}
-          onSaveDraft={handleGridSaveDraft}
-          onBack={onBack}
+          onSaveDraft={paymentAlreadyRecorded ? undefined : handleGridSaveDraft}
+          onContinue={paymentAlreadyRecorded ? onContinue : undefined}
+          onBack={paymentAlreadyRecorded ? undefined : onBack}
+          paymentAlreadyRecorded={paymentAlreadyRecorded}
         />
-      ) : selectedMethod === null ? (
+      ) : paymentAlreadyRecorded ? (
+        <PaymentRecordedSummary method={initial?.method} onContinue={onContinue} />
+      ) : noExistingMethodFoundExistingClient ? (
+        <div className="flex min-h-0 flex-1 flex-col gap-4">
+          <div className="flex min-h-0 flex-1 items-center justify-center">
+            <div className="max-w-sm text-center">
+              <CreditCard className="mx-auto mb-3 h-8 w-8 text-slate-300" aria-hidden />
+              <p className="text-sm font-medium text-slate-700">No payment method on file</p>
+              <p className="mt-1 text-sm text-slate-500">
+                Stripe has no saved card for this client yet. Save a draft and come back once
+                one has been added, or go back to double-check the details.
+              </p>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center justify-between border-t border-slate-100 pt-4">
+            <Button type="button" variant="outline" onClick={onBack} disabled={savingGridDraft}>
+              Back
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={savingGridDraft}
+              onClick={() => void handleGridSaveDraft()}
+            >
+              {savingGridDraft ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              Save Draft
+            </Button>
+          </div>
+        </div>
+      ) : noExistingMethodFoundNewClient ? (
         <div className="flex min-h-0 flex-1 flex-col gap-4">
           <div className="min-h-0 flex-1 overflow-y-auto">
             <TabSelector active={selectedMethod} onSelect={setSelectedMethod} />

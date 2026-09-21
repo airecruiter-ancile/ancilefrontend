@@ -14,7 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { useGetCompaniesDropdownQuery } from '@/features/clients/directoryApi';
+import { useGetCompaniesDropdownQuery, useGetDirectoryClientsQuery } from '@/features/clients/directoryApi';
 import { useGetClientUsersDropdownQuery } from '@/features/clientUsers/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
@@ -31,6 +31,11 @@ import { useIsFormValid } from '../useIsFormValid';
  * simultaneously-active Client tenants, so any existing company is always a
  * valid pick. */
 const NEW_NAME_CHECK_DEBOUNCE_MS = 400;
+
+/** Sentinel value for the "Use an existing client" picker's own built-in
+ * clear option — Radix Select has no notion of an empty selection, so
+ * "not reusing an existing client" has to be a real, selectable item. */
+const NEW_CLIENT_OPTION = '__new__';
 
 /** Loose shape check, not full validation (the zod schema's own `.email()`
  * already owns that) — just enough to avoid firing the live email-check
@@ -85,6 +90,7 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
       // disabled) until a real choice is made.
       companyMode: undefined as unknown as CompanyFormInput['companyMode'],
       companyId: undefined,
+      existingClientId: undefined,
       name: '',
       clientName: '',
       contactName: '',
@@ -111,7 +117,10 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
   // reaches the form on its own. Same gotcha/fix as ProductFormStep's own
   // "templates load after mount" reset.
   useEffect(() => {
-    if (initial) reset(initial);
+    if (initial) {
+      reset(initial);
+      setExistingClientId(initial.existingClientId);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initial]);
 
@@ -137,6 +146,36 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
     companyMode === 'existing'
       ? companies.find((c) => c.companyId === watchedCompanyId)?.companyName
       : undefined;
+  const selectedCompanyUuid =
+    companyMode === 'existing'
+      ? companies.find((c) => c.companyId === watchedCompanyId)?.id
+      : undefined;
+
+  // A Client can hold any number of Subscriptions — this dropdown lets the
+  // admin pick an already-real client of the selected company to open a new
+  // subscription for, instead of always creating a brand-new Client (which
+  // the backend has no other way to avoid — see `existingClientId` below).
+  const { data: companyClientsResult, isFetching: companyClientsLoading } = useGetDirectoryClientsQuery(
+    { companyId: selectedCompanyUuid, pageSize: 100 },
+    { skip: !selectedCompanyUuid },
+  );
+  const companyClients = useMemo(
+    () => [...(companyClientsResult?.rows ?? [])].sort((a, b) => a.clientName.localeCompare(b.clientName)),
+    [companyClientsResult],
+  );
+  // The single source of truth for "which existing client, if any, is
+  // currently picked" — drives the dropdown's own displayed value AND
+  // whether Client Name/Email Address are hidden in favour of the
+  // confirmation summary below. (Previously two separate state variables
+  // that were supposed to always move together but could drift apart —
+  // unified into one so that's no longer possible.) Plain component state,
+  // not `useWatch`: this field has no actual `<input>`/`<Controller>` ever
+  // registering it with react-hook-form, and driving the UI off a watch of
+  // an unregistered field doesn't reliably re-render; `setValue` below
+  // still keeps the real RHF field in sync for submission.
+  const [existingClientId, setExistingClientId] = useState<string | undefined>(
+    initial?.existingClientId,
+  );
 
   const isFormValid = useIsFormValid(control, companySchema);
 
@@ -186,22 +225,30 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
     return () => clearTimeout(timer);
   }, [clientEmailValue]);
 
+  // Skipped entirely once an existing client is picked — the field is now
+  // just a locked, prefilled display of that SAME client's own email, not a
+  // new value to check for a duplicate against (it would always "conflict"
+  // with the very client it's showing).
   const { data: clientEmailAvailability, isFetching: isCheckingClientEmail } =
     useCheckClientEmailAvailableQuery(
       { clientEmail: debouncedClientEmail },
-      { skip: !EMAIL_SHAPE.test(debouncedClientEmail) },
+      { skip: existingClientId !== undefined || !EMAIL_SHAPE.test(debouncedClientEmail) },
     );
 
   useEffect(() => {
+    if (existingClientId !== undefined) {
+      clearErrors('clientEmail');
+      return;
+    }
     if (!EMAIL_SHAPE.test(debouncedClientEmail)) return;
     if (clientEmailAvailability?.available === false) {
       setError('clientEmail', { type: 'server', message: clientEmailAvailability.message });
     } else if (clientEmailAvailability?.available === true) {
       clearErrors('clientEmail');
     }
-  }, [clientEmailAvailability, debouncedClientEmail, setError, clearErrors]);
+  }, [clientEmailAvailability, debouncedClientEmail, existingClientId, setError, clearErrors]);
 
-  const isClientEmailAvailable = clientEmailAvailability?.available !== false;
+  const isClientEmailAvailable = existingClientId !== undefined || clientEmailAvailability?.available !== false;
 
   // Live email check — same debounce pattern as the name-availability check
   // above, watching contactEmail instead. Only meaningful in "Existing
@@ -353,6 +400,10 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
                     field.onChange(id);
                     const picked = companies.find((c) => c.companyId === id);
                     setValue('name', picked?.companyName ?? '', { shouldValidate: true });
+                    // A different company's client list no longer applies —
+                    // don't leave a stale prior selection showing.
+                    setExistingClientId(undefined);
+                    setValue('existingClientId', undefined, { shouldValidate: true });
                   }}
                   disabled={isSubmitting || companiesLoading}
                 >
@@ -391,10 +442,65 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
           </div>
         )}
 
+        {companyMode === 'existing' && selectedCompanyUuid && companyClients.length > 0 ? (
+          <div className="space-y-1.5">
+            <Label htmlFor="f-prefill-client">Use an existing client</Label>
+            <Select
+              value={existingClientId ?? NEW_CLIENT_OPTION}
+              onValueChange={(v) => {
+                if (v === NEW_CLIENT_OPTION) {
+                  setExistingClientId(undefined);
+                  setValue('existingClientId', undefined, { shouldValidate: true });
+                  setValue('clientName', '', { shouldValidate: true });
+                  setValue('clientEmail', '', { shouldValidate: true });
+                  return;
+                }
+                const picked = companyClients.find((c) => c.id === v);
+                if (!picked) return;
+                // A Client can hold any number of Subscriptions — picking
+                // one here opens a NEW subscription for that same, already-
+                // real Client instead of creating another Client under the
+                // company. Client Name/Email below are prefilled with this
+                // SAME client's own values purely so the admin can see who
+                // they picked — locked (not editable) and never actually
+                // submitted, so the live duplicate-email check is skipped
+                // for them too (it would otherwise always "conflict" with
+                // the very client being shown).
+                setExistingClientId(picked.id);
+                setValue('existingClientId', picked.id, { shouldValidate: true });
+                setValue('clientName', picked.clientName, { shouldValidate: true });
+                setValue('clientEmail', picked.email ?? '', { shouldValidate: true });
+              }}
+              disabled={isSubmitting || companyClientsLoading}
+            >
+              <SelectTrigger id="f-prefill-client">
+                <SelectValue
+                  placeholder={companyClientsLoading ? 'Loading clients…' : 'Add a subscription for an existing client'}
+                />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NEW_CLIENT_OPTION}>New client</SelectItem>
+                {companyClients.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.clientName}
+                    {c.email ? ` — ${c.email}` : ''}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        ) : null}
+
+        {/* Locked (not just disabled-while-submitting) once an existing
+            client is picked — this is that SAME client's own name/email,
+            shown for confirmation only, never actually submitted (the
+            existing-client commit path only sends its id). Editing them
+            wouldn't do anything, so they're read-only rather than
+            misleadingly editable. */}
         <FieldRow label="Client" error={errors.clientName?.message}>
           <Input
             placeholder="Client name"
-            disabled={isSubmitting}
+            disabled={isSubmitting || existingClientId !== undefined}
             aria-invalid={!!errors.clientName}
             {...register('clientName')}
           />
@@ -404,7 +510,7 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
           <Input
             type="email"
             placeholder="client@company.com"
-            disabled={isSubmitting}
+            disabled={isSubmitting || existingClientId !== undefined}
             aria-invalid={!!errors.clientEmail}
             {...register('clientEmail')}
           />

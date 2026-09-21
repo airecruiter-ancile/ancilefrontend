@@ -15,6 +15,10 @@
 export interface CompanySection {
   companyMode: 'existing' | 'new';
   companyId?: number;
+  /** Set only via the "Use an existing client" picker — a Client can hold
+   * any number of Subscriptions, so this opens a new one against an
+   * already-real Client (its UUID id) instead of creating another. */
+  existingClientId?: string;
   name: string;
   clientName?: string;
   /** The client's own email — distinct from the primary contact's `contactEmail` below. */

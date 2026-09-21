@@ -15,6 +15,7 @@ import {
   useActivateOnboardingCustomerMutation,
   useCommitOnboardingMutation,
   useCreateOnboardingCustomerMutation,
+  useCreateOnboardingForExistingClientMutation,
   useGetOnboardingDraftQuery,
   useRecordOnboardingPaymentMutation,
   useSendPaymentLinkMutation,
@@ -36,6 +37,21 @@ import { WIZARD_STEPS } from './types';
 import { clearStoredWizardDraft, readStoredWizardDraft, writeStoredWizardDraft } from './wizardDraftStorage';
 
 const STEP_ORDER: WizardStepKey[] = WIZARD_STEPS.map((s) => s.key);
+
+/** 2026-09-21 — locked once payment is genuinely recorded (`completedSteps`
+ * includes 'payment', not just `customerId` being set — see PaymentStep's
+ * own `paymentCompleted` prop doc comment for why those aren't the same
+ * thing anymore). Company/Package/Billing feed directly into what gets
+ * charged/subscribed — editing them after a real payment has already been
+ * recorded would leave that charge/subscription out of sync with no
+ * amendment flow to reconcile it, so they're locked instead. Payment itself
+ * stays revisitable WHILE the admin is still on it or hasn't yet moved past
+ * it (to review the card on file — see PaymentRecordedSummary/
+ * ExistingMethodPanel's reuse for that); once Forms is reached it locks too
+ * (see the `currentStep === 'productForm'` check in `goToStep` below), and
+ * Forms itself is always freely editable either way — neither affects
+ * billing. */
+const PRE_PAYMENT_STEPS: WizardStepKey[] = ['company', 'package', 'billing'];
 
 interface ActivationResult {
   clientId: string;
@@ -126,6 +142,8 @@ export default function OnboardingWizardPage() {
   const navigate = useNavigate();
 
   const [createCustomer, { isLoading: isCreatingCustomer }] = useCreateOnboardingCustomerMutation();
+  const [createCustomerForExistingClient, { isLoading: isCreatingForExistingClient }] =
+    useCreateOnboardingForExistingClientMutation();
   const [submitPlan, { isLoading: isSubmittingPlan }] = useSubmitOnboardingPlanMutation();
   const [recordPayment] = useRecordOnboardingPaymentMutation();
   const [sendPaymentLink] = useSendPaymentLinkMutation();
@@ -310,26 +328,33 @@ export default function OnboardingWizardPage() {
 
   const goToStep = useCallback(
     (step: WizardStepKey) => {
-      // Payment is a one-way door once recorded: PaymentStep mounts a fresh
-      // Stripe PaymentIntent and lets the admin confirm it against a saved
-      // card, so re-entering it after recordPayment already succeeded could
-      // trigger a second real charge. The stepper only makes completed steps
-      // clickable (WizardStepper.tsx), and "Back" from Forms would otherwise
-      // land here too, so this needs to intercept both paths in one place.
-      if (step === 'payment' && completedSteps.includes('payment')) {
+      if (completedSteps.includes('payment') && PRE_PAYMENT_STEPS.includes(step)) {
         dispatch(
           toastPushed({
             variant: 'info',
-            message: 'Payment has already been recorded for this client — continuing to the next step.',
+            message:
+              'Payment has already been recorded for this client — Company, Package, and Billing can no longer be changed.',
           }),
         );
-        setCurrentStep('productForm');
-      } else {
-        setCurrentStep(step);
+        return;
       }
+      // Once Forms is reached, Payment locks too — there's nothing left to
+      // do there (see PaymentRecordedSummary/ExistingMethodPanel's
+      // "Thank you for the payment" view), so going back to it is pointless
+      // and would just show a dead-end screen again.
+      if (currentStep === 'productForm' && step === 'payment') {
+        dispatch(
+          toastPushed({
+            variant: 'info',
+            message: 'This onboarding has moved on to Forms — Payment can no longer be revisited.',
+          }),
+        );
+        return;
+      }
+      setCurrentStep(step);
       if (typeof window !== 'undefined') window.scrollTo({ top: 0 });
     },
-    [completedSteps, dispatch],
+    [completedSteps, currentStep, dispatch],
   );
 
   const markCompleted = useCallback((step: WizardStepKey) => {
@@ -458,6 +483,41 @@ export default function OnboardingWizardPage() {
       return promise;
     },
     [createCustomer, customerId, dispatch],
+  );
+
+  /**
+   * Company step's "Use an existing client" path (2026-09-21) — opens a new
+   * OnboardingRequest against an already-real Client (a Client can hold any
+   * number of Subscriptions) instead of creating a new one. Created eagerly,
+   * right at Company step submit — unlike `ensureCustomerCreated` above,
+   * there's no "abandoned wizard leaves an orphan Client" risk to defer
+   * against, since no new Client is ever created here. Once `customerId` is
+   * set this way, `customerId` truthy on its own is NOT enough downstream to
+   * assume Package/Billing were already submitted — unlike a resumed request
+   * or the Payment-Link/Manual-Invoice carve-out, THIS request's Subscription
+   * doesn't exist yet at this point (Package/Billing only ever update local
+   * `draft` state; nothing here calls `submitPlan`). `onUseExistingPaymentMethod`
+   * and `handleSaveDraft` (2026-09-22) both account for this — see their own
+   * doc comments — by calling `submitPlan` themselves whenever it's actually
+   * needed instead of assuming it already ran.
+   */
+  const createRequestForExistingClient = useCallback(
+    async (existingClientId: string): Promise<string | null> => {
+      try {
+        const res = await createCustomerForExistingClient({ clientId: existingClientId }).unwrap();
+        setCustomerId(res.id);
+        return res.id;
+      } catch (err) {
+        dispatch(
+          toastPushed({
+            variant: 'destructive',
+            message: extractErrorMessage(err, 'Failed to start a new subscription for this client.'),
+          }),
+        );
+        return null;
+      }
+    },
+    [createCustomerForExistingClient, dispatch],
   );
 
   /** Manual Invoice's terms/PO number, formatted for `UpdatePlanDto.billingNotes` (persisted verbatim server-side). */
@@ -598,18 +658,45 @@ export default function OnboardingWizardPage() {
 
   /**
    * "Use this card" on the Payment step's existing-saved-card panel
-   * (2026-09-21) — only offered when `customerId` is already a real,
-   * committed request (resumed, or an earlier carve-out this session), so
-   * Company/Package/Billing are already persisted server-side; no
-   * `ensureCustomerCreated`/`submitPlan` needed here, unlike the fresh-card
-   * path above. There's no backend support for charging a saved card
-   * immediately — this only marks it as the customer's default payment
-   * method; the actual charge happens automatically as the subscription's
-   * first invoice once Forms activates the customer.
+   * (2026-09-21, fixed 2026-09-22) — offered whenever `customerId` is
+   * already a real, committed request. That's true both for a resumed
+   * request (where Package/Billing really were already persisted server-
+   * side via an earlier `submitPlan` call) AND for "add a subscription for
+   * an existing client" (`createRequestForExistingClient`), where
+   * `customerId` is set right at Company step submit but Package/Billing
+   * stay purely local (`draft.package`/`draft.billing`) until now — so,
+   * unlike a resumed request, THIS request's Subscription row was never
+   * created. Originally this assumed `customerId` truthy always meant
+   * "Package already submitted," which silently skipped `submitPlan` for
+   * the existing-client path: `recordPayment` itself no-ops its
+   * subscription-scoped writes when `request.subscriptionId` is still
+   * null (no error), so the gap only ever surfaced later, as a 400 "No
+   * subscription found" out of `activate()` at the very end of Forms.
+   * `submitPlan` is idempotent (`upsertSubscription` keyed on
+   * `request.subscriptionId ?? null`), so calling it here even when it
+   * already ran (the resumed-request case) is a harmless no-op update, not
+   * a duplicate create.
    */
   const onUseExistingPaymentMethod = useCallback(
     async (paymentMethodId: string): Promise<void> => {
       if (!customerId) return;
+      if (!draft.package || !draft.billing) {
+        dispatch(toastPushed({ variant: 'destructive', message: 'Previous steps incomplete.' }));
+        return;
+      }
+      try {
+        await submitPlan({
+          customerId,
+          planId: draft.package.planId,
+          billingCycle:
+            draft.package.planType === 'annual' ? 'ANNUAL' : draft.package.planType === 'weekly' ? 'WEEKLY' : 'MONTHLY',
+          billingEmail: draft.billing.billingEmail,
+          ...(draft.billing.notes !== undefined && { planNotes: draft.billing.notes }),
+        }).unwrap();
+      } catch (err) {
+        dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to save billing details.') }));
+        return;
+      }
       try {
         await recordPayment({ customerId, paymentMethodId }).unwrap();
       } catch (err) {
@@ -619,7 +706,7 @@ export default function OnboardingWizardPage() {
       setDraft((d) => ({ ...d, payment: { method: 'card' } }));
       goNext('payment');
     },
-    [customerId, dispatch, goNext, recordPayment],
+    [customerId, dispatch, draft, goNext, recordPayment, submitPlan],
   );
 
   const resetWizard = useCallback(() => {
@@ -636,19 +723,48 @@ export default function OnboardingWizardPage() {
   /**
    * Shared "Save Draft" handler for Company/Package/Billing/Forms — branches
    * on whether a real record already exists. If it does (the Payment-Link/
-   * Manual-Invoice carve-out, including a resumed `?resume=` session that
-   * navigated back to an earlier step), every field is already persisted
-   * via each step's own real endpoint, so this reduces to sending the
-   * resume-link emails (`sendResumeEmailForDraft`). Otherwise (the Card/ACH
-   * default path), it's a genuine save to the `onboarding_drafts` blob store.
-   * On success, navigates back to the Onboarding Requests list — same
-   * "list first, wizard only when deliberately creating/resuming one"
-   * pattern the list's own entry points already follow; the toast (mounted
-   * globally, not tied to this page) keeps showing on the list page too.
+   * Manual-Invoice carve-out, a resumed `?resume=` session that navigated
+   * back to an earlier step, or "add a subscription for an existing
+   * client"), this reduces to sending the resume-link emails
+   * (`sendResumeEmailForDraft`) — but first, if `nextDraft.package` AND
+   * `nextDraft.billing` are both already filled in locally, syncs them to
+   * the real Subscription via `submitPlan` too (2026-09-22 fix): the
+   * existing-client path's `customerId` is set right at Company step,
+   * before Package/Billing are ever submitted anywhere, so without this a
+   * Save Draft here would silently leave the request's Subscription
+   * unlinked — same underlying gap as `onUseExistingPaymentMethod`'s own
+   * fix (see its doc comment). Idempotent either way (`upsertSubscription`),
+   * so this is a harmless no-op resync for a resumed/carve-out request
+   * whose plan was already submitted earlier. Otherwise (the Card/ACH
+   * default path, nothing real yet), it's a genuine save to the
+   * `onboarding_drafts` blob store. On success, navigates back to the
+   * Onboarding Requests list — same "list first, wizard only when
+   * deliberately creating/resuming one" pattern the list's own entry points
+   * already follow; the toast (mounted globally, not tied to this page)
+   * keeps showing on the list page too.
    */
   const handleSaveDraft = useCallback(
     async (step: WizardStepKey, nextDraft: OnboardingDraft): Promise<void> => {
       if (customerId) {
+        if (nextDraft.package && nextDraft.billing) {
+          try {
+            await submitPlan({
+              customerId,
+              planId: nextDraft.package.planId,
+              billingCycle:
+                nextDraft.package.planType === 'annual'
+                  ? 'ANNUAL'
+                  : nextDraft.package.planType === 'weekly'
+                    ? 'WEEKLY'
+                    : 'MONTHLY',
+              billingEmail: nextDraft.billing.billingEmail,
+              ...(nextDraft.billing.notes !== undefined && { planNotes: nextDraft.billing.notes }),
+            }).unwrap();
+          } catch (err) {
+            dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to save billing details.') }));
+            return;
+          }
+        }
         try {
           await sendResumeEmailForDraft({ customerId }).unwrap();
           dispatch(toastPushed({ variant: 'success', message: 'Draft saved — you can resume this later.' }));
@@ -664,7 +780,7 @@ export default function OnboardingWizardPage() {
         navigate('/onboarding-requests');
       }
     },
-    [customerId, dispatch, navigate, saveDraftToBackend, sendResumeEmailForDraft],
+    [customerId, dispatch, navigate, saveDraftToBackend, sendResumeEmailForDraft, submitPlan],
   );
 
   /**
@@ -734,18 +850,29 @@ export default function OnboardingWizardPage() {
         return (
           <CompanyStep
             initial={draft.company}
-            isSubmitting={isCreatingCustomer}
+            isSubmitting={isCreatingCustomer || isCreatingForExistingClient}
             onSubmit={async (values) => {
-              // No backend call here — Company/Package/Billing/Payment
-              // (Card/ACH) all stay pure local state until Forms commits
-              // everything in one shot. The Payment-Link/Manual-Invoice
-              // carve-out (onCommitCarveOut) is the only exception.
               setDraft((d) => ({ ...d, company: values }));
+              if (values.existingClientId) {
+                // Eager creation — this is an already-real Client, so
+                // there's no orphan-record risk to defer against, unlike
+                // every other path here (Company/Package/Billing/Payment
+                // stay pure local state until Forms commits, except the
+                // Payment-Link/Manual-Invoice carve-out).
+                const id = await createRequestForExistingClient(values.existingClientId);
+                if (!id) return;
+              }
               goNext('company');
             }}
             onSaveDraft={async (values) => {
               const nextDraft = { ...draft, company: values };
               setDraft(nextDraft);
+              if (values.existingClientId) {
+                const id = await createRequestForExistingClient(values.existingClientId);
+                if (!id) return;
+                await handleSaveDraft('company', nextDraft);
+                return;
+              }
               await handleSaveDraft('company', nextDraft);
             }}
             onCancel={() => navigate('/onboarding-requests')}
@@ -757,6 +884,7 @@ export default function OnboardingWizardPage() {
           <PackageStep
             initial={draft.package}
             isSubmitting={isCreatingCustomer}
+            existingClientName={draft.company?.existingClientId ? draft.company.clientName : undefined}
             onSubmit={(values) => {
               setDraft((d) => ({ ...d, package: values }));
               goNext('package');
@@ -775,6 +903,14 @@ export default function OnboardingWizardPage() {
           <BillingStep
             initial={draft.billing}
             chargeCycle={draft.package?.chargeCycle}
+            // Only ever from Client Email Address — the primary contact's
+            // own email (contactEmail) is a different person's personal
+            // address, not this client's billing identity, so it's
+            // deliberately never used as a silent stand-in here even though
+            // Client Email Address is commonly left blank (optional on
+            // Company, and no longer copied by the "prefill from existing
+            // client" dropdown). Blank means the admin types one in — not a
+            // guessed default that's semantically wrong.
             defaultBillingEmail={draft.company?.clientEmail}
             isSubmitting={isCreatingCustomer || isSubmittingPlan}
             onSubmit={async (values) => {
@@ -804,6 +940,7 @@ export default function OnboardingWizardPage() {
           <PaymentStep
             initial={draft.payment}
             customerId={customerId}
+            paymentCompleted={completedSteps.includes('payment')}
             company={draft.company}
             pkg={draft.package}
             clientEmail={draft.company.clientEmail ?? draft.company.contactEmail}
@@ -823,6 +960,7 @@ export default function OnboardingWizardPage() {
             onCommitCarveOut={onCommitCarveOut}
             onSaveDraft={onSaveDraftAtPaymentGrid}
             onBack={() => goBack('payment')}
+            onContinue={() => goNext('payment')}
           />
         );
 
@@ -832,6 +970,7 @@ export default function OnboardingWizardPage() {
             backendProductIds={draft.package?.backendProductIds ?? []}
             company={draft.company}
             billing={draft.billing}
+            customerId={customerId}
             initial={draft.formResponses}
             onSubmit={async (formResponses) => {
               if (customerId) {
@@ -909,6 +1048,8 @@ export default function OnboardingWizardPage() {
     }
   }, [
     commitOnboarding,
+    completedSteps,
+    createRequestForExistingClient,
     currentStep,
     customerId,
     dispatch,
@@ -920,6 +1061,7 @@ export default function OnboardingWizardPage() {
     handleActivate,
     handleSaveDraft,
     isCreatingCustomer,
+    isCreatingForExistingClient,
     isSubmittingPlan,
     navigate,
     onCommitCardPayment,
