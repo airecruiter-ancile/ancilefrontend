@@ -223,10 +223,24 @@ export default function ClientUsersPage() {
 
                 {/* Client */}
                 <TableCell className="text-[13px]">
-                  <div className="space-y-2">
-                    {u.assignments.map((a) => (
-                      <div key={a.assignmentId}>{a.clientName}</div>
-                    ))}
+                  <div className="flex items-center gap-1.5">
+                    <span className="truncate">{u.assignments[0]?.clientName ?? '—'}</span>
+                    {u.assignments.length > 1 && (
+                      <TooltipProvider delayDuration={200}>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span className="shrink-0 cursor-default rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
+                              +{u.assignments.length - 1}
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent className="space-y-0.5">
+                            {u.assignments.map((a) => (
+                              <div key={a.assignmentId}>{a.clientName}</div>
+                            ))}
+                          </TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
+                    )}
                   </div>
                 </TableCell>
 
