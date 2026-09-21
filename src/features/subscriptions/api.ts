@@ -10,7 +10,31 @@ import type { BillingCycle, CancelReason, Subscription, SubscriptionStatus } fro
  */
 
 export interface SubscriptionListFilters {
+  search?: string;
   status?: SubscriptionStatus | 'all';
+  cycle?: BillingCycle | 'all';
+  page?: number;
+}
+
+/** Inverse of STATUS_MAP below — 'payment_failed' has no backend equivalent
+ * (STATUS_MAP never actually produces it from real data either) and is
+ * deliberately left unmapped: sending it as-is would 400 against the
+ * backend's `@IsEnum(SubscriptionStatus)` validator, so it's simply omitted
+ * from the request rather than filtered at all. */
+const STATUS_TO_BACKEND: Partial<Record<SubscriptionStatus, string>> = {
+  pending: 'PENDING',
+  active: 'ACTIVE',
+  paused: 'PAUSED',
+  suspended: 'SUSPENDED',
+  cancelled: 'CANCELLED',
+  expired: 'EXPIRED',
+};
+
+export interface SubscriptionsPageResult {
+  rows: Subscription[];
+  page: number;
+  totalPages: number;
+  total: number;
 }
 
 interface PauseArgs {
@@ -127,20 +151,43 @@ function toFrontendSubscription(s: BackendSubscriptionDto): Subscription {
 
 const subscriptionsApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
-    getSubscriptions: build.query<Subscription[], SubscriptionListFilters | void>({
-      query: () => 'subscriptions?limit=10',
-      transformResponse: (raw: PaginatedResponse<BackendSubscriptionDto>, _meta, filters) => {
-        const mapped = raw.data.map(toFrontendSubscription);
-        const status = (filters as SubscriptionListFilters | void)?.status;
-        return !status || status === 'all' ? mapped : mapped.filter((s) => s.status === status);
-      },
+    getSubscriptions: build.query<SubscriptionsPageResult, SubscriptionListFilters | void>({
+      query: (filters) => ({
+        url: 'subscriptions',
+        params: {
+          limit: 10,
+          page: filters?.page ?? 1,
+          ...(filters?.search && { search: filters.search }),
+          ...(filters?.status &&
+            filters.status !== 'all' &&
+            STATUS_TO_BACKEND[filters.status] && { status: STATUS_TO_BACKEND[filters.status] }),
+          ...(filters?.cycle && filters.cycle !== 'all' && { cycle: filters.cycle }),
+        },
+      }),
+      transformResponse: (raw: PaginatedResponse<BackendSubscriptionDto>): SubscriptionsPageResult => ({
+        rows: raw.data.map(toFrontendSubscription),
+        page: raw.page,
+        totalPages: raw.totalPages,
+        total: raw.total,
+      }),
       providesTags: (result) =>
         result
           ? [
-              ...result.map((s) => ({ type: 'Subscription' as const, id: s.id })),
+              ...result.rows.map((s) => ({ type: 'Subscription' as const, id: s.id })),
               { type: 'Subscription' as const, id: 'LIST' },
             ]
           : [{ type: 'Subscription' as const, id: 'LIST' }],
+    }),
+
+    /** Minimal, unpaginated subscription list for cross-referencing "how many
+     * active subscriptions does this package have" (PackagesPage.tsx) —
+     * deliberately separate from `getSubscriptions` (the Subscriptions list
+     * page's paginated query), same reasoning as getCompaniesDropdown. */
+    getSubscriptionsForCounting: build.query<{ productOrPackage: string }[], void>({
+      query: () => 'subscriptions?limit=100',
+      transformResponse: (raw: PaginatedResponse<BackendSubscriptionDto>) =>
+        raw.data.map((s) => ({ productOrPackage: s.productOrPackage })),
+      providesTags: [{ type: 'Subscription' as const, id: 'LIST' }],
     }),
 
     // Fetched fresh every time the Pause dialog opens — the suggested amount
@@ -209,6 +256,7 @@ const subscriptionsApi = baseApi.injectEndpoints({
 
 export const {
   useGetSubscriptionsQuery,
+  useGetSubscriptionsForCountingQuery,
   useGetPausePreviewQuery,
   usePauseSubscriptionMutation,
   useResumeSubscriptionMutation,

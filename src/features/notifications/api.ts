@@ -120,6 +120,25 @@ export interface NotificationSummary {
   latest: NotificationEntry[];
 }
 
+interface BackendPageResult<T> {
+  data: T[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export interface NotificationsListFilters {
+  page?: number;
+}
+
+export interface NotificationsPageResult {
+  rows: NotificationEntry[];
+  page: number;
+  totalPages: number;
+  total: number;
+}
+
 export function toFrontendNotification(raw: BackendNotificationLogEntry): NotificationEntry {
   return {
     id: raw.id,
@@ -155,13 +174,18 @@ function toFrontendTrigger(raw: BackendNotificationTrigger): NotificationTrigger
 
 export const notificationsApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
-    getNotifications: build.query<NotificationEntry[], void>({
-      query: () => 'notification-log?limit=20',
-      transformResponse: (raw: BackendNotificationLogEntry[]) => raw.map(toFrontendNotification),
+    getNotifications: build.query<NotificationsPageResult, NotificationsListFilters | void>({
+      query: (filters) => ({ url: 'notification-log', params: { limit: 20, page: filters?.page ?? 1 } }),
+      transformResponse: (raw: BackendPageResult<BackendNotificationLogEntry>): NotificationsPageResult => ({
+        rows: raw.data.map(toFrontendNotification),
+        page: raw.page,
+        totalPages: raw.totalPages,
+        total: raw.total,
+      }),
       providesTags: (result) =>
         result
           ? [
-              ...result.map((n) => ({
+              ...result.rows.map((n) => ({
                 type: 'Notification' as const,
                 id: n.id,
               })),

@@ -49,6 +49,22 @@ interface BackendPageResult<T> {
   totalPages: number;
 }
 
+export interface RolesPageResult {
+  rows: Role[];
+  page: number;
+  totalPages: number;
+  total: number;
+}
+
+export interface RolesListFilters {
+  page?: number;
+}
+
+export interface RoleDropdownItem {
+  id: string;
+  name: string;
+}
+
 /**
  * Resolves a checked `RolePermissionMatrix` cell-by-cell against the real
  * permission catalog into the flat `permissionIds[]` the backend's PUT
@@ -185,20 +201,35 @@ interface DeleteRoleArgs {
 
 const rolesApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
-    getRoles: build.query<Role[], void>({
+    getRoles: build.query<RolesPageResult, RolesListFilters | void>({
       // List endpoint doesn't include permission grants (a role's matrix is
       // only fetched, per role, by getRoleById) — list rows carry an empty
       // matrix; RoleEditor loads the real one for whichever role is selected.
-      query: () => ({ url: 'roles', params: { limit: 10 } }),
-      transformResponse: (raw: BackendPageResult<BackendRole>) =>
-        raw.data.map((r) => toFrontendRole(r, emptyMatrix())),
+      query: (filters) => ({ url: 'roles', params: { limit: 10, page: filters?.page ?? 1 } }),
+      transformResponse: (raw: BackendPageResult<BackendRole>): RolesPageResult => ({
+        rows: raw.data.map((r) => toFrontendRole(r, emptyMatrix())),
+        page: raw.page,
+        totalPages: raw.totalPages,
+        total: raw.total,
+      }),
       providesTags: (result) =>
         result
           ? [
-              ...result.map((r) => ({ type: 'Role' as const, id: r.id })),
+              ...result.rows.map((r) => ({ type: 'Role' as const, id: r.id })),
               { type: 'Role' as const, id: 'LIST' },
             ]
           : [{ type: 'Role' as const, id: 'LIST' }],
+    }),
+
+    /** Minimal, unpaginated role list for picker UIs (StaffFormDialog's
+     * "Assigned roles" checklist, EditTriggerRolesDialog's role checklist) —
+     * deliberately separate from `getRoles` (the Roles Admin page's paginated
+     * query), same reasoning as getCompaniesDropdown. */
+    getRolesDropdown: build.query<RoleDropdownItem[], void>({
+      query: () => ({ url: 'roles', params: { limit: 100 } }),
+      transformResponse: (raw: BackendPageResult<BackendRole>) =>
+        raw.data.map((r) => ({ id: r.id, name: r.roleName })),
+      providesTags: [{ type: 'Role' as const, id: 'LIST' }],
     }),
 
     getRoleById: build.query<Role, string>({
@@ -281,6 +312,7 @@ const rolesApi = baseApi.injectEndpoints({
 
 export const {
   useGetRolesQuery,
+  useGetRolesDropdownQuery,
   useGetRoleByIdQuery,
   useCreateRoleMutation,
   useUpdateRoleMutation,

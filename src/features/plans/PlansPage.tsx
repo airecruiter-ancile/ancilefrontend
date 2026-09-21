@@ -1,4 +1,4 @@
-import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Plus, SquarePen, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 import { DataTable } from '@/components/DataTable';
@@ -163,17 +163,18 @@ export default function PlansPage() {
       <Card className="flex h-[calc(100vh-20rem)] flex-col">
         <CardContent className="flex-1 overflow-hidden p-0">
           <DataTable
+            className="table-fixed"
             header={
               <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Products</TableHead>
-                <TableHead className="text-center">Payment Plan</TableHead>
-                <TableHead className="text-center">Weekly</TableHead>
-                <TableHead className="text-center">Monthly</TableHead>
-                <TableHead className="text-center">Yearly</TableHead>
-                <TableHead className="text-center">Status</TableHead>
-                <TableHead>Created</TableHead>
-                <TableHead className="text-center">Actions</TableHead>
+                <TableHead className="w-[16%]">Name</TableHead>
+                <TableHead className="w-[18%]">Products</TableHead>
+                <TableHead className="w-[10%] text-center">Payment Plan</TableHead>
+                <TableHead className="w-[9%] text-center">Weekly</TableHead>
+                <TableHead className="w-[9%] text-center">Monthly</TableHead>
+                <TableHead className="w-[9%] text-center">Yearly</TableHead>
+                <TableHead className="w-[10%] text-center">Status</TableHead>
+                <TableHead className="w-[10%]">Created</TableHead>
+                <TableHead className="w-[9%] text-center">Actions</TableHead>
               </TableRow>
             }
             isLoading={isLoading}
@@ -243,7 +244,7 @@ export default function PlansPage() {
                               className="h-8 w-8"
                               onClick={() => handleEdit(pkg)}
                             >
-                              <Pencil className="h-4 w-4" />
+                              <SquarePen className="h-4 w-4" />
                               <span className="sr-only">Edit</span>
                             </Button>
                           </TooltipTrigger>

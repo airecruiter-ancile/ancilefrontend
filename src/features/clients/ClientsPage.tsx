@@ -1,13 +1,21 @@
-import { ClipboardCheck, Eye } from 'lucide-react';
+import { ClipboardCheck, Eye, SquarePen } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
+import { PaginationFooter } from '@/components/PaginationFooter';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import {
   TableCell,
   TableHead,
@@ -19,7 +27,11 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { useGetDirectoryClientsQuery } from '@/features/clients/directoryApi';
+import { EditClientDialog } from '@/features/clients/EditClientDialog';
+import {
+  useGetCompaniesDropdownQuery,
+  useGetDirectoryClientsQuery,
+} from '@/features/clients/directoryApi';
 import { formatDate } from '@/lib/format';
 import type { DirectoryClientRow } from '@/types/domain';
 
@@ -30,31 +42,48 @@ import type { DirectoryClientRow } from '@/types/domain';
  */
 export default function ClientsPage() {
   const [search, setSearch] = useState('');
-  const { data, isLoading, isError, refetch } = useGetDirectoryClientsQuery();
+  const [companyFilter, setCompanyFilter] = useState<string>('all');
+  const [page, setPage] = useState(1);
+  const [editingClient, setEditingClient] = useState<DirectoryClientRow | null>(null);
+  const { data: companies = [] } = useGetCompaniesDropdownQuery();
+  const { data, isLoading, isError, refetch } = useGetDirectoryClientsQuery({
+    companyId: companyFilter === 'all' ? undefined : companyFilter,
+    search,
+    page,
+  });
 
-  const rows = useMemo<DirectoryClientRow[]>(() => {
-    const list = data ?? [];
-    if (!search.trim()) return list;
-    const q = search.trim().toLowerCase();
-    return list.filter(
-      (c) => c.clientName.toLowerCase().includes(q) || c.companyName.toLowerCase().includes(q),
-    );
-  }, [data, search]);
+  // Every filter change here is a real server-side re-query now — always
+  // land back on page 1 so the new filter's own first page shows, not
+  // whatever page number the previous filter happened to be on.
+  const resetToFirstPage = <T,>(setter: (value: T) => void) => (value: T) => {
+    setter(value);
+    setPage(1);
+  };
+  const handleCompanyFilterChange = resetToFirstPage(setCompanyFilter);
+  const handleSearchChange = resetToFirstPage(setSearch);
+
+  const rows = useMemo<DirectoryClientRow[]>(() => data?.rows ?? [], [data]);
 
   const tableHeader = (
     <TableRow>
-      <TableHead className="w-[22%]">Client name</TableHead>
-      <TableHead className="w-[16%]">Code</TableHead>
-      <TableHead className="w-[22%]">Company name</TableHead>
-      <TableHead className="w-[10%] text-right">Users</TableHead>
-      <TableHead className="w-[16%]">Created by</TableHead>
-      <TableHead className="w-[14%]">Created on</TableHead>
-      <TableHead className="w-[10%] text-right">Actions</TableHead>
+      <TableHead className="w-[24%]">Client name</TableHead>
+      <TableHead className="w-[14%]">Code</TableHead>
+      <TableHead className="w-[19%]">Company name</TableHead>
+      <TableHead className="w-[9%] text-right">Users</TableHead>
+      <TableHead className="w-[14%]">Created by</TableHead>
+      <TableHead className="w-[11%]">Created on</TableHead>
+      <TableHead className="w-[9%] text-right">Actions</TableHead>
     </TableRow>
   );
 
   return (
     <>
+      <EditClientDialog
+        client={editingClient}
+        open={editingClient !== null}
+        onOpenChange={(open) => { if (!open) setEditingClient(null); }}
+      />
+
       <PageHeader
         title="Clients"
         description="Every client and the company it belongs to, at a glance."
@@ -64,7 +93,7 @@ export default function ClientsPage() {
         ]}
         actions={
           <Button asChild>
-            <Link to="/onboarding-requests">
+            <Link to="/onboarding">
               <ClipboardCheck className="h-4 w-4" />
               Onboarding Request
             </Link>
@@ -77,11 +106,26 @@ export default function ClientsPage() {
           <FilterBar
             search={{
               value: search,
-              onChange: setSearch,
+              onChange: handleSearchChange,
               placeholder: 'Search by client or company name…',
               width: 'w-[280px]',
             }}
-            count={`${rows.length} clients`}
+            filters={
+              <Select value={companyFilter} onValueChange={handleCompanyFilterChange}>
+                <SelectTrigger className="w-[220px]">
+                  <SelectValue placeholder="All Companies" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Companies</SelectItem>
+                  {companies.map((c) => (
+                    <SelectItem key={c.id} value={c.id}>
+                      {c.companyName}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            }
+            count={`${data?.total ?? rows.length} clients`}
           />
         </CardContent>
       </Card>
@@ -89,12 +133,19 @@ export default function ClientsPage() {
       <Card className="flex h-[calc(100vh-20rem)] flex-col">
         <CardContent className="flex-1 overflow-hidden p-0">
           <DataTable
+            className="table-fixed"
             header={tableHeader}
             isLoading={isLoading}
             isError={isError}
             errorState={<TableError entity="clients" onRetry={refetch} />}
             isEmpty={rows.length === 0}
-            emptyState={<TableEmpty entity="clients" filtered={search.length > 0} onRetry={refetch} />}
+            emptyState={
+              <TableEmpty
+                entity="clients"
+                filtered={search.length > 0 || companyFilter !== 'all'}
+                onRetry={refetch}
+              />
+            }
           >
             {rows.map((c) => (
               <TableRow key={c.id}>
@@ -129,36 +180,64 @@ export default function ClientsPage() {
                 {/* Created on */}
                 <TableCell className="text-sm text-muted-foreground">{formatDate(c.createdAt)}</TableCell>
 
-                {/* Actions — same destination as the name link above, for
-                    a client that has an onboarding request on file. */}
+                {/* Actions — View links to the same destination as the name
+                    link above, for a client that has an onboarding request
+                    on file. Edit is always available. */}
                 <TableCell className="text-right">
-                  {c.onboardingRequestId && (
+                  <div className="flex items-center justify-end gap-1">
+                    {c.onboardingRequestId && (
+                      <TooltipProvider delayDuration={300}>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              asChild
+                              size="icon"
+                              variant="ghost"
+                              className="h-8 w-8"
+                            >
+                              <Link
+                                to={`/clients/${c.onboardingRequestId}`}
+                                aria-label={`View ${c.clientName}`}
+                              >
+                                <Eye className="h-4 w-4" aria-hidden />
+                              </Link>
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>View</TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
+                    )}
+
                     <TooltipProvider delayDuration={300}>
                       <Tooltip>
                         <TooltipTrigger asChild>
                           <Button
-                            asChild
                             size="icon"
                             variant="ghost"
                             className="h-8 w-8"
+                            onClick={() => setEditingClient(c)}
+                            aria-label={`Edit ${c.clientName}`}
                           >
-                            <Link
-                              to={`/clients/${c.onboardingRequestId}`}
-                              aria-label={`View ${c.clientName}`}
-                            >
-                              <Eye className="h-4 w-4" aria-hidden />
-                            </Link>
+                            <SquarePen className="h-4 w-4" aria-hidden />
                           </Button>
                         </TooltipTrigger>
-                        <TooltipContent>View</TooltipContent>
+                        <TooltipContent>Edit</TooltipContent>
                       </Tooltip>
                     </TooltipProvider>
-                  )}
+                  </div>
                 </TableCell>
               </TableRow>
             ))}
           </DataTable>
         </CardContent>
+        {!isLoading && !isError && data && rows.length > 0 ? (
+          <PaginationFooter
+            page={data.page}
+            totalPages={data.totalPages}
+            total={data.total}
+            onPageChange={setPage}
+          />
+        ) : null}
       </Card>
     </>
   );

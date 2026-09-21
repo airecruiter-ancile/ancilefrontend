@@ -19,6 +19,7 @@ interface BackendCompany {
   createdBy: string;
   createdByName: string | null;
   clientCount: number;
+  clientUserCount: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -33,6 +34,7 @@ interface BackendDirectoryClient {
   createdBy: string;
   createdByName: string | null;
   updatedBy: string | null;
+  isActive: boolean;
   userCount: number;
   createdAt: string;
   updatedAt: string;
@@ -60,7 +62,42 @@ interface BackendPageResult<T> {
   totalPages: number;
 }
 
+export interface DirectoryClientFilters {
+  /** The Company's UUID `id` — matches ListClientsQueryDto.companyId on the backend. */
+  companyId?: string;
+  search?: string;
+  page?: number;
+}
+
+export interface CompanyFilters {
+  search?: string;
+  status?: CompanyStatus | 'all';
+  page?: number;
+}
+
+export interface CompaniesPageResult {
+  rows: CompanyRow[];
+  page: number;
+  totalPages: number;
+  total: number;
+}
+
+export interface DirectoryClientsPageResult {
+  rows: DirectoryClientRow[];
+  page: number;
+  totalPages: number;
+  total: number;
+}
+
+export interface DirectoryClientDropdownItem {
+  id: string;
+  clientName: string;
+}
+
 export interface CompanyDropdownItem {
+  /** UUID — needed as the actual PATCH clients/:id { companyId } value (that
+   * field is the Company's UUID `id`, not its numeric `companyId`). */
+  id: string;
   companyId: number;
   companyName: string;
 }
@@ -83,6 +120,7 @@ function toFrontendCompany(c: BackendCompany): CompanyRow {
     companyName: c.companyName,
     status: COMPANY_STATUS_TO_FRONTEND[c.status],
     clientCount: c.clientCount,
+    clientUserCount: c.clientUserCount,
     createdByName: c.createdByName,
     createdAt: c.createdAt,
   };
@@ -95,6 +133,7 @@ function toFrontendDirectoryClient(c: BackendDirectoryClient): DirectoryClientRo
     clientName: c.clientName,
     companyId: c.companyId,
     companyName: c.company.companyName,
+    status: c.isActive ? 'active' : 'inactive',
     userCount: c.userCount,
     createdByName: c.createdByName,
     createdAt: c.createdAt,
@@ -118,13 +157,26 @@ function toFrontendCompanyDetail(c: BackendCompanyDetail): CompanyDetail {
 
 const directoryApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
-    getCompanies: build.query<CompanyRow[], void>({
-      query: () => 'companies?limit=10',
-      transformResponse: (raw: BackendPageResult<BackendCompany>) => raw.data.map(toFrontendCompany),
+    getCompanies: build.query<CompaniesPageResult, CompanyFilters | void>({
+      query: (filters) => ({
+        url: 'companies',
+        params: {
+          limit: 10,
+          page: filters?.page ?? 1,
+          ...(filters?.search && { search: filters.search }),
+          ...(filters?.status && filters.status !== 'all' && { status: filters.status.toUpperCase() }),
+        },
+      }),
+      transformResponse: (raw: BackendPageResult<BackendCompany>): CompaniesPageResult => ({
+        rows: raw.data.map(toFrontendCompany),
+        page: raw.page,
+        totalPages: raw.totalPages,
+        total: raw.total,
+      }),
       providesTags: (result) =>
         result
           ? [
-              ...result.map((c) => ({ type: 'Company' as const, id: c.id })),
+              ...result.rows.map((c) => ({ type: 'Company' as const, id: c.id })),
               { type: 'Company' as const, id: 'LIST' },
             ]
           : [{ type: 'Company' as const, id: 'LIST' }],
@@ -140,21 +192,47 @@ const directoryApi = baseApi.injectEndpoints({
     getCompaniesDropdown: build.query<CompanyDropdownItem[], void>({
       query: () => 'companies/dropdown',
       transformResponse: (raw: BackendCompanyDropdownItem[]) =>
-        raw.map((c) => ({ companyId: c.companyId, companyName: c.companyName })),
+        raw.map((c) => ({ id: c.id, companyId: c.companyId, companyName: c.companyName })),
       providesTags: [{ type: 'Company' as const, id: 'LIST' }],
     }),
 
-    getDirectoryClients: build.query<DirectoryClientRow[], void>({
-      query: () => 'clients?limit=100',
-      transformResponse: (raw: BackendPageResult<BackendDirectoryClient>) =>
-        raw.data.map(toFrontendDirectoryClient),
+    getDirectoryClients: build.query<DirectoryClientsPageResult, DirectoryClientFilters | void>({
+      query: (filters) => ({
+        url: 'clients',
+        params: {
+          limit: 10,
+          page: filters?.page ?? 1,
+          ...(filters?.companyId && { companyId: filters.companyId }),
+          ...(filters?.search && { search: filters.search }),
+        },
+      }),
+      transformResponse: (raw: BackendPageResult<BackendDirectoryClient>): DirectoryClientsPageResult => ({
+        rows: raw.data.map(toFrontendDirectoryClient),
+        page: raw.page,
+        totalPages: raw.totalPages,
+        total: raw.total,
+      }),
       providesTags: (result) =>
         result
           ? [
-              ...result.map((c) => ({ type: 'DirectoryClient' as const, id: c.id })),
+              ...result.rows.map((c) => ({ type: 'DirectoryClient' as const, id: c.id })),
               { type: 'DirectoryClient' as const, id: 'LIST' },
             ]
           : [{ type: 'DirectoryClient' as const, id: 'LIST' }],
+    }),
+
+    /**
+     * Minimal, unpaginated client list for a picker (StaffFormDialog's
+     * "Assigned Clients" checklist) — deliberately separate from
+     * `getDirectoryClients` (the Clients directory page's paginated list),
+     * same reasoning as `getCompaniesDropdown` above: a picker needs every
+     * client to check against, not one page of 10.
+     */
+    getDirectoryClientsDropdown: build.query<DirectoryClientDropdownItem[], void>({
+      query: () => 'clients?limit=100',
+      transformResponse: (raw: BackendPageResult<BackendDirectoryClient>) =>
+        raw.data.map((c) => ({ id: c.id, clientName: c.clientName })),
+      providesTags: [{ type: 'DirectoryClient' as const, id: 'LIST' }],
     }),
 
     // 2026-09-10 — Company Detail page. Its own client list comes from
@@ -167,6 +245,57 @@ const directoryApi = baseApi.injectEndpoints({
       transformResponse: toFrontendCompanyDetail,
       providesTags: (_result, _error, id) => [{ type: 'Company' as const, id }],
     }),
+
+    /** Companies list's own Activate/Deactivate action — a plain status
+     * flip via the same `PATCH companies/:id` the Company Detail page's
+     * status changes already go through. */
+    updateCompanyStatus: build.mutation<{ id: string }, { id: string; status: CompanyStatus }>({
+      query: ({ id, status }) => ({
+        url: `companies/${id}`,
+        method: 'PATCH',
+        body: { status: status.toUpperCase() },
+      }),
+      invalidatesTags: (_r, _e, { id }) => [
+        { type: 'Company', id },
+        { type: 'Company', id: 'LIST' },
+      ],
+    }),
+
+    /** Company Detail page's per-client Activate/Deactivate action — flips
+     * `Client.isActive` via `PATCH clients/:id`. Distinct from deleting a
+     * client: an inactive client stays visible in the directory, it just
+     * reads as INACTIVE. */
+    updateClientStatus: build.mutation<{ id: string }, { id: string; status: CompanyStatus }>({
+      query: ({ id, status }) => ({
+        url: `clients/${id}`,
+        method: 'PATCH',
+        body: { isActive: status === 'active' },
+      }),
+      invalidatesTags: (_r, _e, { id }) => [
+        { type: 'DirectoryClient', id },
+        { type: 'DirectoryClient', id: 'LIST' },
+      ],
+    }),
+
+    /** Clients directory's own Edit action — rename and/or move a client to
+     * a different company, via the same `PATCH clients/:id` the Company
+     * Detail page's status toggle already goes through. `companyId` here is
+     * the target Company's UUID `id`, not its numeric `companyId`. */
+    updateDirectoryClient: build.mutation<
+      { id: string },
+      { id: string; clientName: string; companyId: string }
+    >({
+      query: ({ id, clientName, companyId }) => ({
+        url: `clients/${id}`,
+        method: 'PATCH',
+        body: { clientName, companyId },
+      }),
+      invalidatesTags: (_r, _e, { id }) => [
+        { type: 'DirectoryClient', id },
+        { type: 'DirectoryClient', id: 'LIST' },
+        { type: 'Company', id: 'LIST' },
+      ],
+    }),
   }),
 });
 
@@ -174,5 +303,9 @@ export const {
   useGetCompaniesQuery,
   useGetCompaniesDropdownQuery,
   useGetDirectoryClientsQuery,
+  useGetDirectoryClientsDropdownQuery,
   useGetCompanyByIdQuery,
+  useUpdateCompanyStatusMutation,
+  useUpdateClientStatusMutation,
+  useUpdateDirectoryClientMutation,
 } = directoryApi;

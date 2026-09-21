@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { MultiSelect } from '@/components/ui/multi-select';
-import { useGetRolesQuery } from '@/features/roles/api';
+import { useGetRolesDropdownQuery } from '@/features/roles/api';
 import type { NotificationTrigger } from '@/types/domain';
 
 interface EditTriggerRolesDialogProps {
@@ -29,7 +29,7 @@ export function EditTriggerRolesDialog({
   onSave,
   saving,
 }: EditTriggerRolesDialogProps) {
-  const rolesQ = useGetRolesQuery();
+  const rolesQ = useGetRolesDropdownQuery();
   // The parent renders this with `key={trigger.id}`, so React remounts a
   // fresh instance (and re-runs this initializer) whenever a different
   // trigger row is opened — no manual re-sync effect needed.

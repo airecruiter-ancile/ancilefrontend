@@ -1,15 +1,6 @@
 import { baseApi, withLatency } from '@/lib/api/baseApi';
-import {
-  billingKpis,
-  invoices,
-  mutateInvoice,
-  mutateWebhookEvent,
-  pushActivity,
-  pushWebhookEvent,
-  webhookEvents,
-} from '@/lib/api/mockDb';
+import { billingKpis, mutateWebhookEvent, webhookEvents } from '@/lib/api/mockDb';
 import { formatDate } from '@/lib/format';
-import { generateId } from '@/lib/uuid';
 import type {
   BillingKpis,
   Invoice,
@@ -19,17 +10,18 @@ import type {
 } from '@/types/domain';
 
 /**
- * Billing / Stripe surface. Invoice list, refund, and the webhook event log
- * all hit the real backend (`ancilebackend`'s BillingInvoicesController) —
- * BM never talks to Stripe directly from the browser either way (the
- * constitution's PCI clause forbids it); the webhook event log is enriched
- * server-side by re-fetching each event from Stripe live (BillingService.
- * listRecentWebhookEvents), and refunds resolve the invoice's PaymentIntent
- * from Stripe and call stripe.refunds.create, also server-side.
+ * Billing / Stripe surface. Invoice list, refund, retry-failed-payment, and
+ * the webhook event log all hit the real backend (`ancilebackend`'s
+ * BillingInvoicesController) — BM never talks to Stripe directly from the
+ * browser either way (the constitution's PCI clause forbids it); the webhook
+ * event log is enriched server-side by re-fetching each event from Stripe
+ * live (BillingService.listRecentWebhookEvents), refunds resolve the
+ * invoice's PaymentIntent from Stripe and call stripe.refunds.create, and a
+ * retry re-attempts collection via stripe.invoices.pay, all server-side.
  *
- * KPIs and webhook-retry remain mock — no real backend endpoint exists yet
- * for either (BillingKpis has no backing DTO/controller; a manual
- * single-event webhook retry has no endpoint — only a daily batch
+ * KPIs and single-event webhook redelivery remain mock — no real backend
+ * endpoint exists yet for either (BillingKpis has no backing DTO/controller;
+ * a manual single-event webhook retry has no endpoint — only a daily batch
  * reconciliation job re-drives FAILED events automatically today).
  */
 
@@ -37,6 +29,14 @@ export interface InvoiceFilters {
   status?: InvoiceStatus | 'all';
   clientId?: string;
   search?: string;
+  page?: number;
+}
+
+export interface InvoicesPageResult {
+  rows: Invoice[];
+  page: number;
+  totalPages: number;
+  total: number;
 }
 
 export interface WebhookEventFilters {
@@ -146,7 +146,6 @@ function toFrontendInvoice(raw: BackendInvoice): Invoice {
 
 interface RetryPaymentArgs {
   invoiceId: string;
-  actor: string;
 }
 
 interface RetryWebhookArgs {
@@ -160,9 +159,9 @@ const billingApi = baseApi.injectEndpoints({
       providesTags: [{ type: 'BillingKpis', id: 'CURRENT' }],
     }),
 
-    getInvoices: build.query<Invoice[], InvoiceFilters | void>({
+    getInvoices: build.query<InvoicesPageResult, InvoiceFilters | void>({
       query: (filters) => {
-        const params = new URLSearchParams({ limit: '10' });
+        const params = new URLSearchParams({ limit: '10', page: String(filters?.page ?? 1) });
         if (filters?.status && filters.status !== 'all') {
           params.set('status', INVOICE_STATUS_TO_BACKEND[filters.status]);
         }
@@ -170,11 +169,16 @@ const billingApi = baseApi.injectEndpoints({
         if (filters?.search) params.set('search', filters.search);
         return `billing/invoices?${params}`;
       },
-      transformResponse: (raw: BackendPaginatedResponse<BackendInvoice>) => raw.data.map(toFrontendInvoice),
+      transformResponse: (raw: BackendPaginatedResponse<BackendInvoice>): InvoicesPageResult => ({
+        rows: raw.data.map(toFrontendInvoice),
+        page: raw.page,
+        totalPages: raw.totalPages,
+        total: raw.total,
+      }),
       providesTags: (result) =>
         result
           ? [
-              ...result.map((i) => ({ type: 'Invoice' as const, id: i.id })),
+              ...result.rows.map((i) => ({ type: 'Invoice' as const, id: i.id })),
               { type: 'Invoice' as const, id: 'LIST' },
             ]
           : [{ type: 'Invoice' as const, id: 'LIST' }],
@@ -211,52 +215,14 @@ const billingApi = baseApi.injectEndpoints({
       ],
     }),
 
+    // Real backend call — re-attempts payment on a FAILED invoice via Stripe
+    // (BillingService.retryFailedPayment / StripeService.retryInvoicePayment).
     retryFailedPayment: build.mutation<Invoice, RetryPaymentArgs>({
-      queryFn: ({ invoiceId, actor }) => {
-        const target = invoices.find((i) => i.id === invoiceId);
-        if (!target) {
-          return Promise.resolve({
-            error: { status: 404, data: { message: `Invoice ${invoiceId} not found` } },
-          });
-        }
-        if (target.status !== 'failed') {
-          return Promise.resolve({
-            error: {
-              status: 400,
-              data: { message: 'Only failed invoices can be retried.' },
-            },
-          });
-        }
-        const at = new Date().toISOString();
-        const updated = mutateInvoice(invoiceId, (i) => ({
-          ...i,
-          status: 'paid',
-        }));
-        if (!updated) {
-          return Promise.resolve({
-            error: { status: 500, data: { message: 'Retry failed to persist.' } },
-          });
-        }
-        pushActivity({
-          id: generateId(),
-          timestamp: at,
-          actor,
-          kind: 'payment.succeeded',
-          targetClientId: updated.clientId,
-          targetClientName: updated.clientName,
-          note: `Retry succeeded for ${updated.id}`,
-        });
-        pushWebhookEvent({
-          id: `evt_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
-          type: 'invoice.payment_succeeded',
-          receivedAt: at,
-          status: 'delivered',
-          attemptCount: 1,
-          relatedInvoiceId: updated.id,
-          relatedClientName: updated.clientName,
-        });
-        return withLatency(updated);
-      },
+      query: ({ invoiceId }) => ({
+        url: `billing/invoices/${invoiceId}/retry`,
+        method: 'POST',
+      }),
+      transformResponse: (raw: BackendInvoice) => toFrontendInvoice(raw),
       invalidatesTags: (_r, _e, arg) => [
         { type: 'Invoice', id: arg.invoiceId },
         { type: 'Invoice', id: 'LIST' },

@@ -260,13 +260,14 @@ export default function AuditLogPage() {
       <Card className="flex h-[calc(100vh-20rem)] flex-col">
         <CardContent className="flex-1 overflow-hidden p-0">
           <DataTable
+            className="table-fixed"
             header={
               <TableRow>
-                <TableHead>User</TableHead>
-                <TableHead>Action</TableHead>
-                <TableHead>Summary</TableHead>
-                <TableHead>Changes</TableHead>
-                <TableHead>Updated At</TableHead>
+                <TableHead className="w-[14%]">User</TableHead>
+                <TableHead className="w-[12%]">Action</TableHead>
+                <TableHead className="w-[24%]">Summary</TableHead>
+                <TableHead className="w-[34%]">Changes</TableHead>
+                <TableHead className="w-[16%]">Updated At</TableHead>
               </TableRow>
             }
             isLoading={auditQ.isLoading}

@@ -1,9 +1,10 @@
-import { Pencil, Plus, UserCheck, UserX } from 'lucide-react';
+import { Plus, SquarePen, UserCheck, UserX } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
+import { PaginationFooter } from '@/components/PaginationFooter';
 import { StaffStatusBadge } from '@/components/StatusBadge';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { PageHeader } from '@/components/PageHeader';
@@ -56,13 +57,19 @@ export default function StaffPage() {
   const [status, setStatus] = useState<StatusFilter>('all');
   const [department, setDepartment] = useState<DeptFilter>('all');
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<StaffUser | null>(null);
 
-  const { data: staffData, isLoading: staffIsLoading, isError: staffIsError, refetch: staffRefetch } = useGetStaffQuery({ status, department, search });
+  const resetToFirstPage = <T,>(setter: (value: T) => void) => (value: T) => {
+    setter(value);
+    setPage(1);
+  };
+
+  const { data: staffData, isLoading: staffIsLoading, isError: staffIsError, refetch: staffRefetch } = useGetStaffQuery({ status, department, search, page });
   const [setStatusMutation] = useSetStaffStatusMutation();
 
-  const rows = useMemo(() => staffData ?? [], [staffData]);
+  const rows = useMemo(() => staffData?.rows ?? [], [staffData]);
 
   const handleAdd = () => {
     setEditing(null);
@@ -142,7 +149,7 @@ export default function StaffPage() {
           <FilterBar
             search={{
               value: search,
-              onChange: setSearch,
+              onChange: resetToFirstPage(setSearch),
               placeholder: 'Search by name, email or department…',
               width: 'w-[260px]',
             }}
@@ -151,7 +158,7 @@ export default function StaffPage() {
                 <div className="w-40">
                   <Select
                     value={status}
-                    onValueChange={(v) => setStatus(v as StatusFilter)}
+                    onValueChange={resetToFirstPage((v: string) => setStatus(v as StatusFilter))}
                   >
                     <SelectTrigger aria-label="Filter by status">
                       <SelectValue placeholder="All status" />
@@ -167,7 +174,7 @@ export default function StaffPage() {
                 <div className="w-48">
                   <Select
                     value={department}
-                    onValueChange={(v) => setDepartment(v as DeptFilter)}
+                    onValueChange={resetToFirstPage((v: string) => setDepartment(v as DeptFilter))}
                   >
                     <SelectTrigger aria-label="Filter by department">
                       <SelectValue placeholder="All departments" />
@@ -184,7 +191,7 @@ export default function StaffPage() {
                 </div>
               </>
             }
-            count={`${rows.length} staff member${rows.length === 1 ? '' : 's'}`}
+            count={`${staffData?.total ?? rows.length} staff member${(staffData?.total ?? rows.length) === 1 ? '' : 's'}`}
           />
         </CardContent>
       </Card>
@@ -192,15 +199,16 @@ export default function StaffPage() {
       <Card className="flex min-h-0 flex-1 flex-col">
         <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
           <DataTable
+            className="table-fixed"
             header={
               <TableRow>
-                <TableHead>Staff member</TableHead>
-                <TableHead>Department</TableHead>
-                <TableHead>Roles</TableHead>
-                <TableHead className="text-center">Azure AD</TableHead>
-                <TableHead className="text-center">Status</TableHead>
-                <TableHead>Last login</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
+                <TableHead className="w-[29%]">Staff member</TableHead>
+                <TableHead className="w-[12%]">Department</TableHead>
+                <TableHead className="w-[18%]">Roles</TableHead>
+                <TableHead className="w-[10%] text-center">Azure AD</TableHead>
+                <TableHead className="w-[10%] text-center">Status</TableHead>
+                <TableHead className="w-[12%]">Last login</TableHead>
+                <TableHead className="w-[9%] text-right">Actions</TableHead>
               </TableRow>
             }
             isLoading={staffIsLoading}
@@ -261,7 +269,7 @@ export default function StaffPage() {
                             className="h-8 w-8"
                             onClick={() => handleEdit(s)}
                           >
-                            <Pencil className="h-5 w-5" />
+                            <SquarePen className="h-5 w-5" />
                             <span className="sr-only">Edit</span>
                           </Button>
                         </TooltipTrigger>
@@ -305,6 +313,14 @@ export default function StaffPage() {
             ))}
           </DataTable>
         </CardContent>
+        {!staffIsLoading && !staffIsError && staffData && rows.length > 0 ? (
+          <PaginationFooter
+            page={staffData.page}
+            totalPages={staffData.totalPages}
+            total={staffData.total}
+            onPageChange={setPage}
+          />
+        ) : null}
       </Card>
 
       <StaffFormDialog

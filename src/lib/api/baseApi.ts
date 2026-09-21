@@ -84,7 +84,6 @@ export const baseApi = createApi({
     'Invoice',
     'WebhookEvent',
     'BillingKpis',
-    'RegistrationRequest',
     'FormTemplate',
     'Feature',
     'Settings',

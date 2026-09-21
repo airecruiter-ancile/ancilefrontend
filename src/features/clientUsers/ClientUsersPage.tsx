@@ -5,6 +5,7 @@ import { useAppDispatch } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
+import { PaginationFooter } from '@/components/PaginationFooter';
 import { ClientUserStatusBadge } from '@/components/StatusBadge';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Button } from '@/components/ui/button';
@@ -45,12 +46,19 @@ export default function ClientUsersPage() {
   const [status, setStatus] = useState<ClientUserStatus | 'all'>('all');
   const [clientId, setClientId] = useState<string | 'all'>('all');
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
   const [addUserOpen, setAddUserOpen] = useState(false);
+
+  const resetToFirstPage = <T,>(setter: (value: T) => void) => (value: T) => {
+    setter(value);
+    setPage(1);
+  };
 
   const usersQ = useGetClientUsersQuery({
     status,
     search,
     clientId: clientId === 'all' ? undefined : clientId,
+    page,
   });
   const clientsQ = useGetClientsQuery();
 
@@ -58,7 +66,7 @@ export default function ClientUsersPage() {
   const [deactivateUser, { isLoading: deactivating }] = useDeactivateClientUserMutation();
   const [reactivateUser, { isLoading: reactivating }] = useReactivateClientUserMutation();
 
-  const rows = useMemo(() => usersQ.data ?? [], [usersQ.data]);
+  const rows = useMemo(() => usersQ.data?.rows ?? [], [usersQ.data]);
 
   // All three act on a specific (person, client) assignment now, not the
   // person as a whole — a person mapped to several clients keeps whatever
@@ -101,13 +109,13 @@ export default function ClientUsersPage() {
 
   const tableHeader = (
     <TableRow>
-      <TableHead>User</TableHead>
-      <TableHead>Client</TableHead>
-      <TableHead>Company</TableHead>
-      <TableHead className="text-center">Status</TableHead>
-      <TableHead>Invited</TableHead>
-      <TableHead>Created By</TableHead>
-      <TableHead className="text-right">Actions</TableHead>
+      <TableHead className="w-[27%]">User</TableHead>
+      <TableHead className="w-[14%]">Client</TableHead>
+      <TableHead className="w-[14%]">Company</TableHead>
+      <TableHead className="w-[10%] text-center">Status</TableHead>
+      <TableHead className="w-[12%]">Invited</TableHead>
+      <TableHead className="w-[14%]">Created By</TableHead>
+      <TableHead className="w-[9%] text-right">Actions</TableHead>
     </TableRow>
   );
 
@@ -136,13 +144,16 @@ export default function ClientUsersPage() {
           <FilterBar
             search={{
               value: search,
-              onChange: setSearch,
+              onChange: resetToFirstPage(setSearch),
               placeholder: 'Search by name, email or client',
               width: 'w-[280px]',
             }}
             filters={
               <>
-                <Select value={status} onValueChange={(v) => setStatus(v as ClientUserStatus | 'all')}>
+                <Select
+                  value={status}
+                  onValueChange={resetToFirstPage((v: string) => setStatus(v as ClientUserStatus | 'all'))}
+                >
                   <SelectTrigger className="w-[150px]">
                     <SelectValue />
                   </SelectTrigger>
@@ -154,7 +165,7 @@ export default function ClientUsersPage() {
                   </SelectContent>
                 </Select>
 
-                <Select value={clientId} onValueChange={setClientId}>
+                <Select value={clientId} onValueChange={resetToFirstPage(setClientId)}>
                   <SelectTrigger className="w-[220px]">
                     <SelectValue placeholder="All Clients" />
                   </SelectTrigger>
@@ -169,7 +180,7 @@ export default function ClientUsersPage() {
                 </Select>
               </>
             }
-            count={`${rows.length} ${rows.length === 1 ? 'user' : 'users'}`}
+            count={`${usersQ.data?.total ?? rows.length} ${(usersQ.data?.total ?? rows.length) === 1 ? 'user' : 'users'}`}
           />
         </CardContent>
       </Card>
@@ -178,6 +189,7 @@ export default function ClientUsersPage() {
       <Card className="flex h-[calc(100vh-20rem)] flex-col">
         <CardContent className="flex-1 overflow-hidden p-0">
           <DataTable
+            className="table-fixed"
             header={tableHeader}
             isLoading={usersQ.isLoading}
             isError={usersQ.isError}
@@ -319,6 +331,14 @@ export default function ClientUsersPage() {
             ))}
           </DataTable>
         </CardContent>
+        {!usersQ.isLoading && !usersQ.isError && usersQ.data && rows.length > 0 ? (
+          <PaginationFooter
+            page={usersQ.data.page}
+            totalPages={usersQ.data.totalPages}
+            total={usersQ.data.total}
+            onPageChange={setPage}
+          />
+        ) : null}
       </Card>
     </>
   );

@@ -61,6 +61,9 @@ export interface Client {
   /** The Client row's own name (e.g. "xyz main tenant") — distinct from
    * `name` above, which is actually the Company name. */
   clientName?: string;
+  /** The Client row's own slug code (`Client.clientCode`) — distinct from
+   * `customerCode` above (which nothing currently populates). */
+  clientCode?: string;
   status: ClientStatus;
   onboardingStatus?: OnboardingStatus;
   registrationSource: RegistrationSource;
@@ -78,6 +81,13 @@ export interface Client {
   /** Resolved server-side from the raw creating-staff-user id — null when unresolvable. Never render a raw uuid in the UI. */
   createdByName: string | null;
   companyLegalName?: string;
+  /** The parent Company's own slug code (`Company.companyCode`) — distinct
+   * from `customerCode` above (which nothing currently populates). */
+  companyCode?: string;
+  /** The parent Company's own active/inactive status (`Company.status`) —
+   * distinct from `status` above, which is this Client's own lifecycle
+   * status. Detail-endpoint only. */
+  companyStatus?: CompanyStatus;
   registrationNo?: string;
   companySize?: CompanySize;
   address?: string;
@@ -156,6 +166,10 @@ export interface CompanyRow {
   companyName: string;
   status: CompanyStatus;
   clientCount: number;
+  /** Sum of every one of this company's clients' own client-user count —
+   * there's no direct Company -> ClientUser relation, it's two hops via
+   * Client. */
+  clientUserCount: number;
   createdByName: string | null;
   createdAt: string;
 }
@@ -179,6 +193,7 @@ export interface DirectoryClientRow {
   clientName: string;
   companyId: number;
   companyName: string;
+  status: CompanyStatus;
   userCount: number;
   createdByName: string | null;
   createdAt: string;
@@ -582,32 +597,6 @@ export interface UsageHighlight {
   used: number;
   limit: number | null;
   paused?: boolean;
-}
-
-// ------------------------------------------------------------ Registration Requests (self-service)
-
-export type RegistrationStatus = 'pending' | 'approved' | 'rejected';
-
-export type RegistrationPaymentStatus = 'paid' | 'pending' | 'failed';
-
-export interface RegistrationRequest {
-  id: string;
-  companyName: string;
-  contactName: string;
-  contactEmail: string;
-  contactPhone?: string;
-  address?: string;
-  productSelected: string;
-  planName?: string;
-  billingCycle: BillingCycle;
-  amount: number;
-  paymentStatus: RegistrationPaymentStatus;
-  submittedAt: string;
-  status: RegistrationStatus;
-  formResponses: { label: string; value: string }[];
-  rejectionReason?: string;
-  reviewedAt?: string;
-  reviewedBy?: string;
 }
 
 // ------------------------------------------------------------ Internal Staff (BM users)

@@ -15,6 +15,11 @@ export interface DataTableProps {
   header: ReactNode;
   /** <TableRow> elements for the body — rendered only when not loading/empty/error. */
   children: ReactNode;
+  /** Passed as className on the underlying <table> element itself (distinct
+   * from wrapperClassName's scroll-container div below) — e.g. "table-fixed"
+   * for a table whose header widths must be respected exactly rather than
+   * reflowed around cell content. */
+  className?: string;
   isLoading?: boolean;
   /** Number of skeleton rows shown while loading. */
   loadingRows?: number;
@@ -42,6 +47,7 @@ export interface DataTableProps {
 export function DataTable({
   header,
   children,
+  className,
   isLoading = false,
   loadingRows = 5,
   isEmpty = false,
@@ -94,7 +100,10 @@ export function DataTable({
   };
 
   return (
-    <Table wrapperClassName={`${wrapperClassName} ${hideScrollbar ? 'scrollbar-hide' : 'scrollbar-thin'}`}>
+    <Table
+      className={className}
+      wrapperClassName={`${wrapperClassName} ${hideScrollbar ? 'scrollbar-hide' : 'scrollbar-thin'}`}
+    >
       <TableHeader className="sticky top-0 z-10 bg-card">{header}</TableHeader>
       {renderBody()}
     </Table>

@@ -1,4 +1,4 @@
-import { FileText, KeyRound, Pencil, Plus } from 'lucide-react';
+import { FileText, KeyRound, Plus, SquarePen } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -116,12 +116,13 @@ export default function ProductsPage() {
       <Card className="mb-4 flex h-[calc(100vh-22rem)] flex-col">
         <CardContent className="flex-1 overflow-hidden p-0">
           <DataTable
+            className="table-fixed"
             header={
               <TableRow>
-                <TableHead>Product Name</TableHead>
-                <TableHead>Product Code</TableHead>
-                <TableHead className="text-center">Status</TableHead>
-                <TableHead className="text-center">Actions</TableHead>
+                <TableHead className="w-[40%]">Product Name</TableHead>
+                <TableHead className="w-[30%]">Product Code</TableHead>
+                <TableHead className="w-[19%] text-center">Status</TableHead>
+                <TableHead className="w-[11%] text-center">Actions</TableHead>
               </TableRow>
             }
             isLoading={productsIsLoading}
@@ -180,7 +181,7 @@ export default function ProductsPage() {
                               handleEdit(product);
                             }}
                           >
-                            <Pencil className="h-4 w-4" />
+                            <SquarePen className="h-4 w-4" />
                             <span className="sr-only">Edit</span>
                           </Button>
                         </TooltipTrigger>

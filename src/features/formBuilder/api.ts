@@ -77,6 +77,25 @@ interface BackendFormTemplate {
  */
 export type BackendOnboardingFormTemplate = Omit<BackendFormTemplate, 'product'>;
 
+interface BackendPageResult<T> {
+  data: T[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export interface FormTemplatesListFilters {
+  page?: number;
+}
+
+export interface FormTemplatesPageResult {
+  rows: FormTemplate[];
+  page: number;
+  totalPages: number;
+  total: number;
+}
+
 export function toFrontendField(f: BackendFormField): FormField {
   const type = f.type.toLowerCase() as FormFieldType;
   return {
@@ -203,13 +222,18 @@ interface SetStatusArgs {
 
 const formBuilderApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
-    getFormTemplates: build.query<FormTemplate[], void>({
-      query: () => 'form-templates',
-      transformResponse: (raw: BackendFormTemplate[]) => raw.map(toFrontendTemplate),
+    getFormTemplates: build.query<FormTemplatesPageResult, FormTemplatesListFilters | void>({
+      query: (filters) => ({ url: 'form-templates', params: { limit: 10, page: filters?.page ?? 1 } }),
+      transformResponse: (raw: BackendPageResult<BackendFormTemplate>): FormTemplatesPageResult => ({
+        rows: raw.data.map(toFrontendTemplate),
+        page: raw.page,
+        totalPages: raw.totalPages,
+        total: raw.total,
+      }),
       providesTags: (result) =>
         result
           ? [
-              ...result.map((f) => ({ type: 'FormTemplate' as const, id: f.id })),
+              ...result.rows.map((f) => ({ type: 'FormTemplate' as const, id: f.id })),
               { type: 'FormTemplate' as const, id: 'LIST' },
             ]
           : [{ type: 'FormTemplate' as const, id: 'LIST' }],
@@ -281,20 +305,13 @@ const formBuilderApi = baseApi.injectEndpoints({
         body: patch,
       }),
       transformResponse: (raw: BackendFormTemplate) => toFrontendTemplate(raw),
-      invalidatesTags: (_r, _e, arg) => [{ type: 'FormTemplate', id: arg.formId }],
-      onQueryStarted: async ({ formId }, { dispatch, queryFulfilled }) => {
-        try {
-          const { data: updatedForm } = await queryFulfilled;
-          dispatch(
-            formBuilderApi.util.updateQueryData('getFormTemplates', undefined, (draft) => {
-              const idx = draft.findIndex((f) => f.id === formId);
-              if (idx !== -1) draft[idx] = updatedForm;
-            }),
-          );
-        } catch {
-          // invalidatesTags refetch acts as fallback
-        }
-      },
+      // Paginated getFormTemplates has no single well-known cache key to
+      // optimistically patch any more (it varies by page) — invalidatesTags'
+      // refetch of the currently-viewed page is the update path now.
+      invalidatesTags: (_r, _e, arg) => [
+        { type: 'FormTemplate', id: arg.formId },
+        { type: 'FormTemplate', id: 'LIST' },
+      ],
     }),
 
     deleteField: build.mutation<FormTemplate, DeleteFieldArgs>({
@@ -314,19 +331,6 @@ const formBuilderApi = baseApi.injectEndpoints({
       }),
       transformResponse: (raw: BackendFormTemplate) => toFrontendTemplate(raw),
       invalidatesTags: (_r, _e, arg) => [{ type: 'FormTemplate', id: arg.formId }],
-      onQueryStarted: async ({ formId }, { dispatch, queryFulfilled }) => {
-        try {
-          const { data: updatedForm } = await queryFulfilled;
-          dispatch(
-            formBuilderApi.util.updateQueryData('getFormTemplates', undefined, (draft) => {
-              const idx = draft.findIndex((f) => f.id === formId);
-              if (idx !== -1) draft[idx] = updatedForm;
-            }),
-          );
-        } catch {
-          // invalidatesTags refetch acts as fallback
-        }
-      },
     }),
 
     setFormStatus: build.mutation<FormTemplate, SetStatusArgs>({

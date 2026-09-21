@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
+import { PaginationFooter } from '@/components/PaginationFooter';
 import { OnboardingStatusBadge, RegistrationSourceBadge } from '@/components/StatusBadge';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Badge } from '@/components/ui/badge';
@@ -18,7 +19,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { TableCell, TableHead, TableRow } from '@/components/ui/table';
-import { useGetClientsQuery } from '@/features/clients/api';
+import { useGetOnboardingRequestsListQuery } from '@/features/clients/api';
 import { useGetOnboardingDraftsQuery } from '@/features/onboarding/api';
 import { useGetProductsQuery } from '@/features/products/api';
 import { formatCurrency, formatDate } from '@/lib/format';
@@ -70,8 +71,13 @@ const STATUS_OPTIONS: { value: OnboardingStatus | 'all'; label: string }[] = [
 export default function OnboardingRequestsListPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<OnboardingStatus | 'all'>('all');
+  const [page, setPage] = useState(1);
 
-  const { data, isLoading, isError, refetch } = useGetClientsQuery();
+  const { data, isLoading, isError, refetch } = useGetOnboardingRequestsListQuery({
+    search,
+    status: statusFilter,
+    page,
+  });
   const {
     data: drafts,
     isLoading: draftsLoading,
@@ -79,6 +85,11 @@ export default function OnboardingRequestsListPage() {
     refetch: refetchDrafts,
   } = useGetOnboardingDraftsQuery();
   const { data: allProducts = [] } = useGetProductsQuery();
+
+  const resetToFirstPage = <T,>(setter: (value: T) => void) => (value: T) => {
+    setter(value);
+    setPage(1);
+  };
 
   const productNameById = useMemo(
     () => new Map(allProducts.map((p) => [p.id, p.name])),
@@ -97,8 +108,11 @@ export default function OnboardingRequestsListPage() {
     return `${names} + Funnel`;
   };
 
-  const allRows = useMemo<OnboardingListRow[]>(() => {
-    const realRows: OnboardingListRow[] = (data ?? []).map((c) => ({
+  // Real committed rows come pre-filtered from the server (search/status are
+  // sent as query params to onboarding-requests) — only the still-unpaginated
+  // drafts side needs its own client-side search/status filtering here.
+  const rows = useMemo<OnboardingListRow[]>(() => {
+    const realRows: OnboardingListRow[] = (data?.rows ?? []).map((c) => ({
       id: c.id,
       name: c.name,
       contactName: c.contactName,
@@ -112,44 +126,38 @@ export default function OnboardingRequestsListPage() {
       createdAt: c.createdAt,
       isDraft: false,
     }));
+
     // No real Client/Company row exists yet for a draft — Product
     // Selected/Payment are honestly shown as "—" (see the spec addendum for
     // why product enrichment from the draft payload was deliberately not
-    // attempted) rather than guessed at.
-    const draftRows: OnboardingListRow[] = (drafts ?? []).map((d) => ({
-      id: d.id,
-      name: d.name,
-      productIds: [],
-      paid: false,
-      amount: null,
-      onboardingStatus: 'DRAFT',
-      registrationSource: 'INTERNAL',
-      createdByName: d.createdByName,
-      createdAt: d.createdAt,
-      isDraft: true,
-      draftId: d.id,
-    }));
+    // attempted) rather than guessed at. A draft's only status is 'DRAFT'
+    // and its only searchable field is its name (no contact captured yet),
+    // so filtering it out entirely when the current status/search filter
+    // can't match a draft avoids drafts leaking into an unrelated filtered view.
+    const matchesDraftFilters = statusFilter === 'all' || statusFilter === 'DRAFT';
+    const q = search.trim().toLowerCase();
+    const draftRows: OnboardingListRow[] = matchesDraftFilters
+      ? (drafts ?? [])
+          .filter((d) => !q || d.name.toLowerCase().includes(q))
+          .map((d) => ({
+            id: d.id,
+            name: d.name,
+            productIds: [],
+            paid: false,
+            amount: null,
+            onboardingStatus: 'DRAFT' as const,
+            registrationSource: 'INTERNAL' as const,
+            createdByName: d.createdByName,
+            createdAt: d.createdAt,
+            isDraft: true,
+            draftId: d.id,
+          }))
+      : [];
+
     return [...realRows, ...draftRows].sort(
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     );
-  }, [data, drafts]);
-
-  const rows = useMemo<OnboardingListRow[]>(() => {
-    let list = allRows;
-    if (statusFilter !== 'all') {
-      list = list.filter((r) => r.onboardingStatus === statusFilter);
-    }
-    if (search.trim()) {
-      const q = search.trim().toLowerCase();
-      list = list.filter(
-        (r) =>
-          r.name.toLowerCase().includes(q) ||
-          (r.contactName?.toLowerCase().includes(q) ?? false) ||
-          (r.contactEmail?.toLowerCase().includes(q) ?? false),
-      );
-    }
-    return list;
-  }, [allRows, statusFilter, search]);
+  }, [data, drafts, statusFilter, search]);
 
   const tableHeader = (
     <TableRow>
@@ -187,12 +195,15 @@ export default function OnboardingRequestsListPage() {
           <FilterBar
             search={{
               value: search,
-              onChange: setSearch,
+              onChange: resetToFirstPage(setSearch),
               placeholder: 'Search by company or contact…',
               width: 'w-[280px]',
             }}
             filters={
-              <Select value={statusFilter} onValueChange={(v) => setStatusFilter(v as OnboardingStatus | 'all')}>
+              <Select
+                value={statusFilter}
+                onValueChange={resetToFirstPage((v: string) => setStatusFilter(v as OnboardingStatus | 'all'))}
+              >
                 <SelectTrigger className="w-[180px]">
                   <SelectValue placeholder="All Status" />
                 </SelectTrigger>
@@ -213,6 +224,7 @@ export default function OnboardingRequestsListPage() {
       <Card className="flex h-[calc(100vh-20rem)] flex-col">
         <CardContent className="flex-1 overflow-hidden p-0">
           <DataTable
+            className="table-fixed"
             header={tableHeader}
             isLoading={isLoading || draftsLoading}
             isError={isError || draftsError}
@@ -261,6 +273,14 @@ export default function OnboardingRequestsListPage() {
             ))}
           </DataTable>
         </CardContent>
+        {!isLoading && !isError && data && data.rows.length > 0 ? (
+          <PaginationFooter
+            page={data.page}
+            totalPages={data.totalPages}
+            total={data.total}
+            onPageChange={setPage}
+          />
+        ) : null}
       </Card>
     </>
   );

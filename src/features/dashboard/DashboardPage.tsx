@@ -105,7 +105,7 @@ export default function DashboardPage() {
         ) : (
           <StatCard
             label="Companies"
-            value={companiesQ.data.length.toString()}
+            value={companiesQ.data.total.toString()}
             icon={<Building2 className="h-5 w-5" />}
           />
         )}

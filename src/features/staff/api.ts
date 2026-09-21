@@ -92,6 +92,14 @@ export interface StaffFilters {
   status?: StaffStatus | 'all';
   department?: StaffDepartment | 'all';
   search?: string;
+  page?: number;
+}
+
+export interface StaffPageResult {
+  rows: StaffUser[];
+  page: number;
+  totalPages: number;
+  total: number;
 }
 
 export interface StaffInput {
@@ -119,21 +127,27 @@ interface StaffStatusArgs {
 
 const staffApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
-    getStaff: build.query<StaffUser[], StaffFilters | void>({
+    getStaff: build.query<StaffPageResult, StaffFilters | void>({
       query: (filters) => ({
         url: 'users',
         params: {
           limit: 10,
+          page: filters?.page ?? 1,
           ...(filters?.status && filters.status !== 'all' && { status: filters.status === 'suspended' ? 'INACTIVE' : 'ACTIVE' }),
           ...(filters?.department && filters.department !== 'all' && { department: DEPARTMENT_TO_BACKEND[filters.department] }),
           ...(filters?.search && { search: filters.search }),
         },
       }),
-      transformResponse: (raw: BackendPageResult<BackendStaffUser>) => raw.data.map(toFrontendStaffUser),
+      transformResponse: (raw: BackendPageResult<BackendStaffUser>): StaffPageResult => ({
+        rows: raw.data.map(toFrontendStaffUser),
+        page: raw.page,
+        totalPages: raw.totalPages,
+        total: raw.total,
+      }),
       providesTags: (result) =>
         result
           ? [
-              ...result.map((s) => ({ type: 'BmUser' as const, id: s.id })),
+              ...result.rows.map((s) => ({ type: 'BmUser' as const, id: s.id })),
               { type: 'BmUser' as const, id: 'LIST' },
             ]
           : [{ type: 'BmUser' as const, id: 'LIST' }],
@@ -147,7 +161,7 @@ const staffApi = baseApi.injectEndpoints({
     // Client UUIDs from the Assigned Clients picker (staff-client-scope.spec.md).
     // staff-admin.spec.md AC7 — no StaffPage changes required for any of this.
     upsertStaff: build.mutation<StaffUser, UpsertStaffArgs>({
-      queryFn: async ({ id, actor: _actor, ...input }, _api, _extra, fetchWithBQ) => {
+      queryFn: async ({ id, ...input }, _api, _extra, fetchWithBQ) => {
         const body = { displayName: input.fullName, department: DEPARTMENT_TO_BACKEND[input.department] };
         const baseResult = id
           ? await fetchWithBQ({ url: `users/${id}`, method: 'PATCH', body })

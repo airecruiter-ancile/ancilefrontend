@@ -21,7 +21,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { selectAccessToken, selectSession } from '@/features/auth/authSlice';
+import { selectAccessToken } from '@/features/auth/authSlice';
 import { downloadInvoicePdf, useRetryFailedPaymentMutation } from '@/features/billing/api';
 import { RefundInvoiceDialog } from '@/features/billing/RefundInvoiceDialog';
 import { toastPushed } from '@/features/ui/toastSlice';
@@ -68,7 +68,6 @@ export function InvoicesTable({
   showClientColumn = true,
 }: InvoicesTableProps) {
   const dispatch = useAppDispatch();
-  const session = useAppSelector(selectSession);
   const accessToken = useAppSelector(selectAccessToken);
   const [refundTarget, setRefundTarget] = useState<Invoice | null>(null);
   const [retryFailedPayment, { isLoading: retrying }] =
@@ -76,14 +75,11 @@ export function InvoicesTable({
 
   const handleRetry = async (invoice: Invoice) => {
     try {
-      await retryFailedPayment({
-        invoiceId: invoice.id,
-        actor: session?.displayName ?? 'Unknown user',
-      }).unwrap();
+      await retryFailedPayment({ invoiceId: invoice.id }).unwrap();
       dispatch(
         toastPushed({
           variant: 'success',
-          message: `${invoice.id} retry succeeded. Stripe webhook fired.`,
+          message: `${invoice.id} payment retry succeeded.`,
         }),
       );
     } catch (err) {

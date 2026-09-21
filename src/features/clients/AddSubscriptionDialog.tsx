@@ -66,12 +66,14 @@ type Values = z.infer<typeof schema>;
 
 interface AddSubscriptionDialogProps {
   clientId: string;
+  clientName: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
 export function AddSubscriptionDialog({
   clientId,
+  clientName,
   open,
   onOpenChange,
 }: AddSubscriptionDialogProps) {
@@ -142,6 +144,7 @@ export function AddSubscriptionDialog({
     try {
       await createSubscription({
         clientId,
+        clientName,
         productId: values.productId as ProductId,
         productName: product.name,
         planId: plan.id,

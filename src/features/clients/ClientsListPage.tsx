@@ -1,10 +1,12 @@
-import { Eye } from 'lucide-react';
+import { Eye, ShieldCheck, ShieldMinus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { useAppDispatch } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
+import { PaginationFooter } from '@/components/PaginationFooter';
 import { CompanyStatusBadge } from '@/components/StatusBadge';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Button } from '@/components/ui/button';
@@ -27,37 +29,59 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { useGetCompaniesQuery } from '@/features/clients/directoryApi';
+import { useGetCompaniesQuery, useUpdateCompanyStatusMutation } from '@/features/clients/directoryApi';
+import { toastPushed } from '@/features/ui/toastSlice';
 import { formatDate } from '@/lib/format';
-import type { CompanyRow } from '@/types/domain';
+import type { CompanyRow, CompanyStatus } from '@/types/domain';
 
 export default function ClientsListPage() {
+  const dispatch = useAppDispatch();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [page, setPage] = useState(1);
 
-  const { data, isLoading, isError, refetch } = useGetCompaniesQuery();
+  // A filter change is a real server-side re-query now — always land back on
+  // page 1 so the new filter's own first page shows, not whatever page
+  // number the previous filter happened to be on.
+  const resetToFirstPage = <T,>(setter: (value: T) => void) => (value: T) => {
+    setter(value);
+    setPage(1);
+  };
 
-  const rows = useMemo<CompanyRow[]>(() => {
-    let list = data ?? [];
-    if (statusFilter !== 'all') {
-      list = list.filter((c) => c.status === statusFilter);
+  const { data, isLoading, isError, refetch } = useGetCompaniesQuery({
+    search,
+    status: statusFilter as CompanyStatus | 'all',
+    page,
+  });
+  const [updateStatus, { isLoading: isUpdatingStatus }] = useUpdateCompanyStatusMutation();
+
+  const handleToggleStatus = async (company: CompanyRow) => {
+    const nextStatus = company.status === 'active' ? 'inactive' : 'active';
+    try {
+      await updateStatus({ id: company.id, status: nextStatus }).unwrap();
+      dispatch(
+        toastPushed({
+          variant: 'success',
+          message: `${company.companyName} ${nextStatus === 'active' ? 'activated' : 'deactivated'}.`,
+        }),
+      );
+    } catch {
+      dispatch(toastPushed({ variant: 'destructive', message: 'Could not update company status.' }));
     }
-    if (search.trim()) {
-      const q = search.trim().toLowerCase();
-      list = list.filter((c) => c.companyName.toLowerCase().includes(q));
-    }
-    return list;
-  }, [data, statusFilter, search]);
+  };
+
+  const rows = useMemo<CompanyRow[]>(() => data?.rows ?? [], [data]);
 
   const tableHeader = (
     <TableRow>
-      <TableHead className="w-[26%]">Company name</TableHead>
-      <TableHead className="w-[16%]">Code</TableHead>
-      <TableHead className="w-[12%] text-right">No of clients</TableHead>
-      <TableHead className="w-[16%]">Created on</TableHead>
-      <TableHead className="w-[18%]">Created by</TableHead>
-      <TableHead className="w-[12%] text-center">Status</TableHead>
-      <TableHead className="w-[10%] text-right">Actions</TableHead>
+      <TableHead className="w-[24%]">Company name</TableHead>
+      <TableHead className="w-[12%]">Code</TableHead>
+      <TableHead className="w-[9%] text-right">No of clients</TableHead>
+      <TableHead className="w-[12%] whitespace-nowrap text-right">No of client users</TableHead>
+      <TableHead className="w-[12%]">Created on</TableHead>
+      <TableHead className="w-[13%]">Created by</TableHead>
+      <TableHead className="w-[9%] text-center">Status</TableHead>
+      <TableHead className="w-[9%] text-right">Actions</TableHead>
     </TableRow>
   );
 
@@ -78,12 +102,12 @@ export default function ClientsListPage() {
           <FilterBar
             search={{
               value: search,
-              onChange: setSearch,
+              onChange: resetToFirstPage(setSearch),
               placeholder: 'Search by company name…',
               width: 'w-[280px]',
             }}
             filters={
-              <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <Select value={statusFilter} onValueChange={resetToFirstPage(setStatusFilter)}>
                 <SelectTrigger className="w-[140px]">
                   <SelectValue placeholder="All Status" />
                 </SelectTrigger>
@@ -94,7 +118,7 @@ export default function ClientsListPage() {
                 </SelectContent>
               </Select>
             }
-            count={`${rows.length} companies`}
+            count={`${data?.total ?? rows.length} companies`}
           />
         </CardContent>
       </Card>
@@ -103,6 +127,7 @@ export default function ClientsListPage() {
       <Card className="flex h-[calc(100vh-20rem)] flex-col">
         <CardContent className="flex-1 overflow-hidden p-0">
           <DataTable
+            className="table-fixed"
             header={tableHeader}
             isLoading={isLoading}
             isError={isError}
@@ -121,6 +146,9 @@ export default function ClientsListPage() {
                 {/* No of clients */}
                 <TableCell className="text-right tabular-nums">{c.clientCount}</TableCell>
 
+                {/* No of client users */}
+                <TableCell className="text-right tabular-nums">{c.clientUserCount}</TableCell>
+
                 {/* Created on */}
                 <TableCell className="text-sm text-muted-foreground">{formatDate(c.createdAt)}</TableCell>
 
@@ -134,23 +162,61 @@ export default function ClientsListPage() {
 
                 {/* Actions */}
                 <TableCell className="text-right">
-                  <TooltipProvider delayDuration={300}>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <Button asChild size="icon" variant="ghost" className="h-8 w-8">
-                          <Link to={`/companies/${c.id}`} aria-label={`View ${c.companyName}`}>
-                            <Eye className="h-4 w-4" aria-hidden />
-                          </Link>
-                        </Button>
-                      </TooltipTrigger>
-                      <TooltipContent>View</TooltipContent>
-                    </Tooltip>
-                  </TooltipProvider>
+                  <div className="flex items-center justify-end gap-1">
+                    <TooltipProvider delayDuration={300}>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button asChild size="icon" variant="ghost" className="h-8 w-8">
+                            <Link to={`/companies/${c.id}`} aria-label={`View ${c.companyName}`}>
+                              <Eye className="h-4 w-4" aria-hidden />
+                            </Link>
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>View</TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+
+                    <TooltipProvider delayDuration={300}>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className={
+                              c.status === 'active'
+                                ? 'h-8 w-8 text-red-600 hover:bg-red-50 hover:text-red-700'
+                                : 'h-8 w-8 text-green-600 hover:bg-green-50 hover:text-green-700'
+                            }
+                            disabled={isUpdatingStatus}
+                            onClick={() => handleToggleStatus(c)}
+                          >
+                            {c.status === 'active' ? (
+                              <ShieldMinus className="h-4 w-4" aria-hidden />
+                            ) : (
+                              <ShieldCheck className="h-4 w-4" aria-hidden />
+                            )}
+                            <span className="sr-only">
+                              {c.status === 'active' ? 'Deactivate' : 'Activate'}
+                            </span>
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>{c.status === 'active' ? 'Deactivate' : 'Activate'}</TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+                  </div>
                 </TableCell>
               </TableRow>
             ))}
           </DataTable>
         </CardContent>
+        {!isLoading && !isError && data && rows.length > 0 ? (
+          <PaginationFooter
+            page={data.page}
+            totalPages={data.totalPages}
+            total={data.total}
+            onPageChange={setPage}
+          />
+        ) : null}
       </Card>
     </>
   );

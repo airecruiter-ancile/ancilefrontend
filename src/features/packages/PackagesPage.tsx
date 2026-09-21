@@ -25,7 +25,7 @@ import {
   useGetPackagesQuery,
   useGetProductsQuery,
 } from '@/features/products/api';
-import { useGetSubscriptionsQuery } from '@/features/subscriptions/api';
+import { useGetSubscriptionsForCountingQuery } from '@/features/subscriptions/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatCurrency } from '@/lib/format';
 
@@ -33,7 +33,7 @@ export default function PackagesPage() {
   const dispatch = useAppDispatch();
   const packagesQ = useGetPackagesQuery({});
   const productsQ = useGetProductsQuery();
-  const subsQ = useGetSubscriptionsQuery();
+  const subsQ = useGetSubscriptionsForCountingQuery();
   const [search, setSearch] = useState('');
   const [productFilter, setProductFilter] = useState('all');
 
@@ -149,14 +149,15 @@ export default function PackagesPage() {
       <Card className="flex h-[calc(100vh-20rem)] flex-col">
         <CardContent className="flex-1 overflow-hidden p-0">
           <DataTable
+            className="table-fixed"
             header={
               <TableRow>
-                <TableHead>Package</TableHead>
-                <TableHead>Included products</TableHead>
-                <TableHead className="text-right">Monthly</TableHead>
-                <TableHead className="text-right">Annual</TableHead>
-                <TableHead className="text-right">Savings vs individual</TableHead>
-                <TableHead className="text-right">Active subs</TableHead>
+                <TableHead className="w-[20%]">Package</TableHead>
+                <TableHead className="w-[26%]">Included products</TableHead>
+                <TableHead className="w-[12%] text-right">Monthly</TableHead>
+                <TableHead className="w-[12%] text-right">Annual</TableHead>
+                <TableHead className="w-[16%] text-right">Savings vs individual</TableHead>
+                <TableHead className="w-[14%] text-right">Active subs</TableHead>
               </TableRow>
             }
             isLoading={isLoading}

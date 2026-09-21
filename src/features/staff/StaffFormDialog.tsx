@@ -23,8 +23,8 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { selectSession } from '@/features/auth/authSlice';
-import { useGetDirectoryClientsQuery } from '@/features/clients/directoryApi';
-import { useGetRolesQuery } from '@/features/roles/api';
+import { useGetDirectoryClientsDropdownQuery } from '@/features/clients/directoryApi';
+import { useGetRolesDropdownQuery } from '@/features/roles/api';
 import { useUpsertStaffMutation } from '@/features/staff/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { isFieldValidationError, parseApiError } from '@/lib/api/apiError';
@@ -74,8 +74,8 @@ export function StaffFormDialog({
 }: StaffFormDialogProps) {
   const dispatch = useAppDispatch();
   const session = useAppSelector(selectSession);
-  const rolesQ = useGetRolesQuery();
-  const clientsQ = useGetDirectoryClientsQuery();
+  const rolesQ = useGetRolesDropdownQuery();
+  const clientsQ = useGetDirectoryClientsDropdownQuery();
   const [upsertStaff, { isLoading }] = useUpsertStaffMutation();
 
   const isEdit = Boolean(staff);

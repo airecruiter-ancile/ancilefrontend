@@ -1,9 +1,11 @@
-import { Eye } from 'lucide-react';
-import { useMemo } from 'react';
+import { Eye, ShieldCheck, ShieldMinus } from 'lucide-react';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
+import { useAppDispatch } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
 import { PageHeader } from '@/components/PageHeader';
+import { PaginationFooter } from '@/components/PaginationFooter';
 import { CompanyStatusBadge } from '@/components/StatusBadge';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Button } from '@/components/ui/button';
@@ -20,42 +22,69 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { useGetCompanyByIdQuery, useGetDirectoryClientsQuery } from '@/features/clients/directoryApi';
+import {
+  useGetCompanyByIdQuery,
+  useGetDirectoryClientsQuery,
+  useUpdateClientStatusMutation,
+} from '@/features/clients/directoryApi';
+import { toastPushed } from '@/features/ui/toastSlice';
 import { formatDate } from '@/lib/format';
+import type { DirectoryClientRow } from '@/types/domain';
 
 /**
  * Company Detail page (2026-09-10) — the eye-button destination on the
  * Companies list, mirroring the existing Client Detail page's pattern:
  * company info up top, its own clients (each linking out to that client's
  * own detail page) below. `useGetDirectoryClientsQuery` is the same
- * capped-page query `ClientsPage.tsx` already uses, filtered client-side by
- * this company's numeric id — `GET companies/:id` returns its own `clients`
- * array too, but without onboardingRequestId/userCount, which these rows
- * need to link out and match the rest of the app.
+ * server-paginated query `ClientsPage.tsx` uses, scoped to this company via
+ * its own `companyId` filter (not fetched-then-filtered client-side, which
+ * would have meant paging through every OTHER company's clients too just to
+ * find this one's) — `GET companies/:id` returns its own `clients` array
+ * too, but without onboardingRequestId/userCount, which these rows need to
+ * link out and match the rest of the app.
  */
 export default function CompanyDetailPage() {
+  const dispatch = useAppDispatch();
   const { companyId } = useParams<{ companyId: string }>();
+  const [page, setPage] = useState(1);
   const {
     data: company,
     isLoading: companyLoading,
     isError: companyError,
   } = useGetCompanyByIdQuery(companyId ?? '', { skip: !companyId });
-  const { data: allClients, isLoading: clientsLoading, isError: clientsError, refetch } =
-    useGetDirectoryClientsQuery();
+  const { data, isLoading: clientsLoading, isError: clientsError, refetch } =
+    useGetDirectoryClientsQuery(
+      { companyId: company?.id, page },
+      { skip: !company?.id },
+    );
+  const [updateClientStatus, { isLoading: isUpdatingClientStatus }] = useUpdateClientStatusMutation();
 
-  const clients = useMemo(
-    () => (allClients ?? []).filter((c) => c.companyId === company?.companyId),
-    [allClients, company],
-  );
+  const clients = data?.rows ?? [];
+
+  const handleToggleClientStatus = async (client: DirectoryClientRow) => {
+    const nextStatus = client.status === 'active' ? 'inactive' : 'active';
+    try {
+      await updateClientStatus({ id: client.id, status: nextStatus }).unwrap();
+      dispatch(
+        toastPushed({
+          variant: 'success',
+          message: `${client.clientName} ${nextStatus === 'active' ? 'activated' : 'deactivated'}.`,
+        }),
+      );
+    } catch {
+      dispatch(toastPushed({ variant: 'destructive', message: 'Could not update client status.' }));
+    }
+  };
 
   const tableHeader = (
     <TableRow>
-      <TableHead className="w-[28%]">Client name</TableHead>
-      <TableHead className="w-[20%]">Code</TableHead>
-      <TableHead className="w-[14%] text-right">Users</TableHead>
-      <TableHead className="w-[18%]">Created by</TableHead>
-      <TableHead className="w-[10%]">Created on</TableHead>
-      <TableHead className="w-[10%] text-right">Actions</TableHead>
+      <TableHead className="w-[32%]">Client name</TableHead>
+      <TableHead className="w-[18%]">Code</TableHead>
+      <TableHead className="w-[7%] text-right">Users</TableHead>
+      <TableHead className="w-[15%]">Created by</TableHead>
+      <TableHead className="w-[11%]">Created on</TableHead>
+      <TableHead className="w-[8%] text-center">Status</TableHead>
+      <TableHead className="w-[9%] text-right">Actions</TableHead>
     </TableRow>
   );
 
@@ -106,6 +135,7 @@ export default function CompanyDetailPage() {
       <Card className="flex h-[calc(100vh-24rem)] flex-col">
         <CardContent className="flex-1 overflow-hidden p-0">
           <DataTable
+            className="table-fixed"
             header={tableHeader}
             isLoading={clientsLoading}
             isError={clientsError}
@@ -120,29 +150,70 @@ export default function CompanyDetailPage() {
                 <TableCell className="text-right tabular-nums">{c.userCount}</TableCell>
                 <TableCell>{c.createdByName ?? '—'}</TableCell>
                 <TableCell className="text-sm text-muted-foreground">{formatDate(c.createdAt)}</TableCell>
+                <TableCell className="text-center">
+                  <CompanyStatusBadge status={c.status} />
+                </TableCell>
                 <TableCell className="text-right">
-                  {c.onboardingRequestId && (
+                  <div className="flex items-center justify-end gap-1">
+                    {c.onboardingRequestId && (
+                      <TooltipProvider delayDuration={300}>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button asChild size="icon" variant="ghost" className="h-8 w-8">
+                              <Link
+                                to={`/clients/${c.onboardingRequestId}`}
+                                aria-label={`View ${c.clientName}`}
+                              >
+                                <Eye className="h-4 w-4" aria-hidden />
+                              </Link>
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent>View</TooltipContent>
+                        </Tooltip>
+                      </TooltipProvider>
+                    )}
+
                     <TooltipProvider delayDuration={300}>
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <Button asChild size="icon" variant="ghost" className="h-8 w-8">
-                            <Link
-                              to={`/clients/${c.onboardingRequestId}`}
-                              aria-label={`View ${c.clientName}`}
-                            >
-                              <Eye className="h-4 w-4" aria-hidden />
-                            </Link>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className={
+                              c.status === 'active'
+                                ? 'h-8 w-8 text-red-600 hover:bg-red-50 hover:text-red-700'
+                                : 'h-8 w-8 text-green-600 hover:bg-green-50 hover:text-green-700'
+                            }
+                            disabled={isUpdatingClientStatus}
+                            onClick={() => handleToggleClientStatus(c)}
+                          >
+                            {c.status === 'active' ? (
+                              <ShieldMinus className="h-4 w-4" aria-hidden />
+                            ) : (
+                              <ShieldCheck className="h-4 w-4" aria-hidden />
+                            )}
+                            <span className="sr-only">
+                              {c.status === 'active' ? 'Deactivate' : 'Activate'}
+                            </span>
                           </Button>
                         </TooltipTrigger>
-                        <TooltipContent>View</TooltipContent>
+                        <TooltipContent>{c.status === 'active' ? 'Deactivate' : 'Activate'}</TooltipContent>
                       </Tooltip>
                     </TooltipProvider>
-                  )}
+                  </div>
                 </TableCell>
               </TableRow>
             ))}
           </DataTable>
         </CardContent>
+        {!clientsLoading && !clientsError && data && clients.length > 0 ? (
+          <PaginationFooter
+            page={data.page}
+            totalPages={data.totalPages}
+            total={data.total}
+            onPageChange={setPage}
+          />
+        ) : null}
       </Card>
     </>
   );

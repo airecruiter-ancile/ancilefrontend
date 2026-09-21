@@ -17,6 +17,14 @@ export interface ClientUserFilters {
   status?: ClientUserStatus | 'all';
   clientId?: string;
   search?: string;
+  page?: number;
+}
+
+export interface ClientUsersPageResult {
+  rows: ClientUserPerson[];
+  page: number;
+  totalPages: number;
+  total: number;
 }
 
 interface ActionArgs {
@@ -47,6 +55,14 @@ interface BackendClientUserListItem {
   assignments: BackendClientUserAssignmentItem[];
 }
 
+interface BackendPageResult<T> {
+  data: T[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
 function toFrontendAssignment(a: BackendClientUserAssignmentItem): ClientUserAssignment {
   return {
     assignmentId: a.assignmentId,
@@ -74,23 +90,45 @@ export function toFrontendClientUser(u: BackendClientUserListItem): ClientUserPe
 
 const clientUsersApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
-    getClientUsers: build.query<ClientUserPerson[], ClientUserFilters | void>({
+    getClientUsers: build.query<ClientUsersPageResult, ClientUserFilters | void>({
       query: (filters) => ({
         url: 'client-users',
         params: {
+          limit: 10,
+          page: filters?.page ?? 1,
           ...(filters?.status && filters.status !== 'all' && { status: filters.status.toUpperCase() }),
           ...(filters?.clientId && { clientId: filters.clientId }),
           ...(filters?.search && { search: filters.search }),
         },
       }),
-      transformResponse: (raw: BackendClientUserListItem[]) => raw.map(toFrontendClientUser),
+      transformResponse: (raw: BackendPageResult<BackendClientUserListItem>): ClientUsersPageResult => ({
+        rows: raw.data.map(toFrontendClientUser),
+        page: raw.page,
+        totalPages: raw.totalPages,
+        total: raw.total,
+      }),
       providesTags: (result) =>
         result
           ? [
-              ...result.map((u) => ({ type: 'ClientUser' as const, id: u.id })),
+              ...result.rows.map((u) => ({ type: 'ClientUser' as const, id: u.id })),
               { type: 'ClientUser' as const, id: 'LIST' },
             ]
           : [{ type: 'ClientUser' as const, id: 'LIST' }],
+    }),
+
+    /**
+     * Minimal, unpaginated client-user list for picker/cross-check UIs —
+     * AddClientUserDialog's "map an existing person" tab and CompanyStep's
+     * as-you-type email/company duplicate check both need the full set of
+     * known people, not one page of 10. Deliberately separate from
+     * `getClientUsers` (the Client Users page's own paginated query), same
+     * reasoning as getCompaniesDropdown.
+     */
+    getClientUsersDropdown: build.query<ClientUserPerson[], void>({
+      query: () => ({ url: 'client-users', params: { limit: 100 } }),
+      transformResponse: (raw: BackendPageResult<BackendClientUserListItem>) =>
+        raw.data.map(toFrontendClientUser),
+      providesTags: [{ type: 'ClientUser' as const, id: 'LIST' }],
     }),
 
     resendClientUserInvite: build.mutation<{ id: string }, ActionArgs>({
@@ -121,6 +159,7 @@ const clientUsersApi = baseApi.injectEndpoints({
 
 export const {
   useGetClientUsersQuery,
+  useGetClientUsersDropdownQuery,
   useResendClientUserInviteMutation,
   useDeactivateClientUserMutation,
   useReactivateClientUserMutation,

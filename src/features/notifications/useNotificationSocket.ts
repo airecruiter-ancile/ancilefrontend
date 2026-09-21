@@ -62,9 +62,13 @@ export function useNotificationSocket(): void {
     socket.on('notification', (raw: BackendNotificationLogEntry) => {
       const entry = toFrontendNotification(raw);
 
+      // Patches the page-1 cache entry specifically — a newly-pushed
+      // notification only ever belongs at the top of the first page; other
+      // pages' cached entries (if any) are left untouched.
       dispatch(
-        notificationsApi.util.updateQueryData('getNotifications', undefined, (draft) => {
-          draft.unshift(entry);
+        notificationsApi.util.updateQueryData('getNotifications', { page: 1 }, (draft) => {
+          draft.rows.unshift(entry);
+          draft.total += 1;
         }),
       );
       dispatch(notificationsApi.util.invalidateTags([{ type: 'Notification', id: 'SUMMARY' }]));

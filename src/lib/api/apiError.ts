@@ -61,7 +61,8 @@ export function isDuplicateConflict(error: ApiError): boolean {
     error.status === 409 &&
     (error.code === 'CLIENT_ALREADY_EXISTS' ||
       error.code === 'USER_ALREADY_EXISTS' ||
-      error.code === 'COMPANY_ALREADY_EXISTS')
+      error.code === 'COMPANY_ALREADY_EXISTS' ||
+      error.code === 'DIRECTORY_CLIENT_ALREADY_EXISTS')
   );
 }
 

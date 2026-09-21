@@ -15,7 +15,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { useGetCompaniesDropdownQuery } from '@/features/clients/directoryApi';
-import { useGetClientUsersQuery } from '@/features/clientUsers/api';
+import { useGetClientUsersDropdownQuery } from '@/features/clientUsers/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
 import { cn } from '@/lib/utils';
@@ -128,7 +128,7 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
   // AddClientUserDialog.tsx uses: ClientUserAssignment has no numeric
   // companyId of its own, so this joins on companyName instead (backend
   // guarantees it unique).
-  const { data: existingUsers = [], isLoading: existingUsersLoading } = useGetClientUsersQuery();
+  const { data: existingUsers = [], isLoading: existingUsersLoading } = useGetClientUsersDropdownQuery();
   const sortedExistingUsers = useMemo(
     () => [...existingUsers].sort((a, b) => a.fullName.localeCompare(b.fullName)),
     [existingUsers],

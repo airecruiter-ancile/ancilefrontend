@@ -89,14 +89,15 @@ export default function UsagePage() {
       <Card className="mt-5 flex h-[calc(100vh-30rem)] flex-col">
         <CardContent className="flex-1 overflow-hidden p-0">
           <DataTable
+            className="table-fixed"
             header={
               <TableRow>
-                <TableHead>Client</TableHead>
-                <TableHead>Product</TableHead>
-                <TableHead className="text-right">Used</TableHead>
-                <TableHead className="text-right">Limit</TableHead>
-                <TableHead className="w-[220px]">Usage</TableHead>
-                <TableHead className="text-center">Status</TableHead>
+                <TableHead className="w-[22%]">Client</TableHead>
+                <TableHead className="w-[22%]">Product</TableHead>
+                <TableHead className="w-[10%] text-right">Used</TableHead>
+                <TableHead className="w-[10%] text-right">Limit</TableHead>
+                <TableHead className="w-[24%]">Usage</TableHead>
+                <TableHead className="w-[12%] text-center">Status</TableHead>
               </TableRow>
             }
             isLoading={isLoading}

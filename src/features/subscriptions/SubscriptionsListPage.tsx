@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
+import { PaginationFooter } from '@/components/PaginationFooter';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { StatCard } from '@/components/StatCard';
 import { SubscriptionStatusBadge } from '@/components/StatusBadge';
@@ -32,31 +33,25 @@ export default function SubscriptionsListPage() {
   // in the Stripe dashboard (synced into our DB in real time by the webhook
   // processor, but with no push channel to the browser) shows up here without
   // requiring a manual action or a page reload. Stops automatically on unmount.
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<SubscriptionStatus | 'all'>('all');
+  const [cycle, setCycle] = useState<BillingCycle | 'all'>('all');
+
+  const resetToFirstPage = <T,>(setter: (value: T) => void) => (value: T) => {
+    setter(value);
+    setPage(1);
+  };
+
   const { data, isLoading, isError, refetch } = useGetSubscriptionsQuery(
-    { status: 'all' },
+    { search, status: statusFilter, cycle, page },
     { pollingInterval: 20000 },
   );
 
   const [pauseTarget, setPauseTarget] = useState<Subscription | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Subscription | null>(null);
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<SubscriptionStatus | 'all'>('all');
-  const [cycle, setCycle] = useState<BillingCycle | 'all'>('all');
 
-  const rows = useMemo(() => data ?? [], [data]);
-
-  const filtered = useMemo(() => {
-    const q = search.toLowerCase();
-    return rows.filter((s) => {
-      const matchesSearch =
-        !q ||
-        s.clientName.toLowerCase().includes(q) ||
-        s.planName.toLowerCase().includes(q);
-      const matchesStatus = statusFilter === 'all' || s.status === statusFilter;
-      const matchesCycle = cycle === 'all' || s.billingCycle === cycle;
-      return matchesSearch && matchesStatus && matchesCycle;
-    });
-  }, [rows, search, statusFilter, cycle]);
+  const rows = useMemo(() => data?.rows ?? [], [data]);
 
   const stats = useMemo(() => ({
     active: rows.filter((s) => s.status === 'active').length,
@@ -69,14 +64,14 @@ export default function SubscriptionsListPage() {
 
   const tableHeader = (
     <TableRow>
-      <TableHead>Client</TableHead>
-      <TableHead>Product / package</TableHead>
-      <TableHead>Plan</TableHead>
-      <TableHead className="text-right">Amount</TableHead>
-      <TableHead>Cycle</TableHead>
-      <TableHead className="text-center">Status</TableHead>
-      <TableHead>Next billing</TableHead>
-      <TableHead className="w-32 text-right">
+      <TableHead className="w-[18%]">Client</TableHead>
+      <TableHead className="w-[20%]">Product / package</TableHead>
+      <TableHead className="w-[14%]">Plan</TableHead>
+      <TableHead className="w-[10%] text-right">Amount</TableHead>
+      <TableHead className="w-[10%]">Cycle</TableHead>
+      <TableHead className="w-[10%] text-center">Status</TableHead>
+      <TableHead className="w-[12%]">Next billing</TableHead>
+      <TableHead className="w-[6%] text-right">
         <span className="sr-only">Actions</span>
       </TableHead>
     </TableRow>
@@ -122,7 +117,7 @@ export default function SubscriptionsListPage() {
           <FilterBar
             search={{
               value: search,
-              onChange: setSearch,
+              onChange: resetToFirstPage(setSearch),
               placeholder: 'Search client or plan…',
               width: 'w-[220px]',
             }}
@@ -130,7 +125,7 @@ export default function SubscriptionsListPage() {
               <>
                 <Select
                   value={statusFilter}
-                  onValueChange={(v) => setStatusFilter(v as SubscriptionStatus | 'all')}
+                  onValueChange={resetToFirstPage((v: string) => setStatusFilter(v as SubscriptionStatus | 'all'))}
                 >
                   <SelectTrigger className="w-[150px]">
                     <SelectValue placeholder="All Status" />
@@ -146,7 +141,7 @@ export default function SubscriptionsListPage() {
 
                 <Select
                   value={cycle}
-                  onValueChange={(v) => setCycle(v as BillingCycle | 'all')}
+                  onValueChange={resetToFirstPage((v: string) => setCycle(v as BillingCycle | 'all'))}
                 >
                   <SelectTrigger className="w-[130px]">
                     <SelectValue placeholder="All Cycles" />
@@ -159,7 +154,7 @@ export default function SubscriptionsListPage() {
                 </Select>
               </>
             }
-            count={`${filtered.length} subscriptions`}
+            count={`${data?.total ?? rows.length} subscriptions`}
           />
         </CardContent>
       </Card>
@@ -168,14 +163,15 @@ export default function SubscriptionsListPage() {
       <Card className="flex h-[calc(100vh-30rem)] flex-col">
         <CardContent className="flex-1 overflow-hidden p-0">
           <DataTable
+            className="table-fixed"
             header={tableHeader}
             isLoading={isLoading}
             isError={isError}
             errorState={<TableError entity="subscriptions" onRetry={refetch} />}
-            isEmpty={filtered.length === 0}
+            isEmpty={rows.length === 0}
             emptyState={<TableEmpty entity="subscriptions" filtered={search.length > 0 || statusFilter !== 'all' || cycle !== 'all'} onRetry={refetch} />}
           >
-            {filtered.map((s) => (
+            {rows.map((s) => (
               <TableRow key={s.id}>
                 <TableCell>
                   <Link
@@ -208,6 +204,14 @@ export default function SubscriptionsListPage() {
             ))}
           </DataTable>
         </CardContent>
+        {!isLoading && !isError && data && rows.length > 0 ? (
+          <PaginationFooter
+            page={data.page}
+            totalPages={data.totalPages}
+            total={data.total}
+            onPageChange={setPage}
+          />
+        ) : null}
       </Card>
 
       <PauseSubscriptionDialog

@@ -6,6 +6,7 @@ import { useAppDispatch } from '@/app/hooks';
 import { Can } from '@/features/auth/Can';
 import { DataTable } from '@/components/DataTable';
 import { PageHeader } from '@/components/PageHeader';
+import { PaginationFooter } from '@/components/PaginationFooter';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { FormTemplateStatusBadge } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
@@ -32,7 +33,8 @@ import { toastPushed } from '@/features/ui/toastSlice';
 
 export default function FormBuilderPage() {
   const dispatch = useAppDispatch();
-  const formsQ = useGetFormTemplatesQuery();
+  const [page, setPage] = useState(1);
+  const formsQ = useGetFormTemplatesQuery({ page });
   const { isError, refetch } = formsQ;
   const [setStatus] = useSetFormStatusMutation();
   const [newFormOpen, setNewFormOpen] = useState(false);
@@ -42,7 +44,7 @@ export default function FormBuilderPage() {
   // the user adds their first field, so backend-seeded fields never appear.
   const [newFormSnapshot, setNewFormSnapshot] = useState<FormTemplate | null>(null);
 
-  const forms = useMemo(() => formsQ.data ?? [], [formsQ.data]);
+  const forms = useMemo(() => formsQ.data?.rows ?? [], [formsQ.data]);
 
   const editingForm = useMemo(
     () => forms.find((f) => f.id === editingId) ?? null,
@@ -121,14 +123,15 @@ export default function FormBuilderPage() {
           </CardHeader>
           <CardContent className="flex-1 overflow-hidden p-0">
             <DataTable
+              className="table-fixed"
               header={
                 <TableRow>
-                  <TableHead className="w-[20%] min-w-[130px]">Form name</TableHead>
-                  <TableHead className="w-[18%] min-w-[110px]">Product</TableHead>
-                  <TableHead className="w-20">Version</TableHead>
-                  <TableHead className="w-16 text-right">Fields</TableHead>
-                  <TableHead className="w-24 text-center">Status</TableHead>
-                  <TableHead className="w-32 pl-6 text-right">Actions</TableHead>
+                  <TableHead className="w-[30%]">Form name</TableHead>
+                  <TableHead className="w-[25%]">Product</TableHead>
+                  <TableHead className="w-[10%]">Version</TableHead>
+                  <TableHead className="w-[10%] text-right">Fields</TableHead>
+                  <TableHead className="w-[14%] text-center">Status</TableHead>
+                  <TableHead className="w-[11%] pl-6 text-right">Actions</TableHead>
                 </TableRow>
               }
               isLoading={formsQ.isLoading}
@@ -228,6 +231,14 @@ export default function FormBuilderPage() {
               ))}
             </DataTable>
           </CardContent>
+          {!formsQ.isLoading && !isError && formsQ.data && forms.length > 0 ? (
+            <PaginationFooter
+              page={formsQ.data.page}
+              totalPages={formsQ.data.totalPages}
+              total={formsQ.data.total}
+              onPageChange={setPage}
+            />
+          ) : null}
         </Card>
 
         <Card>

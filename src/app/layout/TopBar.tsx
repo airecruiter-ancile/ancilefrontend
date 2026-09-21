@@ -1,4 +1,5 @@
-import { Menu } from 'lucide-react';
+import { ArrowLeft, Menu } from 'lucide-react';
+import { matchPath, useLocation, useNavigate } from 'react-router-dom';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { Button } from '@/components/ui/button';
@@ -9,9 +10,23 @@ import {
   sidebarToggled,
 } from '@/features/ui/uiSlice';
 
+/**
+ * Routes reached by drilling down from a list/main page (a "detail" page) —
+ * the only ones that get a Back button here. Every other route is a flat
+ * top-level list/page with no natural "back", so this stays an explicit
+ * allowlist rather than e.g. "any route with more than one path segment".
+ */
+const DETAIL_PAGE_PATTERNS = ['/clients/:clientId', '/companies/:companyId'];
+
 export function TopBar() {
   const collapsed = useAppSelector(selectSidebarCollapsed);
   const dispatch = useAppDispatch();
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const isDetailPage = DETAIL_PAGE_PATTERNS.some(
+    (pattern) => matchPath(pattern, location.pathname) !== null,
+  );
 
   const handleToggleNav = () => {
     // md breakpoint = 768px. Desktop collapses to icon rail; mobile opens the drawer.
@@ -27,7 +42,7 @@ export function TopBar() {
       className="sticky top-0 z-20 flex items-center justify-between border-b bg-background/95 px-4 backdrop-blur md:px-6"
       style={{ height: 'var(--topbar-height)' }}
     >
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-1">
         <Button
           variant="ghost"
           size="icon"
@@ -38,6 +53,17 @@ export function TopBar() {
           <Menu className="h-5 w-5" />
         </Button>
 
+        {isDetailPage && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="gap-1.5 text-muted-foreground hover:text-foreground"
+            onClick={() => navigate(-1)}
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden />
+            Back
+          </Button>
+        )}
       </div>
 
       <div className="flex items-center gap-2">

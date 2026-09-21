@@ -1,12 +1,9 @@
 import { baseApi, withLatency } from '@/lib/api/baseApi';
 import {
   addSubscription,
-  clients,
-  mutateClient,
   nextStripeSubscriptionId,
   nextSubscriptionId,
   pushActivity,
-  pushAuditEntry,
 } from '@/lib/api/mockDb';
 import type {
   ActivityEntry,
@@ -16,8 +13,7 @@ import type {
   ClientStatus,
   ClientUser,
   ClientUserStatus,
-  CompanySize,
-  Industry,
+  CompanyStatus,
   Invoice,
   OnboardingStatus,
   Product,
@@ -64,11 +60,18 @@ interface BackendClientRow {
   id: string;
   clientId: number;
   clientName: string;
+  clientCode: string;
   companyId: number;
   phone: string | null;
   email: string | null;
   stripeCustomerId: string | null;
-  company: { id: string; companyId: number; companyName: string };
+  company: {
+    id: string;
+    companyId: number;
+    companyName: string;
+    companyCode: string;
+    status: 'ACTIVE' | 'INACTIVE';
+  };
   userAssignments: BackendClientUserAssignmentRow[];
 }
 
@@ -172,6 +175,11 @@ const ONBOARDING_STATUS_TO_CLIENT_STATUS: Record<BackendCustomer['status'], Clie
   ACTIVE: 'active',
 };
 
+const COMPANY_STATUS_MAP: Record<'ACTIVE' | 'INACTIVE', CompanyStatus> = {
+  ACTIVE: 'active',
+  INACTIVE: 'inactive',
+};
+
 const SUBSCRIPTION_STATUS_MAP: Record<BackendSubscription['status'], SubscriptionStatus> = {
   PENDING: 'pending',
   ACTIVE: 'active',
@@ -239,6 +247,9 @@ function toFrontendClient(c: BackendCustomer | BackendCustomerDetail, subs: Back
     stripeCustomerId: (hasDetail ? c.client.stripeCustomerId : undefined) ?? undefined,
     clientEmail: (hasDetail ? c.client.email : undefined) ?? undefined,
     clientName: (hasDetail ? c.client.clientName : c.clientName) ?? undefined,
+    clientCode: hasDetail ? c.client.clientCode : undefined,
+    companyCode: hasDetail ? c.client.company.companyCode : undefined,
+    companyStatus: hasDetail ? COMPANY_STATUS_MAP[c.client.company.status] : undefined,
     subscriptionSummary: c.subscriptionName ?? undefined,
   };
 }
@@ -328,6 +339,19 @@ export interface ClientListFilters {
   search?: string;
 }
 
+export interface OnboardingRequestsListFilters {
+  search?: string;
+  status?: OnboardingStatus | 'all';
+  page?: number;
+}
+
+export interface OnboardingRequestsPageResult {
+  rows: Client[];
+  page: number;
+  totalPages: number;
+  total: number;
+}
+
 /** One product's raw submitted Forms-step answers, as returned by the
  * backend — field-id-keyed, not yet resolved to readable labels. See
  * ClientDetailPage.tsx's Form Data tab, which combines this with that
@@ -350,20 +374,6 @@ interface ClientDetailBundle {
   formResponseGroups: FormResponseGroup[];
 }
 
-export interface UpdateClientPayload {
-  id: string;
-  actor: string;
-  companyLegalName: string;
-  registrationNo?: string;
-  industry: Industry;
-  companySize?: CompanySize;
-  address?: string;
-  contactName: string;
-  contactJobTitle?: string;
-  contactEmail: string;
-  contactPhone?: string;
-}
-
 export interface AddClientUserPayload {
   clientId: string;
   fullName: string;
@@ -373,6 +383,11 @@ export interface AddClientUserPayload {
 
 export interface CreateSubscriptionPayload {
   clientId: string;
+  /** Resolved by the caller from its own already-fetched real client data —
+   * this mutation is still mock (no real create-subscription endpoint yet),
+   * and the mock write only needs it for its own subscription record's
+   * display name, not a lookup. */
+  clientName: string;
   productId: ProductId;
   /** Resolved by the caller from real `/products` data — same reasoning as
    * `planName` below, no local product catalogue to look this up from. */
@@ -386,6 +401,15 @@ export interface CreateSubscriptionPayload {
   startDate: string;
   notes?: string;
   actor: string;
+}
+
+export interface UpdateFormResponsePayload {
+  /** The onboarding request's own uuid — same id `ClientDetailPage.tsx` is
+   * routed on (`/clients/:onboardingRequestId`). */
+  onboardingRequestId: string;
+  /** The real backend Product uuid — `FormResponseGroup.productId`. */
+  productId: string;
+  responses: Record<string, unknown>;
 }
 
 // ---- API slice --------------------------------------------------------------
@@ -413,6 +437,41 @@ const clientsApi = baseApi.injectEndpoints({
         result
           ? [
               ...result.map((c) => ({ type: 'Client' as const, id: c.id })),
+              { type: 'Client' as const, id: 'LIST' },
+            ]
+          : [{ type: 'Client' as const, id: 'LIST' }],
+    }),
+
+    /**
+     * Real, server-side paginated committed onboarding requests, for
+     * OnboardingRequestsListPage's "Onboarding Requests" table — deliberately
+     * separate from `getClients` (kept unpaginated for its own picker
+     * consumers: ClientUsersPage's client filter, AddClientUserDialog's
+     * client picker), same reasoning as getCompaniesDropdown. Drafts
+     * (`getOnboardingDraftsQuery`) are merged in client-side by the list page
+     * and stay unpaginated by design — there's no server-side draft count to
+     * page against without conflating two independently-paginated sources.
+     */
+    getOnboardingRequestsList: build.query<OnboardingRequestsPageResult, OnboardingRequestsListFilters | void>({
+      query: (filters) => ({
+        url: 'onboarding-requests',
+        params: {
+          limit: 10,
+          page: filters?.page ?? 1,
+          ...(filters?.search && { search: filters.search }),
+          ...(filters?.status && filters.status !== 'all' && { status: filters.status }),
+        },
+      }),
+      transformResponse: (raw: PaginatedResponse<BackendCustomer>): OnboardingRequestsPageResult => ({
+        rows: raw.data.map((c) => toFrontendClient(c)),
+        page: raw.page,
+        totalPages: raw.totalPages,
+        total: raw.total,
+      }),
+      providesTags: (result) =>
+        result
+          ? [
+              ...result.rows.map((c) => ({ type: 'Client' as const, id: c.id })),
               { type: 'Client' as const, id: 'LIST' },
             ]
           : [{ type: 'Client' as const, id: 'LIST' }],
@@ -454,42 +513,6 @@ const clientsApi = baseApi.injectEndpoints({
 
     // ---- Write mutations (still mock — no backend update endpoints yet) ----
 
-    updateClient: build.mutation<Client, UpdateClientPayload>({
-      queryFn: ({ id, actor, ...patch }) => {
-        const updated = mutateClient(id, (c) => ({ ...c, ...patch }));
-        if (!updated) {
-          return Promise.resolve({
-            error: { status: 404, data: { message: `Client ${id} not found` } },
-          });
-        }
-        pushAuditEntry({
-          id: `audit-upd-${Date.now()}`,
-          action: 'customer.updated',
-          entity: id,
-          summary: `${updated.name} — customer details updated`,
-          actor,
-          actorKind: 'staff',
-          clientId: id,
-          clientName: updated.name,
-          occurredAt: new Date().toISOString(),
-        });
-        pushActivity({
-          id: `act-upd-${Date.now()}`,
-          timestamp: new Date().toISOString(),
-          actor,
-          kind: 'plan.updated',
-          targetClientId: id,
-          targetClientName: updated.name,
-          note: `${updated.name} customer details updated`,
-        });
-        return withLatency(updated);
-      },
-      invalidatesTags: (_result, _error, { id }) => [
-        { type: 'Client', id },
-        { type: 'Client', id: 'LIST' },
-      ],
-    }),
-
     // Real backend call — POST onboarding-requests/:onboarding_request_id/users
     // (OnboardingRequestService.addSingleUser). Returns only { id }, not a full
     // ClientUser row; invalidating both tags below refetches the request detail
@@ -508,13 +531,7 @@ const clientsApi = baseApi.injectEndpoints({
     }),
 
     createSubscription: build.mutation<Subscription, CreateSubscriptionPayload>({
-      queryFn: ({ clientId, productName, planName, amount, billingCycle, startDate, notes, actor }) => {
-        const client = clients.find((c) => c.id === clientId);
-        if (!client) {
-          return Promise.resolve({
-            error: { status: 404, data: { message: 'Client not found' } },
-          });
-        }
+      queryFn: ({ clientId, clientName, productName, planName, amount, billingCycle, startDate, notes, actor }) => {
         const startDateObj = new Date(startDate);
         const nextBilling = new Date(startDateObj);
         if (billingCycle === 'annual') {
@@ -527,7 +544,7 @@ const clientsApi = baseApi.injectEndpoints({
           id: newSubId,
           subscriptionId: Number(newSubId.replace(/\D/g, '')),
           clientId,
-          clientName: client.name,
+          clientName,
           productOrPackage: productName,
           planName,
           amount,
@@ -539,25 +556,14 @@ const clientsApi = baseApi.injectEndpoints({
           lifecycle: [],
         };
         addSubscription(newSub);
-        pushAuditEntry({
-          id: `audit-sub-${Date.now()}`,
-          action: 'subscription.resumed',
-          entity: newSub.id,
-          summary: `${planName} subscription created for ${client.name}`,
-          actor,
-          actorKind: 'staff',
-          clientId,
-          clientName: client.name,
-          occurredAt: new Date().toISOString(),
-        });
         pushActivity({
           id: `act-sub-${Date.now()}`,
           timestamp: new Date().toISOString(),
           actor,
           kind: 'subscription.resumed',
           targetClientId: clientId,
-          targetClientName: client.name,
-          note: `${planName} subscription added to ${client.name}`,
+          targetClientName: clientName,
+          note: `${planName} subscription added to ${clientName}`,
         });
         return withLatency(newSub);
       },
@@ -566,13 +572,30 @@ const clientsApi = baseApi.injectEndpoints({
         { type: 'Subscription', id: 'LIST' },
       ],
     }),
+
+    // Real backend call — PATCH onboarding/:id/form-responses/:productId
+    // (OnboardingService.updateFormResponse). Staff correction of one
+    // product's already-submitted onboarding form answers, from the Client
+    // Detail page's Forms tab "Edit" button — distinct from the wizard's own
+    // bulk PUT .../forms step, and never changes the request's status.
+    updateFormResponse: build.mutation<void, UpdateFormResponsePayload>({
+      query: ({ onboardingRequestId, productId, responses }) => ({
+        url: `onboarding/${onboardingRequestId}/form-responses/${productId}`,
+        method: 'PATCH',
+        body: { responses },
+      }),
+      invalidatesTags: (_result, _error, { onboardingRequestId }) => [
+        { type: 'Client', id: onboardingRequestId },
+      ],
+    }),
   }),
 });
 
 export const {
   useGetClientsQuery,
+  useGetOnboardingRequestsListQuery,
   useGetClientByIdQuery,
-  useUpdateClientMutation,
   useAddClientUserMutation,
   useCreateSubscriptionMutation,
+  useUpdateFormResponseMutation,
 } = clientsApi;

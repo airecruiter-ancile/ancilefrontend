@@ -21,7 +21,7 @@ import { parseApiError } from '@/lib/api/apiError';
 import { selectSession } from '@/features/auth/authSlice';
 import { useAddClientUserMutation, useGetClientsQuery } from '@/features/clients/api';
 import { useGetCompaniesDropdownQuery } from '@/features/clients/directoryApi';
-import { useDeactivateClientUserMutation, useGetClientUsersQuery } from '@/features/clientUsers/api';
+import { useDeactivateClientUserMutation, useGetClientUsersDropdownQuery } from '@/features/clientUsers/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 
 type Mode = 'new' | 'existing';
@@ -90,7 +90,7 @@ export function AddClientUserDialog({
   const dispatch = useAppDispatch();
   const session = useAppSelector(selectSession);
   const { data: allClients = EMPTY } = useGetClientsQuery();
-  const { data: existingUsers = EMPTY } = useGetClientUsersQuery();
+  const { data: existingUsers = EMPTY } = useGetClientUsersDropdownQuery();
   const { data: allCompanies = EMPTY } = useGetCompaniesDropdownQuery();
   const [addClientUser, { isLoading }] = useAddClientUserMutation();
   const [deactivateUser] = useDeactivateClientUserMutation();

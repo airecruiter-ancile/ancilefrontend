@@ -9,6 +9,7 @@ import {
 import { useMemo, useState } from 'react';
 
 import { PageHeader } from '@/components/PageHeader';
+import { PaginationFooter } from '@/components/PaginationFooter';
 import { StatCard } from '@/components/StatCard';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -43,10 +44,16 @@ export default function BillingPage() {
   const kpisQ = useGetBillingKpisQuery();
   const [status, setStatus] = useState<InvoiceStatus | 'all'>('all');
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(1);
   const [paymentLinkOpen, setPaymentLinkOpen] = useState(false);
 
-  const invoicesQ = useGetInvoicesQuery({ status, search });
-  const rows = useMemo(() => invoicesQ.data ?? [], [invoicesQ.data]);
+  const resetToFirstPage = <T,>(setter: (value: T) => void) => (value: T) => {
+    setter(value);
+    setPage(1);
+  };
+
+  const invoicesQ = useGetInvoicesQuery({ status, search, page });
+  const rows = useMemo(() => invoicesQ.data?.rows ?? [], [invoicesQ.data]);
 
   return (
     <>
@@ -126,14 +133,14 @@ export default function BillingPage() {
                     type="search"
                     placeholder="Search invoice or customer"
                     value={search}
-                    onChange={(e) => setSearch(e.target.value)}
+                    onChange={(e) => resetToFirstPage(setSearch)(e.target.value)}
                     className="h-9 w-[220px] pl-8"
                     aria-label="Search invoices"
                   />
                 </div>
                 <Select
                   value={status}
-                  onValueChange={(v) => setStatus(v as InvoiceStatus | 'all')}
+                  onValueChange={resetToFirstPage((v: string) => setStatus(v as InvoiceStatus | 'all'))}
                 >
                   <SelectTrigger className="w-[140px]">
                     <SelectValue />
@@ -156,6 +163,14 @@ export default function BillingPage() {
                 onRetry={invoicesQ.refetch}
               />
             </CardContent>
+            {!invoicesQ.isLoading && !invoicesQ.isError && invoicesQ.data && rows.length > 0 ? (
+              <PaginationFooter
+                page={invoicesQ.data.page}
+                totalPages={invoicesQ.data.totalPages}
+                total={invoicesQ.data.total}
+                onPageChange={setPage}
+              />
+            ) : null}
           </Card>
         </div>
 

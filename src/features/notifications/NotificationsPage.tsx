@@ -1,10 +1,11 @@
-import { Bell, Pencil } from "lucide-react";
+import { Bell, SquarePen } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 
 import { useAppDispatch } from "@/app/hooks";
 import { EmptyState } from "@/components/EmptyState";
 import { PageHeader } from "@/components/PageHeader";
+import { PaginationFooter } from "@/components/PaginationFooter";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -68,7 +69,8 @@ const CHANNEL_LABEL: Record<NotificationTrigger["channel"], string> = {
 
 export default function NotificationsPage() {
   const dispatch = useAppDispatch();
-  const notifQ = useGetNotificationsQuery();
+  const [page, setPage] = useState(1);
+  const notifQ = useGetNotificationsQuery({ page });
   const triggersQ = useGetNotificationTriggersQuery();
   const [updateEnabled] = useUpdateNotificationTriggerEnabledMutation();
   const [updateChannel] = useUpdateNotificationTriggerChannelMutation();
@@ -78,7 +80,7 @@ export default function NotificationsPage() {
     null,
   );
 
-  const notifications = notifQ.data ?? [];
+  const notifications = notifQ.data?.rows ?? [];
   const triggers = triggersQ.data ?? [];
 
   const handleToggle = async (
@@ -185,6 +187,14 @@ export default function NotificationsPage() {
               </ul>
             )}
           </CardContent>
+          {!notifQ.isLoading && notifQ.data && notifications.length > 0 ? (
+            <PaginationFooter
+              page={notifQ.data.page}
+              totalPages={notifQ.data.totalPages}
+              total={notifQ.data.total}
+              onPageChange={setPage}
+            />
+          ) : null}
         </Card>
 
         <Card className="flex min-h-0 flex-col">
@@ -311,7 +321,7 @@ export default function NotificationsPage() {
                                   className="h-8 w-8"
                                   onClick={() => setEditTarget(t)}
                                 >
-                                  <Pencil className="h-4 w-4" />
+                                  <SquarePen className="h-4 w-4" />
                                 </Button>
                               </TooltipTrigger>
                               <TooltipContent>Edit target roles</TooltipContent>

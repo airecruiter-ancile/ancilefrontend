@@ -1,9 +1,10 @@
-import { Eye, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Eye, Plus, SquarePen, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
 import { PageHeader } from '@/components/PageHeader';
+import { PaginationFooter } from '@/components/PaginationFooter';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -32,13 +33,14 @@ import type { Role } from '@/types/domain';
 export default function RolesPage() {
   const dispatch = useAppDispatch();
   const session = useAppSelector(selectSession);
-  const rolesQ = useGetRolesQuery();
+  const [page, setPage] = useState(1);
+  const rolesQ = useGetRolesQuery({ page });
   const { isError, refetch } = rolesQ;
   const [deleteRole] = useDeleteRoleMutation();
   const [createOpen, setCreateOpen] = useState(false);
   const [selectedRoleId, setSelectedRoleId] = useState<string | null>(null);
 
-  const roles = useMemo(() => rolesQ.data ?? [], [rolesQ.data]);
+  const roles = useMemo(() => rolesQ.data?.rows ?? [], [rolesQ.data]);
 
   useEffect(() => {
     if (!selectedRoleId && roles.length > 0) {
@@ -117,13 +119,14 @@ export default function RolesPage() {
           </CardHeader>
           <CardContent className="min-h-0 flex-1 p-0">
             <DataTable
+              className="table-fixed"
               header={
                 <TableRow>
-                  <TableHead>Role</TableHead>
-                  <TableHead className="text-center">Type</TableHead>
-                  <TableHead className="text-right">Users</TableHead>
-                  <TableHead className="text-center">Status</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
+                  <TableHead className="w-[51%]">Role</TableHead>
+                  <TableHead className="w-[14%] text-center">Type</TableHead>
+                  <TableHead className="w-[12%] text-right">Users</TableHead>
+                  <TableHead className="w-[14%] text-center">Status</TableHead>
+                  <TableHead className="w-[9%] text-right">Actions</TableHead>
                 </TableRow>
               }
               isLoading={rolesQ.isLoading}
@@ -183,7 +186,7 @@ export default function RolesPage() {
                             >
                               {r.type === 'system'
                                 ? <Eye className="h-4 w-4" aria-hidden />
-                                : <Pencil className="h-4 w-4" aria-hidden />}
+                                : <SquarePen className="h-4 w-4" aria-hidden />}
                             </Button>
                           </TooltipTrigger>
                           <TooltipContent>
@@ -214,6 +217,14 @@ export default function RolesPage() {
               ))}
             </DataTable>
           </CardContent>
+          {!rolesQ.isLoading && !isError && rolesQ.data && roles.length > 0 ? (
+            <PaginationFooter
+              page={rolesQ.data.page}
+              totalPages={rolesQ.data.totalPages}
+              total={rolesQ.data.total}
+              onPageChange={setPage}
+            />
+          ) : null}
         </Card>
 
         {selectedRole ? <RoleEditor role={selectedRole} /> : null}
