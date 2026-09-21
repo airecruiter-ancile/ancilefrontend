@@ -16,7 +16,8 @@ import type { ClientUserAssignment, ClientUserPerson, ClientUserStatus } from '@
 
 export interface ClientUserFilters {
   status?: ClientUserStatus | 'all';
-  clientId?: string;
+  clientIds?: string[];
+  companyId?: number;
   search?: string;
   page?: number;
   pageSize?: number;
@@ -109,7 +110,8 @@ const clientUsersApi = baseApi.injectEndpoints({
           limit: filters?.pageSize ?? DEFAULT_PAGE_SIZE,
           page: filters?.page ?? 1,
           ...(filters?.status && filters.status !== 'all' && { status: filters.status.toUpperCase() }),
-          ...(filters?.clientId && { clientId: filters.clientId }),
+          ...(filters?.clientIds?.length && { clientIds: filters.clientIds.join(',') }),
+          ...(filters?.companyId !== undefined && { companyId: filters.companyId }),
           ...(filters?.search && { search: filters.search }),
         },
       }),

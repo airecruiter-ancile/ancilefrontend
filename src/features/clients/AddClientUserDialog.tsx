@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Info } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 
@@ -72,6 +72,38 @@ type Values = z.infer<typeof schema>;
 // effect's own reset() call. One shared, referentially-stable empty array
 // for every `data = ...` fallback below breaks that cascade at the root.
 const EMPTY: never[] = [];
+
+/** First row of a multi-select checklist: ticks/clears every option at once,
+ * and shows the indeterminate (dash) state when only some are ticked. Hidden
+ * for a single option — nothing to "select all" of. */
+function SelectAllRow({
+  total,
+  selected,
+  onToggle,
+}: {
+  total: number;
+  selected: number;
+  onToggle: (selectAll: boolean) => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  const all = total > 0 && selected === total;
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = selected > 0 && selected < total;
+  }, [selected, total]);
+  if (total < 2) return null;
+  return (
+    <label className="flex items-center gap-2 border-b pb-1.5 text-sm font-medium">
+      <input
+        ref={ref}
+        type="checkbox"
+        className="h-4 w-4 rounded border-gray-300"
+        checked={all}
+        onChange={(e) => onToggle(e.target.checked)}
+      />
+      Select all
+    </label>
+  );
+}
 
 interface AddClientUserDialogProps {
   defaultClientId: string;
@@ -600,7 +632,13 @@ export function AddClientUserDialog({
                         No existing users in this company.
                       </p>
                     ) : (
-                      existingUsersForCompany.map((u) => {
+                      <>
+                      <SelectAllRow
+                        total={existingUsersForCompany.length}
+                        selected={existingUsersForCompany.filter((u) => (field.value ?? []).includes(u.id)).length}
+                        onToggle={(all) => field.onChange(all ? existingUsersForCompany.map((u) => u.id) : [])}
+                      />
+                      {existingUsersForCompany.map((u) => {
                         const checked = (field.value ?? []).includes(u.id);
                         return (
                           <label key={u.id} className="flex items-center gap-2 py-1 text-sm">
@@ -622,7 +660,8 @@ export function AddClientUserDialog({
                             </span>
                           </label>
                         );
-                      })
+                      })}
+                      </>
                     )}
                   </div>
                 )}
@@ -682,7 +721,13 @@ export function AddClientUserDialog({
                   ) : selectableClients.length === 0 ? (
                     <p className="text-xs text-muted-foreground">No clients available.</p>
                   ) : (
-                    selectableClients.map((c) => {
+                    <>
+                    <SelectAllRow
+                      total={selectableClients.length}
+                      selected={selectableClients.filter((c) => field.value.includes(c.id)).length}
+                      onToggle={(all) => field.onChange(all ? selectableClients.map((c) => c.id) : [])}
+                    />
+                    {selectableClients.map((c) => {
                       const checked = field.value.includes(c.id);
                       return (
                         <label key={c.id} className="flex items-center gap-2 py-1 text-sm">
@@ -701,7 +746,8 @@ export function AddClientUserDialog({
                           {c.clientName ?? c.name}
                         </label>
                       );
-                    })
+                    })}
+                    </>
                   )}
                 </div>
               )}

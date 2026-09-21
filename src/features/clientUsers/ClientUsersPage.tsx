@@ -1,7 +1,8 @@
-import { Pencil, Plus, ShieldCheck, ShieldMinus, Star } from 'lucide-react';
+import { ChevronDown, Pencil, Plus, ShieldCheck, ShieldMinus, Star, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { useAppDispatch } from '@/app/hooks';
+import { CompanySearchInput, type CompanyOption } from '@/components/CompanySearchInput';
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
@@ -10,6 +11,12 @@ import { ClientUserStatusBadge } from '@/components/StatusBadge';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   Select,
   SelectContent,
@@ -29,7 +36,10 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { AddClientUserDialog } from '@/features/clients/AddClientUserDialog';
-import { useGetClientsQuery } from '@/features/clients/api';
+import {
+  useGetCompaniesDropdownQuery,
+  useGetDirectoryClientsQuery,
+} from '@/features/clients/directoryApi';
 import {
   useDeactivateClientUserMutation,
   useGetClientUsersQuery,
@@ -54,7 +64,8 @@ export default function ClientUsersPage() {
   const dispatch = useAppDispatch();
 
   const [status, setStatus] = useState<ClientUserStatus | 'all'>('all');
-  const [clientId, setClientId] = useState<string | 'all'>('all');
+  const [company, setCompany] = useState<CompanyOption | null>(null);
+  const [clientIds, setClientIds] = useState<string[]>([]);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
@@ -69,11 +80,37 @@ export default function ClientUsersPage() {
   const usersQ = useGetClientUsersQuery({
     status,
     search,
-    clientId: clientId === 'all' ? undefined : clientId,
+    clientIds,
+    companyId: company?.companyId,
     page,
     pageSize,
   });
-  const clientsQ = useGetClientsQuery();
+  const { data: allCompanies = [] } = useGetCompaniesDropdownQuery();
+
+  // Company drives the Client dropdown: clients are only selectable (and only
+  // listed) once a company is chosen, and only that company's clients show.
+  // Uses the directory clients endpoint (real Client ids — the same id space
+  // the `clientId` list filter matches on, unlike the onboarding-request ids
+  // `useGetClientsQuery` returns).
+  const directoryClientsQ = useGetDirectoryClientsQuery({ pageSize: 100 });
+  const companyClients = company
+    ? (directoryClientsQ.data?.rows ?? []).filter((c) => c.companyId === company.companyId)
+    : [];
+  const searchCompanies = (query: string): { data: CompanyOption[]; isFetching: boolean } => {
+    const q = query.trim().toLowerCase();
+    return {
+      data:
+        q === ''
+          ? allCompanies.slice(0, 10)
+          : allCompanies.filter((c) => c.companyName.toLowerCase().includes(q)).slice(0, 10),
+      isFetching: false,
+    };
+  };
+  const handleCompanyChange = (next: CompanyOption | null) => {
+    setCompany(next);
+    setClientIds([]);
+    setPage(1);
+  };
 
   const [deactivateUser, { isLoading: deactivating }] = useDeactivateClientUserMutation();
   const [reactivateUser, { isLoading: reactivating }] = useReactivateClientUserMutation();
@@ -167,19 +204,73 @@ export default function ClientUsersPage() {
                   </SelectContent>
                 </Select>
 
-                <Select value={clientId} onValueChange={resetToFirstPage(setClientId)}>
-                  <SelectTrigger className="w-[220px]">
-                    <SelectValue placeholder="All Clients" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Clients</SelectItem>
-                    {(clientsQ.data ?? []).map((c) => (
-                      <SelectItem key={c.id} value={c.id}>
-                        {c.clientName ?? c.name}
-                      </SelectItem>
+                <div className="flex w-[240px] items-center gap-1">
+                  <div className="flex-1">
+                    <CompanySearchInput
+                      value={company}
+                      onChange={handleCompanyChange}
+                      useSearch={searchCompanies}
+                      placeholder="All companies"
+                    />
+                  </div>
+                  {company && (
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      className="h-8 w-8 shrink-0"
+                      onClick={() => handleCompanyChange(null)}
+                    >
+                      <X className="h-4 w-4" />
+                      <span className="sr-only">Clear company</span>
+                    </Button>
+                  )}
+                </div>
+
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild disabled={!company}>
+                    <Button variant="outline" className="h-9 w-[240px] justify-between font-normal">
+                      <span className="truncate">
+                        {!company
+                          ? 'Select a company first'
+                          : clientIds.length === 0
+                            ? 'All Clients'
+                            : (() => {
+                                const first = companyClients.find((c) => c.id === clientIds[0])?.clientName;
+                                return clientIds.length === 1
+                                  ? (first ?? '1 client')
+                                  : `${first ?? 'Clients'} +${clientIds.length - 1}`;
+                              })()}
+                      </span>
+                      <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start" className="max-h-72 w-[240px] overflow-y-auto">
+                    <DropdownMenuCheckboxItem
+                      checked={companyClients.length > 0 && clientIds.length === companyClients.length}
+                      onSelect={(e) => e.preventDefault()}
+                      onCheckedChange={(checked) =>
+                        resetToFirstPage(setClientIds)(checked ? companyClients.map((c) => c.id) : [])
+                      }
+                    >
+                      Select all
+                    </DropdownMenuCheckboxItem>
+                    {companyClients.map((c) => (
+                      <DropdownMenuCheckboxItem
+                        key={c.id}
+                        checked={clientIds.includes(c.id)}
+                        onSelect={(e) => e.preventDefault()}
+                        onCheckedChange={(checked) =>
+                          resetToFirstPage(setClientIds)(
+                            checked ? [...clientIds, c.id] : clientIds.filter((id) => id !== c.id),
+                          )
+                        }
+                      >
+                        {c.clientName}
+                      </DropdownMenuCheckboxItem>
                     ))}
-                  </SelectContent>
-                </Select>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </>
             }
             count={`${usersQ.data?.total ?? rows.length} ${(usersQ.data?.total ?? rows.length) === 1 ? 'user' : 'users'}`}
@@ -197,7 +288,7 @@ export default function ClientUsersPage() {
             isError={usersQ.isError}
             errorState={<TableError entity="users" onRetry={usersQ.refetch} />}
             isEmpty={rows.length === 0}
-            emptyState={<TableEmpty entity="users" filtered={search.length > 0 || status !== 'all' || clientId !== 'all'} onRetry={usersQ.refetch} />}
+            emptyState={<TableEmpty entity="users" filtered={search.length > 0 || status !== 'all' || clientIds.length > 0 || company !== null} onRetry={usersQ.refetch} />}
           >
             {/* One row per person; only Client lists one line per client
                 (Company is shown once — one company per person). */}
