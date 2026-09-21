@@ -6,6 +6,7 @@ import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { PageHeader } from '@/components/PageHeader';
+import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -22,7 +23,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import {
-  useGetPackagesQuery,
+  useGetPackagesDropdownQuery,
+  useGetPackagesListQuery,
   useGetProductsQuery,
 } from '@/features/products/api';
 import { useGetSubscriptionsForCountingQuery } from '@/features/subscriptions/api';
@@ -31,11 +33,28 @@ import { formatCurrency } from '@/lib/format';
 
 export default function PackagesPage() {
   const dispatch = useAppDispatch();
-  const packagesQ = useGetPackagesQuery({});
-  const productsQ = useGetProductsQuery();
-  const subsQ = useGetSubscriptionsForCountingQuery();
   const [search, setSearch] = useState('');
   const [productFilter, setProductFilter] = useState('all');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+
+  const resetToFirstPage = <T,>(setter: (value: T) => void) => (value: T) => {
+    setter(value);
+    setPage(1);
+  };
+
+  const packagesQ = useGetPackagesListQuery({
+    search,
+    productId: productFilter === 'all' ? undefined : productFilter,
+    page,
+    pageSize,
+  });
+  // Full, unpaginated catalog — needed for the "cheapest monthly price per
+  // product" cross-reference below, which must see every package, not just
+  // the current page, to compute correctly.
+  const packagesDropdownQ = useGetPackagesDropdownQuery();
+  const productsQ = useGetProductsQuery();
+  const subsQ = useGetSubscriptionsForCountingQuery();
 
   // Map backend UUID → product name
   const productNameByUuid = useMemo(() => {
@@ -44,11 +63,12 @@ export default function PackagesPage() {
     return map;
   }, [productsQ.data]);
 
-  // Cheapest MONTHLY price per frontend ProductId (derived from packages)
+  // Cheapest MONTHLY price per frontend ProductId (derived from EVERY
+  // package, not just the current page — packagesDropdownQ, not packagesQ).
   const cheapestMonthlyByFrontendId = useMemo(() => {
     const map = new Map<string, number>();
     const products = productsQ.data ?? [];
-    (packagesQ.data ?? []).forEach((pkg) => {
+    (packagesDropdownQ.data ?? []).forEach((pkg) => {
       const monthly = pkg.pricing.find((p) => p.priceType === 'MONTHLY');
       if (!monthly || monthly.priceValue <= 0) return;
       pkg.products.forEach((pp) => {
@@ -61,7 +81,7 @@ export default function PackagesPage() {
       });
     });
     return map;
-  }, [packagesQ.data, productsQ.data]);
+  }, [packagesDropdownQ.data, productsQ.data]);
 
   const subscribersByPackageName = useMemo(() => {
     const map = new Map<string, number>();
@@ -72,18 +92,7 @@ export default function PackagesPage() {
     return map;
   }, [subsQ.data]);
 
-  const filteredRows = useMemo(() => {
-    const allRows = packagesQ.data ?? [];
-    return allRows.filter((pkg) => {
-      if (search.trim() && !pkg.name.toLowerCase().includes(search.toLowerCase())) {
-        return false;
-      }
-      if (productFilter !== 'all' && !pkg.products.some((pp) => pp.productId === productFilter)) {
-        return false;
-      }
-      return true;
-    });
-  }, [packagesQ.data, search, productFilter]);
+  const filteredRows = packagesQ.data?.rows ?? [];
 
   const isLoading = packagesQ.isLoading || productsQ.isLoading;
   const isError = packagesQ.isError;
@@ -120,13 +129,13 @@ export default function PackagesPage() {
           <FilterBar
             search={{
               value: search,
-              onChange: setSearch,
+              onChange: resetToFirstPage(setSearch),
               placeholder: 'Search packages…',
               width: 'w-[220px]',
             }}
             filters={
               <div className="w-48">
-                <Select value={productFilter} onValueChange={setProductFilter}>
+                <Select value={productFilter} onValueChange={resetToFirstPage(setProductFilter)}>
                   <SelectTrigger aria-label="Filter by product">
                     <SelectValue placeholder="All products" />
                   </SelectTrigger>
@@ -141,7 +150,7 @@ export default function PackagesPage() {
                 </Select>
               </div>
             }
-            count={`${filteredRows.length} package${filteredRows.length === 1 ? '' : 's'}`}
+            count={`${packagesQ.data?.total ?? filteredRows.length} package${(packagesQ.data?.total ?? filteredRows.length) === 1 ? '' : 's'}`}
           />
         </CardContent>
       </Card>
@@ -222,6 +231,16 @@ export default function PackagesPage() {
             })}
           </DataTable>
         </CardContent>
+        {!isLoading && !isError && packagesQ.data && filteredRows.length > 0 ? (
+          <PaginationFooter
+            page={packagesQ.data.page}
+            totalPages={packagesQ.data.totalPages}
+            total={packagesQ.data.total}
+            onPageChange={setPage}
+            pageSize={pageSize}
+            onPageSizeChange={resetToFirstPage(setPageSize)}
+          />
+        ) : null}
       </Card>
     </>
   );

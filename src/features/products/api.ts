@@ -1,3 +1,4 @@
+import { DEFAULT_PAGE_SIZE } from '@/components/PaginationFooter';
 import { baseApi } from '@/lib/api/baseApi';
 import type { DataRequirement, Feature, LimitRange, Package, PackageProduct, PackagePricing, PriceType, Product } from '@/types/domain';
 
@@ -208,9 +209,34 @@ export interface PackageProductArg {
   featureIds: string[];
 }
 
-export interface GetPackagesArgs {
+export interface ProductsListFilters {
   search?: string;
-  include_inactive?: boolean;
+  status?: 'active' | 'inactive' | 'all';
+  page?: number;
+  pageSize?: number;
+}
+
+export interface ProductsPageResult {
+  rows: Product[];
+  page: number;
+  totalPages: number;
+  total: number;
+}
+
+export interface PackagesListFilters {
+  search?: string;
+  status?: 'active' | 'inactive' | 'all';
+  /** Backend Product UUID — filters to packages that bundle this product. */
+  productId?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface PackagesPageResult {
+  rows: Package[];
+  page: number;
+  totalPages: number;
+  total: number;
 }
 
 export interface GetPackagesByProductsArgs {
@@ -265,13 +291,49 @@ export interface DeletePackageArgs {
 
 const productsApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
+    /**
+     * Minimal, unpaginated product catalog for picker/cross-check UIs — used
+     * as a full-list reference by PackagesPage, AddSubscriptionDialog,
+     * PlansPage, OnboardingRequestsListPage, OnboardingWizardPage's resume
+     * flow, and NewFormDialog. `limit=100` (this app's own hard cap on the
+     * backend's `limit` query param) rather than the backend's own
+     * default-10, since previously this endpoint silently truncated to 10
+     * products for every one of those consumers. Deliberately separate from
+     * `getProductsList` (the Products page's own paginated query), same
+     * reasoning as getCompaniesDropdown.
+     */
     getProducts: build.query<Product[], void>({
-      query: () => 'products',
+      query: () => 'products?limit=100',
       transformResponse: (raw: BackendPageResult<BackendProduct> | BackendProduct[]) => {
         const list = Array.isArray(raw) ? raw : raw.data;
         return list.map(toFrontendProduct);
       },
       providesTags: [{ type: 'Product', id: 'LIST' }],
+    }),
+
+    getProductsList: build.query<ProductsPageResult, ProductsListFilters | void>({
+      query: (filters) => ({
+        url: 'products',
+        params: {
+          limit: filters?.pageSize ?? DEFAULT_PAGE_SIZE,
+          page: filters?.page ?? 1,
+          ...(filters?.search && { search: filters.search }),
+          ...(filters?.status && filters.status !== 'all' && { status: filters.status.toUpperCase() }),
+        },
+      }),
+      transformResponse: (raw: BackendPageResult<BackendProduct>): ProductsPageResult => ({
+        rows: raw.data.map(toFrontendProduct),
+        page: raw.page,
+        totalPages: raw.totalPages,
+        total: raw.total,
+      }),
+      providesTags: (result) =>
+        result
+          ? [
+              ...result.rows.map((p) => ({ type: 'Product' as const, id: p.id })),
+              { type: 'Product' as const, id: 'LIST' },
+            ]
+          : [{ type: 'Product' as const, id: 'LIST' }],
     }),
 
     getProductById: build.query<Product, string>({
@@ -343,21 +405,46 @@ const productsApi = baseApi.injectEndpoints({
       ],
     }),
 
-    getPackages: build.query<Package[], GetPackagesArgs>({
-      query: (args) => ({
-        url: 'packages',
-        params: {
-          page: 1,
-          limit: 10,
-          ...(args.search ? { search: args.search } : {}),
-          ...(args.include_inactive ? { include_inactive: true } : {}),
-        },
-      }),
+    /**
+     * Minimal, unpaginated package catalog for picker UIs —
+     * AddSubscriptionDialog's package picker, CreatePaymentLinkDialog's
+     * package picker, and the onboarding wizard's PackageStep. Deliberately
+     * separate from `getPackagesList` (PlansPage's own paginated query) —
+     * same reasoning as getCompaniesDropdown.
+     */
+    getPackagesDropdown: build.query<Package[], void>({
+      query: () => ({ url: 'packages', params: { limit: 100 } }),
       transformResponse: (raw: BackendPackageListResponse | BackendPackage[]) => {
         const list = Array.isArray(raw) ? raw : raw.data;
         return list.map(toFrontendPackage);
       },
       providesTags: [{ type: 'Package', id: 'LIST' }],
+    }),
+
+    getPackagesList: build.query<PackagesPageResult, PackagesListFilters | void>({
+      query: (filters) => ({
+        url: 'packages',
+        params: {
+          limit: filters?.pageSize ?? DEFAULT_PAGE_SIZE,
+          page: filters?.page ?? 1,
+          ...(filters?.search && { search: filters.search }),
+          ...(filters?.status && filters.status !== 'all' && { status: filters.status.toUpperCase() }),
+          ...(filters?.productId && { productId: filters.productId }),
+        },
+      }),
+      transformResponse: (raw: BackendPackageListResponse): PackagesPageResult => ({
+        rows: raw.data.map(toFrontendPackage),
+        page: raw.page,
+        totalPages: raw.totalPages,
+        total: raw.total,
+      }),
+      providesTags: (result) =>
+        result
+          ? [
+              ...result.rows.map((p) => ({ type: 'Package' as const, id: p.id })),
+              { type: 'Package' as const, id: 'LIST' },
+            ]
+          : [{ type: 'Package' as const, id: 'LIST' }],
     }),
 
     getPackagesByProducts: build.query<Package[], GetPackagesByProductsArgs>({
@@ -499,13 +586,15 @@ const productsApi = baseApi.injectEndpoints({
 
 export const {
   useGetProductsQuery,
+  useGetProductsListQuery,
   useGetProductByIdQuery,
   useCreateProductMutation,
   useRegenerateProductKeyMutation,
   useRegenerateProductSecretMutation,
   useRevealProductSecretMutation,
   useUpdateProductMutation,
-  useGetPackagesQuery,
+  useGetPackagesDropdownQuery,
+  useGetPackagesListQuery,
   useGetPackagesByProductsQuery,
   useCreatePackageMutation,
   useUpdatePackageMutation,

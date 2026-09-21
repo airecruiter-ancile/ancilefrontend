@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useAppDispatch } from '@/app/hooks';
 import { PageHeader } from '@/components/PageHeader';
@@ -16,6 +16,7 @@ import {
   useSubmitExternalFormsMutation,
   useSubmitExternalPlanMutation,
 } from './api';
+import { clearExternalDraft, readExternalDraft, writeExternalDraft } from './externalDraftStorage';
 import { BillingCycleToBackend } from './schemas';
 import { AddUserStep } from './steps/AddUserStep';
 import { CompanyDetailsStep } from './steps/CompanyDetailsStep';
@@ -51,6 +52,33 @@ export default function ExternalRegistrationPage() {
   // internal wizard's own PackageStep.tsx (no separate product-selection
   // screen at all — see SelectPackageStep.tsx).
   const [formsPhase, setFormsPhase] = useState<'form' | 'users'>('form');
+
+  // Pre-payment autosave (2026-09-21) — restores a same-browser snapshot on
+  // mount (crash/tab-close/lost-connection recovery) since nothing here has
+  // a backend row to resume from until payment succeeds below. Runs once;
+  // any snapshot found is stale-capped inside readExternalDraft itself.
+  const hasHydratedDraftRef = useRef(false);
+  useEffect(() => {
+    if (hasHydratedDraftRef.current) return;
+    hasHydratedDraftRef.current = true;
+    const stored = readExternalDraft();
+    if (!stored) return;
+    setDraft(stored.draft);
+    setCurrentStep(stored.currentStep);
+    dispatch(toastPushed({ variant: 'info', message: 'Recovered your registration progress from this browser.' }));
+  }, [dispatch]);
+
+  // Debounced mirror of every draft/step change — stops once a real backend
+  // row exists (customerId set at payment success below, which also clears
+  // the snapshot directly) since from that point on there's server-side
+  // state to fall back to instead.
+  useEffect(() => {
+    if (isComplete || customerId) return;
+    const timeout = window.setTimeout(() => {
+      writeExternalDraft(draft, currentStep);
+    }, 500);
+    return () => window.clearTimeout(timeout);
+  }, [draft, currentStep, isComplete, customerId]);
 
   const goToStep = useCallback((step: ExternalStepKey) => {
     setCurrentStep(step);
@@ -173,6 +201,10 @@ export default function ExternalRegistrationPage() {
 
                 await recordPayment({ customerId: res.id, paymentMethodId }).unwrap();
 
+                // A real backend row now exists — the pre-payment local
+                // snapshot's job is done, and leaving it around risks it
+                // resurrecting on a later, unrelated /register visit.
+                clearExternalDraft();
                 setCustomerId(res.id);
                 // The backend creates the primary ClientUser row atomically
                 // with the customer (from this same contact info) — seed the

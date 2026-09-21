@@ -41,6 +41,10 @@ interface ProductFormStepProps {
    * normal forward flow). */
   company?: CompanySection;
   billing?: BillingSection;
+  /** Previously-saved answers (resumed draft/request) — pre-fills matching
+   * fields instead of starting blank, taking priority over the
+   * autofill-from-company-details default below. */
+  initial?: ProductFormResponse[];
   onSubmit: (formResponses: ProductFormResponse[]) => Promise<void>;
   /** Persists the current answers without activating the customer — unlike
    * `onSubmit` ("Submit & activate"), this just saves progress. */
@@ -52,6 +56,7 @@ export function ProductFormStep({
   backendProductIds,
   company,
   billing,
+  initial,
   onSubmit,
   onSaveDraft,
   onBack,
@@ -88,9 +93,33 @@ export function ProductFormStep({
     }),
     [company, billing],
   );
+  // Saved answers keyed by productId, so a merged field's group can be
+  // checked against each of its member products in turn — a group's members
+  // were asked the same underlying question, so the first saved answer found
+  // across them is the group's saved value.
+  const initialByProduct = useMemo(() => {
+    const m = new Map<string, Record<string, unknown>>();
+    for (const r of initial ?? []) m.set(r.productId, r.responses);
+    return m;
+  }, [initial]);
+
   const defaultValues = useMemo(
-    () => Object.fromEntries(renderFields.map((f) => [f.id, dynamicFieldDefault(f, autofillSource)])),
-    [renderFields, autofillSource],
+    () =>
+      Object.fromEntries(
+        groups.map((g) => {
+          let saved: unknown;
+          for (const member of g.members) {
+            const productResponses = initialByProduct.get(member.productId);
+            if (productResponses && member.field.id in productResponses) {
+              saved = productResponses[member.field.id];
+              break;
+            }
+          }
+          const field = { ...g.field, id: g.key };
+          return [g.key, saved !== undefined ? saved : dynamicFieldDefault(field, autofillSource)];
+        }),
+      ),
+    [groups, autofillSource, initialByProduct],
   );
 
   const { register, control, handleSubmit, reset, formState: { errors } } = useForm({

@@ -249,6 +249,10 @@ export default function OnboardingRequestsListPage() {
                     <Link to={`/onboarding?draftId=${r.draftId}`} className="text-primary hover:underline">
                       {r.name}
                     </Link>
+                  ) : r.registrationSource === 'INTERNAL' && r.onboardingStatus !== 'ACTIVE' ? (
+                    <Link to={`/onboarding?resume=${r.id}`} className="text-primary hover:underline">
+                      {r.name}
+                    </Link>
                   ) : (
                     r.name
                   )}
