@@ -3,6 +3,7 @@ import { z } from 'zod';
 
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { MultiSelect } from '@/components/ui/multi-select';
 import {
   Select,
   SelectContent,
@@ -30,23 +31,27 @@ import { SignaturePad } from './SignaturePad';
    two builder functions below are only ever imported together with
    DynamicField (see file header) by exactly two call sites. */
 
-/** A Checkbox with configured `options` renders one tickable box per value
- * (this app's "multiselected checkbox") instead of a single boolean toggle —
- * `options` empty/undefined is the plain boolean case every checkbox field
- * used before this existed, unchanged. */
-function isCheckboxGroup(f: FormField): boolean {
+/** A Checkbox with configured `options` renders as a radio-button group —
+ * single choice only (2026-09-22; see `FormFieldType`'s 'multicheckbox' doc
+ * comment for the separate "pick several" type) — instead of a single
+ * boolean toggle. `options` empty/undefined is the plain boolean case every
+ * checkbox field used before this existed, unchanged. */
+function isCheckboxRadioGroup(f: FormField): boolean {
   return f.type === 'checkbox' && (f.options?.length ?? 0) > 0;
 }
 
 /**
  * Conditional visibility ("show this field only when…") — `field.dependsOnFieldId`
  * unset means always shown (every field before this feature, unchanged). The
- * trigger is always a checkbox-group field (see isCheckboxGroup); its current
- * value is an array of ticked option strings, so visibility is membership.
- * If the trigger can't be found in `allFields` (e.g. ProductFormStep's
- * cross-product field merge assigned it a different synthetic id — a known,
- * narrow edge case), this fails OPEN (shows the field) rather than silently
- * hiding something the admin configured to always matter.
+ * trigger is always a checkbox-radio-group field (see isCheckboxRadioGroup);
+ * its current value is the single selected option string, so visibility is
+ * equality. A trigger value that's still an array (a response saved before
+ * 2026-09-22, when a checkbox-with-options was multi-select) is matched by
+ * membership instead, so older submitted answers keep working. If the
+ * trigger can't be found in `allFields` (e.g. ProductFormStep's cross-product
+ * field merge assigned it a different synthetic id — a known, narrow edge
+ * case), this fails OPEN (shows the field) rather than silently hiding
+ * something the admin configured to always matter.
  */
 export function isFieldVisible(
   field: FormField,
@@ -57,7 +62,8 @@ export function isFieldVisible(
   const trigger = allFields.find((f) => f.id === field.dependsOnFieldId);
   if (!trigger) return true;
   const triggerValue = values[trigger.id];
-  return Array.isArray(triggerValue) ? triggerValue.includes(field.dependsOnValue) : false;
+  if (Array.isArray(triggerValue)) return triggerValue.includes(field.dependsOnValue);
+  return triggerValue === field.dependsOnValue;
 }
 
 function isEmptyValue(value: unknown): boolean {
@@ -115,8 +121,10 @@ export function buildDynamicFormSchema(fields: FormField[]): z.ZodTypeAny {
     if (getFieldKind(f.type) === 'display') {
       continue;
     }
-    if (isCheckboxGroup(f) || f.type === 'multiselect') {
+    if (f.type === 'multicheckbox' || f.type === 'multiselect') {
       shape[f.id] = z.array(z.string()).optional();
+    } else if (isCheckboxRadioGroup(f)) {
+      shape[f.id] = z.string().optional();
     } else if (f.type === 'checkbox') {
       shape[f.id] = z.boolean().optional();
     } else if (f.type === 'file') {
@@ -147,7 +155,8 @@ export function buildDynamicFormSchema(fields: FormField[]): z.ZodTypeAny {
 
 export function dynamicFieldDefault(f: FormField, autofillSource?: AutofillSource): unknown {
   if (getFieldKind(f.type) === 'display') return undefined;
-  if (isCheckboxGroup(f) || f.type === 'multiselect') return [];
+  if (f.type === 'multicheckbox' || f.type === 'multiselect') return [];
+  if (isCheckboxRadioGroup(f)) return '';
   if (f.type === 'checkbox') return false;
   if (autofillSource) {
     const autofilled = resolveFieldAutofillValue(f, autofillSource);
@@ -156,8 +165,10 @@ export function dynamicFieldDefault(f: FormField, autofillSource?: AutofillSourc
   return '';
 }
 
-/** Shared by Multi-select and a Checkbox-with-options field — both collect a
- * `string[]` of ticked option values via the exact same tickbox-list UI. */
+/** Multi Checkbox's own UI — collects a `string[]` of ticked option values
+ * via a plain always-visible tickbox list (2026-09-22: this used to also be
+ * shared with Multi-select and a Checkbox-with-options, before each got its
+ * own distinct type/behavior — see FormFieldType's doc comments). */
 function CheckboxGroupInput({
   options,
   control,
@@ -186,6 +197,46 @@ function CheckboxGroupInput({
                     e.target.checked ? [...current, opt] : current.filter((v) => v !== opt),
                   );
                 }}
+              />
+              {opt}
+            </label>
+          ))}
+        </div>
+      )}
+    />
+  );
+}
+
+/** A Checkbox with configured options (`isCheckboxRadioGroup`) — single
+ * choice only, rendered as native radio buttons so "pick exactly one" is
+ * visually unambiguous, sharing the `name` attribute across the group so the
+ * browser itself enforces exclusivity. Collects a single option string
+ * (empty string = nothing picked yet), distinct from Multi Checkbox's
+ * `string[]`. */
+function RadioGroupInput({
+  options,
+  control,
+  fieldId,
+}: {
+  options: string[];
+  control: Control<FieldValues>;
+  fieldId: string;
+}) {
+  return (
+    <Controller
+      name={fieldId}
+      control={control}
+      defaultValue=""
+      render={({ field: cf }) => (
+        <div className="space-y-1">
+          {options.map((opt) => (
+            <label key={opt} className="flex items-center gap-2 text-sm">
+              <input
+                type="radio"
+                name={fieldId}
+                className="h-4 w-4 border-gray-300"
+                checked={cf.value === opt}
+                onChange={() => cf.onChange(opt)}
               />
               {opt}
             </label>
@@ -245,13 +296,30 @@ export function DynamicField({
           )}
         />
       ) : field.type === 'multiselect' ? (
+        // A real closed/collapsed dropdown (2026-09-22) — selected options
+        // show as removable chips, a "+ Add" menu of checkboxes adds more.
+        // Distinct from Multi Checkbox below, which is always-visible.
+        <Controller
+          name={field.id}
+          control={control}
+          defaultValue={[]}
+          render={({ field: cf }) => (
+            <MultiSelect
+              options={(field.options ?? []).map((opt) => ({ id: opt, label: opt }))}
+              selected={(cf.value as string[]) ?? []}
+              onChange={cf.onChange}
+              placeholder={field.placeholder ?? 'Select…'}
+            />
+          )}
+        />
+      ) : field.type === 'multicheckbox' ? (
+        // Always-visible tickbox list — pick as many as apply.
         <CheckboxGroupInput options={field.options ?? []} control={control} fieldId={field.id} />
-      ) : isCheckboxGroup(field) ? (
-        // A Checkbox with configured options — one tickable box per value
-        // (this app's "multiselected checkbox"), collected as string[]. The
-        // plain single-boolean checkbox (no options) stays the else-branch
-        // below, unchanged from before this existed.
-        <CheckboxGroupInput options={field.options ?? []} control={control} fieldId={field.id} />
+      ) : isCheckboxRadioGroup(field) ? (
+        // A Checkbox with configured options — radio buttons, single choice
+        // only. The plain single-boolean checkbox (no options) stays the
+        // else-branch below, unchanged from before this existed.
+        <RadioGroupInput options={field.options ?? []} control={control} fieldId={field.id} />
       ) : field.type === 'checkbox' ? (
         <label className="flex items-center gap-2 text-sm">
           <input
@@ -278,7 +346,7 @@ export function DynamicField({
         <Input id={id} type={inputType} placeholder={field.placeholder ?? undefined} {...register(field.id)} />
       )}
 
-      {field.helpText && !(field.type === 'checkbox' && !isCheckboxGroup(field)) ? (
+      {field.helpText && !(field.type === 'checkbox' && !isCheckboxRadioGroup(field)) ? (
         <p className="text-xs text-muted-foreground">{field.helpText}</p>
       ) : null}
       {error ? <p className="text-xs font-medium text-destructive">{error}</p> : null}

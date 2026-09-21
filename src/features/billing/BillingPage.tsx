@@ -127,9 +127,9 @@ export default function BillingPage() {
         </div>
 
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-3">
-          <div className="lg:col-span-2">
-            <Card className="flex h-full flex-col">
-              <CardHeader className="flex-row items-center justify-between gap-3">
+          <div className="flex min-h-0 flex-col lg:col-span-2">
+            <Card className="flex min-h-0 flex-1 flex-col">
+              <CardHeader className="flex shrink-0 flex-row items-center justify-between gap-3">
                 <CardTitle>Invoice history</CardTitle>
                 <div className="flex items-center gap-2">
                   <div className="relative">
@@ -163,7 +163,7 @@ export default function BillingPage() {
                   </Select>
                 </div>
               </CardHeader>
-              <CardContent className="flex-1 overflow-hidden p-0">
+              <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
                 <InvoicesTable
                   invoices={rows}
                   isLoading={invoicesQ.isLoading}

@@ -705,6 +705,11 @@ export type FormFieldType =
   | 'dropdown'
   | 'multiselect'
   | 'checkbox'
+  /** 2026-09-22 — the "tick as many as you want" list; renders identically to
+   * how 'checkbox' used to behave with options before this type existed.
+   * 'checkbox' with options is now single-choice only (radio buttons) — see
+   * `FormField.options`'s own doc comment. */
+  | 'multicheckbox'
   | 'textarea'
   | 'file'
   /** Drawable signature pad — captured value is a PNG data URL string
@@ -739,15 +744,18 @@ export interface FormField {
   placeholder?: string;
   helpText?: string;
   required: boolean;
-  /** Configurable option values — Dropdown/Multi-select's picklist, or (when
-   * non-empty) a Checkbox rendered as one tickable box per value instead of a
-   * single boolean toggle. */
+  /** Configurable option values — Dropdown/Multi-select/Multi Checkbox's
+   * picklist, or (when non-empty) a Checkbox rendered as radio buttons
+   * (single choice only — see `FormFieldType`'s 'multicheckbox' member for
+   * the "pick several" equivalent) instead of a single boolean toggle. */
   options?: string[];
   /** Conditional visibility ("show this field only when…") — both undefined/
    * null means always shown (every field before this feature, unchanged).
    * The referenced field is always another field on the same template whose
-   * type is 'checkbox' with configured `options`; `dependsOnValue` must be
-   * one of those options. */
+   * type is 'checkbox' with configured `options` (single-choice, so
+   * `dependsOnValue` unambiguously names the one selected option) —
+   * 'multicheckbox'/'multiselect'/'dropdown' fields can't be visibility
+   * triggers. */
   dependsOnFieldId?: string | null;
   dependsOnValue?: string | null;
   /** 12-column grid width (1-12). Adjacent fields whose colSpan sums to <=12 render side by side. */

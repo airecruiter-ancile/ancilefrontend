@@ -15,7 +15,7 @@ import {
   useSortable,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { GripVertical, Heading1, Heading2, Info, Loader2, Pilcrow, Plus, Signature, Trash2, X, type LucideIcon } from 'lucide-react';
+import { ChevronDown, GripVertical, Heading1, Heading2, Info, Loader2, Pilcrow, Plus, Signature, Trash2, X, type LucideIcon } from 'lucide-react';
 import { FORM_TEMPLATE_STATUS } from '@/components/StatusBadge';
 import {
   Dialog,
@@ -97,6 +97,7 @@ export const FIELD_TYPES: { type: FormFieldType; label: string; icon: string | L
   { type: 'dropdown', label: 'Dropdown', icon: '▾' },
   { type: 'multiselect', label: 'Multi-select', icon: '☰' },
   { type: 'checkbox', label: 'Checkbox', icon: '☑' },
+  { type: 'multicheckbox', label: 'Multi Checkbox', icon: '▤' },
   { type: 'textarea', label: 'Long text', icon: '¶' },
   { type: 'file', label: 'File upload', icon: '📎' },
   { type: 'signature', label: 'Signature', icon: Signature },
@@ -975,7 +976,12 @@ export interface PropertiesPanelVisibility {
   dataRequirement: boolean;
 }
 
-const OPTION_FIELD_TYPES: ReadonlySet<FormFieldType> = new Set(['dropdown', 'multiselect', 'checkbox']);
+const OPTION_FIELD_TYPES: ReadonlySet<FormFieldType> = new Set([
+  'dropdown',
+  'multiselect',
+  'checkbox',
+  'multicheckbox',
+]);
 
 /**
  * Which properties-panel controls show for a given field type (form-builder.AC2,
@@ -1195,10 +1201,10 @@ function PreviewInput({ field }: { field: FormField }) {
     case 'textarea':
       return <Textarea placeholder={field.placeholder} rows={3} disabled />;
     case 'checkbox':
-      // A Checkbox with configured options renders one tickable box per
-      // value (the "multiselected checkbox" this app calls it) instead of a
-      // single boolean toggle — see dynamicFields.tsx's DynamicField, which
-      // renders the real (non-preview) equivalent the same way.
+      // A Checkbox with configured options renders as radio buttons — single
+      // choice only (2026-09-22) — instead of a single boolean toggle. See
+      // dynamicFields.tsx's DynamicField (RadioGroupInput), which renders the
+      // real (non-preview) equivalent the same way.
       if (field.options && field.options.length > 0) {
         return (
           <div className="space-y-1.5">
@@ -1206,9 +1212,10 @@ function PreviewInput({ field }: { field: FormField }) {
               <div key={opt} className="flex items-center gap-2">
                 <input
                   id={`prev-${field.id}-${idx}`}
-                  type="checkbox"
+                  name={`prev-${field.id}`}
+                  type="radio"
                   disabled
-                  className="h-4 w-4 rounded border-input"
+                  className="h-4 w-4 border-input"
                 />
                 <label htmlFor={`prev-${field.id}-${idx}`} className="text-sm text-muted-foreground">
                   {opt}
@@ -1252,11 +1259,21 @@ function PreviewInput({ field }: { field: FormField }) {
         </Select>
       );
     case 'multiselect':
-      // Matches dynamicFields.tsx's real (non-preview) rendering exactly —
-      // Multi-select ties multiple options via a checkbox list there
-      // (CheckboxGroupInput), not a single dropdown. Previously showed a
-      // disabled Select here, which didn't reflect what the end user will
-      // actually see.
+      // A real closed/collapsed dropdown (2026-09-22) — see
+      // dynamicFields.tsx's DynamicField, which wires up the actual
+      // interactive MultiSelect (components/ui/multi-select.tsx) the same
+      // way. Shown here as a static, non-interactive mock of its
+      // nothing-selected closed state, matching every other preview field's
+      // `disabled` treatment.
+      return (
+        <div className="flex min-h-9 items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm text-muted-foreground opacity-60">
+          <span>{field.placeholder || 'Select…'}</span>
+          <ChevronDown className="h-4 w-4 opacity-50" aria-hidden />
+        </div>
+      );
+    case 'multicheckbox':
+      // Always-visible tickbox list, pick as many as apply — matches
+      // dynamicFields.tsx's DynamicField (CheckboxGroupInput) exactly.
       if (!field.options || field.options.length === 0) {
         return (
           <p className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">

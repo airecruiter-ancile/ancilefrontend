@@ -1,8 +1,9 @@
-import { FileText, Plus, SquarePen } from 'lucide-react';
+import { FileText, Plus, ShieldMinus, UserCheck, UserMinus } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
 import { EmptyState } from '@/components/EmptyState';
+import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
 import {
   ClientStatusBadge,
   ClientUserStatusBadge,
@@ -27,6 +28,12 @@ import { Progress } from '@/components/ui/progress';
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
+import {
   Table,
   TableBody,
   TableCell,
@@ -38,7 +45,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AddClientUserDialog } from '@/features/clients/AddClientUserDialog';
 import { AddSubscriptionDialog } from '@/features/clients/AddSubscriptionDialog';
 import { useGetClientByIdQuery } from '@/features/clients/api';
-import { EditFormResponseDialog } from '@/features/clients/EditFormResponseDialog';
 import {
   useDeactivateClientUserMutation,
   useReactivateClientUserMutation,
@@ -47,7 +53,7 @@ import {
 import { useGetFormTemplatesByProductsQuery } from '@/features/formBuilder/api';
 import { ChangeNextBillingDateDialog } from '@/features/subscriptions/ChangeNextBillingDateDialog';
 import { useAppDispatch } from '@/app/hooks';
-import type { FormTemplate, Subscription } from '@/types/domain';
+import type { Subscription } from '@/types/domain';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatCurrency, formatDate } from '@/lib/format';
 
@@ -93,12 +99,13 @@ export default function ClientDetailPage() {
   const [addSubOpen, setAddSubOpen] = useState(false);
   const [billingDateTarget, setBillingDateTarget] = useState<Subscription | null>(null);
   const [signaturePreview, setSignaturePreview] = useState<{ label: string; src: string } | null>(null);
-  const [editingFormProduct, setEditingFormProduct] = useState<{
-    productId: string;
-    productName: string;
-    template: FormTemplate | null;
-    responses: Record<string, unknown>;
-  } | null>(null);
+  // Subscriptions tab's own pagination — client-side, since this whole page
+  // comes back as one bundle (useGetClientByIdQuery), not a separate
+  // server-paginated list endpoint. Same PaginationFooter bar every
+  // server-paginated list page uses, just slicing the already-fetched array
+  // instead of driving a page param through the query.
+  const [subscriptionsPage, setSubscriptionsPage] = useState(1);
+  const [subscriptionsPageSize, setSubscriptionsPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
   const [removeAssignment] = useRemoveClientUserAssignmentMutation();
   const [deactivateUser] = useDeactivateClientUserMutation();
   const [reactivateUser] = useReactivateClientUserMutation();
@@ -147,6 +154,16 @@ export default function ClientDetailPage() {
   }
 
   const { client, subscriptions, usageRows, clientUsers, invoices, formResponseGroups } = data;
+
+  const subscriptionsTotalPages = Math.max(1, Math.ceil(subscriptions.length / subscriptionsPageSize));
+  // Clamped rather than reset via an effect — a client whose subscription
+  // count just shrank below the current page (e.g. after a cancel) simply
+  // falls back to the last real page on this same render, no extra state.
+  const subscriptionsClampedPage = Math.min(subscriptionsPage, subscriptionsTotalPages);
+  const pagedSubscriptions = subscriptions.slice(
+    (subscriptionsClampedPage - 1) * subscriptionsPageSize,
+    subscriptionsClampedPage * subscriptionsPageSize,
+  );
 
   // Resolve each submitted answer's field id to its readable label via that
   // product's own (currently published) form template — the response itself
@@ -289,20 +306,15 @@ export default function ClientDetailPage() {
         ) : null}
       </DialogContent>
     </Dialog>
-    {editingFormProduct && (
-      <EditFormResponseDialog
-        onboardingRequestId={client.id}
-        productId={editingFormProduct.productId}
-        productName={editingFormProduct.productName}
-        template={editingFormProduct.template}
-        existingResponses={editingFormProduct.responses}
-        open={editingFormProduct !== null}
-        onOpenChange={(open) => { if (!open) setEditingFormProduct(null); }}
-      />
-    )}
-    <div className="space-y-5">
+    {/* Fills <main>'s real available height (AppShell.tsx) exactly, so the
+        Subscriptions tab's table card below gets whatever's actually left
+        after the breadcrumb/title/badges/tabs-list — no guessed
+        viewport-relative rem subtraction (this page's chrome isn't the same
+        shape as Companies/Clients' plain PageHeader, so a borrowed
+        `h-[calc(100vh-20rem)]` would drift). */}
+    <div className="flex h-full flex-col">
       {/* ---- Breadcrumb ---- */}
-      <Breadcrumb>
+      <Breadcrumb className="shrink-0">
         <BreadcrumbList>
           <BreadcrumbItem>
             <BreadcrumbLink href="/">Dashboard</BreadcrumbLink>
@@ -319,10 +331,10 @@ export default function ClientDetailPage() {
       </Breadcrumb>
 
       {/* ---- Title row ---- */}
-      <h1 className="page-title">{client.clientName ?? client.name}</h1>
+      <h1 className="page-title shrink-0 mt-5">{client.clientName ?? client.name}</h1>
 
       {/* ---- Status badge pills row ---- */}
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 mt-5">
         <ClientStatusBadge status={client.status} />
         <RegistrationSourceBadge source={client.registrationSource} />
         <Badge variant="muted">
@@ -334,8 +346,8 @@ export default function ClientDetailPage() {
       </div>
 
       {/* ---- Underline Tabs ---- */}
-      <Tabs defaultValue="overview">
-        <TabsList className="bg-transparent border-b rounded-none w-full justify-start gap-0 h-auto p-0">
+      <Tabs defaultValue="overview" className="mt-5 flex min-h-0 flex-1 flex-col">
+        <TabsList className="shrink-0 bg-transparent border-b rounded-none w-full justify-start gap-0 h-auto p-0">
           {[
             { value: 'overview', label: 'Overview' },
             { value: 'subscriptions', label: 'Subscriptions' },
@@ -501,16 +513,25 @@ export default function ClientDetailPage() {
         </TabsContent>
 
         {/* SUBSCRIPTIONS TAB */}
-        <TabsContent value="subscriptions" className="mt-4">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-0">
+        {/* A `flex`/height utility directly on TabsContent would fight Radix's
+            own `hidden` attribute on every OTHER (inactive) tab — both land at
+            equal CSS specificity, and Tailwind's utilities layer compiles
+            after Preflight's `[hidden]{display:none}`, so `.flex` would win
+            and this panel would never actually hide, silently stacking a
+            tall blank flex-1 box ahead of whichever tab really is selected.
+            The flex/height sizing lives on this inner wrapper div instead —
+            TabsContent itself keeps only spacing utilities. */}
+        <TabsContent value="subscriptions" className="mt-4 min-h-0 flex-1">
+          <div className="flex h-full min-h-0 flex-col">
+          <Card className="flex min-h-0 flex-1 flex-col">
+            <CardHeader className="flex shrink-0 flex-row items-center justify-between space-y-0 pb-0">
               <CardTitle>Subscriptions</CardTitle>
               <Button size="sm" onClick={() => setAddSubOpen(true)}>
                 <Plus className="h-4 w-4" />
                 Add Subscription
               </Button>
             </CardHeader>
-            <CardContent className="p-0 mt-4">
+            <CardContent className="min-h-0 flex-1 overflow-y-auto p-0 mt-4">
               <Table>
                 <TableHeader>
                   <TableRow>
@@ -532,7 +553,7 @@ export default function ClientDetailPage() {
                       </TableCell>
                     </TableRow>
                   ) : (
-                    subscriptions.map((sub) => (
+                    pagedSubscriptions.map((sub) => (
                       <TableRow key={sub.id}>
                         <TableCell className="font-mono text-xs font-semibold">{`SUB-${sub.subscriptionId}`}</TableCell>
                         <TableCell>{sub.productOrPackage}</TableCell>
@@ -587,7 +608,21 @@ export default function ClientDetailPage() {
                 </TableBody>
               </Table>
             </CardContent>
+            {subscriptions.length > 0 ? (
+              <PaginationFooter
+                page={subscriptionsClampedPage}
+                totalPages={subscriptionsTotalPages}
+                total={subscriptions.length}
+                onPageChange={setSubscriptionsPage}
+                pageSize={subscriptionsPageSize}
+                onPageSizeChange={(size) => {
+                  setSubscriptionsPageSize(size);
+                  setSubscriptionsPage(1);
+                }}
+              />
+            ) : null}
           </Card>
+          </div>
         </TabsContent>
 
         {/* USERS TAB */}
@@ -634,34 +669,55 @@ export default function ClientDetailPage() {
                         </TableCell>
                         <TableCell>{user.createdByName ?? '—'}</TableCell>
                         <TableCell>
-                          <div className="flex items-center gap-1.5 justify-end">
-                            {user.status === 'inactive' ? (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                className="border-green-200 text-green-600 hover:bg-green-50 hover:text-green-700"
-                                onClick={() => handleReactivateUser(user.personId ?? user.id, user.fullName)}
-                              >
-                                Reactivate
-                              </Button>
-                            ) : (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => handleDeactivateUser(user.personId ?? user.id, user.fullName)}
-                              >
-                                Deactivate
-                              </Button>
-                            )}
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              className="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
-                              onClick={() => handleRemoveFromClient(user.id, user.fullName)}
-                            >
-                              Remove
-                            </Button>
-                          </div>
+                          <TooltipProvider delayDuration={300}>
+                            <div className="flex items-center gap-1.5 justify-end">
+                              {user.status === 'inactive' ? (
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <Button
+                                      size="icon"
+                                      variant="ghost"
+                                      className="h-8 w-8 text-green-600 hover:bg-green-50 hover:text-green-700"
+                                      onClick={() => handleReactivateUser(user.personId ?? user.id, user.fullName)}
+                                    >
+                                      <UserCheck className="h-4 w-4" aria-hidden />
+                                      <span className="sr-only">Reactivate {user.fullName}</span>
+                                    </Button>
+                                  </TooltipTrigger>
+                                  <TooltipContent>Reactivate</TooltipContent>
+                                </Tooltip>
+                              ) : (
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <Button
+                                      size="icon"
+                                      variant="ghost"
+                                      className="h-8 w-8"
+                                      onClick={() => handleDeactivateUser(user.personId ?? user.id, user.fullName)}
+                                    >
+                                      <ShieldMinus className="h-4 w-4" aria-hidden />
+                                      <span className="sr-only">Deactivate {user.fullName}</span>
+                                    </Button>
+                                  </TooltipTrigger>
+                                  <TooltipContent>Deactivate</TooltipContent>
+                                </Tooltip>
+                              )}
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <Button
+                                    size="icon"
+                                    variant="ghost"
+                                    className="h-8 w-8 text-red-600 hover:bg-red-50 hover:text-red-700"
+                                    onClick={() => handleRemoveFromClient(user.id, user.fullName)}
+                                  >
+                                    <UserMinus className="h-4 w-4" aria-hidden />
+                                    <span className="sr-only">Remove {user.fullName}</span>
+                                  </Button>
+                                </TooltipTrigger>
+                                <TooltipContent>Remove</TooltipContent>
+                              </Tooltip>
+                            </div>
+                          </TooltipProvider>
                         </TableCell>
                       </TableRow>
                     ))
@@ -684,26 +740,11 @@ export default function ClientDetailPage() {
             <div className="space-y-4">
               {resolvedFormData.map((group) => (
                 <Card key={group.productId}>
-                  <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
+                  <CardHeader>
                     <CardTitle>
                       Onboarding Form — {group.productName}
                       {group.version ? ` (${group.version})` : ''}
                     </CardTitle>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() =>
-                        setEditingFormProduct({
-                          productId: group.productId,
-                          productName: group.productName,
-                          template: group.template,
-                          responses: group.responses,
-                        })
-                      }
-                    >
-                      <SquarePen className="h-4 w-4" aria-hidden />
-                      Edit
-                    </Button>
                   </CardHeader>
                   <CardContent>
                     {group.rows.length === 0 ? (
