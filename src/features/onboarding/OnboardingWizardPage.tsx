@@ -274,7 +274,7 @@ export default function OnboardingWizardPage() {
         dispatch(
           toastPushed({
             variant: 'info',
-            message: 'Payment has already been recorded for this customer — continuing to the next step.',
+            message: 'Payment has already been recorded for this client — continuing to the next step.',
           }),
         );
         setCurrentStep('productForm');
@@ -311,20 +311,20 @@ export default function OnboardingWizardPage() {
 
   const handleActivate = useCallback(async () => {
     if (!customerId) {
-      dispatch(toastPushed({ variant: 'destructive', message: 'Customer not created yet.' }));
+      dispatch(toastPushed({ variant: 'destructive', message: 'Client not created yet.' }));
       return;
     }
     try {
       await activateCustomer({ customerId }).unwrap();
       setResult({
         clientId: customerId,
-        clientName: draft.company?.name ?? 'Customer',
+        clientName: draft.company?.name ?? 'Client',
         usersInvited: draft.users?.length ?? 0,
       });
       dispatch(
         toastPushed({
           variant: 'success',
-          message: `${draft.company?.name ?? 'Customer'} activated. ${draft.users?.length ?? 0} invitation(s) sent.`,
+          message: `${draft.company?.name ?? 'Client'} activated. ${draft.users?.length ?? 0} invitation(s) sent.`,
         }),
       );
     } catch (err) {
@@ -391,7 +391,7 @@ export default function OnboardingWizardPage() {
           }));
           return res.id;
         } catch (err) {
-          const parsed = parseApiError(err, 'Failed to create customer record.');
+          const parsed = parseApiError(err, 'Failed to create client record.');
           if (isDuplicateConflict(parsed) || isFieldValidationError(parsed)) {
             dispatch(
               toastPushed({
@@ -782,13 +782,13 @@ export default function OnboardingWizardPage() {
                 const res = await commitOnboarding(payload).unwrap();
                 setResult({
                   clientId: res.id,
-                  clientName: draft.company?.name ?? 'Customer',
+                  clientName: draft.company?.name ?? 'Client',
                   usersInvited: draft.users?.length ?? 0,
                 });
                 dispatch(
                   toastPushed({
                     variant: 'success',
-                    message: `${draft.company?.name ?? 'Customer'} activated.`,
+                    message: `${draft.company?.name ?? 'Client'} activated.`,
                   }),
                 );
               } catch (err) {

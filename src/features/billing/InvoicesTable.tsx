@@ -149,7 +149,7 @@ export function InvoicesTable({
         <TableHeader className="sticky top-0 z-10 bg-card">
           <TableRow>
             <TableHead>Invoice</TableHead>
-            {showClientColumn ? <TableHead>Customer</TableHead> : null}
+            {showClientColumn ? <TableHead>Client</TableHead> : null}
             <TableHead className="text-right pr-6">Amount</TableHead>
             <TableHead>Period</TableHead>
             <TableHead>Date</TableHead>

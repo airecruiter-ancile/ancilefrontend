@@ -43,7 +43,7 @@ const schema = z
     fullName: z.string().optional(),
     email: z.string().optional(),
     personIds: z.array(z.string()).optional(),
-    clientIds: z.array(z.string()).min(1, 'Select at least one customer'),
+    clientIds: z.array(z.string()).min(1, 'Select at least one client'),
   })
   .superRefine((data, ctx) => {
     if (data.mode === 'new') {
@@ -173,7 +173,7 @@ export function AddClientUserDialog({
   );
 
   // The "Existing user" picker must obey the same same-company rule as the
-  // Customers checklist below — a Company Two person picked for a Company
+  // Clients checklist below — a Company Two person picked for a Company
   // One client would just 409 on submit (assertSameCompany, backend), but
   // hiding the invalid pick here is better than letting it fail after the
   // fact. `ClientUserAssignment` doesn't carry the numeric companyId
@@ -586,7 +586,7 @@ export function AddClientUserDialog({
                 Pick one or more people <span className="text-destructive">*</span>
               </Label>
               <p className="text-xs text-muted-foreground">
-                Each person picked is mapped to every customer checked below.
+                Each person picked is mapped to every client checked below.
               </p>
               <Controller
                 name="personIds"
@@ -667,10 +667,10 @@ export function AddClientUserDialog({
 
           <div className="space-y-1.5">
             <Label>
-              Customers <span className="text-destructive">*</span>
+              Clients <span className="text-destructive">*</span>
             </Label>
             <p className="text-xs text-muted-foreground">
-              Mapped to every customer checked below — one login, several clients.
+              Mapped to each client checked below — one login, several clients.
             </p>
             <Controller
               name="clientIds"
@@ -680,7 +680,7 @@ export function AddClientUserDialog({
                   {effectiveCompanyId === undefined ? (
                     <p className="text-xs text-muted-foreground">Select a company first.</p>
                   ) : selectableClients.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">No customers available.</p>
+                    <p className="text-xs text-muted-foreground">No clients available.</p>
                   ) : (
                     selectableClients.map((c) => {
                       const checked = field.value.includes(c.id);

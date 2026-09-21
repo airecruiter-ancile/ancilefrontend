@@ -684,7 +684,7 @@ export default function ClientDetailPage() {
           {resolvedFormData.length === 0 ? (
             <Card>
               <CardContent className="py-12 text-center text-sm text-muted-foreground">
-                No form data on record for this customer.
+                No form data on record for this client.
               </CardContent>
             </Card>
           ) : (
@@ -720,7 +720,7 @@ export default function ClientDetailPage() {
                     )}
                     <Separator className="mt-4 mb-3" />
                     <p className="detail-label">
-                      Submitted {formatDate(client.createdAt)} · Stored against Customer {client.id}
+                      Submitted {formatDate(client.createdAt)} · Stored against Client {client.id}
                     </p>
                   </CardContent>
                 </Card>

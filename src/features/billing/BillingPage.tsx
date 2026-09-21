@@ -131,7 +131,7 @@ export default function BillingPage() {
                   />
                   <Input
                     type="search"
-                    placeholder="Search invoice or customer"
+                    placeholder="Search invoice or client"
                     value={search}
                     onChange={(e) => resetToFirstPage(setSearch)(e.target.value)}
                     className="h-9 w-[220px] pl-8"

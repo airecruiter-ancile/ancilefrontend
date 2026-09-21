@@ -115,7 +115,7 @@ export default function DashboardPage() {
         ) : (
           <>
             <StatCard
-              label="Active Customers"
+              label="Active Clients"
               value={kpisQ.data.activeClients.toString()}
               changeLabel={`${kpisQ.data.activeClientsDelta} this month`}
               changeDirection="up"
