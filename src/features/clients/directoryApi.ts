@@ -266,6 +266,19 @@ const directoryApi = baseApi.injectEndpoints({
       ],
     }),
 
+    /** Company rename — `PATCH companies/:id` with `companyName` (backend rejects a duplicate name with 409). */
+    renameCompany: build.mutation<{ id: string }, { id: string; companyName: string }>({
+      query: ({ id, companyName }) => ({
+        url: `companies/${id}`,
+        method: 'PATCH',
+        body: { companyName },
+      }),
+      invalidatesTags: (_r, _e, { id }) => [
+        { type: 'Company', id },
+        { type: 'Company', id: 'LIST' },
+      ],
+    }),
+
     /** Company Detail page's per-client Activate/Deactivate action — flips
      * `Client.isActive` via `PATCH clients/:id`. Distinct from deleting a
      * client: an inactive client stays visible in the directory, it just
@@ -311,6 +324,7 @@ export const {
   useGetDirectoryClientsDropdownQuery,
   useGetCompanyByIdQuery,
   useUpdateCompanyStatusMutation,
+  useRenameCompanyMutation,
   useUpdateClientStatusMutation,
   useUpdateDirectoryClientMutation,
 } = directoryApi;
