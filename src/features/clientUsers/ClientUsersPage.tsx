@@ -1,4 +1,4 @@
-import { Plus, ShieldCheck, ShieldMinus, Star, Undo2 } from 'lucide-react';
+import { Pencil, Plus, ShieldCheck, ShieldMinus, Star, Undo2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { useAppDispatch } from '@/app/hooks';
@@ -38,7 +38,7 @@ import {
 } from '@/features/clientUsers/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatDate } from '@/lib/format';
-import type { ClientUserAssignment, ClientUserStatus } from '@/types/domain';
+import type { ClientUserAssignment, ClientUserPerson, ClientUserStatus } from '@/types/domain';
 
 export default function ClientUsersPage() {
   const dispatch = useAppDispatch();
@@ -48,6 +48,7 @@ export default function ClientUsersPage() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [addUserOpen, setAddUserOpen] = useState(false);
+  const [editingPerson, setEditingPerson] = useState<ClientUserPerson | null>(null);
 
   const resetToFirstPage = <T,>(setter: (value: T) => void) => (value: T) => {
     setter(value);
@@ -121,7 +122,17 @@ export default function ClientUsersPage() {
 
   return (
     <>
-      <AddClientUserDialog defaultClientId="" open={addUserOpen} onOpenChange={setAddUserOpen} />
+      <AddClientUserDialog
+        defaultClientId=""
+        open={addUserOpen || editingPerson !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setAddUserOpen(false);
+            setEditingPerson(null);
+          }
+        }}
+        editingPerson={editingPerson}
+      />
 
       <PageHeader
         title="Client Users"
@@ -261,9 +272,28 @@ export default function ClientUsersPage() {
                 {/* Created By */}
                 <TableCell className="text-muted-foreground">{u.createdByName ?? '—'}</TableCell>
 
-                {/* Actions */}
+                {/* Actions — Edit is person-level (name/email/clients), so
+                    it renders once per row, not stacked per assignment
+                    like Resend/Deactivate/Reactivate below. */}
                 <TableCell className="text-right">
-                  <div className="space-y-2">
+                  <div className="flex items-start justify-end gap-1">
+                    <TooltipProvider delayDuration={300}>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className="h-8 w-8"
+                            onClick={() => setEditingPerson(u)}
+                          >
+                            <Pencil className="h-4 w-4" />
+                            <span className="sr-only">Edit</span>
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>Edit</TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+                    <div className="space-y-2">
                     {u.assignments.map((a) => (
                       <div key={a.assignmentId} className="flex items-center justify-end gap-1">
                         {a.status === 'invited' && (
@@ -325,6 +355,7 @@ export default function ClientUsersPage() {
                         )}
                       </div>
                     ))}
+                    </div>
                   </div>
                 </TableCell>
               </TableRow>
