@@ -158,8 +158,8 @@ export default function ClientUsersPage() {
             search={{
               value: search,
               onChange: resetToFirstPage(setSearch),
-              placeholder: 'Search by name, email or client',
-              width: 'w-[280px]',
+              placeholder: 'Search by name, email, client or company',
+              width: 'w-[340px]',
             }}
             filters={
               <>
