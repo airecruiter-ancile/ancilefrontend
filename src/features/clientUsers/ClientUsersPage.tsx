@@ -242,13 +242,10 @@ export default function ClientUsersPage() {
                   </div>
                 </TableCell>
 
-                {/* Company */}
-                <TableCell className="text-[13px]">
-                  <div className="space-y-2">
-                    {u.assignments.map((a) => (
-                      <div key={a.assignmentId}>{a.companyName}</div>
-                    ))}
-                  </div>
+                {/* Company — a person is only ever mapped to clients within
+                    one company, so show it once, not once per client. */}
+                <TableCell className="align-top text-[13px]">
+                  {[...new Set(u.assignments.map((a) => a.companyName))].join(', ')}
                 </TableCell>
 
                 {/* Status */}
