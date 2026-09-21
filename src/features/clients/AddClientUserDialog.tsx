@@ -21,8 +21,13 @@ import { parseApiError } from '@/lib/api/apiError';
 import { selectSession } from '@/features/auth/authSlice';
 import { useAddClientUserMutation, useGetClientsQuery } from '@/features/clients/api';
 import { useGetCompaniesDropdownQuery } from '@/features/clients/directoryApi';
-import { useDeactivateClientUserMutation, useGetClientUsersQuery } from '@/features/clientUsers/api';
+import {
+  useDeactivateClientUserMutation,
+  useGetClientUsersQuery,
+  useUpdateClientUserMutation,
+} from '@/features/clientUsers/api';
 import { toastPushed } from '@/features/ui/toastSlice';
+import type { Client, ClientUserPerson } from '@/types/domain';
 
 type Mode = 'new' | 'existing';
 
@@ -72,6 +77,12 @@ interface AddClientUserDialogProps {
   defaultClientId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Set to edit an already-existing person instead of adding a new one —
+   * same fields (Full Name/Email/Clients), just pre-filled and calling
+   * update/add/deactivate instead of only ever creating. Company isn't
+   * editable here (remapping to a different company is really a separate
+   * "add" of a new mapping, already covered by the normal Add flow). */
+  editingPerson?: ClientUserPerson | null;
 }
 
 const emptyValues = (defaultClientId: string): Values => ({
@@ -82,18 +93,36 @@ const emptyValues = (defaultClientId: string): Values => ({
   clientIds: defaultClientId ? [defaultClientId] : [],
 });
 
+// `assignment.clientId` is a different uuid space than `allClients[].id`
+// (the latter is really an onboarding-request id — see this file's other
+// company-scoping comments), so the checklist's pre-checked state has to
+// be resolved via clientName, same as `removeJobs` already does in
+// onSubmit below — never by comparing the two id spaces directly.
+const editValues = (person: ClientUserPerson, allClients: Client[]): Values => ({
+  mode: 'new',
+  fullName: person.fullName,
+  email: person.email,
+  personIds: [],
+  clientIds: person.assignments
+    .map((a) => allClients.find((c) => (c.clientName ?? c.name) === a.clientName)?.id)
+    .filter((id): id is string => !!id),
+});
+
 export function AddClientUserDialog({
   defaultClientId,
   open,
   onOpenChange,
+  editingPerson = null,
 }: AddClientUserDialogProps) {
   const dispatch = useAppDispatch();
   const session = useAppSelector(selectSession);
   const { data: allClients = EMPTY } = useGetClientsQuery();
   const { data: existingUsers = EMPTY } = useGetClientUsersQuery();
   const { data: allCompanies = EMPTY } = useGetCompaniesDropdownQuery();
-  const [addClientUser, { isLoading }] = useAddClientUserMutation();
+  const [addClientUser, { isLoading: adding }] = useAddClientUserMutation();
+  const [updateClientUser, { isLoading: updating }] = useUpdateClientUserMutation();
   const [deactivateUser] = useDeactivateClientUserMutation();
+  const isLoading = adding || updating;
 
   const sortedExistingUsers = useMemo(
     () => [...existingUsers].sort((a, b) => a.fullName.localeCompare(b.fullName)),
@@ -103,11 +132,24 @@ export function AddClientUserDialog({
   // A person may be mapped to several clients, but only within one company
   // (2026-09-10) — opened from a specific client's Users tab, that client's
   // company is implicit; opened from the global Client Users page
-  // (defaultClientId === ''), staff must pick a company first.
-  const isGlobalEntry = defaultClientId === '';
+  // (defaultClientId === ''), staff must pick a company first. Editing an
+  // existing person fixes the company to whichever one their assignments
+  // already share — resolved via `assignment.companyName` against the
+  // *unbounded* companies/dropdown endpoint (`allCompanies`), not via
+  // `allClients` (capped at 100 — see its own comment — so a client outside
+  // that window would silently fail to resolve here otherwise).
+  const isGlobalEntry = defaultClientId === '' && !editingPerson;
   const defaultCompanyId = allClients.find((c) => c.id === defaultClientId)?.companyId;
+  const editingCompanyName = editingPerson?.assignments[0]?.companyName;
+  const editingCompanyId = editingCompanyName
+    ? allCompanies.find((c) => c.companyName === editingCompanyName)?.companyId
+    : undefined;
   const [selectedCompany, setSelectedCompany] = useState<CompanyOption | null>(null);
-  const effectiveCompanyId = isGlobalEntry ? selectedCompany?.companyId : defaultCompanyId;
+  const effectiveCompanyId = editingPerson
+    ? editingCompanyId
+    : isGlobalEntry
+      ? selectedCompany?.companyId
+      : defaultCompanyId;
 
   // 2026-09-15 — switched from deriving the company list off allClients
   // (which silently hid any company with zero clients yet) to the real
@@ -173,6 +215,12 @@ export function AddClientUserDialog({
   // of checking someone new (see onSubmit below).
   const [initialPersonIds, setInitialPersonIds] = useState<string[]>([]);
 
+  // Edit-mode equivalent of initialPersonIds above, but per-client for the
+  // one person being edited — diffed against the live `clientIds` field on
+  // submit the same way (checked = add, unchecked = deactivate). Same
+  // onboarding-request-id space as the checklist itself (see editValues).
+  const [initialEditClientIds, setInitialEditClientIds] = useState<string[]>([]);
+
   // Opened from a specific client (not the global Add User flow) whose
   // Users tab already lists someone — pre-check that same person in the
   // "Existing user" tab, since they're the obvious default: staff opening
@@ -185,6 +233,14 @@ export function AddClientUserDialog({
   useEffect(() => {
     if (!open) return;
     setSelectedCompany(null);
+
+    if (editingPerson) {
+      const values = editValues(editingPerson, allClients);
+      setInitialEditClientIds(values.clientIds);
+      reset(values);
+      return;
+    }
+
     const defaultClient = allClients.find((c) => c.id === defaultClientId);
     const defaultClientName = defaultClient?.clientName ?? defaultClient?.name;
     const defaultPersonIds = defaultClientName
@@ -194,7 +250,7 @@ export function AddClientUserDialog({
       : [];
     setInitialPersonIds(defaultPersonIds);
     reset({ ...emptyValues(defaultClientId), personIds: defaultPersonIds });
-  }, [open, defaultClientId, reset, allClients, sortedExistingUsers]);
+  }, [open, defaultClientId, reset, allClients, sortedExistingUsers, editingPerson]);
 
   const nameFor = (clientId: string) => {
     const c = allClients.find((c2) => c2.id === clientId);
@@ -208,7 +264,79 @@ export function AddClientUserDialog({
   // combination in the same submit. `createOneClientUser`'s own
   // find-or-create-by-email makes a repeat call for the same email always
   // safe, whether that email is brand new or one of several picked here.
+  const onEditSubmit = async (values: Values) => {
+    const person = editingPerson!;
+    const jobs: { promise: Promise<unknown>; label: string }[] = [];
+
+    if (values.fullName !== person.fullName || values.email !== person.email) {
+      jobs.push({
+        promise: updateClientUser({
+          id: person.id,
+          fullName: values.fullName,
+          email: values.email,
+        }).unwrap(),
+        label: 'identity',
+      });
+    }
+
+    const newlyChecked = values.clientIds.filter((id) => !initialEditClientIds.includes(id));
+    const newlyUnchecked = initialEditClientIds.filter((id) => !values.clientIds.includes(id));
+
+    for (const clientId of newlyChecked) {
+      jobs.push({
+        promise: addClientUser({
+          clientId,
+          fullName: values.fullName!,
+          email: values.email!,
+          actor: session?.displayName ?? 'BM Admin',
+        }).unwrap(),
+        label: nameFor(clientId),
+      });
+    }
+    for (const clientId of newlyUnchecked) {
+      // Same clientId-is-a-different-uuid-space caveat as editValues —
+      // resolve back to the real assignment via name, not a direct id match.
+      const clientName = nameFor(clientId);
+      const assignment = person.assignments.find((a) => a.clientName === clientName);
+      if (!assignment) continue;
+      jobs.push({
+        promise: deactivateUser({ id: assignment.assignmentId }).unwrap(),
+        label: clientName,
+      });
+    }
+
+    if (jobs.length === 0) {
+      dispatch(toastPushed({ variant: 'info', message: 'No changes to save.' }));
+      return;
+    }
+
+    const results = await Promise.allSettled(jobs.map((j) => j.promise));
+    const failed = results
+      .map((r, i) => ({ r, label: jobs[i]!.label }))
+      .filter(({ r }) => r.status === 'rejected');
+
+    if (failed.length === 0) {
+      dispatch(toastPushed({ variant: 'success', message: `${person.fullName} updated.` }));
+      onOpenChange(false);
+      return;
+    }
+    dispatch(
+      toastPushed({
+        variant: 'destructive',
+        message: failed
+          .map(({ r, label }) =>
+            r.status === 'rejected' ? `${label}: ${parseApiError(r.reason, 'Failed.').message}` : '',
+          )
+          .join(' '),
+      }),
+    );
+  };
+
   const onSubmit = async (values: Values) => {
+    if (editingPerson) {
+      await onEditSubmit(values);
+      return;
+    }
     const allJobs =
       values.mode === 'new'
         ? values.clientIds.map((clientId) => ({
@@ -375,19 +503,48 @@ export function AddClientUserDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Add Client User</DialogTitle>
+          <DialogTitle>{editingPerson ? 'Edit Client User' : 'Add Client User'}</DialogTitle>
         </DialogHeader>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 pt-1">
-          {/* Info banner */}
-          <div className="flex items-start gap-3 rounded-md bg-blue-50 border border-blue-200 px-4 py-3 text-[13px] text-blue-700">
-            <Info className="h-4 w-4 mt-0.5 shrink-0 text-blue-500" aria-hidden />
-            <span>
-              The user will receive an email invitation to activate their Funnel
-              account. Their record will be pushed to Funnel automatically.
-            </span>
-          </div>
+          {/* Info banner — add-only; editing identity fields doesn't
+              trigger a fresh invitation email. */}
+          {!editingPerson && (
+            <div className="flex items-start gap-3 rounded-md bg-blue-50 border border-blue-200 px-4 py-3 text-[13px] text-blue-700">
+              <Info className="h-4 w-4 mt-0.5 shrink-0 text-blue-500" aria-hidden />
+              <span>
+                The user will receive an email invitation to activate their Funnel
+                account. Their record will be pushed to Funnel automatically.
+              </span>
+            </div>
+          )}
 
+          {editingPerson ? (
+            <div className="space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="acu-full-name">
+                  Full Name <span className="text-destructive">*</span>
+                </Label>
+                <Input id="acu-full-name" placeholder="User's full name" {...register('fullName')} />
+                {errors.fullName && (
+                  <p className="text-xs text-destructive">{errors.fullName.message}</p>
+                )}
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="acu-email">
+                  Email Address <span className="text-destructive">*</span>
+                </Label>
+                <Input
+                  id="acu-email"
+                  type="email"
+                  placeholder="user@company.com"
+                  {...register('email')}
+                />
+                {errors.email && <p className="text-xs text-destructive">{errors.email.message}</p>}
+              </div>
+            </div>
+          ) : (
           <Tabs
             value={mode}
             onValueChange={(v) => setValue('mode', v as Mode, { shouldValidate: true })}
@@ -475,6 +632,16 @@ export function AddClientUserDialog({
               )}
             </TabsContent>
           </Tabs>
+          )}
+
+          {editingPerson && (
+            <div className="space-y-1.5">
+              <Label>Company</Label>
+              <p className="rounded-md border bg-muted px-3 py-2 text-sm text-muted-foreground">
+                {editingCompanyName ?? '—'}
+              </p>
+            </div>
+          )}
 
           {isGlobalEntry && (
             <div className="space-y-1.5">
@@ -554,7 +721,11 @@ export function AddClientUserDialog({
               Cancel
             </Button>
             <Button type="submit" disabled={isLoading}>
-              {isLoading ? 'Sending…' : 'Create User & Send Invite'}
+              {isLoading
+                ? 'Saving…'
+                : editingPerson
+                  ? 'Save Changes'
+                  : 'Create User & Send Invite'}
             </Button>
           </DialogFooter>
         </form>

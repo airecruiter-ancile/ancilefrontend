@@ -23,6 +23,16 @@ interface ActionArgs {
   id: string;
 }
 
+/** `id` is the ClientUser (person) id — same `ClientUserPerson.id` the list
+ * already returns — unlike the assignment-id actions above/below, since
+ * name/email/phone apply across every client this person is mapped to. */
+export interface UpdateClientUserArgs {
+  id: string;
+  fullName?: string;
+  email?: string;
+  phone?: string;
+}
+
 // --- Backend response shape ---------------------------------------------
 
 interface BackendClientUserAssignmentItem {
@@ -93,6 +103,22 @@ const clientUsersApi = baseApi.injectEndpoints({
           : [{ type: 'ClientUser' as const, id: 'LIST' }],
     }),
 
+    updateClientUser: build.mutation<{ id: string }, UpdateClientUserArgs>({
+      query: ({ id, fullName, email, phone }) => ({
+        url: `client-users/${id}`,
+        method: 'PATCH',
+        body: {
+          ...(fullName !== undefined && { name: fullName }),
+          ...(email !== undefined && { email }),
+          ...(phone !== undefined && { phone }),
+        },
+      }),
+      invalidatesTags: (_r, _e, { id }) => [
+        { type: 'ClientUser', id },
+        { type: 'ClientUser', id: 'LIST' },
+      ],
+    }),
+
     resendClientUserInvite: build.mutation<{ id: string }, ActionArgs>({
       query: ({ id }) => ({ url: `client-users/${id}/resend-invite`, method: 'PATCH' }),
       invalidatesTags: (_r, _e, { id }) => [
@@ -121,6 +147,7 @@ const clientUsersApi = baseApi.injectEndpoints({
 
 export const {
   useGetClientUsersQuery,
+  useUpdateClientUserMutation,
   useResendClientUserInviteMutation,
   useDeactivateClientUserMutation,
   useReactivateClientUserMutation,
