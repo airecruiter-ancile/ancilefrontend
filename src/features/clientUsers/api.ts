@@ -16,7 +16,8 @@ import type { ClientUserAssignment, ClientUserPerson, ClientUserStatus } from '@
 
 export interface ClientUserFilters {
   status?: ClientUserStatus | 'all';
-  clientId?: string;
+  clientIds?: string[];
+  companyId?: number;
   search?: string;
   page?: number;
   pageSize?: number;
@@ -109,7 +110,8 @@ const clientUsersApi = baseApi.injectEndpoints({
           limit: filters?.pageSize ?? DEFAULT_PAGE_SIZE,
           page: filters?.page ?? 1,
           ...(filters?.status && filters.status !== 'all' && { status: filters.status.toUpperCase() }),
-          ...(filters?.clientId && { clientId: filters.clientId }),
+          ...(filters?.clientIds?.length && { clientIds: filters.clientIds.join(',') }),
+          ...(filters?.companyId !== undefined && { companyId: filters.companyId }),
           ...(filters?.search && { search: filters.search }),
         },
       }),
@@ -159,11 +161,14 @@ const clientUsersApi = baseApi.injectEndpoints({
       ],
     }),
 
-    resendClientUserInvite: build.mutation<{ id: string }, ActionArgs>({
-      query: ({ id }) => ({ url: `client-users/${id}/resend-invite`, method: 'PATCH' }),
-      invalidatesTags: (_r, _e, { id }) => [
-        { type: 'ClientUser', id },
+    /** Removes ONE (person, client) mapping — `id` is the ASSIGNMENT id. The
+     * person and their other clients are untouched. (Deactivate/reactivate
+     * below are person-level: `id` is the PERSON id.) */
+    removeClientUserAssignment: build.mutation<{ id: string }, ActionArgs>({
+      query: ({ id }) => ({ url: `client-users/assignments/${id}`, method: 'DELETE' }),
+      invalidatesTags: [
         { type: 'ClientUser', id: 'LIST' },
+        { type: 'Client', id: 'LIST' },
       ],
     }),
 
@@ -189,7 +194,7 @@ export const {
   useGetClientUsersQuery,
   useGetClientUsersDropdownQuery,
   useUpdateClientUserMutation,
-  useResendClientUserInviteMutation,
+  useRemoveClientUserAssignmentMutation,
   useDeactivateClientUserMutation,
   useReactivateClientUserMutation,
 } = clientUsersApi;

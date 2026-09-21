@@ -284,6 +284,7 @@ function toFrontendClientUser(
     // not the person's own id (one person, several clients, several
     // assignment ids now).
     id: a.id,
+    personId: a.clientUser.id,
     fullName: a.clientUser.name,
     email: a.clientUser.email,
     clientId,

@@ -123,7 +123,7 @@ export function CompanySearchInput({
         }}
       />
       {isOpen && (query.trim().length > 0 || results.length > 0) ? (
-        <div className="absolute z-10 mt-1 max-h-60 w-full overflow-y-auto rounded-md border border-input bg-popover shadow-md">
+        <div className="absolute z-50 mt-1 max-h-60 w-full overflow-y-auto rounded-md border border-input bg-popover shadow-md">
           {isFetching ? (
             <div className="flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground">
               <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />

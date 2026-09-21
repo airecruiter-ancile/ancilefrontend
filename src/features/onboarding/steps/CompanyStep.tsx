@@ -261,7 +261,7 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
       try {
         await cb(values);
       } catch (err) {
-        const parsed = parseApiError(err, 'Failed to create customer record.');
+        const parsed = parseApiError(err, 'Failed to create client record.');
 
         if (isDuplicateConflict(parsed)) {
           dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
@@ -303,7 +303,7 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
       <div>
         <h2 className="text-base font-semibold">Company details</h2>
         <p className="text-sm text-muted-foreground">
-          Basic company information. Written to the customer record on
+          Basic company information. Written to the client record on
           activation.
         </p>
       </div>

@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Info } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 
@@ -22,7 +22,7 @@ import { selectSession } from '@/features/auth/authSlice';
 import { useAddClientUserMutation, useGetClientsQuery } from '@/features/clients/api';
 import { useGetCompaniesDropdownQuery } from '@/features/clients/directoryApi';
 import {
-  useDeactivateClientUserMutation,
+  useRemoveClientUserAssignmentMutation,
   useGetClientUsersDropdownQuery,
   useUpdateClientUserMutation,
 } from '@/features/clientUsers/api';
@@ -43,7 +43,7 @@ const schema = z
     fullName: z.string().optional(),
     email: z.string().optional(),
     personIds: z.array(z.string()).optional(),
-    clientIds: z.array(z.string()).min(1, 'Select at least one customer'),
+    clientIds: z.array(z.string()).min(1, 'Select at least one client'),
   })
   .superRefine((data, ctx) => {
     if (data.mode === 'new') {
@@ -72,6 +72,38 @@ type Values = z.infer<typeof schema>;
 // effect's own reset() call. One shared, referentially-stable empty array
 // for every `data = ...` fallback below breaks that cascade at the root.
 const EMPTY: never[] = [];
+
+/** First row of a multi-select checklist: ticks/clears every option at once,
+ * and shows the indeterminate (dash) state when only some are ticked. Hidden
+ * for a single option — nothing to "select all" of. */
+function SelectAllRow({
+  total,
+  selected,
+  onToggle,
+}: {
+  total: number;
+  selected: number;
+  onToggle: (selectAll: boolean) => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  const all = total > 0 && selected === total;
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = selected > 0 && selected < total;
+  }, [selected, total]);
+  if (total < 2) return null;
+  return (
+    <label className="flex items-center gap-2 border-b pb-1.5 text-sm font-medium">
+      <input
+        ref={ref}
+        type="checkbox"
+        className="h-4 w-4 rounded border-gray-300"
+        checked={all}
+        onChange={(e) => onToggle(e.target.checked)}
+      />
+      Select all
+    </label>
+  );
+}
 
 interface AddClientUserDialogProps {
   defaultClientId: string;
@@ -121,7 +153,7 @@ export function AddClientUserDialog({
   const { data: allCompanies = EMPTY } = useGetCompaniesDropdownQuery();
   const [addClientUser, { isLoading: adding }] = useAddClientUserMutation();
   const [updateClientUser, { isLoading: updating }] = useUpdateClientUserMutation();
-  const [deactivateUser] = useDeactivateClientUserMutation();
+  const [removeAssignment] = useRemoveClientUserAssignmentMutation();
   const isLoading = adding || updating;
 
   const sortedExistingUsers = useMemo(
@@ -173,7 +205,7 @@ export function AddClientUserDialog({
   );
 
   // The "Existing user" picker must obey the same same-company rule as the
-  // Customers checklist below — a Company Two person picked for a Company
+  // Clients checklist below — a Company Two person picked for a Company
   // One client would just 409 on submit (assertSameCompany, backend), but
   // hiding the invalid pick here is better than letting it fail after the
   // fact. `ClientUserAssignment` doesn't carry the numeric companyId
@@ -300,7 +332,7 @@ export function AddClientUserDialog({
       const assignment = person.assignments.find((a) => a.clientName === clientName);
       if (!assignment) continue;
       jobs.push({
-        promise: deactivateUser({ id: assignment.assignmentId }).unwrap(),
+        promise: removeAssignment({ id: assignment.assignmentId }).unwrap(),
         label: clientName,
       });
     }
@@ -421,7 +453,7 @@ export function AddClientUserDialog({
         ),
       ),
       Promise.allSettled(
-        removeJobs.map((job) => deactivateUser({ id: job.assignmentId }).unwrap().then(() => job)),
+        removeJobs.map((job) => removeAssignment({ id: job.assignmentId }).unwrap().then(() => job)),
       ),
     ]);
 
@@ -507,14 +539,14 @@ export function AddClientUserDialog({
         </DialogHeader>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 pt-1">
-          {/* Info banner — add-only; editing identity fields doesn't
-              trigger a fresh invitation email. */}
+          {/* Add-only note. No invitation step: a created user is Active
+              immediately (status is per person, across all their clients). */}
           {!editingPerson && (
             <div className="flex items-start gap-3 rounded-md bg-blue-50 border border-blue-200 px-4 py-3 text-[13px] text-blue-700">
               <Info className="h-4 w-4 mt-0.5 shrink-0 text-blue-500" aria-hidden />
               <span>
-                The user will receive an email invitation to activate their Funnel
-                account. Their record will be pushed to Funnel automatically.
+                The user is created as Active and their login details are emailed to them.
+                Their record will be pushed to Funnel automatically.
               </span>
             </div>
           )}
@@ -586,7 +618,7 @@ export function AddClientUserDialog({
                 Pick one or more people <span className="text-destructive">*</span>
               </Label>
               <p className="text-xs text-muted-foreground">
-                Each person picked is mapped to every customer checked below.
+                Each person picked is mapped to every client checked below.
               </p>
               <Controller
                 name="personIds"
@@ -600,7 +632,13 @@ export function AddClientUserDialog({
                         No existing users in this company.
                       </p>
                     ) : (
-                      existingUsersForCompany.map((u) => {
+                      <>
+                      <SelectAllRow
+                        total={existingUsersForCompany.length}
+                        selected={existingUsersForCompany.filter((u) => (field.value ?? []).includes(u.id)).length}
+                        onToggle={(all) => field.onChange(all ? existingUsersForCompany.map((u) => u.id) : [])}
+                      />
+                      {existingUsersForCompany.map((u) => {
                         const checked = (field.value ?? []).includes(u.id);
                         return (
                           <label key={u.id} className="flex items-center gap-2 py-1 text-sm">
@@ -622,7 +660,8 @@ export function AddClientUserDialog({
                             </span>
                           </label>
                         );
-                      })
+                      })}
+                      </>
                     )}
                   </div>
                 )}
@@ -667,10 +706,10 @@ export function AddClientUserDialog({
 
           <div className="space-y-1.5">
             <Label>
-              Customers <span className="text-destructive">*</span>
+              Clients <span className="text-destructive">*</span>
             </Label>
             <p className="text-xs text-muted-foreground">
-              Mapped to every customer checked below — one login, several clients.
+              Mapped to each client checked below — one login, several clients.
             </p>
             <Controller
               name="clientIds"
@@ -680,9 +719,15 @@ export function AddClientUserDialog({
                   {effectiveCompanyId === undefined ? (
                     <p className="text-xs text-muted-foreground">Select a company first.</p>
                   ) : selectableClients.length === 0 ? (
-                    <p className="text-xs text-muted-foreground">No customers available.</p>
+                    <p className="text-xs text-muted-foreground">No clients available.</p>
                   ) : (
-                    selectableClients.map((c) => {
+                    <>
+                    <SelectAllRow
+                      total={selectableClients.length}
+                      selected={selectableClients.filter((c) => field.value.includes(c.id)).length}
+                      onToggle={(all) => field.onChange(all ? selectableClients.map((c) => c.id) : [])}
+                    />
+                    {selectableClients.map((c) => {
                       const checked = field.value.includes(c.id);
                       return (
                         <label key={c.id} className="flex items-center gap-2 py-1 text-sm">
@@ -701,7 +746,8 @@ export function AddClientUserDialog({
                           {c.clientName ?? c.name}
                         </label>
                       );
-                    })
+                    })}
+                    </>
                   )}
                 </div>
               )}
@@ -725,7 +771,7 @@ export function AddClientUserDialog({
                 ? 'Saving…'
                 : editingPerson
                   ? 'Save Changes'
-                  : 'Create User & Send Invite'}
+                  : 'Create User'}
             </Button>
           </DialogFooter>
         </form>
