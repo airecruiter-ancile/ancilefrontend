@@ -2,6 +2,7 @@ import { ClipboardCheck } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { AppAlert } from '@/components/AppAlert';
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
@@ -21,9 +22,15 @@ import {
 import { TableCell, TableHead, TableRow } from '@/components/ui/table';
 import { useGetOnboardingRequestsListQuery } from '@/features/clients/api';
 import { useGetOnboardingDraftsQuery } from '@/features/onboarding/api';
+import { WIZARD_STEPS } from '@/features/onboarding/types';
+import { clearStoredWizardDraft, readStoredWizardDraft, type StoredWizardDraft } from '@/features/onboarding/wizardDraftStorage';
 import { useGetProductsQuery } from '@/features/products/api';
-import { formatCurrency, formatDate } from '@/lib/format';
+import { formatCurrency, formatDate, formatRelative } from '@/lib/format';
 import type { OnboardingStatus, ProductId, RegistrationSource } from '@/types/domain';
+
+const WIZARD_STEP_LABEL: Record<string, string> = Object.fromEntries(
+  WIZARD_STEPS.map((s) => [s.key, s.label]),
+);
 
 /**
  * One row on this list — either a real, committed `Client`/`OnboardingRequest`
@@ -87,6 +94,20 @@ export default function OnboardingRequestsListPage() {
     refetch: refetchDrafts,
   } = useGetOnboardingDraftsQuery();
   const { data: allProducts = [] } = useGetProductsQuery();
+
+  // A leftover same-browser wizard session (page reloaded, tab navigated
+  // away from, or crashed mid-fill) with no real backend row behind it yet —
+  // surfaced here as something to explicitly continue, rather than silently
+  // reopened by visiting /onboarding directly, which was confusing (staff
+  // expected a blank wizard and got someone else's half-finished one
+  // instead). Read once on mount; sessionStorage is per-tab, so this only
+  // ever reflects this tab's own history.
+  const [localSession, setLocalSession] = useState<StoredWizardDraft | null>(() => readStoredWizardDraft());
+
+  const handleDiscardLocalSession = () => {
+    clearStoredWizardDraft();
+    setLocalSession(null);
+  };
 
   const resetToFirstPage = <T,>(setter: (value: T) => void) => (value: T) => {
     setter(value);
@@ -163,13 +184,14 @@ export default function OnboardingRequestsListPage() {
 
   const tableHeader = (
     <TableRow>
-      <TableHead className="w-[20%]">Company</TableHead>
-      <TableHead className="w-[22%]">Product selected</TableHead>
-      <TableHead className="w-[14%]">Payment</TableHead>
-      <TableHead className="w-[12%]">Status</TableHead>
-      <TableHead className="w-[10%]">Source</TableHead>
-      <TableHead className="w-[12%]">Created by</TableHead>
-      <TableHead className="w-[10%]">Created on</TableHead>
+      <TableHead className="w-[13%]">Company</TableHead>
+      <TableHead className="w-[25%]">Product selected</TableHead>
+      <TableHead className="w-[12%]">Payment</TableHead>
+      <TableHead className="w-[11%]">Status</TableHead>
+      <TableHead className="w-[9%]">Source</TableHead>
+      <TableHead className="w-[11%]">Created by</TableHead>
+      <TableHead className="w-[9%]">Created on</TableHead>
+      <TableHead className="w-[10%] text-right">Action</TableHead>
     </TableRow>
   );
 
@@ -191,6 +213,31 @@ export default function OnboardingRequestsListPage() {
           </Button>
         }
       />
+
+      {localSession && (
+        <AppAlert
+          variant="info"
+          title="Unsaved onboarding session in this browser"
+          description={
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span>
+                {localSession.draft.company?.name ?? 'New onboarding'} — left off at{' '}
+                {WIZARD_STEP_LABEL[localSession.currentStep] ?? localSession.currentStep},{' '}
+                {formatRelative(localSession.savedAt)}.
+              </span>
+              <div className="flex shrink-0 gap-2">
+                <Button asChild size="sm">
+                  <Link to="/onboarding?resumeLocal=1">Continue</Link>
+                </Button>
+                <Button size="sm" variant="outline" onClick={handleDiscardLocalSession}>
+                  Discard
+                </Button>
+              </div>
+            </div>
+          }
+          className="mb-4"
+        />
+      )}
 
       <Card className="mb-4">
         <CardContent className="p-4">
@@ -242,41 +289,51 @@ export default function OnboardingRequestsListPage() {
             isEmpty={rows.length === 0}
             emptyState={<TableEmpty entity="onboarding requests" filtered={search.length > 0 || statusFilter !== 'all'} onRetry={refetch} />}
           >
-            {rows.map((r) => (
-              <TableRow key={r.id}>
-                <TableCell className="font-medium text-foreground">
-                  {r.isDraft ? (
-                    <Link to={`/onboarding?draftId=${r.draftId}`} className="text-primary hover:underline">
-                      {r.name}
-                    </Link>
-                  ) : r.registrationSource === 'INTERNAL' && r.onboardingStatus !== 'ACTIVE' ? (
-                    <Link to={`/onboarding?resume=${r.id}`} className="text-primary hover:underline">
-                      {r.name}
-                    </Link>
-                  ) : (
-                    r.name
-                  )}
-                </TableCell>
-                <TableCell>{formatProducts(r.productIds)}</TableCell>
-                <TableCell>
-                  {r.paid ? (
-                    <Badge variant="success">Paid {formatCurrency(r.amount ?? 0)}</Badge>
-                  ) : r.isDraft ? (
-                    '—'
-                  ) : (
-                    <Badge variant="warning">Pending</Badge>
-                  )}
-                </TableCell>
-                <TableCell>
-                  {r.onboardingStatus ? <OnboardingStatusBadge status={r.onboardingStatus} /> : '—'}
-                </TableCell>
-                <TableCell>
-                  <RegistrationSourceBadge source={r.registrationSource} />
-                </TableCell>
-                <TableCell>{r.createdByName ?? '—'}</TableCell>
-                <TableCell className="text-sm text-muted-foreground">{formatDate(r.createdAt)}</TableCell>
-              </TableRow>
-            ))}
+            {rows.map((r) => {
+              // Not yet ACTIVE and started internally — the wizard can
+              // resume it (a draft blob via `?draftId=`, or a real,
+              // already-committed request via `?resume=`). A self-registered
+              // in-progress row is deliberately excluded: that client
+              // resumes via their own email link, not a staff click-in.
+              const continueHref = r.isDraft
+                ? `/onboarding?draftId=${r.draftId}`
+                : r.registrationSource === 'INTERNAL' && r.onboardingStatus !== 'ACTIVE'
+                  ? `/onboarding?resume=${r.id}`
+                  : null;
+
+              return (
+                <TableRow key={r.id}>
+                  <TableCell className="font-medium text-foreground">{r.name}</TableCell>
+                  <TableCell>{formatProducts(r.productIds)}</TableCell>
+                  <TableCell>
+                    {r.paid ? (
+                      <Badge variant="success">Paid {formatCurrency(r.amount ?? 0)}</Badge>
+                    ) : r.isDraft ? (
+                      '—'
+                    ) : (
+                      <Badge variant="warning">Pending</Badge>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {r.onboardingStatus ? <OnboardingStatusBadge status={r.onboardingStatus} /> : '—'}
+                  </TableCell>
+                  <TableCell>
+                    <RegistrationSourceBadge source={r.registrationSource} />
+                  </TableCell>
+                  <TableCell>{r.createdByName ?? '—'}</TableCell>
+                  <TableCell className="text-sm text-muted-foreground">{formatDate(r.createdAt)}</TableCell>
+                  <TableCell className="text-right">
+                    {continueHref ? (
+                      <Button asChild size="sm" variant="outline">
+                        <Link to={continueHref}>Continue</Link>
+                      </Button>
+                    ) : (
+                      '—'
+                    )}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
           </DataTable>
         </CardContent>
         {!isLoading && !isError && data && data.rows.length > 0 ? (

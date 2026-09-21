@@ -26,12 +26,20 @@ import { formatCurrency } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 import {
+  useGetSavedPaymentMethodsQuery,
   useGuestCreateCustomerMutation,
   useGuestCreatePaymentIntentMutation,
   useGuestCreateSetupIntentMutation,
+  useLookupPaymentMethodsByEmailQuery,
 } from '../api';
 import { achSchema, type AchFormInput } from '../schemas';
-import type { CompanySection, PackageSection, PaymentSection, PaymentSubmitValues } from '../types';
+import type {
+  CompanySection,
+  PackageSection,
+  PaymentSection,
+  PaymentSubmitValues,
+  SavedPaymentMethod,
+} from '../types';
 import { useIsFormValid } from '../useIsFormValid';
 
 // ── Stripe singleton ───────────────────────────────────────────────────────────
@@ -691,13 +699,117 @@ function InvoiceForm({
   );
 }
 
+// ── Existing payment method panel ──────────────────────────────────────────────
+// 2026-09-21 — a resumed/already-real client (one that already has a Stripe
+// customer with a saved card on file, e.g. from a prior carve-out or a
+// previous payment attempt) shouldn't be forced through the fresh-card grid
+// again. Picking a saved card here only marks it as the customer's default
+// (`recordOnboardingPayment`) — there is no backend support for charging a
+// saved card immediately, unlike a brand-new card's upfront charge via
+// Stripe Elements below. The actual charge happens automatically as the
+// subscription's first invoice once Forms activates the customer.
+function ExistingMethodPanel({
+  methods,
+  onUse,
+  onUseDifferent,
+  onSaveDraft,
+  onBack,
+}: {
+  methods: SavedPaymentMethod[];
+  onUse: (paymentMethodId: string) => void | Promise<void>;
+  onUseDifferent: () => void;
+  onSaveDraft: () => void | Promise<void>;
+  onBack: () => void;
+}) {
+  const [submittingId, setSubmittingId] = useState<string | null>(null);
+  const [savingDraft, setSavingDraft] = useState(false);
+
+  const handleUse = async (id: string) => {
+    setSubmittingId(id);
+    try {
+      await onUse(id);
+    } finally {
+      setSubmittingId(null);
+    }
+  };
+
+  const handleSaveDraft = async () => {
+    setSavingDraft(true);
+    try {
+      await onSaveDraft();
+    } finally {
+      setSavingDraft(false);
+    }
+  };
+
+  const busy = submittingId !== null || savingDraft;
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto">
+        <p className="text-sm text-slate-600">
+          This client already has a payment method on file with Stripe. Selecting one marks it as the
+          default — it will be charged automatically when the subscription is activated.
+        </p>
+        {methods.map((m) => (
+          <div
+            key={m.id}
+            className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/60 p-3"
+          >
+            <div className="flex items-center gap-3">
+              <CreditCard className="h-4 w-4 shrink-0 text-slate-400" />
+              <div>
+                <p className="text-sm font-medium capitalize text-slate-800">
+                  {m.brand} •••• {m.last4}
+                </p>
+                <p className="text-xs text-slate-500">
+                  Expires {String(m.expMonth).padStart(2, '0')}/{m.expYear}
+                </p>
+              </div>
+            </div>
+            <Button type="button" size="sm" disabled={busy} onClick={() => void handleUse(m.id)}>
+              {submittingId === m.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              Use this card
+            </Button>
+          </div>
+        ))}
+        <button
+          type="button"
+          onClick={onUseDifferent}
+          disabled={busy}
+          className="text-sm font-medium text-indigo-600 transition-colors hover:text-indigo-700 disabled:opacity-50"
+        >
+          Use a different payment method instead
+        </button>
+      </div>
+      <div className="flex shrink-0 items-center justify-between border-t border-slate-100 pt-4">
+        <Button type="button" variant="outline" onClick={onBack} disabled={busy}>
+          Back
+        </Button>
+        <Button type="button" variant="outline" disabled={busy} onClick={() => void handleSaveDraft()}>
+          {savingDraft ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+          Save Draft
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 // ── PaymentStep (main export) ──────────────────────────────────────────────────
 interface PaymentStepProps {
   initial?: PaymentSection;
+  /** The real backend request/client id, once one exists (a resumed
+   * request, or a Payment-Link/Manual-Invoice/Save-Draft carve-out earlier
+   * in this same session) — used to check for a saved Stripe payment
+   * method already on file. `null` for a brand-new, not-yet-committed
+   * onboarding, which has no backend customer to check against yet. */
+  customerId: string | null;
   company: CompanySection;
   pkg: PackageSection;
   clientEmail?: string;
   onSubmit: (values: PaymentSubmitValues) => void | Promise<void>;
+  /** Marks a saved Stripe payment method as this customer's default. */
+  onUseExistingMethod: (paymentMethodId: string) => Promise<void>;
   onCommitCarveOut: (
     values: { method: 'stripe_link' } | { method: 'invoice'; terms: string; poNumber?: string },
   ) => Promise<{ hostedInvoiceUrl?: string } | null>;
@@ -727,10 +839,12 @@ function paymentMethodToTab(method: PaymentSection['method'] | undefined): Activ
 
 export function PaymentStep({
   initial,
+  customerId,
   company,
   pkg,
   clientEmail,
   onSubmit,
+  onUseExistingMethod,
   onCommitCarveOut,
   onSaveDraft,
   onBack,
@@ -740,6 +854,33 @@ export function PaymentStep({
   // draft's already-chosen method, if any.
   const [selectedMethod, setSelectedMethod] = useState<ActiveTab | null>(() => paymentMethodToTab(initial?.method));
   const [savingGridDraft, setSavingGridDraft] = useState(false);
+
+  // A real, already-committed customer (resumed, or a carve-out earlier in
+  // this session) may already have a saved Stripe card — checked directly
+  // against its own record.
+  const { data: savedByCustomerId = [], isFetching: byCustomerIdLoading } = useGetSavedPaymentMethodsQuery(
+    { customerId: customerId ?? '' },
+    { skip: !customerId },
+  );
+  // A brand-new, not-yet-committed client has no customerId yet to check
+  // that way — looked up directly against Stripe by email instead (every
+  // onboarding attempt gets this check, not just a resumed one), so the
+  // same client re-entering their info is still recognized rather than
+  // forced to enter a card Stripe already has on file for them.
+  const { data: lookupByEmail, isFetching: byEmailLoading } = useLookupPaymentMethodsByEmailQuery(
+    { email: clientEmail ?? '' },
+    { skip: !!customerId || !clientEmail },
+  );
+  const savedMethods = customerId ? savedByCustomerId : (lookupByEmail?.methods ?? []);
+  const savedMethodsLoading = customerId ? byCustomerIdLoading : byEmailLoading;
+  // Only set by the email lookup (no customerId yet) — the new Client
+  // created at commit time needs to be pointed at this same Stripe
+  // customer, so the card it already has on file is what actually gets used.
+  const foundStripeCustomerId = customerId ? undefined : lookupByEmail?.stripeCustomerId;
+
+  // Explicit escape hatch out of the existing-method panel, even when saved
+  // cards exist — "Use a different payment method instead" below.
+  const [useNewMethod, setUseNewMethod] = useState(false);
 
   const handleGridSaveDraft = async () => {
     setSavingGridDraft(true);
@@ -849,9 +990,44 @@ export function PaymentStep({
     );
   };
 
+  // Nothing chosen yet — check for/offer a saved card before falling back to
+  // the fresh-method grid, whether via an already-committed customerId or,
+  // for a still-uncommitted new client, the email lookup above.
+  const canCheckExisting = !!customerId || !!clientEmail;
+  const checkingExistingMethod = canCheckExisting && !useNewMethod && selectedMethod === null && savedMethodsLoading;
+  const showExistingMethodPanel =
+    canCheckExisting && !useNewMethod && selectedMethod === null && !savedMethodsLoading && savedMethods.length > 0;
+
+  const handleUseExisting = async (paymentMethodId: string) => {
+    if (customerId) {
+      await onUseExistingMethod(paymentMethodId);
+      return;
+    }
+    if (!foundStripeCustomerId) return;
+    // Reuses the exact same commit path a fresh card charge would (creates
+    // the new Client pointed at this same Stripe customer, records the
+    // payment method as default) — see onCommitCardPayment's own doc
+    // comment. No separate charge happens here; onSubmit's caller decides
+    // that (today: none — the real charge lands on the subscription's first
+    // invoice at activation).
+    await onSubmit({ method: 'card', stripeCustomerId: foundStripeCustomerId, paymentMethodId });
+  };
+
   return (
     <div className="flex h-full min-h-0 flex-col gap-4">
-      {selectedMethod === null ? (
+      {checkingExistingMethod ? (
+        <div className="flex flex-1 items-center justify-center">
+          <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
+        </div>
+      ) : showExistingMethodPanel ? (
+        <ExistingMethodPanel
+          methods={savedMethods}
+          onUse={handleUseExisting}
+          onUseDifferent={() => setUseNewMethod(true)}
+          onSaveDraft={handleGridSaveDraft}
+          onBack={onBack}
+        />
+      ) : selectedMethod === null ? (
         <div className="flex min-h-0 flex-1 flex-col gap-4">
           <div className="min-h-0 flex-1 overflow-y-auto">
             <TabSelector active={selectedMethod} onSelect={setSelectedMethod} />

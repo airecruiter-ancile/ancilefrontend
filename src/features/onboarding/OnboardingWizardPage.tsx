@@ -43,6 +43,16 @@ interface ActivationResult {
   usersInvited: number;
 }
 
+/** True only for an actual browser reload (F5/Ctrl+R/the refresh button) —
+ * not a fresh navigation here via a link/button click, which reports type
+ * 'navigate'. Falls back to false (no silent recovery) if the Navigation
+ * Timing API isn't available. */
+function isPageReload(): boolean {
+  if (typeof window === 'undefined' || !window.performance?.getEntriesByType) return false;
+  const [nav] = window.performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+  return nav?.type === 'reload';
+}
+
 function extractErrorMessage(err: unknown, fallback: string): string {
   if (err && typeof err === 'object' && 'message' in err) {
     return String((err as { message: unknown }).message);
@@ -161,6 +171,11 @@ export default function OnboardingWizardPage() {
   const [searchParams] = useSearchParams();
   const resumeId = searchParams.get('resume');
   const resumeDraftId = searchParams.get('draftId');
+  // Set only by the Onboarding Requests list's own "Continue" link on a
+  // leftover local session (see the sessionStorage hydration effect below) —
+  // a deliberate, explicit resume, as opposed to a plain reload, which
+  // restores silently without this.
+  const resumeLocal = searchParams.get('resumeLocal') === '1';
   // Plain refs, not state, for these guards: React 18 StrictMode's dev-only
   // double-invoke runs an effect twice against the same render's closure,
   // before either invocation's state update has a chance to commit and
@@ -178,15 +193,21 @@ export default function OnboardingWizardPage() {
   const { data: draftBundle } = useGetOnboardingDraftQuery(resumeDraftId ?? '', { skip: !resumeDraftId });
 
   // 2026-09-21 (explicit user request, reversing 2026-09-08's removal):
-  // an unplanned interruption — crash, accidental tab close, lost
-  // connection, plain refresh — should never lose already-answered steps.
-  // Restores from this browser's own sessionStorage snapshot on mount, but
-  // only when neither `?resume=` nor `?draftId=` is present — those are
-  // their own, deliberate hydration paths (further below) and take
-  // priority over a same-browser leftover from an unrelated session.
+  // a genuine unplanned interruption — the page itself reloading mid-fill —
+  // should never lose already-answered steps. Restores from this browser's
+  // own sessionStorage snapshot, but ONLY for an actual reload (F5/refresh)
+  // or the Onboarding Requests list's own explicit "Continue" link
+  // (`?resumeLocal=1`) — never for a plain fresh visit to /onboarding (e.g.
+  // the "New Onboarding Request" button), which must always start blank.
+  // Silently reviving a leftover session there — rather than surfacing it as
+  // something to explicitly continue from the list — was confusing in
+  // practice: staff expected a blank wizard and got someone else's
+  // half-finished one instead. `?resume=`/`?draftId=` are their own,
+  // deliberate hydration paths (further below) and take priority regardless.
   const hasHydratedSessionDraftRef = useRef(false);
   useEffect(() => {
     if (resumeId || resumeDraftId || hasHydratedSessionDraftRef.current) return;
+    if (!isPageReload() && !resumeLocal) return;
     hasHydratedSessionDraftRef.current = true;
     const stored = readStoredWizardDraft();
     if (!stored) return;
@@ -194,7 +215,7 @@ export default function OnboardingWizardPage() {
     setCurrentStep(stored.currentStep);
     setCompletedSteps(stored.completedSteps);
     dispatch(toastPushed({ variant: 'info', message: 'Recovered your in-progress work from this browser.' }));
-  }, [dispatch, resumeDraftId, resumeId]);
+  }, [dispatch, resumeDraftId, resumeId, resumeLocal]);
 
   // Mirrors every committed change — the same trigger handleSaveDraft
   // already uses — to sessionStorage, debounced so a burst of state updates
@@ -575,6 +596,32 @@ export default function OnboardingWizardPage() {
     [dispatch, draft, ensureCustomerCreated, goNext, recordPayment, submitPlan],
   );
 
+  /**
+   * "Use this card" on the Payment step's existing-saved-card panel
+   * (2026-09-21) — only offered when `customerId` is already a real,
+   * committed request (resumed, or an earlier carve-out this session), so
+   * Company/Package/Billing are already persisted server-side; no
+   * `ensureCustomerCreated`/`submitPlan` needed here, unlike the fresh-card
+   * path above. There's no backend support for charging a saved card
+   * immediately — this only marks it as the customer's default payment
+   * method; the actual charge happens automatically as the subscription's
+   * first invoice once Forms activates the customer.
+   */
+  const onUseExistingPaymentMethod = useCallback(
+    async (paymentMethodId: string): Promise<void> => {
+      if (!customerId) return;
+      try {
+        await recordPayment({ customerId, paymentMethodId }).unwrap();
+      } catch (err) {
+        dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to use the existing payment method.') }));
+        return;
+      }
+      setDraft((d) => ({ ...d, payment: { method: 'card' } }));
+      goNext('payment');
+    },
+    [customerId, dispatch, goNext, recordPayment],
+  );
+
   const resetWizard = useCallback(() => {
     clearStoredWizardDraft();
     setDraft({});
@@ -756,6 +803,7 @@ export default function OnboardingWizardPage() {
         return (
           <PaymentStep
             initial={draft.payment}
+            customerId={customerId}
             company={draft.company}
             pkg={draft.package}
             clientEmail={draft.company.clientEmail ?? draft.company.contactEmail}
@@ -771,6 +819,7 @@ export default function OnboardingWizardPage() {
               setDraft((d) => ({ ...d, payment: values }));
               goNext('payment');
             }}
+            onUseExistingMethod={onUseExistingPaymentMethod}
             onCommitCarveOut={onCommitCarveOut}
             onSaveDraft={onSaveDraftAtPaymentGrid}
             onBack={() => goBack('payment')}
@@ -876,6 +925,7 @@ export default function OnboardingWizardPage() {
     onCommitCardPayment,
     onCommitCarveOut,
     onSaveDraftAtPaymentGrid,
+    onUseExistingPaymentMethod,
     resetWizard,
     result,
     submitForms,
@@ -897,7 +947,7 @@ export default function OnboardingWizardPage() {
       <div className="shrink-0 -mx-4 bg-background px-4 pb-4 md:-mx-6 md:px-6">
         <PageHeader
           title="Onboard new client"
-          description="Internal 5-step client onboarding wizard. Progress in this browser is recovered automatically if the page reloads or closes unexpectedly — Save Draft is still the durable checkpoint for resuming from the Onboarding Requests list or a different browser. Card/ACH payment commits and activates everything in one step; Payment Link and Manual Invoice create the record right away instead, since a client needs something real to pay against independently."
+          description="Internal 5-step client onboarding wizard. Progress in this browser is recovered automatically if the page reloads; if you navigate away, continue from the Onboarding Requests list instead. Save Draft is still the durable checkpoint for resuming from a different browser. Card/ACH payment commits and activates everything in one step; Payment Link and Manual Invoice create the record right away instead, since a client needs something real to pay against independently."
           breadcrumbs={[
             { label: 'Dashboard', href: '/' },
             { label: 'Onboarding Wizard' },

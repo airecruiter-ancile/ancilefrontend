@@ -303,6 +303,19 @@ const onboardingApi = baseApi.injectEndpoints({
       ],
     }),
 
+    /**
+     * Step 5 (brand-new, not-yet-committed client) — looks Stripe up
+     * directly by email, since there's no `customerId` yet to check
+     * `getSavedPaymentMethods` against. `null` if Stripe has no customer
+     * for this email.
+     */
+    lookupPaymentMethodsByEmail: build.query<
+      { stripeCustomerId: string; methods: SavedPaymentMethod[] } | null,
+      { email: string }
+    >({
+      query: ({ email }) => `onboarding/lookup-payment-methods?email=${encodeURIComponent(email)}`,
+    }),
+
     /** Step 5b — creates and emails a Stripe Invoice; returns hostedInvoiceUrl. */
     sendPaymentLink: build.mutation<PaymentLinkResult, { customerId: string }>({
       query: ({ customerId }) => ({
@@ -394,4 +407,5 @@ export const {
   useCreateSetupIntentMutation,
   useSendPaymentLinkMutation,
   useGetSavedPaymentMethodsQuery,
+  useLookupPaymentMethodsByEmailQuery,
 } = onboardingApi;

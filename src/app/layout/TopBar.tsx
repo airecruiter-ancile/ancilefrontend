@@ -18,15 +18,26 @@ import {
  */
 const DETAIL_PAGE_PATTERNS = ['/clients/:clientId', '/companies/:companyId'];
 
+/**
+ * Pages reached from one specific listing page, where Back should always
+ * return there — not `navigate(-1)`, which can land somewhere unexpected if
+ * this page was opened directly rather than by clicking through from the
+ * list (a resumed link, a reload after the history entry is gone, etc.).
+ */
+const BACK_TO_LIST_ROUTES: Record<string, string> = {
+  '/onboarding': '/onboarding-requests',
+};
+
 export function TopBar() {
   const collapsed = useAppSelector(selectSidebarCollapsed);
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const location = useLocation();
 
-  const isDetailPage = DETAIL_PAGE_PATTERNS.some(
-    (pattern) => matchPath(pattern, location.pathname) !== null,
-  );
+  const backToListTarget = BACK_TO_LIST_ROUTES[location.pathname];
+  const isDetailPage =
+    backToListTarget !== undefined ||
+    DETAIL_PAGE_PATTERNS.some((pattern) => matchPath(pattern, location.pathname) !== null);
 
   const handleToggleNav = () => {
     // md breakpoint = 768px. Desktop collapses to icon rail; mobile opens the drawer.
@@ -58,7 +69,7 @@ export function TopBar() {
             variant="ghost"
             size="sm"
             className="gap-1.5 text-muted-foreground hover:text-foreground"
-            onClick={() => navigate(-1)}
+            onClick={() => (backToListTarget ? navigate(backToListTarget) : navigate(-1))}
           >
             <ArrowLeft className="h-4 w-4" aria-hidden />
             Back
