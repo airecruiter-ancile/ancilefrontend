@@ -1,4 +1,4 @@
-import { Eye, ShieldCheck, ShieldMinus } from 'lucide-react';
+import { Eye, Pencil, ShieldCheck, ShieldMinus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -11,6 +11,14 @@ import { CompanyStatusBadge } from '@/components/StatusBadge';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import {
   Select,
   SelectContent,
@@ -29,7 +37,11 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { useGetCompaniesQuery, useUpdateCompanyStatusMutation } from '@/features/clients/directoryApi';
+import {
+  useGetCompaniesQuery,
+  useRenameCompanyMutation,
+  useUpdateCompanyStatusMutation,
+} from '@/features/clients/directoryApi';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatDate } from '@/lib/format';
 import type { CompanyRow, CompanyStatus } from '@/types/domain';
@@ -56,6 +68,37 @@ export default function ClientsListPage() {
     pageSize,
   });
   const [updateStatus, { isLoading: isUpdatingStatus }] = useUpdateCompanyStatusMutation();
+
+  const [renameCompany, { isLoading: isRenaming }] = useRenameCompanyMutation();
+  const [editing, setEditing] = useState<CompanyRow | null>(null);
+  const [newName, setNewName] = useState('');
+
+  const openEdit = (company: CompanyRow) => {
+    setEditing(company);
+    setNewName(company.companyName);
+  };
+
+  const handleRename = async () => {
+    const name = newName.trim();
+    if (editing === null || name === '' || name === editing.companyName) {
+      setEditing(null);
+      return;
+    }
+    try {
+      await renameCompany({ id: editing.id, companyName: name }).unwrap();
+      dispatch(toastPushed({ variant: 'success', message: `Company renamed to ${name}.` }));
+      setEditing(null);
+    } catch (err) {
+      const status = (err as { status?: number }).status;
+      dispatch(
+        toastPushed({
+          variant: 'destructive',
+          message:
+            status === 409 ? 'A company with this name already exists.' : 'Could not rename company.',
+        }),
+      );
+    }
+  };
 
   const handleToggleStatus = async (company: CompanyRow) => {
     const nextStatus = company.status === 'active' ? 'inactive' : 'active';
@@ -184,6 +227,23 @@ export default function ClientsListPage() {
                           <Button
                             size="icon"
                             variant="ghost"
+                            className="h-8 w-8"
+                            onClick={() => openEdit(c)}
+                          >
+                            <Pencil className="h-4 w-4" aria-hidden />
+                            <span className="sr-only">Edit {c.companyName}</span>
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>Edit name</TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+
+                    <TooltipProvider delayDuration={300}>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            size="icon"
+                            variant="ghost"
                             className={
                               c.status === 'active'
                                 ? 'h-8 w-8 text-red-600 hover:bg-red-50 hover:text-red-700'
@@ -222,6 +282,30 @@ export default function ClientsListPage() {
           />
         ) : null}
       </Card>
+
+      <Dialog open={editing !== null} onOpenChange={(open) => !open && setEditing(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit company name</DialogTitle>
+          </DialogHeader>
+          <Input
+            value={newName}
+            maxLength={255}
+            autoFocus
+            onChange={(e) => setNewName(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && void handleRename()}
+            aria-label="Company name"
+          />
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditing(null)} disabled={isRenaming}>
+              Cancel
+            </Button>
+            <Button onClick={() => void handleRename()} disabled={isRenaming || newName.trim() === ''}>
+              {isRenaming ? 'Saving…' : 'Save'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
