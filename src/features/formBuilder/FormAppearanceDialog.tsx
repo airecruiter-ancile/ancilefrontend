@@ -11,6 +11,13 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { ColorSwatchInput } from '@/features/formBuilder/ColorSwatchInput';
@@ -33,6 +40,7 @@ interface AppearanceDraft {
   widthPx: string;
   heightPx: string;
   backgroundColor: string | null;
+  borderWidth: FormTemplate['borderWidth'];
   thankYouEnabled: boolean;
   thankYouHeading: string;
   thankYouMessage: string;
@@ -45,6 +53,7 @@ function draftFromForm(form: FormTemplate): AppearanceDraft {
     widthPx: form.widthPx != null ? String(form.widthPx) : '',
     heightPx: form.heightPx != null ? String(form.heightPx) : '',
     backgroundColor: form.backgroundColor ?? null,
+    borderWidth: form.borderWidth ?? null,
     thankYouEnabled: form.thankYouEnabled ?? false,
     thankYouHeading: form.thankYouHeading ?? '',
     thankYouMessage: form.thankYouMessage ?? '',
@@ -77,6 +86,7 @@ export function FormAppearanceDialog({ form, open, onOpenChange }: FormAppearanc
         widthPx,
         heightPx,
         backgroundColor: draft.backgroundColor,
+        borderWidth: draft.borderWidth,
         thankYouEnabled: draft.thankYouEnabled,
         thankYouHeading: draft.thankYouHeading.trim() || null,
         thankYouMessage: draft.thankYouMessage.trim() || null,
@@ -154,13 +164,37 @@ export function FormAppearanceDialog({ form, open, onOpenChange }: FormAppearanc
                 The form scrolls internally past this height — same as the Form Builder's own canvas.
               </p>
             )}
-            <div className="space-y-1.5">
-              <Label>Background color</Label>
-              <ColorSwatchInput
-                value={draft.backgroundColor}
-                onChange={(v) => setDraft((d) => ({ ...d, backgroundColor: v }))}
-                fallback="#ffffff"
-              />
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>Background color</Label>
+                <ColorSwatchInput
+                  value={draft.backgroundColor}
+                  onChange={(v) => setDraft((d) => ({ ...d, backgroundColor: v }))}
+                  fallback="#ffffff"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="appearance-border">Border</Label>
+                <Select
+                  value={draft.borderWidth ?? '__none__'}
+                  onValueChange={(v) =>
+                    setDraft((d) => ({
+                      ...d,
+                      borderWidth: v === '__none__' ? null : (v as FormTemplate['borderWidth']),
+                    }))
+                  }
+                >
+                  <SelectTrigger id="appearance-border">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__">None</SelectItem>
+                    <SelectItem value="thin">Thin</SelectItem>
+                    <SelectItem value="medium">Medium</SelectItem>
+                    <SelectItem value="hard">Hard</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
             </div>
           </div>
 

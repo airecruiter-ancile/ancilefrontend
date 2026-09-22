@@ -17,6 +17,7 @@ import { groupFieldsIntoRows } from '@/features/formBuilder/formLayout';
 import { buildFormPages } from '@/features/formBuilder/pageFlow';
 import type { AutofillSource } from '@/features/formBuilder/requirementAutofill';
 import { useFormPagination } from '@/features/formBuilder/useFormPagination';
+import { cn } from '@/lib/utils';
 import { getFieldKind } from '@/types/domain';
 
 import { useGetPriorFormResponsesQuery } from '../api';
@@ -306,7 +307,12 @@ export function ProductFormStep({
               whatever space is left in the wizard's viewport and scrolls
               internally only if its own content doesn't fit. */}
           <div
-            className="min-h-0 flex-1 space-y-6 overflow-y-auto px-1"
+            className={cn(
+              'min-h-0 flex-1 space-y-6 overflow-y-auto rounded-md px-1',
+              winningTemplate?.borderWidth === 'thin' && 'border',
+              winningTemplate?.borderWidth === 'medium' && 'border-2',
+              winningTemplate?.borderWidth === 'hard' && 'border-4',
+            )}
             style={{
               flex: winningTemplate?.heightPx ? '0 0 auto' : undefined,
               height: winningTemplate?.heightPx ?? undefined,

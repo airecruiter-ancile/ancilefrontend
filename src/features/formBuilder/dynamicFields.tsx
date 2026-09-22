@@ -15,6 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { getFieldKind, type FormField } from '@/types/domain';
 
 import { packFieldOptions } from './formLayout';
+import { headingClassName } from './headingStyle';
 import { resolveFieldAutofillValue, type AutofillSource } from './requirementAutofill';
 import { SignaturePad } from './SignaturePad';
 
@@ -395,9 +396,9 @@ export function DynamicField({
 function DisplayField({ field }: { field: FormField }) {
   switch (field.type) {
     case 'heading':
-      return <h3 className="text-lg font-semibold">{field.label}</h3>;
+      return <h3 className={headingClassName(field)}>{field.label}</h3>;
     case 'subheading':
-      return <h4 className="text-sm font-medium text-muted-foreground">{field.label}</h4>;
+      return <h4 className={headingClassName(field)}>{field.label}</h4>;
     case 'paragraph':
     default:
       return <p className="text-sm text-muted-foreground">{field.label}</p>;
