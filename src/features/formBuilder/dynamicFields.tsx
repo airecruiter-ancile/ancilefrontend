@@ -14,6 +14,7 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { getFieldKind, type FormField } from '@/types/domain';
 
+import { packFieldOptions } from './formLayout';
 import { resolveFieldAutofillValue, type AutofillSource } from './requirementAutofill';
 import { SignaturePad } from './SignaturePad';
 
@@ -171,35 +172,48 @@ export function dynamicFieldDefault(f: FormField, autofillSource?: AutofillSourc
  * own distinct type/behavior — see FormFieldType's doc comments). */
 function CheckboxGroupInput({
   options,
+  optionColSpans,
   control,
   fieldId,
 }: {
   options: string[];
+  optionColSpans?: number[];
   control: Control<FieldValues>;
   fieldId: string;
 }) {
+  const rows = packFieldOptions(options, optionColSpans);
   return (
     <Controller
       name={fieldId}
       control={control}
       defaultValue={[]}
       render={({ field: cf }) => (
-        <div className="space-y-1">
-          {options.map((opt) => (
-            <label key={opt} className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                className="h-4 w-4 rounded border-gray-300"
-                checked={((cf.value as string[]) ?? []).includes(opt)}
-                onChange={(e) => {
-                  const current = (cf.value as string[]) ?? [];
-                  cf.onChange(
-                    e.target.checked ? [...current, opt] : current.filter((v) => v !== opt),
-                  );
-                }}
-              />
-              {opt}
-            </label>
+        <div className="space-y-2">
+          {rows.map((row, rowIdx) => (
+            <div key={rowIdx} className="grid grid-cols-12 gap-x-3 gap-y-1">
+              {row.map((opt) => (
+                <label
+                  key={opt.value}
+                  style={{ gridColumn: `span ${opt.colSpan}` }}
+                  className="flex items-center gap-2 text-sm"
+                >
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 shrink-0 rounded border-gray-300"
+                    checked={((cf.value as string[]) ?? []).includes(opt.value)}
+                    onChange={(e) => {
+                      const current = (cf.value as string[]) ?? [];
+                      cf.onChange(
+                        e.target.checked
+                          ? [...current, opt.value]
+                          : current.filter((v) => v !== opt.value),
+                      );
+                    }}
+                  />
+                  {opt.value}
+                </label>
+              ))}
+            </div>
           ))}
         </div>
       )}
@@ -215,31 +229,42 @@ function CheckboxGroupInput({
  * `string[]`. */
 function RadioGroupInput({
   options,
+  optionColSpans,
   control,
   fieldId,
 }: {
   options: string[];
+  optionColSpans?: number[];
   control: Control<FieldValues>;
   fieldId: string;
 }) {
+  const rows = packFieldOptions(options, optionColSpans);
   return (
     <Controller
       name={fieldId}
       control={control}
       defaultValue=""
       render={({ field: cf }) => (
-        <div className="space-y-1">
-          {options.map((opt) => (
-            <label key={opt} className="flex items-center gap-2 text-sm">
-              <input
-                type="radio"
-                name={fieldId}
-                className="h-4 w-4 border-gray-300"
-                checked={cf.value === opt}
-                onChange={() => cf.onChange(opt)}
-              />
-              {opt}
-            </label>
+        <div className="space-y-2">
+          {rows.map((row, rowIdx) => (
+            <div key={rowIdx} className="grid grid-cols-12 gap-x-3 gap-y-1">
+              {row.map((opt) => (
+                <label
+                  key={opt.value}
+                  style={{ gridColumn: `span ${opt.colSpan}` }}
+                  className="flex items-center gap-2 text-sm"
+                >
+                  <input
+                    type="radio"
+                    name={fieldId}
+                    className="h-4 w-4 shrink-0 border-gray-300"
+                    checked={cf.value === opt.value}
+                    onChange={() => cf.onChange(opt.value)}
+                  />
+                  {opt.value}
+                </label>
+              ))}
+            </div>
           ))}
         </div>
       )}
@@ -314,12 +339,22 @@ export function DynamicField({
         />
       ) : field.type === 'multicheckbox' ? (
         // Always-visible tickbox list — pick as many as apply.
-        <CheckboxGroupInput options={field.options ?? []} control={control} fieldId={field.id} />
+        <CheckboxGroupInput
+          options={field.options ?? []}
+          optionColSpans={field.optionColSpans}
+          control={control}
+          fieldId={field.id}
+        />
       ) : isCheckboxRadioGroup(field) ? (
         // A Checkbox with configured options — radio buttons, single choice
         // only. The plain single-boolean checkbox (no options) stays the
         // else-branch below, unchanged from before this existed.
-        <RadioGroupInput options={field.options ?? []} control={control} fieldId={field.id} />
+        <RadioGroupInput
+          options={field.options ?? []}
+          optionColSpans={field.optionColSpans}
+          control={control}
+          fieldId={field.id}
+        />
       ) : field.type === 'checkbox' ? (
         <label className="flex items-center gap-2 text-sm">
           <input

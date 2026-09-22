@@ -52,12 +52,14 @@ interface BackendFormField {
   helpText?: string | null;
   required: boolean;
   options: string[];
+  optionColSpans?: number[];
   dependsOnFieldId?: string | null;
   dependsOnValue?: string | null;
   fieldOrder: number;
   colSpan: number;
   dataRequirementId?: number | null;
   requirementCode?: string | null;
+  pageBreak?: boolean;
 }
 
 interface BackendFormTemplate {
@@ -69,6 +71,13 @@ interface BackendFormTemplate {
   submissionCount: number;
   updatedAt: string;
   fields: BackendFormField[];
+  widthPx?: number | null;
+  heightPx?: number | null;
+  backgroundColor?: string | null;
+  thankYouEnabled?: boolean;
+  thankYouHeading?: string | null;
+  thankYouMessage?: string | null;
+  thankYouAccentColor?: string | null;
 }
 
 /**
@@ -109,11 +118,13 @@ export function toFrontendField(f: BackendFormField): FormField {
     helpText: f.helpText ?? undefined,
     required: f.required,
     options: f.options.length > 0 ? f.options : undefined,
+    optionColSpans: f.optionColSpans && f.optionColSpans.length > 0 ? f.optionColSpans : undefined,
     dependsOnFieldId: f.dependsOnFieldId ?? undefined,
     dependsOnValue: f.dependsOnValue ?? undefined,
     colSpan: f.colSpan ?? 12,
     dataRequirementId: f.dataRequirementId ?? undefined,
     requirementCode: f.requirementCode ?? undefined,
+    pageBreak: f.pageBreak ?? false,
   };
 }
 
@@ -130,6 +141,13 @@ function toFrontendTemplate(t: BackendFormTemplate): FormTemplate {
       .map(toFrontendField),
     submissionCount: t.submissionCount,
     updatedAt: t.updatedAt,
+    widthPx: t.widthPx ?? undefined,
+    heightPx: t.heightPx ?? undefined,
+    backgroundColor: t.backgroundColor ?? undefined,
+    thankYouEnabled: t.thankYouEnabled ?? false,
+    thankYouHeading: t.thankYouHeading ?? undefined,
+    thankYouMessage: t.thankYouMessage ?? undefined,
+    thankYouAccentColor: t.thankYouAccentColor ?? undefined,
   };
 }
 
@@ -157,6 +175,13 @@ export function toFrontendTemplateFromOnboarding(
       .map(toFrontendField),
     submissionCount: t.submissionCount,
     updatedAt: t.updatedAt,
+    widthPx: t.widthPx ?? undefined,
+    heightPx: t.heightPx ?? undefined,
+    backgroundColor: t.backgroundColor ?? undefined,
+    thankYouEnabled: t.thankYouEnabled ?? false,
+    thankYouHeading: t.thankYouHeading ?? undefined,
+    thankYouMessage: t.thankYouMessage ?? undefined,
+    thankYouAccentColor: t.thankYouAccentColor ?? undefined,
   };
 }
 
@@ -192,11 +217,13 @@ interface AddFieldArgs {
   helpText?: string;
   required?: boolean;
   options?: string[];
+  optionColSpans?: number[];
   dependsOnFieldId?: string;
   dependsOnValue?: string;
   colSpan?: number;
   dataRequirementId?: number;
   requirementCode?: string;
+  pageBreak?: boolean;
 }
 
 interface UpdateFieldArgs {
@@ -218,6 +245,17 @@ interface ReorderFieldsArgs {
 interface SetStatusArgs {
   formId: string;
   status: FormTemplateStatus;
+}
+
+export interface UpdateFormAppearanceArgs {
+  formId: string;
+  widthPx?: number | null;
+  heightPx?: number | null;
+  backgroundColor?: string | null;
+  thankYouEnabled?: boolean;
+  thankYouHeading?: string | null;
+  thankYouMessage?: string | null;
+  thankYouAccentColor?: string | null;
 }
 
 // --- API slice ---------------------------------------------------------------
@@ -271,11 +309,13 @@ const formBuilderApi = baseApi.injectEndpoints({
         helpText,
         required,
         options,
+        optionColSpans,
         dependsOnFieldId,
         dependsOnValue,
         colSpan,
         dataRequirementId,
         requirementCode,
+        pageBreak,
       }) => ({
         url: `form-templates/${formId}/fields`,
         method: 'POST',
@@ -286,11 +326,13 @@ const formBuilderApi = baseApi.injectEndpoints({
           ...(helpText !== undefined && { helpText }),
           ...(required !== undefined && { required }),
           ...(options !== undefined && { options }),
+          ...(optionColSpans !== undefined && { optionColSpans }),
           ...(dependsOnFieldId !== undefined && { dependsOnFieldId }),
           ...(dependsOnValue !== undefined && { dependsOnValue }),
           ...(colSpan !== undefined && { colSpan }),
           ...(dataRequirementId !== undefined && { dataRequirementId }),
           ...(requirementCode !== undefined && { requirementCode }),
+          ...(pageBreak !== undefined && { pageBreak }),
         },
       }),
       transformResponse: (raw: BackendFormTemplate) => toFrontendTemplate(raw),
@@ -340,6 +382,19 @@ const formBuilderApi = baseApi.injectEndpoints({
         url: `form-templates/${formId}/status`,
         method: 'PATCH',
         body: { status: status.toUpperCase() },
+      }),
+      transformResponse: (raw: BackendFormTemplate) => toFrontendTemplate(raw),
+      invalidatesTags: (_r, _e, arg) => [
+        { type: 'FormTemplate', id: arg.formId },
+        { type: 'FormTemplate', id: 'LIST' },
+      ],
+    }),
+
+    updateFormAppearance: build.mutation<FormTemplate, UpdateFormAppearanceArgs>({
+      query: ({ formId, ...patch }) => ({
+        url: `form-templates/${formId}/appearance`,
+        method: 'PATCH',
+        body: patch,
       }),
       transformResponse: (raw: BackendFormTemplate) => toFrontendTemplate(raw),
       invalidatesTags: (_r, _e, arg) => [
@@ -411,6 +466,7 @@ export const {
   useDeleteFieldMutation,
   useReorderFieldsMutation,
   useSetFormStatusMutation,
+  useUpdateFormAppearanceMutation,
   useGetProductDataRequirementsQuery,
   useGetFormTemplateByProductQuery,
   useGetFormTemplatesByProductsQuery,

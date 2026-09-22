@@ -11,8 +11,11 @@ import {
   isFieldVisible,
 } from '@/features/formBuilder/dynamicFields';
 import { mergeFieldsAcrossProducts } from '@/features/formBuilder/fieldDedup';
+import { FormPageProgressBar } from '@/features/formBuilder/FormPageProgressBar';
 import { groupFieldsIntoRows } from '@/features/formBuilder/formLayout';
+import { buildFormPages } from '@/features/formBuilder/pageFlow';
 import type { AutofillSource } from '@/features/formBuilder/requirementAutofill';
+import { useFormPagination } from '@/features/formBuilder/useFormPagination';
 import { useIsFormValid } from '@/features/onboarding/useIsFormValid';
 import { getFieldKind } from '@/types/domain';
 
@@ -42,6 +45,10 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
   const { data: results = [], isLoading } = useGetExternalFormTemplatesByProductsQuery(backendProductIds);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // Mirrors ProductFormStep.tsx — the first selected product with a
+  // template governs this combined step's presentation.
+  const winningTemplate = results.find((r) => r.template)?.template ?? null;
+
   const groups = useMemo(() => mergeFieldsAcrossProducts(results), [results]);
   const renderFields = useMemo(() => groups.map((g) => ({ ...g.field, id: g.key })), [groups]);
 
@@ -63,7 +70,7 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
     [renderFields, autofillSource],
   );
 
-  const { register, control, handleSubmit, reset, formState: { errors } } = useForm({
+  const { register, control, handleSubmit, reset, trigger, formState: { errors } } = useForm({
     resolver: zodResolver(schema),
     defaultValues,
   });
@@ -73,6 +80,23 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
   // ProductFormStep.tsx's identical wiring exactly (see its comments).
   const watchedValues = (useWatch({ control }) ?? {}) as Record<string, unknown>;
   const visibleFields = renderFields.filter((f) => isFieldVisible(f, renderFields, watchedValues));
+
+  // Mirrors ProductFormStep.tsx's identical pagination wiring — see its
+  // comments. `null` when no Heading/Sub heading field was marked as a page
+  // break, which renders exactly as before this feature.
+  const pages = buildFormPages(visibleFields);
+  const {
+    isPaginated,
+    currentPage,
+    currentIndex,
+    furthestIndex,
+    isLastPage,
+    progressPct,
+    goNext,
+    goBack,
+    goToPage,
+  } = useFormPagination(pages, control);
+  const fieldsToRender = isPaginated && currentPage ? currentPage.fields : visibleFields;
 
   useEffect(() => {
     reset(defaultValues);
@@ -106,6 +130,15 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
     }
   });
 
+  // Mirrors ProductFormStep.tsx — validates only the current page's fields;
+  // an unfilled required field shows its error right under it and blocks
+  // advancing until fixed.
+  const handleNextPage = async () => {
+    if (!currentPage) return;
+    const valid = await trigger(currentPage.fields.map((f) => f.id));
+    if (valid) goNext();
+  };
+
   return (
     <div className="space-y-5">
       <p className="text-sm text-slate-600">
@@ -120,6 +153,15 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
         </div>
       ) : (
         <form onSubmit={handleFormSubmit} className="space-y-5">
+          {isPaginated && (
+            <FormPageProgressBar
+              pages={pages!}
+              currentIndex={currentIndex}
+              furthestIndex={furthestIndex}
+              progressPct={progressPct}
+              onPageClick={goToPage}
+            />
+          )}
           {results.filter((r) => r.error).map((r) => (
             <div key={r.productId} className="flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-destructive">
               <AlertCircle className="h-4 w-4 shrink-0" />
@@ -128,8 +170,17 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
           ))}
 
           {renderFields.length > 0 ? (
-            <div className="space-y-4">
-              {groupFieldsIntoRows(visibleFields).map((row, rowIdx) => (
+            <div
+              className="space-y-4"
+              style={{
+                maxWidth: winningTemplate?.widthPx ?? undefined,
+                margin: winningTemplate?.widthPx ? '0 auto' : undefined,
+                height: winningTemplate?.heightPx ?? undefined,
+                overflowY: winningTemplate?.heightPx ? 'auto' : undefined,
+                backgroundColor: winningTemplate?.backgroundColor ?? undefined,
+              }}
+            >
+              {groupFieldsIntoRows(fieldsToRender).map((row, rowIdx) => (
                 <div key={row.map((f) => f.id).join('-') || rowIdx} className="grid grid-cols-12 gap-4">
                   {row.map((field) => (
                     <div key={field.id} style={{ gridColumn: `span ${field.colSpan}` }}>
@@ -147,7 +198,15 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
           ) : null}
 
           <div className="flex justify-between pt-2">
-            {onBack ? (
+            {/* At page 1 (or unpaginated), Back leaves this step entirely
+                (the wizard's own onBack, if any). Past page 1, Back moves to
+                the previous page of this same form instead. */}
+            {isPaginated && currentIndex > 0 ? (
+              <Button type="button" variant="outline" onClick={goBack}>
+                <ArrowLeft className="mr-2 h-4 w-4" />
+                Back
+              </Button>
+            ) : onBack ? (
               <Button type="button" variant="outline" onClick={onBack}>
                 <ArrowLeft className="mr-2 h-4 w-4" />
                 Back
@@ -155,11 +214,18 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
             ) : (
               <span />
             )}
-            <Button type="submit" disabled={isSubmitting || !isFormValid}>
-              {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-              Submit Registration
-              <ArrowRight className="ml-2 h-4 w-4" />
-            </Button>
+            {isPaginated && !isLastPage ? (
+              <Button type="button" disabled={isSubmitting} onClick={handleNextPage}>
+                Next
+                <ArrowRight className="ml-2 h-4 w-4" />
+              </Button>
+            ) : (
+              <Button type="submit" disabled={isSubmitting || !isFormValid}>
+                {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                Submit Registration
+                <ArrowRight className="ml-2 h-4 w-4" />
+              </Button>
+            )}
           </div>
         </form>
       )}

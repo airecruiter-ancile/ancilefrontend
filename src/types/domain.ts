@@ -749,6 +749,11 @@ export interface FormField {
    * (single choice only — see `FormFieldType`'s 'multicheckbox' member for
    * the "pick several" equivalent) instead of a single boolean toggle. */
   options?: string[];
+  /** Per-option width (12-column grid, same scale as the field's own
+   * `colSpan`) — parallel array, same length/order as `options`. Empty/
+   * unset (every field before this feature) means every option renders at
+   * full width, one per line. */
+  optionColSpans?: number[];
   /** Conditional visibility ("show this field only when…") — both undefined/
    * null means always shown (every field before this feature, unchanged).
    * The referenced field is always another field on the same template whose
@@ -762,6 +767,12 @@ export interface FormField {
   colSpan: number;
   dataRequirementId?: number | null;
   requirementCode?: string | null;
+  /** Only meaningful on a 'heading'/'subheading' field: when true, this
+   * field starts a new page in the fill-out flow (see `pageFlow.ts`'s
+   * `buildFormPages`), with a progress bar tracking page-by-page progress.
+   * false/unset for every field before this feature — a template with no
+   * page breaks renders as one continuous page, unchanged. */
+  pageBreak?: boolean;
 }
 
 export type FormTemplateStatus = 'published' | 'draft' | 'archived';
@@ -776,6 +787,19 @@ export interface FormTemplate {
   fields: FormField[];
   submissionCount: number;
   updatedAt: string;
+  /** Rendered form width, in pixels. Unset = auto width (today's behavior). */
+  widthPx?: number | null;
+  /** Rendered form height, in pixels — the form scrolls internally past
+   * this height. Unset = auto height, grows with content (unchanged). */
+  heightPx?: number | null;
+  /** Rendered form background color, hex. Unset = default background. */
+  backgroundColor?: string | null;
+  /** Whether a thank-you screen shows after this form is submitted. */
+  thankYouEnabled?: boolean;
+  thankYouHeading?: string | null;
+  thankYouMessage?: string | null;
+  /** Falls back to FormThankYouScreen's default accent when unset. */
+  thankYouAccentColor?: string | null;
 }
 
 // ------------------------------------------------------------ System Settings

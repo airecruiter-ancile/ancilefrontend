@@ -4,6 +4,8 @@ import { useAppDispatch } from '@/app/hooks';
 import { PageHeader } from '@/components/PageHeader';
 import { ToastRegion } from '@/components/ToastRegion';
 import { Card, CardContent } from '@/components/ui/card';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { FormThankYouScreen } from '@/features/formBuilder/FormThankYouScreen';
 import { WizardStepper } from '@/features/onboarding/WizardStepper';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
@@ -12,6 +14,7 @@ import { generateId } from '@/lib/uuid';
 
 import {
   useCreateExternalCustomerMutation,
+  useGetExternalFormTemplatesByProductsQuery,
   useRecordExternalPaymentMutation,
   useSubmitExternalFormsMutation,
   useSubmitExternalPlanMutation,
@@ -52,6 +55,30 @@ export default function ExternalRegistrationPage() {
   // internal wizard's own PackageStep.tsx (no separate product-selection
   // screen at all — see SelectPackageStep.tsx).
   const [formsPhase, setFormsPhase] = useState<'form' | 'users'>('form');
+
+  // Mirrors OnboardingWizardPage.tsx — independently subscribes to the same,
+  // already-cached query ProductInfoStep uses internally so this page can
+  // show a self-dismissing "thank you" overlay right after a successful
+  // Forms submit, without touching ProductInfoStep's own props/transition
+  // logic. The first selected product with a template governs it.
+  const backendProductIds = draft.package?.backendProductIds ?? [];
+  const { data: formTemplateResults } = useGetExternalFormTemplatesByProductsQuery(backendProductIds, {
+    skip: backendProductIds.length === 0,
+  });
+  const winningThankYou = useMemo(() => {
+    const winning = formTemplateResults?.find((r) => r.template)?.template;
+    if (!winning?.thankYouEnabled) return null;
+    return {
+      heading: winning.thankYouHeading,
+      message: winning.thankYouMessage,
+      accentColor: winning.thankYouAccentColor,
+    };
+  }, [formTemplateResults]);
+  const [thankYouOverlay, setThankYouOverlay] = useState<{
+    heading?: string | null;
+    message?: string | null;
+    accentColor?: string | null;
+  } | null>(null);
 
   // Pre-payment autosave (2026-09-21) — restores a same-browser snapshot on
   // mount (crash/tab-close/lost-connection recovery) since nothing here has
@@ -244,6 +271,7 @@ export default function ExternalRegistrationPage() {
                   try {
                     await submitForms({ customerId, formResponses }).unwrap();
                     setFormsPhase('users');
+                    if (winningThankYou) setThankYouOverlay(winningThankYou);
                   } catch (err) {
                     const parsed = parseApiError(err, 'Failed to save form responses.');
                     dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
@@ -302,6 +330,24 @@ export default function ExternalRegistrationPage() {
           </Card>
         </div>
       </div>
+
+      {/* Self-dismissing celebratory overlay for a form template's optional
+          thank-you screen — mirrors OnboardingWizardPage.tsx's identical
+          wiring. The real transition (setFormsPhase, above) already fired
+          unconditionally before this ever opens. */}
+      <Dialog open={!!thankYouOverlay} onOpenChange={(open) => { if (!open) setThankYouOverlay(null); }}>
+        <DialogContent className="sm:max-w-md">
+          {thankYouOverlay && (
+            <FormThankYouScreen
+              heading={thankYouOverlay.heading}
+              message={thankYouOverlay.message}
+              accentColor={thankYouOverlay.accentColor}
+              onContinue={() => setThankYouOverlay(null)}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+
       <ToastRegion />
     </>
   );

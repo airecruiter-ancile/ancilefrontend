@@ -4,7 +4,10 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAppDispatch } from '@/app/hooks';
 import { PageHeader } from '@/components/PageHeader';
 import { Card, CardContent } from '@/components/ui/card';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { useGetClientByIdQuery } from '@/features/clients/api';
+import { useGetFormTemplatesByProductsQuery } from '@/features/formBuilder/api';
+import { FormThankYouScreen } from '@/features/formBuilder/FormThankYouScreen';
 import { useGetProductsQuery } from '@/features/products/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
@@ -168,6 +171,32 @@ export default function OnboardingWizardPage() {
   const [draftId, setDraftId] = useState<string | null>(null);
   const [completedSteps, setCompletedSteps] = useState<WizardStepKey[]>([]);
   const [result, setResult] = useState<ActivationResult | null>(null);
+
+  // Independently subscribes to the same, already-cached query ProductFormStep
+  // uses internally (RTK Query dedupes by args — no extra fetch) so this page
+  // can show a self-dismissing "thank you" overlay right after a successful
+  // Forms submit, without threading it through ProductFormStep's onSubmit
+  // prop or touching its own transition logic at all. The first selected
+  // product with a template governs it, matching ProductFormStep's own
+  // "first wins" choice for width/height/background.
+  const backendProductIds = draft.package?.backendProductIds ?? [];
+  const { data: formTemplateResults } = useGetFormTemplatesByProductsQuery(backendProductIds, {
+    skip: backendProductIds.length === 0,
+  });
+  const winningThankYou = useMemo(() => {
+    const winning = formTemplateResults?.find((r) => r.template)?.template;
+    if (!winning?.thankYouEnabled) return null;
+    return {
+      heading: winning.thankYouHeading,
+      message: winning.thankYouMessage,
+      accentColor: winning.thankYouAccentColor,
+    };
+  }, [formTemplateResults]);
+  const [thankYouOverlay, setThankYouOverlay] = useState<{
+    heading?: string | null;
+    message?: string | null;
+    accentColor?: string | null;
+  } | null>(null);
 
   // Guards against a genuine double-submission (e.g. a fast double-click on
   // a step's "Save Draft"/"Next" before the `customerId` state above has
@@ -767,6 +796,13 @@ export default function OnboardingWizardPage() {
         }
         try {
           await sendResumeEmailForDraft({ customerId }).unwrap();
+          // A deliberate, successful save now has a real backend record to
+          // resume from — the sessionStorage crash-recovery snapshot (for
+          // an accidental browser/tab close or lost connection) would be
+          // redundant and misleading here (2026-09-22: the Onboarding
+          // Requests list's "Unsaved onboarding session" banner was still
+          // showing right after an intentional Save Draft).
+          clearStoredWizardDraft();
           dispatch(toastPushed({ variant: 'success', message: 'Draft saved — you can resume this later.' }));
           navigate('/onboarding-requests');
         } catch (err) {
@@ -776,6 +812,7 @@ export default function OnboardingWizardPage() {
       }
       const ok = await saveDraftToBackend(step, nextDraft);
       if (ok) {
+        clearStoredWizardDraft();
         dispatch(toastPushed({ variant: 'success', message: 'Draft saved — you can resume this later.' }));
         navigate('/onboarding-requests');
       }
@@ -826,6 +863,7 @@ export default function OnboardingWizardPage() {
     setCustomerId(resolvedCustomerId);
     try {
       await sendResumeEmailForDraft({ customerId: resolvedCustomerId }).unwrap();
+      clearStoredWizardDraft();
       dispatch(toastPushed({ variant: 'success', message: 'Draft saved — you can resume this later.' }));
       navigate('/onboarding-requests');
     } catch (err) {
@@ -979,6 +1017,7 @@ export default function OnboardingWizardPage() {
                   await submitForms({ customerId, formResponses }).unwrap();
                   goNext('productForm');
                   await handleActivate();
+                  if (winningThankYou) setThankYouOverlay(winningThankYou);
                 } catch (err) {
                   dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to save form responses.') }));
                 }
@@ -1005,6 +1044,7 @@ export default function OnboardingWizardPage() {
                     message: `${draft.company?.name ?? 'Client'} activated.`,
                   }),
                 );
+                if (winningThankYou) setThankYouOverlay(winningThankYou);
               } catch (err) {
                 dispatch(
                   toastPushed({
@@ -1071,6 +1111,7 @@ export default function OnboardingWizardPage() {
     resetWizard,
     result,
     submitForms,
+    winningThankYou,
   ]);
 
   return (
@@ -1114,6 +1155,23 @@ export default function OnboardingWizardPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Self-dismissing celebratory overlay for a form template's optional
+          thank-you screen — the real transition (setResult, above) already
+          fired unconditionally before this ever opens, so whatever comes
+          next (SuccessStep) is already correctly rendered underneath. */}
+      <Dialog open={!!thankYouOverlay} onOpenChange={(open) => { if (!open) setThankYouOverlay(null); }}>
+        <DialogContent className="sm:max-w-md">
+          {thankYouOverlay && (
+            <FormThankYouScreen
+              heading={thankYouOverlay.heading}
+              message={thankYouOverlay.message}
+              accentColor={thankYouOverlay.accentColor}
+              onContinue={() => setThankYouOverlay(null)}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

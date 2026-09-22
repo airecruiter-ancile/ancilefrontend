@@ -12,8 +12,11 @@ import {
   isFieldVisible,
 } from '@/features/formBuilder/dynamicFields';
 import { mergeFieldsAcrossProducts } from '@/features/formBuilder/fieldDedup';
+import { FormPageProgressBar } from '@/features/formBuilder/FormPageProgressBar';
 import { groupFieldsIntoRows } from '@/features/formBuilder/formLayout';
+import { buildFormPages } from '@/features/formBuilder/pageFlow';
 import type { AutofillSource } from '@/features/formBuilder/requirementAutofill';
+import { useFormPagination } from '@/features/formBuilder/useFormPagination';
 import { getFieldKind } from '@/types/domain';
 
 import { useGetPriorFormResponsesQuery } from '../api';
@@ -87,6 +90,12 @@ export function ProductFormStep({
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  // The first selected product with a template governs the whole combined
+  // step's presentation (width/height/background) — one clear owner when a
+  // package has multiple products, matching how the thank-you screen's
+  // owner is chosen too (OnboardingWizardPage.tsx).
+  const winningTemplate = results.find((r) => r.template)?.template ?? null;
+
   // One group per field, in product order — cross-product merging (asking a
   // shared question like "Name" once instead of once per product) is
   // currently disabled, see fieldDedup.ts's own doc comment.
@@ -150,7 +159,7 @@ export function ProductFormStep({
     [groups, autofillSource, initialByProduct, priorByProduct],
   );
 
-  const { register, control, handleSubmit, reset, formState: { errors } } = useForm({
+  const { register, control, handleSubmit, reset, trigger, formState: { errors } } = useForm({
     resolver: zodResolver(schema),
     defaultValues,
   });
@@ -172,6 +181,26 @@ export function ProductFormStep({
   // and fill in the form every time, not have it disappear).
   const watchedValues = (useWatch({ control }) ?? {}) as Record<string, unknown>;
   const visibleFields = renderFields.filter((f) => isFieldVisible(f, renderFields, watchedValues));
+
+  // Splits the (already-visible) fields into pages wherever the admin marked
+  // a Heading/Sub heading field as a page break in the Form Builder — `null`
+  // when none were marked, so this renders exactly as before the feature
+  // (one continuous list, no progress bar). The one whole-form useForm/
+  // schema/submit pipeline above is unchanged; pagination only changes what
+  // renders and when "Next" is enabled.
+  const pages = buildFormPages(visibleFields);
+  const {
+    isPaginated,
+    currentPage,
+    currentIndex,
+    furthestIndex,
+    isLastPage,
+    progressPct,
+    goNext,
+    goBack,
+    goToPage,
+  } = useFormPagination(pages, control);
+  const fieldsToRender = isPaginated && currentPage ? currentPage.fields : visibleFields;
 
   // Templates load after mount, so the schema/defaultValues computed above
   // arrive later than useForm's initial (empty) snapshot — reset once they
@@ -226,6 +255,18 @@ export function ProductFormStep({
     }
   });
 
+  // Validates only the CURRENT page's fields (react-hook-form's `trigger`
+  // scoped to their ids) — an unfilled required field on this page gets its
+  // error message shown right under it (DynamicField already reads
+  // `errors[field.id]`), and advancing is blocked until it's fixed. Fields
+  // on other pages are left alone, matching the per-page validity
+  // `useFormPagination` already computes.
+  const handleNextPage = async () => {
+    if (!currentPage) return;
+    const valid = await trigger(currentPage.fields.map((f) => f.id));
+    if (valid) goNext();
+  };
+
   return (
     <div className="flex h-full min-h-0 flex-col gap-5">
       <div className="shrink-0">
@@ -251,11 +292,29 @@ export function ProductFormStep({
           Loading form template…
         </div>
       ) : (
-        <form onSubmit={handleFormSubmit} className="flex h-full min-h-0 flex-1 flex-col gap-6">
+        <form onSubmit={handleFormSubmit} className="flex min-h-0 flex-1 flex-col gap-6">
+          {isPaginated && (
+            <FormPageProgressBar
+              pages={pages!}
+              currentIndex={currentIndex}
+              furthestIndex={furthestIndex}
+              progressPct={progressPct}
+              onPageClick={goToPage}
+            />
+          )}
           {/* Back/Save Draft/Submit below stays fixed — this region takes
               whatever space is left in the wizard's viewport and scrolls
               internally only if its own content doesn't fit. */}
-          <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-1">
+          <div
+            className="min-h-0 flex-1 space-y-6 overflow-y-auto px-1"
+            style={{
+              flex: winningTemplate?.heightPx ? '0 0 auto' : undefined,
+              height: winningTemplate?.heightPx ?? undefined,
+              maxWidth: winningTemplate?.widthPx ?? undefined,
+              margin: winningTemplate?.widthPx ? '0 auto' : undefined,
+              backgroundColor: winningTemplate?.backgroundColor ?? undefined,
+            }}
+          >
           {results.filter((r) => r.error).map((r) => (
             <div key={r.productId} className="flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-destructive">
               <AlertCircle className="h-4 w-4 shrink-0" />
@@ -263,9 +322,9 @@ export function ProductFormStep({
             </div>
           ))}
 
-          {visibleFields.length > 0 ? (
+          {fieldsToRender.length > 0 ? (
             <div className="space-y-4">
-              {groupFieldsIntoRows(visibleFields).map((row, rowIdx) => (
+              {groupFieldsIntoRows(fieldsToRender).map((row, rowIdx) => (
                 <div key={row.map((f) => f.id).join('-') || rowIdx} className="grid grid-cols-12 gap-4">
                   {row.map((field) => (
                     <div key={field.id} style={{ gridColumn: `span ${field.colSpan}` }}>
@@ -296,19 +355,34 @@ export function ProductFormStep({
           ) : null}
           </div>
 
-          {/* No Back button here — Forms always immediately follows Payment
-              in the step order, and once Forms is reached Payment is locked
-              (see OnboardingWizardPage's `goToStep`, 2026-09-21), so a Back
-              button here could never actually go anywhere. */}
-          <div className="flex shrink-0 items-center justify-end pt-2">
+          {/* No Back button to a PREVIOUS WIZARD STEP here — Forms always
+              immediately follows Payment, and once Forms is reached Payment
+              is locked (see OnboardingWizardPage's `goToStep`, 2026-09-21).
+              The Back button below (only shown past page 1 of a paginated
+              form) only ever moves between this step's own pages — it never
+              reaches Payment. */}
+          <div className="flex shrink-0 items-center justify-between pt-2">
+            <div>
+              {isPaginated && currentIndex > 0 && (
+                <Button type="button" variant="outline" onClick={goBack}>
+                  Back
+                </Button>
+              )}
+            </div>
             <div className="flex gap-2">
               <Button type="button" variant="outline" disabled={isSubmitting || !isFormValid} onClick={handleSaveDraft}>
                 Save Draft
               </Button>
-              <Button type="submit" disabled={isSubmitting || !isFormValid}>
-                {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                {isSubmitting ? 'Activating…' : 'Submit & activate'}
-              </Button>
+              {isPaginated && !isLastPage ? (
+                <Button type="button" disabled={isSubmitting} onClick={handleNextPage}>
+                  Next
+                </Button>
+              ) : (
+                <Button type="submit" disabled={isSubmitting || !isFormValid}>
+                  {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                  {isSubmitting ? 'Activating…' : 'Submit & activate'}
+                </Button>
+              )}
             </div>
           </div>
         </form>

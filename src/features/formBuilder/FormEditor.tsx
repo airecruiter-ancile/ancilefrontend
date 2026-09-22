@@ -55,7 +55,10 @@ import {
   useSetFormStatusMutation,
   useUpdateFieldMutation,
 } from '@/features/formBuilder/api';
-import { groupFieldsIntoRows } from '@/features/formBuilder/formLayout';
+import { FormAppearanceDialog } from '@/features/formBuilder/FormAppearanceDialog';
+import { FormPageProgressBar } from '@/features/formBuilder/FormPageProgressBar';
+import { groupFieldsIntoRows, packFieldOptions } from '@/features/formBuilder/formLayout';
+import { buildFormPages } from '@/features/formBuilder/pageFlow';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatDate } from '@/lib/format';
 import { getFieldKind, type DataRequirement, type FormField, type FormFieldType, type FormTemplate } from '@/types/domain';
@@ -136,6 +139,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
   );
 
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [selectedFieldId, setSelectedFieldId] = useState<string | null>(null);
   // Local draft — synced from server only when the selected field changes.
   // Saved explicitly via the Save button to avoid a PATCH on every keystroke.
@@ -146,8 +150,10 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
     helpText: string;
     required: boolean;
     options: string[];
+    optionColSpans: number[];
     dependsOnFieldId: string | null;
     dependsOnValue: string | null;
+    pageBreak: boolean;
   }>({
     type: 'text',
     label: '',
@@ -155,8 +161,10 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
     helpText: '',
     required: false,
     options: [],
+    optionColSpans: [],
     dependsOnFieldId: null,
     dependsOnValue: null,
+    pageBreak: false,
   });
   // Optimistic requirement selection: set immediately on dropdown pick so the
   // badge appears before the async PATCH completes. undefined = use server value.
@@ -193,8 +201,15 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
         helpText: f?.helpText ?? '',
         required: f?.required ?? false,
         options: f?.options ?? [],
+        // Backfilled to the same length as `options` (defaulting each
+        // missing entry to 12/full width) right from the sync, not left
+        // shorter — an in-place `optionColSpans[idx] = ...` write below
+        // must never produce a sparse array with holes (those serialize to
+        // `null` in JSON, which the backend's `@IsInt({each:true})` rejects).
+        optionColSpans: (f?.options ?? []).map((_, i) => f?.optionColSpans?.[i] ?? 12),
         dependsOnFieldId: f?.dependsOnFieldId ?? null,
         dependsOnValue: f?.dependsOnValue ?? null,
+        pageBreak: f?.pageBreak ?? false,
       });
       setPendingReqId(undefined);
     }
@@ -206,6 +221,18 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
   );
 
   const canvasRows = useMemo(() => groupFieldsIntoRows(form.fields), [form.fields]);
+  const pageCount = useMemo(
+    () => form.fields.filter((f) => f.pageBreak).length + 1,
+    [form.fields],
+  );
+  // Preview has no real react-hook-form control (every field renders
+  // disabled — form-builder.PreviewField), so it can't reuse
+  // useFormPagination's per-page validity gating; it just paginates for
+  // display, with every page freely clickable (nothing to "complete" here).
+  const [previewPageIndex, setPreviewPageIndex] = useState(0);
+  const previewPages = useMemo(() => buildFormPages(form.fields), [form.fields]);
+  const previewFields = previewPages ? previewPages[previewPageIndex].fields : form.fields;
+  const previewRows = useMemo(() => groupFieldsIntoRows(previewFields), [previewFields]);
 
   const selectedReq = useMemo(() => {
     // pendingReqId is set optimistically on dropdown pick — use it over the server
@@ -271,6 +298,10 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
   const hasUnsavedChanges = useMemo(() => {
     if (!selectedField) return false;
     const savedOptions = selectedField.options ?? [];
+    // Backfilled the same way the sync effect seeds `draft.optionColSpans`,
+    // so an untouched field (never customized any option's width) doesn't
+    // read as "changed" just because the saved array is shorter/empty.
+    const savedColSpans = savedOptions.map((_, i) => selectedField.optionColSpans?.[i] ?? 12);
     return (
       draft.type !== selectedField.type ||
       draft.label !== selectedField.label ||
@@ -279,8 +310,11 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
       draft.required !== selectedField.required ||
       draft.options.length !== savedOptions.length ||
       draft.options.some((opt, i) => opt !== savedOptions[i]) ||
+      draft.optionColSpans.length !== savedColSpans.length ||
+      draft.optionColSpans.some((span, i) => span !== savedColSpans[i]) ||
       draft.dependsOnFieldId !== (selectedField.dependsOnFieldId ?? null) ||
-      draft.dependsOnValue !== (selectedField.dependsOnValue ?? null)
+      draft.dependsOnValue !== (selectedField.dependsOnValue ?? null) ||
+      draft.pageBreak !== (selectedField.pageBreak ?? false)
     );
   }, [draft, selectedField]);
 
@@ -297,8 +331,10 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
       helpText: '',
       required: false,
       options: [],
+      optionColSpans: [],
       dependsOnFieldId: null,
       dependsOnValue: null,
+      pageBreak: false,
     });
   };
 
@@ -316,8 +352,13 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
     // Blank rows (started via "Add option" but never typed into) are dropped
     // at save time, not as the user types — keeping them in `draft.options`
     // while editing lets an in-progress row stay visible instead of
-    // vanishing the instant it's added.
-    const cleanedOptions = draft.options.map((o) => o.trim()).filter((o) => o.length > 0);
+    // vanishing the instant it's added. optionColSpans is filtered by the
+    // same kept indexes so the two arrays stay aligned.
+    const keptIndexes = draft.options
+      .map((o, i) => (o.trim().length > 0 ? i : -1))
+      .filter((i) => i !== -1);
+    const cleanedOptions = keptIndexes.map((i) => draft.options[i]!.trim());
+    const cleanedOptionColSpans = keptIndexes.map((i) => draft.optionColSpans[i] ?? 12);
     const hasCondition = draft.dependsOnFieldId != null && draft.dependsOnValue != null;
 
     if (isAddingNew) {
@@ -332,7 +373,8 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
           ...(draft.placeholder && { placeholder: draft.placeholder }),
           ...(draft.helpText && { helpText: draft.helpText }),
           required: draft.required,
-          ...(cleanedOptions.length > 0 && { options: cleanedOptions }),
+          pageBreak: draft.pageBreak,
+          ...(cleanedOptions.length > 0 && { options: cleanedOptions, optionColSpans: cleanedOptionColSpans }),
           ...(hasCondition && {
             dependsOnFieldId: draft.dependsOnFieldId as string,
             dependsOnValue: draft.dependsOnValue as string,
@@ -355,8 +397,10 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
         helpText: draft.helpText,
         required: draft.required,
         options: cleanedOptions,
+        optionColSpans: cleanedOptionColSpans,
         dependsOnFieldId: hasCondition ? draft.dependsOnFieldId : null,
         dependsOnValue: hasCondition ? draft.dependsOnValue : null,
+        pageBreak: draft.pageBreak,
       });
     }
   };
@@ -477,6 +521,11 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
             Preview
           </Button>
           <Can permission="forms:edit">
+            <Button variant="outline" size="sm" onClick={() => setAppearanceOpen(true)}>
+              Appearance
+            </Button>
+          </Can>
+          <Can permission="forms:edit">
             <Button size="sm" onClick={handlePublish} disabled={isPublishing}>
               {isPublishing ? 'Publishing…' : 'Publish new version'}
             </Button>
@@ -522,10 +571,15 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
         </aside>
 
         <div className="flex flex-col border-b bg-background p-4 md:border-b-0 md:border-r md:overflow-hidden">
-          <div className="mb-2 flex shrink-0 items-center justify-between">
+          <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
             <span className="text-xs font-semibold text-muted-foreground">
               Form canvas — click a field to edit
             </span>
+            {pageCount > 1 && (
+              <Badge variant="outline" className="shrink-0 text-[10px] font-normal">
+                {pageCount} pages
+              </Badge>
+            )}
             <Can permission="forms:add">
               <button
                 type="button"
@@ -629,6 +683,23 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                   />
                 </div>
               )}
+              {visibleControls.pageBreak && (
+                <div className="flex items-center justify-between gap-2 rounded-md border border-dashed px-2.5 py-2">
+                  <div>
+                    <Label htmlFor="fld-page-break">Start a new page here</Label>
+                    <p className="text-[11px] text-muted-foreground">
+                      Splits a long form into pages — this field becomes the
+                      first field of a new page, with a progress bar shown
+                      while filling it out.
+                    </p>
+                  </div>
+                  <Switch
+                    id="fld-page-break"
+                    checked={draft.pageBreak}
+                    onCheckedChange={(next) => setDraft((d) => ({ ...d, pageBreak: next }))}
+                  />
+                </div>
+              )}
               {visibleControls.text && (
                 <div className="space-y-1.5">
                   <Label htmlFor="fld-text">Text</Label>
@@ -682,6 +753,11 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                       </span>
                     )}
                   </Label>
+                  {/* Per-option width only matters for the two types that
+                      actually lay options out as a visible list (radio
+                      buttons / tickboxes) — Dropdown and Multi-select show
+                      their options inside a closed picklist, where a width
+                      per option would have nothing to apply to. */}
                   <div className="space-y-1.5">
                     {draft.options.map((opt, idx) => (
                       <div key={idx} className="flex items-center gap-1.5">
@@ -695,11 +771,27 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                             }))
                           }
                         />
+                        {(draft.type === 'checkbox' || draft.type === 'multicheckbox') && (
+                          <FieldWidthSelect
+                            value={draft.optionColSpans[idx] ?? 12}
+                            onChange={(colSpan) =>
+                              setDraft((d) => {
+                                const next = [...d.optionColSpans];
+                                next[idx] = colSpan;
+                                return { ...d, optionColSpans: next };
+                              })
+                            }
+                          />
+                        )}
                         <button
                           type="button"
                           aria-label="Remove option"
                           onClick={() =>
-                            setDraft((d) => ({ ...d, options: d.options.filter((_, i) => i !== idx) }))
+                            setDraft((d) => ({
+                              ...d,
+                              options: d.options.filter((_, i) => i !== idx),
+                              optionColSpans: d.optionColSpans.filter((_, i) => i !== idx),
+                            }))
                           }
                           className="shrink-0 text-muted-foreground hover:text-destructive"
                         >
@@ -712,7 +804,13 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                       variant="outline"
                       size="sm"
                       className="w-full"
-                      onClick={() => setDraft((d) => ({ ...d, options: [...d.options, ''] }))}
+                      onClick={() =>
+                        setDraft((d) => ({
+                          ...d,
+                          options: [...d.options, ''],
+                          optionColSpans: [...d.optionColSpans, 12],
+                        }))
+                      }
                     >
                       <Plus className="mr-1.5 h-3.5 w-3.5" aria-hidden />
                       Add option
@@ -938,18 +1036,41 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
         </aside>
       </div>
 
-      <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
+      <Dialog
+        open={previewOpen}
+        onOpenChange={(open) => {
+          setPreviewOpen(open);
+          if (open) setPreviewPageIndex(0);
+        }}
+      >
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>{form.name} — Preview</DialogTitle>
           </DialogHeader>
-          <div className="max-h-[65vh] overflow-y-auto space-y-5 py-1 pr-1">
+          {previewPages && (
+            <FormPageProgressBar
+              pages={previewPages}
+              currentIndex={previewPageIndex}
+              furthestIndex={previewPages.length - 1}
+              progressPct={Math.round(((previewPageIndex + 1) / previewPages.length) * 100)}
+              onPageClick={setPreviewPageIndex}
+            />
+          )}
+          <div
+            className="max-h-[65vh] overflow-y-auto space-y-5 py-1 pr-1"
+            style={{
+              maxWidth: form.widthPx ?? undefined,
+              margin: form.widthPx ? '0 auto' : undefined,
+              height: form.heightPx ?? undefined,
+              backgroundColor: form.backgroundColor ?? undefined,
+            }}
+          >
             {form.fields.length === 0 ? (
               <p className="py-8 text-center text-sm text-muted-foreground">
                 No fields added yet.
               </p>
             ) : (
-              canvasRows.map((row, rowIdx) => (
+              previewRows.map((row, rowIdx) => (
                 <div key={row.map((f) => f.id).join('-') || rowIdx} className="grid grid-cols-12 gap-4">
                   {row.map((field) => (
                     <div key={field.id} style={{ gridColumn: `span ${field.colSpan}` }}>
@@ -961,12 +1082,24 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
             )}
           </div>
           <DialogFooter>
+            {previewPages && previewPageIndex > 0 && (
+              <Button variant="outline" size="sm" onClick={() => setPreviewPageIndex((i) => i - 1)}>
+                Back
+              </Button>
+            )}
+            {previewPages && previewPageIndex < previewPages.length - 1 && (
+              <Button size="sm" onClick={() => setPreviewPageIndex((i) => i + 1)}>
+                Next
+              </Button>
+            )}
             <Button variant="outline" size="sm" onClick={() => setPreviewOpen(false)}>
               Close
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <FormAppearanceDialog form={form} open={appearanceOpen} onOpenChange={setAppearanceOpen} />
     </div>
   );
 }
@@ -987,6 +1120,10 @@ export interface PropertiesPanelVisibility {
    * only a Checkbox-with-options field may be the trigger it points at. */
   conditional: boolean;
   dataRequirement: boolean;
+  /** "Start a new page here" toggle — Heading/Sub heading only (form-pagination
+   * feature); these fields already mark a section, so they double as the
+   * page-break markers a long form can be split on. */
+  pageBreak: boolean;
 }
 
 const OPTION_FIELD_TYPES: ReadonlySet<FormFieldType> = new Set([
@@ -1017,6 +1154,7 @@ export function getVisibleFieldControls(type: FormFieldType): PropertiesPanelVis
       options: OPTION_FIELD_TYPES.has(type),
       conditional: true,
       dataRequirement: true,
+      pageBreak: false,
     };
   }
   return {
@@ -1028,6 +1166,7 @@ export function getVisibleFieldControls(type: FormFieldType): PropertiesPanelVis
     options: false,
     conditional: false,
     dataRequirement: false,
+    pageBreak: type === 'heading' || type === 'subheading',
   };
 }
 
@@ -1143,7 +1282,7 @@ function SortableFieldCard({
           </button>
           <FieldWidthSelect value={field.colSpan} onChange={onWidthChange} />
         </div>
-        {(field.required || field.requirementCode) && (
+        {(field.required || field.requirementCode || field.pageBreak) && (
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
             {field.required && (
               <span className="text-[10px] font-semibold text-destructive">Required</span>
@@ -1151,6 +1290,11 @@ function SortableFieldCard({
             {field.requirementCode && (
               <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
                 {field.requirementCode}
+              </span>
+            )}
+            {field.pageBreak && (
+              <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
+                New page starts here
               </span>
             )}
           </div>
@@ -1220,19 +1364,27 @@ function PreviewInput({ field }: { field: FormField }) {
       // real (non-preview) equivalent the same way.
       if (field.options && field.options.length > 0) {
         return (
-          <div className="space-y-1.5">
-            {field.options.map((opt, idx) => (
-              <div key={opt} className="flex items-center gap-2">
-                <input
-                  id={`prev-${field.id}-${idx}`}
-                  name={`prev-${field.id}`}
-                  type="radio"
-                  disabled
-                  className="h-4 w-4 border-input"
-                />
-                <label htmlFor={`prev-${field.id}-${idx}`} className="text-sm text-muted-foreground">
-                  {opt}
-                </label>
+          <div className="space-y-2">
+            {packFieldOptions(field.options, field.optionColSpans).map((row, rowIdx) => (
+              <div key={rowIdx} className="grid grid-cols-12 gap-x-3 gap-y-1.5">
+                {row.map((opt) => (
+                  <div
+                    key={opt.value}
+                    style={{ gridColumn: `span ${opt.colSpan}` }}
+                    className="flex items-center gap-2"
+                  >
+                    <input
+                      id={`prev-${field.id}-${opt.value}`}
+                      name={`prev-${field.id}`}
+                      type="radio"
+                      disabled
+                      className="h-4 w-4 shrink-0 border-input"
+                    />
+                    <label htmlFor={`prev-${field.id}-${opt.value}`} className="text-sm text-muted-foreground">
+                      {opt.value}
+                    </label>
+                  </div>
+                ))}
               </div>
             ))}
           </div>
@@ -1295,18 +1447,26 @@ function PreviewInput({ field }: { field: FormField }) {
         );
       }
       return (
-        <div className="space-y-1.5">
-          {field.options.map((opt, idx) => (
-            <div key={opt} className="flex items-center gap-2">
-              <input
-                id={`prev-${field.id}-${idx}`}
-                type="checkbox"
-                disabled
-                className="h-4 w-4 rounded border-input"
-              />
-              <label htmlFor={`prev-${field.id}-${idx}`} className="text-sm text-muted-foreground">
-                {opt}
-              </label>
+        <div className="space-y-2">
+          {packFieldOptions(field.options, field.optionColSpans).map((row, rowIdx) => (
+            <div key={rowIdx} className="grid grid-cols-12 gap-x-3 gap-y-1.5">
+              {row.map((opt) => (
+                <div
+                  key={opt.value}
+                  style={{ gridColumn: `span ${opt.colSpan}` }}
+                  className="flex items-center gap-2"
+                >
+                  <input
+                    id={`prev-${field.id}-${opt.value}`}
+                    type="checkbox"
+                    disabled
+                    className="h-4 w-4 shrink-0 rounded border-input"
+                  />
+                  <label htmlFor={`prev-${field.id}-${opt.value}`} className="text-sm text-muted-foreground">
+                    {opt.value}
+                  </label>
+                </div>
+              ))}
             </div>
           ))}
         </div>
