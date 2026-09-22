@@ -198,6 +198,12 @@ const clientUsersApi = baseApi.injectEndpoints({
         { type: 'ClientUser', id },
         { type: 'ClientUser', id: 'LIST' },
         { type: 'Client', id: 'LIST' },
+        // Moving a person changes the userCount both companies/clients
+        // pages show — getCompanies provides 'Company' and getDirectoryClients
+        // provides 'DirectoryClient' (a third, separate tag from the two
+        // above), so both need invalidating too or those counts go stale.
+        { type: 'Company', id: 'LIST' },
+        { type: 'DirectoryClient', id: 'LIST' },
       ],
     }),
 
