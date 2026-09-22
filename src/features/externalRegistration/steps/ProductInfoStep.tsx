@@ -17,6 +17,7 @@ import { buildFormPages } from '@/features/formBuilder/pageFlow';
 import type { AutofillSource } from '@/features/formBuilder/requirementAutofill';
 import { useFormPagination } from '@/features/formBuilder/useFormPagination';
 import { useIsFormValid } from '@/features/onboarding/useIsFormValid';
+import { cn } from '@/lib/utils';
 import { getFieldKind } from '@/types/domain';
 
 import { useGetExternalFormTemplatesByProductsQuery } from '../api';
@@ -171,7 +172,12 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
 
           {renderFields.length > 0 ? (
             <div
-              className="space-y-4"
+              className={cn(
+                'space-y-4 rounded-md',
+                winningTemplate?.borderWidth === 'thin' && 'border p-3',
+                winningTemplate?.borderWidth === 'medium' && 'border-2 p-3',
+                winningTemplate?.borderWidth === 'hard' && 'border-4 p-3',
+              )}
               style={{
                 maxWidth: winningTemplate?.widthPx ?? undefined,
                 margin: winningTemplate?.widthPx ? '0 auto' : undefined,

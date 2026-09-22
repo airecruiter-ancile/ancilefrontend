@@ -773,6 +773,15 @@ export interface FormField {
    * false/unset for every field before this feature — a template with no
    * page breaks renders as one continuous page, unchanged. */
   pageBreak?: boolean;
+  /** Heading/Sub heading text styling — unset/false on every field means
+   * exactly today's look (left-aligned, the type's own default size, the
+   * app's default font, no bold/italic/underline). Ignored for other types. */
+  textAlign?: 'left' | 'center' | 'right' | null;
+  fontSize?: 'sm' | 'md' | 'lg' | 'xl' | null;
+  fontFamily?: 'sans' | 'serif' | 'mono' | null;
+  fontBold?: boolean;
+  fontItalic?: boolean;
+  fontUnderline?: boolean;
 }
 
 export type FormTemplateStatus = 'published' | 'draft' | 'archived';
@@ -794,6 +803,8 @@ export interface FormTemplate {
   heightPx?: number | null;
   /** Rendered form background color, hex. Unset = default background. */
   backgroundColor?: string | null;
+  /** Rendered form border thickness preset. Unset = no border (unchanged). */
+  borderWidth?: 'thin' | 'medium' | 'hard' | null;
   /** Whether a thank-you screen shows after this form is submitted. */
   thankYouEnabled?: boolean;
   thankYouHeading?: string | null;

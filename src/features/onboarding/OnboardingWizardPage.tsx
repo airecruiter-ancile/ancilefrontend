@@ -1114,6 +1114,17 @@ export default function OnboardingWizardPage() {
     winningThankYou,
   ]);
 
+  // 2026-09-22 (explicit request, superseding the narrower per-step locks
+  // above) — the internal wizard's stepper is never click-to-navigate, at
+  // any stage: every step, including ones already completed, renders as a
+  // plain progress indicator only (WizardStepper's disabledSteps). Back
+  // navigation happens exclusively through each step's own "Back" button,
+  // which already re-derives exactly what that step needs from `draft`.
+  // `goToStep`'s own lock-guard toasts are left in place as a defensive
+  // fallback for any other caller, but the stepper itself can no longer
+  // trigger them.
+  const disabledStepKeys: WizardStepKey[] = STEP_ORDER;
+
   return (
     // Two prior attempts kept the header/stepper as a `position: sticky`
     // block sharing the same scrolling box as the wizard content (merging
@@ -1143,6 +1154,7 @@ export default function OnboardingWizardPage() {
               currentStep={currentStep}
               completedSteps={completedSteps}
               onStepClick={(key) => goToStep(key as WizardStepKey)}
+              disabledSteps={disabledStepKeys}
             />
           </div>
         )}

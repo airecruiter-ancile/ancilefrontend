@@ -60,6 +60,12 @@ interface BackendFormField {
   dataRequirementId?: number | null;
   requirementCode?: string | null;
   pageBreak?: boolean;
+  textAlign?: string | null;
+  fontSize?: string | null;
+  fontFamily?: string | null;
+  fontBold?: boolean;
+  fontItalic?: boolean;
+  fontUnderline?: boolean;
 }
 
 interface BackendFormTemplate {
@@ -74,6 +80,7 @@ interface BackendFormTemplate {
   widthPx?: number | null;
   heightPx?: number | null;
   backgroundColor?: string | null;
+  borderWidth?: string | null;
   thankYouEnabled?: boolean;
   thankYouHeading?: string | null;
   thankYouMessage?: string | null;
@@ -125,6 +132,12 @@ export function toFrontendField(f: BackendFormField): FormField {
     dataRequirementId: f.dataRequirementId ?? undefined,
     requirementCode: f.requirementCode ?? undefined,
     pageBreak: f.pageBreak ?? false,
+    textAlign: (f.textAlign as FormField['textAlign']) ?? undefined,
+    fontSize: (f.fontSize as FormField['fontSize']) ?? undefined,
+    fontFamily: (f.fontFamily as FormField['fontFamily']) ?? undefined,
+    fontBold: f.fontBold ?? false,
+    fontItalic: f.fontItalic ?? false,
+    fontUnderline: f.fontUnderline ?? false,
   };
 }
 
@@ -144,6 +157,7 @@ function toFrontendTemplate(t: BackendFormTemplate): FormTemplate {
     widthPx: t.widthPx ?? undefined,
     heightPx: t.heightPx ?? undefined,
     backgroundColor: t.backgroundColor ?? undefined,
+    borderWidth: (t.borderWidth as FormTemplate['borderWidth']) ?? undefined,
     thankYouEnabled: t.thankYouEnabled ?? false,
     thankYouHeading: t.thankYouHeading ?? undefined,
     thankYouMessage: t.thankYouMessage ?? undefined,
@@ -178,6 +192,7 @@ export function toFrontendTemplateFromOnboarding(
     widthPx: t.widthPx ?? undefined,
     heightPx: t.heightPx ?? undefined,
     backgroundColor: t.backgroundColor ?? undefined,
+    borderWidth: (t.borderWidth as FormTemplate['borderWidth']) ?? undefined,
     thankYouEnabled: t.thankYouEnabled ?? false,
     thankYouHeading: t.thankYouHeading ?? undefined,
     thankYouMessage: t.thankYouMessage ?? undefined,
@@ -224,6 +239,12 @@ interface AddFieldArgs {
   dataRequirementId?: number;
   requirementCode?: string;
   pageBreak?: boolean;
+  textAlign?: FormField['textAlign'];
+  fontSize?: FormField['fontSize'];
+  fontFamily?: FormField['fontFamily'];
+  fontBold?: boolean;
+  fontItalic?: boolean;
+  fontUnderline?: boolean;
 }
 
 interface UpdateFieldArgs {
@@ -252,6 +273,7 @@ export interface UpdateFormAppearanceArgs {
   widthPx?: number | null;
   heightPx?: number | null;
   backgroundColor?: string | null;
+  borderWidth?: FormTemplate['borderWidth'];
   thankYouEnabled?: boolean;
   thankYouHeading?: string | null;
   thankYouMessage?: string | null;
@@ -316,6 +338,12 @@ const formBuilderApi = baseApi.injectEndpoints({
         dataRequirementId,
         requirementCode,
         pageBreak,
+        textAlign,
+        fontSize,
+        fontFamily,
+        fontBold,
+        fontItalic,
+        fontUnderline,
       }) => ({
         url: `form-templates/${formId}/fields`,
         method: 'POST',
@@ -333,6 +361,12 @@ const formBuilderApi = baseApi.injectEndpoints({
           ...(dataRequirementId !== undefined && { dataRequirementId }),
           ...(requirementCode !== undefined && { requirementCode }),
           ...(pageBreak !== undefined && { pageBreak }),
+          ...(textAlign !== undefined && { textAlign }),
+          ...(fontSize !== undefined && { fontSize }),
+          ...(fontFamily !== undefined && { fontFamily }),
+          ...(fontBold !== undefined && { fontBold }),
+          ...(fontItalic !== undefined && { fontItalic }),
+          ...(fontUnderline !== undefined && { fontUnderline }),
         },
       }),
       transformResponse: (raw: BackendFormTemplate) => toFrontendTemplate(raw),

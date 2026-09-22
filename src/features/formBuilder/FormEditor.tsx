@@ -15,7 +15,26 @@ import {
   useSortable,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { ChevronDown, GripVertical, Heading1, Heading2, Info, Loader2, Pilcrow, Plus, Signature, Trash2, X, type LucideIcon } from 'lucide-react';
+import {
+  AlignCenter,
+  AlignLeft,
+  AlignRight,
+  Bold,
+  ChevronDown,
+  GripVertical,
+  Heading1,
+  Heading2,
+  Info,
+  Italic,
+  Loader2,
+  Pilcrow,
+  Plus,
+  Signature,
+  Trash2,
+  Underline,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
 import { FORM_TEMPLATE_STATUS } from '@/components/StatusBadge';
 import {
   Dialog,
@@ -47,6 +66,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { cn } from '@/lib/utils';
 import {
   useAddFieldMutation,
   useDeleteFieldMutation,
@@ -58,6 +78,7 @@ import {
 import { FormAppearanceDialog } from '@/features/formBuilder/FormAppearanceDialog';
 import { FormPageProgressBar } from '@/features/formBuilder/FormPageProgressBar';
 import { groupFieldsIntoRows, packFieldOptions } from '@/features/formBuilder/formLayout';
+import { headingClassName } from '@/features/formBuilder/headingStyle';
 import { buildFormPages } from '@/features/formBuilder/pageFlow';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatDate } from '@/lib/format';
@@ -154,6 +175,12 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
     dependsOnFieldId: string | null;
     dependsOnValue: string | null;
     pageBreak: boolean;
+    textAlign: FormField['textAlign'];
+    fontSize: FormField['fontSize'];
+    fontFamily: FormField['fontFamily'];
+    fontBold: boolean;
+    fontItalic: boolean;
+    fontUnderline: boolean;
   }>({
     type: 'text',
     label: '',
@@ -165,6 +192,12 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
     dependsOnFieldId: null,
     dependsOnValue: null,
     pageBreak: false,
+    textAlign: undefined,
+    fontSize: undefined,
+    fontFamily: undefined,
+    fontBold: false,
+    fontItalic: false,
+    fontUnderline: false,
   });
   // Optimistic requirement selection: set immediately on dropdown pick so the
   // badge appears before the async PATCH completes. undefined = use server value.
@@ -210,6 +243,12 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
         dependsOnFieldId: f?.dependsOnFieldId ?? null,
         dependsOnValue: f?.dependsOnValue ?? null,
         pageBreak: f?.pageBreak ?? false,
+        textAlign: f?.textAlign ?? undefined,
+        fontSize: f?.fontSize ?? undefined,
+        fontFamily: f?.fontFamily ?? undefined,
+        fontBold: f?.fontBold ?? false,
+        fontItalic: f?.fontItalic ?? false,
+        fontUnderline: f?.fontUnderline ?? false,
       });
       setPendingReqId(undefined);
     }
@@ -314,7 +353,13 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
       draft.optionColSpans.some((span, i) => span !== savedColSpans[i]) ||
       draft.dependsOnFieldId !== (selectedField.dependsOnFieldId ?? null) ||
       draft.dependsOnValue !== (selectedField.dependsOnValue ?? null) ||
-      draft.pageBreak !== (selectedField.pageBreak ?? false)
+      draft.pageBreak !== (selectedField.pageBreak ?? false) ||
+      draft.textAlign !== (selectedField.textAlign ?? undefined) ||
+      draft.fontSize !== (selectedField.fontSize ?? undefined) ||
+      draft.fontFamily !== (selectedField.fontFamily ?? undefined) ||
+      draft.fontBold !== (selectedField.fontBold ?? false) ||
+      draft.fontItalic !== (selectedField.fontItalic ?? false) ||
+      draft.fontUnderline !== (selectedField.fontUnderline ?? false)
     );
   }, [draft, selectedField]);
 
@@ -335,6 +380,12 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
       dependsOnFieldId: null,
       dependsOnValue: null,
       pageBreak: false,
+      textAlign: undefined,
+      fontSize: undefined,
+      fontFamily: undefined,
+      fontBold: false,
+      fontItalic: false,
+      fontUnderline: false,
     });
   };
 
@@ -374,6 +425,12 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
           ...(draft.helpText && { helpText: draft.helpText }),
           required: draft.required,
           pageBreak: draft.pageBreak,
+          ...(draft.textAlign !== undefined && { textAlign: draft.textAlign }),
+          ...(draft.fontSize !== undefined && { fontSize: draft.fontSize }),
+          ...(draft.fontFamily !== undefined && { fontFamily: draft.fontFamily }),
+          fontBold: draft.fontBold,
+          fontItalic: draft.fontItalic,
+          fontUnderline: draft.fontUnderline,
           ...(cleanedOptions.length > 0 && { options: cleanedOptions, optionColSpans: cleanedOptionColSpans }),
           ...(hasCondition && {
             dependsOnFieldId: draft.dependsOnFieldId as string,
@@ -401,6 +458,12 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
         dependsOnFieldId: hasCondition ? draft.dependsOnFieldId : null,
         dependsOnValue: hasCondition ? draft.dependsOnValue : null,
         pageBreak: draft.pageBreak,
+        textAlign: draft.textAlign ?? null,
+        fontSize: draft.fontSize ?? null,
+        fontFamily: draft.fontFamily ?? null,
+        fontBold: draft.fontBold,
+        fontItalic: draft.fontItalic,
+        fontUnderline: draft.fontUnderline,
       });
     }
   };
@@ -681,6 +744,121 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                     value={draft.label}
                     onChange={(e) => setDraft((d) => ({ ...d, label: e.target.value }))}
                   />
+                </div>
+              )}
+              {visibleControls.textStyle && (
+                <div className="space-y-3 rounded-md border border-dashed p-2.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="space-y-1">
+                      <Label className="text-xs">Position</Label>
+                      <div className="flex gap-1">
+                        {(
+                          [
+                            { value: 'left' as const, Icon: AlignLeft, label: 'Align left' },
+                            { value: 'center' as const, Icon: AlignCenter, label: 'Align center' },
+                            { value: 'right' as const, Icon: AlignRight, label: 'Align right' },
+                          ]
+                        ).map(({ value, Icon, label }) => {
+                          const active = (draft.textAlign ?? 'left') === value;
+                          return (
+                            <button
+                              key={value}
+                              type="button"
+                              aria-label={label}
+                              aria-pressed={active}
+                              onClick={() => setDraft((d) => ({ ...d, textAlign: value }))}
+                              className={cn(
+                                'flex h-7 w-7 items-center justify-center rounded-md border transition-colors',
+                                active
+                                  ? 'border-primary bg-primary/10 text-primary'
+                                  : 'text-muted-foreground hover:border-primary/40',
+                              )}
+                            >
+                              <Icon className="h-3.5 w-3.5" aria-hidden />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-xs">Style</Label>
+                      <div className="flex gap-1">
+                        {(
+                          [
+                            { key: 'fontBold' as const, Icon: Bold, label: 'Bold' },
+                            { key: 'fontItalic' as const, Icon: Italic, label: 'Italic' },
+                            { key: 'fontUnderline' as const, Icon: Underline, label: 'Underline' },
+                          ]
+                        ).map(({ key, Icon, label }) => {
+                          const active = draft[key];
+                          return (
+                            <button
+                              key={key}
+                              type="button"
+                              aria-label={label}
+                              aria-pressed={active}
+                              onClick={() => setDraft((d) => ({ ...d, [key]: !d[key] }))}
+                              className={cn(
+                                'flex h-7 w-7 items-center justify-center rounded-md border transition-colors',
+                                active
+                                  ? 'border-primary bg-primary/10 text-primary'
+                                  : 'text-muted-foreground hover:border-primary/40',
+                              )}
+                            >
+                              <Icon className="h-3.5 w-3.5" aria-hidden />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <Label htmlFor="fld-font-size" className="text-xs">Size</Label>
+                      <Select
+                        value={draft.fontSize ?? '__default__'}
+                        onValueChange={(v) =>
+                          setDraft((d) => ({
+                            ...d,
+                            fontSize: v === '__default__' ? undefined : (v as FormField['fontSize']),
+                          }))
+                        }
+                      >
+                        <SelectTrigger id="fld-font-size" className="h-8 text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="__default__">Default</SelectItem>
+                          <SelectItem value="sm">Small</SelectItem>
+                          <SelectItem value="md">Medium</SelectItem>
+                          <SelectItem value="lg">Large</SelectItem>
+                          <SelectItem value="xl">Extra large</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div className="space-y-1">
+                      <Label htmlFor="fld-font-family" className="text-xs">Font</Label>
+                      <Select
+                        value={draft.fontFamily ?? '__default__'}
+                        onValueChange={(v) =>
+                          setDraft((d) => ({
+                            ...d,
+                            fontFamily: v === '__default__' ? undefined : (v as FormField['fontFamily']),
+                          }))
+                        }
+                      >
+                        <SelectTrigger id="fld-font-family" className="h-8 text-xs">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="__default__">Default</SelectItem>
+                          <SelectItem value="sans">Sans-serif</SelectItem>
+                          <SelectItem value="serif">Serif</SelectItem>
+                          <SelectItem value="mono">Monospace</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                  </div>
                 </div>
               )}
               {visibleControls.pageBreak && (
@@ -1057,7 +1235,12 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
             />
           )}
           <div
-            className="max-h-[65vh] overflow-y-auto space-y-5 py-1 pr-1"
+            className={cn(
+              'max-h-[65vh] overflow-y-auto space-y-5 rounded-md py-1 pr-1',
+              form.borderWidth === 'thin' && 'border',
+              form.borderWidth === 'medium' && 'border-2',
+              form.borderWidth === 'hard' && 'border-4',
+            )}
             style={{
               maxWidth: form.widthPx ?? undefined,
               margin: form.widthPx ? '0 auto' : undefined,
@@ -1124,6 +1307,8 @@ export interface PropertiesPanelVisibility {
    * feature); these fields already mark a section, so they double as the
    * page-break markers a long form can be split on. */
   pageBreak: boolean;
+  /** Position/Size/Font + Bold/Italic/Underline — Heading/Sub heading only. */
+  textStyle: boolean;
 }
 
 const OPTION_FIELD_TYPES: ReadonlySet<FormFieldType> = new Set([
@@ -1159,6 +1344,7 @@ export function getVisibleFieldControls(type: FormFieldType): PropertiesPanelVis
       conditional: true,
       dataRequirement: true,
       pageBreak: false,
+      textStyle: false,
     };
   }
   return {
@@ -1175,6 +1361,7 @@ export function getVisibleFieldControls(type: FormFieldType): PropertiesPanelVis
     conditional: type === 'subheading',
     dataRequirement: false,
     pageBreak: type === 'heading' || type === 'subheading',
+    textStyle: type === 'heading' || type === 'subheading',
   };
 }
 
@@ -1342,9 +1529,9 @@ export function PreviewField({ field }: { field: FormField }) {
 function PreviewDisplayField({ field }: { field: FormField }) {
   switch (field.type) {
     case 'heading':
-      return <h3 className="text-lg font-semibold">{field.label}</h3>;
+      return <h3 className={headingClassName(field)}>{field.label}</h3>;
     case 'subheading':
-      return <h4 className="text-sm font-medium text-muted-foreground">{field.label}</h4>;
+      return <h4 className={headingClassName(field)}>{field.label}</h4>;
     case 'paragraph':
     default:
       return <p className="text-sm text-muted-foreground">{field.label}</p>;
