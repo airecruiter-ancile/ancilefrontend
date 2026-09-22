@@ -8,6 +8,7 @@ interface ColorSwatchInputProps {
   onChange: (value: string | null) => void;
   fallback: string;
   id?: string;
+  disabled?: boolean;
 }
 
 /**
@@ -18,7 +19,7 @@ interface ColorSwatchInputProps {
  * swatch is never blank — but `fallback` itself is never written back via
  * `onChange` until the admin actually edits something.
  */
-export function ColorSwatchInput({ value, onChange, fallback, id }: ColorSwatchInputProps) {
+export function ColorSwatchInput({ value, onChange, fallback, id, disabled }: ColorSwatchInputProps) {
   const display = value && HEX_COLOR.test(value) ? value : fallback;
 
   return (
@@ -27,13 +28,15 @@ export function ColorSwatchInput({ value, onChange, fallback, id }: ColorSwatchI
         type="color"
         aria-label="Pick a color"
         value={display}
+        disabled={disabled}
         onChange={(e) => onChange(e.target.value)}
-        className="h-9 w-9 shrink-0 cursor-pointer rounded-md border border-input p-1"
+        className="h-9 w-9 shrink-0 cursor-pointer rounded-md border border-input p-1 disabled:cursor-not-allowed disabled:opacity-50"
       />
       <Input
         id={id}
         value={value ?? ''}
         placeholder={fallback}
+        disabled={disabled}
         onChange={(e) => {
           const next = e.target.value.trim();
           onChange(next.length === 0 ? null : next);

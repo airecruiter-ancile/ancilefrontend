@@ -66,6 +66,7 @@ interface BackendFormField {
   fontBold?: boolean;
   fontItalic?: boolean;
   fontUnderline?: boolean;
+  defaultOption?: string | null;
 }
 
 interface BackendFormTemplate {
@@ -138,6 +139,7 @@ export function toFrontendField(f: BackendFormField): FormField {
     fontBold: f.fontBold ?? false,
     fontItalic: f.fontItalic ?? false,
     fontUnderline: f.fontUnderline ?? false,
+    defaultOption: f.defaultOption ?? undefined,
   };
 }
 
@@ -245,6 +247,7 @@ interface AddFieldArgs {
   fontBold?: boolean;
   fontItalic?: boolean;
   fontUnderline?: boolean;
+  defaultOption?: string;
 }
 
 interface UpdateFieldArgs {
@@ -344,6 +347,7 @@ const formBuilderApi = baseApi.injectEndpoints({
         fontBold,
         fontItalic,
         fontUnderline,
+        defaultOption,
       }) => ({
         url: `form-templates/${formId}/fields`,
         method: 'POST',
@@ -367,6 +371,7 @@ const formBuilderApi = baseApi.injectEndpoints({
           ...(fontBold !== undefined && { fontBold }),
           ...(fontItalic !== undefined && { fontItalic }),
           ...(fontUnderline !== undefined && { fontUnderline }),
+          ...(defaultOption !== undefined && { defaultOption }),
         },
       }),
       transformResponse: (raw: BackendFormTemplate) => toFrontendTemplate(raw),

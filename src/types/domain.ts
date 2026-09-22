@@ -782,6 +782,10 @@ export interface FormField {
   fontBold?: boolean;
   fontItalic?: boolean;
   fontUnderline?: boolean;
+  /** Which option is pre-selected by default — Checkbox-with-options
+   * (radio-group) fields only. Unset means nothing pre-selected, matching
+   * every field before this feature. */
+  defaultOption?: string | null;
 }
 
 export type FormTemplateStatus = 'published' | 'draft' | 'archived';

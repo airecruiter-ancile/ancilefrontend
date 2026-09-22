@@ -33,9 +33,12 @@ interface FormAppearanceDialogProps {
 }
 
 interface AppearanceDraft {
-  /** Off = both width and height are Auto (today's default look), and
-   * their inputs are disabled — not just empty, so a leftover typed value
-   * can't sneak into a save while size editing is turned off. */
+  /** Off = width/height are Auto and background/border are unset (today's
+   * default look), with all four inputs disabled — not just empty/cleared,
+   * so a leftover typed value can't sneak into a save while customization
+   * is turned off. On = width/height show real pixel numbers (a sensible
+   * starting default the first time, or the real saved values thereafter),
+   * background/border become editable. */
   customSize: boolean;
   widthPx: string;
   heightPx: string;
@@ -49,7 +52,11 @@ interface AppearanceDraft {
 
 function draftFromForm(form: FormTemplate): AppearanceDraft {
   return {
-    customSize: form.widthPx != null || form.heightPx != null,
+    customSize:
+      form.widthPx != null ||
+      form.heightPx != null ||
+      form.backgroundColor != null ||
+      form.borderWidth != null,
     widthPx: form.widthPx != null ? String(form.widthPx) : '',
     heightPx: form.heightPx != null ? String(form.heightPx) : '',
     backgroundColor: form.backgroundColor ?? null,
@@ -80,13 +87,18 @@ export function FormAppearanceDialog({ form, open, onOpenChange }: FormAppearanc
   const handleSave = async () => {
     const widthPx = draft.customSize && draft.widthPx.trim() ? Number(draft.widthPx) : null;
     const heightPx = draft.customSize && draft.heightPx.trim() ? Number(draft.heightPx) : null;
+    // Same "off means cleared, not just hidden" guarantee as width/height —
+    // the toggle handler already nulls these out on turning off, this is
+    // just a defensive backstop against the draft ever drifting out of sync.
+    const backgroundColor = draft.customSize ? draft.backgroundColor : null;
+    const borderWidth = draft.customSize ? draft.borderWidth : null;
     try {
       await updateAppearance({
         formId: form.id,
         widthPx,
         heightPx,
-        backgroundColor: draft.backgroundColor,
-        borderWidth: draft.borderWidth,
+        backgroundColor,
+        borderWidth,
         thankYouEnabled: draft.thankYouEnabled,
         thankYouHeading: draft.thankYouHeading.trim() || null,
         thankYouMessage: draft.thankYouMessage.trim() || null,
@@ -114,7 +126,7 @@ export function FormAppearanceDialog({ form, open, onOpenChange }: FormAppearanc
               </div>
               <div className="flex items-center gap-2">
                 <Label htmlFor="appearance-custom-size" className="text-xs font-normal text-muted-foreground">
-                  Custom size
+                  Customize appearance
                 </Label>
                 <Switch
                   id="appearance-custom-size"
@@ -123,9 +135,20 @@ export function FormAppearanceDialog({ form, open, onOpenChange }: FormAppearanc
                     setDraft((d) => ({
                       ...d,
                       customSize: next,
-                      // Turning it off reverts both to Auto immediately —
-                      // not just hiding a leftover typed value.
-                      ...(!next && { widthPx: '', heightPx: '' }),
+                      ...(next
+                        ? {
+                            // A blank pair of inputs gives no sense of scale
+                            // — seed a sensible starting size the first time
+                            // this is turned on. Already-set values (a real
+                            // saved template, or flipping the switch back on
+                            // within this same session) are left alone.
+                            widthPx: d.widthPx.trim() ? d.widthPx : '640',
+                            heightPx: d.heightPx.trim() ? d.heightPx : '800',
+                          }
+                        : // Turning it off reverts everything to the default
+                          // look immediately — not just hiding leftover
+                          // values while the inputs are disabled.
+                          { widthPx: '', heightPx: '', backgroundColor: null, borderWidth: null }),
                     }))
                   }
                 />
@@ -171,12 +194,14 @@ export function FormAppearanceDialog({ form, open, onOpenChange }: FormAppearanc
                   value={draft.backgroundColor}
                   onChange={(v) => setDraft((d) => ({ ...d, backgroundColor: v }))}
                   fallback="#ffffff"
+                  disabled={!draft.customSize}
                 />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="appearance-border">Border</Label>
                 <Select
                   value={draft.borderWidth ?? '__none__'}
+                  disabled={!draft.customSize}
                   onValueChange={(v) =>
                     setDraft((d) => ({
                       ...d,

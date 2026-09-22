@@ -158,7 +158,12 @@ export function buildDynamicFormSchema(fields: FormField[]): z.ZodTypeAny {
 export function dynamicFieldDefault(f: FormField, autofillSource?: AutofillSource): unknown {
   if (getFieldKind(f.type) === 'display') return undefined;
   if (f.type === 'multicheckbox' || f.type === 'multiselect') return [];
-  if (isCheckboxRadioGroup(f)) return '';
+  // A stale defaultOption (e.g. that option was since removed from
+  // `options`) falls back to nothing pre-selected, rather than submitting
+  // a value that's no longer a valid choice.
+  if (isCheckboxRadioGroup(f)) {
+    return f.defaultOption && f.options?.includes(f.defaultOption) ? f.defaultOption : '';
+  }
   if (f.type === 'checkbox') return false;
   if (autofillSource) {
     const autofilled = resolveFieldAutofillValue(f, autofillSource);

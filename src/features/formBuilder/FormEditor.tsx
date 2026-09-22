@@ -181,6 +181,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
     fontBold: boolean;
     fontItalic: boolean;
     fontUnderline: boolean;
+    defaultOption: string | null;
   }>({
     type: 'text',
     label: '',
@@ -198,6 +199,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
     fontBold: false,
     fontItalic: false,
     fontUnderline: false,
+    defaultOption: null,
   });
   // Optimistic requirement selection: set immediately on dropdown pick so the
   // badge appears before the async PATCH completes. undefined = use server value.
@@ -249,6 +251,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
         fontBold: f?.fontBold ?? false,
         fontItalic: f?.fontItalic ?? false,
         fontUnderline: f?.fontUnderline ?? false,
+        defaultOption: f?.defaultOption ?? null,
       });
       setPendingReqId(undefined);
     }
@@ -359,7 +362,8 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
       draft.fontFamily !== (selectedField.fontFamily ?? undefined) ||
       draft.fontBold !== (selectedField.fontBold ?? false) ||
       draft.fontItalic !== (selectedField.fontItalic ?? false) ||
-      draft.fontUnderline !== (selectedField.fontUnderline ?? false)
+      draft.fontUnderline !== (selectedField.fontUnderline ?? false) ||
+      draft.defaultOption !== (selectedField.defaultOption ?? null)
     );
   }, [draft, selectedField]);
 
@@ -386,6 +390,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
       fontBold: false,
       fontItalic: false,
       fontUnderline: false,
+      defaultOption: null,
     });
   };
 
@@ -411,6 +416,10 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
     const cleanedOptions = keptIndexes.map((i) => draft.options[i]!.trim());
     const cleanedOptionColSpans = keptIndexes.map((i) => draft.optionColSpans[i] ?? 12);
     const hasCondition = draft.dependsOnFieldId != null && draft.dependsOnValue != null;
+    // A default that no longer matches any surviving option (removed/
+    // retyped since it was picked) is dropped rather than saved stale.
+    const validDefaultOption =
+      draft.defaultOption && cleanedOptions.includes(draft.defaultOption) ? draft.defaultOption : null;
 
     if (isAddingNew) {
       try {
@@ -431,6 +440,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
           fontBold: draft.fontBold,
           fontItalic: draft.fontItalic,
           fontUnderline: draft.fontUnderline,
+          ...(validDefaultOption && { defaultOption: validDefaultOption }),
           ...(cleanedOptions.length > 0 && { options: cleanedOptions, optionColSpans: cleanedOptionColSpans }),
           ...(hasCondition && {
             dependsOnFieldId: draft.dependsOnFieldId as string,
@@ -464,6 +474,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
         fontBold: draft.fontBold,
         fontItalic: draft.fontItalic,
         fontUnderline: draft.fontUnderline,
+        defaultOption: validDefaultOption,
       });
     }
   };
@@ -994,6 +1005,36 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                       Add option
                     </Button>
                   </div>
+                </div>
+              )}
+
+              {draft.type === 'checkbox' && draft.options.some((o) => o.trim().length > 0) && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="fld-default-option">Default selection</Label>
+                  <Select
+                    value={draft.defaultOption ?? '__none__'}
+                    onValueChange={(v) =>
+                      setDraft((d) => ({ ...d, defaultOption: v === '__none__' ? null : v }))
+                    }
+                  >
+                    <SelectTrigger id="fld-default-option">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__">None</SelectItem>
+                      {draft.options
+                        .map((o) => o.trim())
+                        .filter((o) => o.length > 0)
+                        .map((opt) => (
+                          <SelectItem key={opt} value={opt}>
+                            {opt}
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-[11px] text-muted-foreground">
+                    Pre-selected when the form first loads — the person filling it out can still change it.
+                  </p>
                 </div>
               )}
 
@@ -1573,6 +1614,8 @@ function PreviewInput({ field }: { field: FormField }) {
                       name={`prev-${field.id}`}
                       type="radio"
                       disabled
+                      checked={opt.value === field.defaultOption}
+                      readOnly
                       className="h-4 w-4 shrink-0 border-input"
                     />
                     <label htmlFor={`prev-${field.id}-${opt.value}`} className="text-sm text-muted-foreground">
