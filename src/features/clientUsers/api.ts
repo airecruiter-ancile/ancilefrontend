@@ -44,6 +44,18 @@ export interface UpdateClientUserArgs {
   phone?: string;
 }
 
+/** `id` is the ClientUser (person) id. `clientIds` are real `Client.id`
+ * uuids (the directory id space — see `directoryApi.ts`'s
+ * `getDirectoryClients`), not the onboarding-request ids the rest of this
+ * dialog's `clientIds` otherwise use. Replaces the person's ENTIRE
+ * assignment set — not a diff — so it's also used for a same-company
+ * client-list edit, not just an actual company switch. */
+export interface ChangeClientUserCompanyArgs {
+  id: string;
+  companyId: number;
+  clientIds: string[];
+}
+
 // --- Backend response shape ---------------------------------------------
 
 interface BackendClientUserAssignmentItem {
@@ -161,6 +173,19 @@ const clientUsersApi = baseApi.injectEndpoints({
       ],
     }),
 
+    changeClientUserCompany: build.mutation<{ id: string }, ChangeClientUserCompanyArgs>({
+      query: ({ id, companyId, clientIds }) => ({
+        url: `client-users/${id}/company`,
+        method: 'PATCH',
+        body: { companyId, clientIds },
+      }),
+      invalidatesTags: (_r, _e, { id }) => [
+        { type: 'ClientUser', id },
+        { type: 'ClientUser', id: 'LIST' },
+        { type: 'Client', id: 'LIST' },
+      ],
+    }),
+
     /** Removes ONE (person, client) mapping — `id` is the ASSIGNMENT id. The
      * person and their other clients are untouched. (Deactivate/reactivate
      * below are person-level: `id` is the PERSON id.) */
@@ -194,6 +219,7 @@ export const {
   useGetClientUsersQuery,
   useGetClientUsersDropdownQuery,
   useUpdateClientUserMutation,
+  useChangeClientUserCompanyMutation,
   useRemoveClientUserAssignmentMutation,
   useDeactivateClientUserMutation,
   useReactivateClientUserMutation,

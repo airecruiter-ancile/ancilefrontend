@@ -20,14 +20,15 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { parseApiError } from '@/lib/api/apiError';
 import { selectSession } from '@/features/auth/authSlice';
 import { useAddClientUserMutation, useGetClientsQuery } from '@/features/clients/api';
-import { useGetCompaniesDropdownQuery } from '@/features/clients/directoryApi';
+import { useGetCompaniesDropdownQuery, useGetDirectoryClientsQuery } from '@/features/clients/directoryApi';
 import {
+  useChangeClientUserCompanyMutation,
   useRemoveClientUserAssignmentMutation,
   useGetClientUsersDropdownQuery,
   useUpdateClientUserMutation,
 } from '@/features/clientUsers/api';
 import { toastPushed } from '@/features/ui/toastSlice';
-import type { Client, ClientUserPerson } from '@/types/domain';
+import type { ClientUserPerson, DirectoryClientRow } from '@/types/domain';
 
 // 2026-09-10 (redesign) — two tabs instead of one form + a dropdown toggle:
 // "New user" (the original single fullName/email form) and "Existing user"
@@ -110,10 +111,10 @@ interface AddClientUserDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Set to edit an already-existing person instead of adding a new one —
-   * same fields (Full Name/Email/Clients), just pre-filled and calling
-   * update/add/deactivate instead of only ever creating. Company isn't
-   * editable here (remapping to a different company is really a separate
-   * "add" of a new mapping, already covered by the normal Add flow). */
+   * same fields (Full Name/Email/Clients), just pre-filled. Company IS
+   * editable here: changing it (or just the checked clients) goes through
+   * `changeClientUserCompany`, which replaces the person's entire
+   * assignment set in one call — see onEditSubmit. */
   editingPerson?: ClientUserPerson | null;
 }
 
@@ -125,18 +126,20 @@ const emptyValues = (defaultClientId: string): Values => ({
   clientIds: defaultClientId ? [defaultClientId] : [],
 });
 
-// `assignment.clientId` is a different uuid space than `allClients[].id`
-// (the latter is really an onboarding-request id — see this file's other
-// company-scoping comments), so the checklist's pre-checked state has to
-// be resolved via clientName, same as `removeJobs` already does in
-// onSubmit below — never by comparing the two id spaces directly.
-const editValues = (person: ClientUserPerson, allClients: Client[]): Values => ({
+// Edit mode's Clients checklist is sourced from the real Client-id space
+// (`directoryClients`, `useGetDirectoryClientsQuery` — see
+// `changeClientUserCompany`'s DTO), not `allClients` (an onboarding-request
+// id space, kept only for the Add flow below). `ClientUserAssignment`
+// doesn't carry a Client uuid either, so the pre-checked state is still
+// resolved via clientName, same reasoning as the Add flow's own id-space
+// comments elsewhere in this file.
+const editValues = (person: ClientUserPerson, directoryClients: DirectoryClientRow[]): Values => ({
   mode: 'new',
   fullName: person.fullName,
   email: person.email,
   personIds: [],
   clientIds: person.assignments
-    .map((a) => allClients.find((c) => (c.clientName ?? c.name) === a.clientName)?.id)
+    .map((a) => directoryClients.find((c) => c.clientName === a.clientName)?.id)
     .filter((id): id is string => !!id),
 });
 
@@ -151,10 +154,18 @@ export function AddClientUserDialog({
   const { data: allClients = EMPTY } = useGetClientsQuery();
   const { data: existingUsers = EMPTY } = useGetClientUsersDropdownQuery();
   const { data: allCompanies = EMPTY } = useGetCompaniesDropdownQuery();
+  // Edit mode's Clients checklist needs the real Client-id space — see
+  // editValues' comment. Skipped outside edit mode: the Add flow never uses it.
+  const { data: directoryData } = useGetDirectoryClientsQuery(
+    { pageSize: 100 },
+    { skip: !editingPerson },
+  );
+  const directoryClients = directoryData?.rows ?? (EMPTY as DirectoryClientRow[]);
   const [addClientUser, { isLoading: adding }] = useAddClientUserMutation();
   const [updateClientUser, { isLoading: updating }] = useUpdateClientUserMutation();
+  const [changeCompany, { isLoading: changingCompany }] = useChangeClientUserCompanyMutation();
   const [removeAssignment] = useRemoveClientUserAssignmentMutation();
-  const isLoading = adding || updating;
+  const isLoading = adding || updating || changingCompany;
 
   const sortedExistingUsers = useMemo(
     () => [...existingUsers].sort((a, b) => a.fullName.localeCompare(b.fullName)),
@@ -165,23 +176,24 @@ export function AddClientUserDialog({
   // (2026-09-10) — opened from a specific client's Users tab, that client's
   // company is implicit; opened from the global Client Users page
   // (defaultClientId === ''), staff must pick a company first. Editing an
-  // existing person fixes the company to whichever one their assignments
-  // already share — resolved via `assignment.companyName` against the
-  // *unbounded* companies/dropdown endpoint (`allCompanies`), not via
-  // `allClients` (capped at 100 — see its own comment — so a client outside
-  // that window would silently fail to resolve here otherwise).
+  // existing person defaults `selectedCompany` (below) to whichever company
+  // their assignments already share, but — unlike before — staff can then
+  // change it: `selectedCompany` drives `effectiveCompanyId` for edit mode
+  // too, the same as global-entry add.
   const isGlobalEntry = defaultClientId === '' && !editingPerson;
   const defaultCompanyId = allClients.find((c) => c.id === defaultClientId)?.companyId;
+  // Resolved via `assignment.companyName` against the *unbounded*
+  // companies/dropdown endpoint (`allCompanies`), not via `allClients`
+  // (capped at 100 — see its own comment — so a client outside that window
+  // would silently fail to resolve here otherwise). Only used to seed
+  // `selectedCompany` when the Edit dialog opens.
   const editingCompanyName = editingPerson?.assignments[0]?.companyName;
-  const editingCompanyId = editingCompanyName
-    ? allCompanies.find((c) => c.companyName === editingCompanyName)?.companyId
-    : undefined;
+  const editingCompanyOption: CompanyOption | null = editingCompanyName
+    ? (allCompanies.find((c) => c.companyName === editingCompanyName) ?? null)
+    : null;
   const [selectedCompany, setSelectedCompany] = useState<CompanyOption | null>(null);
-  const effectiveCompanyId = editingPerson
-    ? editingCompanyId
-    : isGlobalEntry
-      ? selectedCompany?.companyId
-      : defaultCompanyId;
+  const effectiveCompanyId =
+    editingPerson || isGlobalEntry ? selectedCompany?.companyId : defaultCompanyId;
 
   // 2026-09-15 — switched from deriving the company list off allClients
   // (which silently hid any company with zero clients yet) to the real
@@ -191,17 +203,33 @@ export function AddClientUserDialog({
   const searchCompanies = (query: string): { data: CompanyOption[]; isFetching: boolean } => {
     const q = query.trim().toLowerCase();
     return {
+      // Empty query -> every company (capped), same convention
+      // ClientUsersPage.tsx's own company picker already uses — opening the
+      // dropdown (CompanySearchInput clears its query on focus) shows the
+      // full list rather than nothing.
       data:
         q === ''
-          ? []
+          ? allCompanies.slice(0, 10)
           : allCompanies.filter((c) => c.companyName.toLowerCase().includes(q)).slice(0, 10),
       isFetching: false,
     };
   };
 
-  const selectableClients = useMemo(
-    () => allClients.filter((c) => c.companyId === effectiveCompanyId),
-    [allClients, effectiveCompanyId],
+  // Edit mode renders from `directoryClients` (real Client.id — see
+  // editValues' comment); the Add flow keeps using `allClients` (the
+  // onboarding-request id space `addClientUser`/`removeAssignment` below
+  // still expect) — unchanged, so the ordinary onboarding Add path has no
+  // regression risk from this feature.
+  const clientOptions = useMemo(
+    () =>
+      editingPerson
+        ? directoryClients
+            .filter((c) => c.companyId === effectiveCompanyId)
+            .map((c) => ({ id: c.id, label: c.clientName }))
+        : allClients
+            .filter((c) => c.companyId === effectiveCompanyId)
+            .map((c) => ({ id: c.id, label: c.clientName ?? c.name })),
+    [editingPerson, directoryClients, allClients, effectiveCompanyId],
   );
 
   // The "Existing user" picker (only offered when opened from a specific
@@ -243,12 +271,6 @@ export function AddClientUserDialog({
   // of checking someone new (see onSubmit below).
   const [initialPersonIds, setInitialPersonIds] = useState<string[]>([]);
 
-  // Edit-mode equivalent of initialPersonIds above, but per-client for the
-  // one person being edited — diffed against the live `clientIds` field on
-  // submit the same way (checked = add, unchecked = deactivate). Same
-  // onboarding-request-id space as the checklist itself (see editValues).
-  const [initialEditClientIds, setInitialEditClientIds] = useState<string[]>([]);
-
   // Opened from a specific client (not the global Add User flow) whose
   // Users tab already lists someone — pre-check that same person in the
   // "Existing user" tab, since they're the obvious default: staff opening
@@ -260,15 +282,14 @@ export function AddClientUserDialog({
   // always pins one specific company anyway.
   useEffect(() => {
     if (!open) return;
-    setSelectedCompany(null);
 
     if (editingPerson) {
-      const values = editValues(editingPerson, allClients);
-      setInitialEditClientIds(values.clientIds);
-      reset(values);
+      setSelectedCompany(editingCompanyOption);
+      reset(editValues(editingPerson, directoryClients));
       return;
     }
 
+    setSelectedCompany(null);
     const defaultClient = allClients.find((c) => c.id === defaultClientId);
     const defaultClientName = defaultClient?.clientName ?? defaultClient?.name;
     const defaultPersonIds = defaultClientName
@@ -278,24 +299,42 @@ export function AddClientUserDialog({
       : [];
     setInitialPersonIds(defaultPersonIds);
     reset({ ...emptyValues(defaultClientId), personIds: defaultPersonIds });
-  }, [open, defaultClientId, reset, allClients, sortedExistingUsers, editingPerson]);
+    // `directoryClients` is intentionally a dependency, not just read: it
+    // loads asynchronously (query is skipped until editingPerson is set), so
+    // this effect must re-run once it arrives to actually populate the
+    // pre-checked clientIds — the first run right after open still sees it
+    // empty. Re-seeding with the same editingPerson a moment later is a
+    // no-op from the user's perspective (they haven't had time to edit yet).
+  }, [
+    open,
+    defaultClientId,
+    reset,
+    allClients,
+    sortedExistingUsers,
+    editingPerson,
+    editingCompanyOption,
+    directoryClients,
+  ]);
 
   const nameFor = (clientId: string) => {
     const c = allClients.find((c2) => c2.id === clientId);
     return c ? (c.clientName ?? c.name) : clientId;
   };
 
-  // Every (person, client) combination attempted independently
-  // (Promise.allSettled), never a sequential loop that aborts on the first
-  // failure — a client already mapped to one of the selected people (very
-  // common for the default-checked client) must not block every other
-  // combination in the same submit. `createOneClientUser`'s own
-  // find-or-create-by-email makes a repeat call for the same email always
-  // safe, whether that email is brand new or one of several picked here.
+  // Identity fields (if changed) and the company/client set are independent
+  // calls, run together — a name/email typo shouldn't block saving a
+  // company change or vice versa. `changeCompany` always fires (never just
+  // for an actual company switch): it replaces the person's whole
+  // assignment set atomically, so it also covers a same-company client-list
+  // edit, one call instead of the old per-client add/remove diff.
   const onEditSubmit = async (values: Values) => {
     const person = editingPerson!;
-    const jobs: { promise: Promise<unknown>; label: string }[] = [];
+    if (effectiveCompanyId === undefined) {
+      dispatch(toastPushed({ variant: 'destructive', message: 'Select a company.' }));
+      return;
+    }
 
+    const jobs: { promise: Promise<unknown>; label: string }[] = [];
     if (values.fullName !== person.fullName || values.email !== person.email) {
       jobs.push({
         promise: updateClientUser({
@@ -306,37 +345,14 @@ export function AddClientUserDialog({
         label: 'identity',
       });
     }
-
-    const newlyChecked = values.clientIds.filter((id) => !initialEditClientIds.includes(id));
-    const newlyUnchecked = initialEditClientIds.filter((id) => !values.clientIds.includes(id));
-
-    for (const clientId of newlyChecked) {
-      jobs.push({
-        promise: addClientUser({
-          clientId,
-          fullName: values.fullName!,
-          email: values.email!,
-          actor: session?.displayName ?? 'BM Admin',
-        }).unwrap(),
-        label: nameFor(clientId),
-      });
-    }
-    for (const clientId of newlyUnchecked) {
-      // Same clientId-is-a-different-uuid-space caveat as editValues —
-      // resolve back to the real assignment via name, not a direct id match.
-      const clientName = nameFor(clientId);
-      const assignment = person.assignments.find((a) => a.clientName === clientName);
-      if (!assignment) continue;
-      jobs.push({
-        promise: removeAssignment({ id: assignment.assignmentId }).unwrap(),
-        label: clientName,
-      });
-    }
-
-    if (jobs.length === 0) {
-      dispatch(toastPushed({ variant: 'info', message: 'No changes to save.' }));
-      return;
-    }
+    jobs.push({
+      promise: changeCompany({
+        id: person.id,
+        companyId: effectiveCompanyId,
+        clientIds: values.clientIds,
+      }).unwrap(),
+      label: 'company/clients',
+    });
 
     const results = await Promise.allSettled(jobs.map((j) => j.promise));
     const failed = results
@@ -667,16 +683,7 @@ export function AddClientUserDialog({
           </div>
           )}
 
-          {editingPerson && (
-            <div className="space-y-1.5">
-              <Label>Company</Label>
-              <p className="rounded-md border bg-muted px-3 py-2 text-sm text-muted-foreground">
-                {editingCompanyName ?? '—'}
-              </p>
-            </div>
-          )}
-
-          {isGlobalEntry && (
+          {(isGlobalEntry || editingPerson) && (
             <div className="space-y-1.5">
               <Label htmlFor="acu-company">
                 Company <span className="text-destructive">*</span>
@@ -693,7 +700,9 @@ export function AddClientUserDialog({
                 placeholder="Search companies…"
               />
               <p className="text-xs text-muted-foreground">
-                A person can only be mapped to clients within one company.
+                {editingPerson
+                  ? 'Changing the company replaces every client this person is mapped to.'
+                  : 'A person can only be mapped to clients within one company.'}
               </p>
             </div>
           )}
@@ -712,16 +721,16 @@ export function AddClientUserDialog({
                 <div className="max-h-48 min-w-0 space-y-1 overflow-y-auto overflow-x-hidden rounded-md border px-3 py-2">
                   {effectiveCompanyId === undefined ? (
                     <p className="text-xs text-muted-foreground">Select a company first.</p>
-                  ) : selectableClients.length === 0 ? (
+                  ) : clientOptions.length === 0 ? (
                     <p className="text-xs text-muted-foreground">No clients available.</p>
                   ) : (
                     <>
                     <SelectAllRow
-                      total={selectableClients.length}
-                      selected={selectableClients.filter((c) => field.value.includes(c.id)).length}
-                      onToggle={(all) => field.onChange(all ? selectableClients.map((c) => c.id) : [])}
+                      total={clientOptions.length}
+                      selected={clientOptions.filter((c) => field.value.includes(c.id)).length}
+                      onToggle={(all) => field.onChange(all ? clientOptions.map((c) => c.id) : [])}
                     />
-                    {selectableClients.map((c) => {
+                    {clientOptions.map((c) => {
                       const checked = field.value.includes(c.id);
                       return (
                         <label key={c.id} className="flex min-w-0 items-center gap-2 py-1 text-sm">
@@ -737,7 +746,7 @@ export function AddClientUserDialog({
                               );
                             }}
                           />
-                          <span className="min-w-0 truncate">{c.clientName ?? c.name}</span>
+                          <span className="min-w-0 truncate">{c.label}</span>
                         </label>
                       );
                     })}
