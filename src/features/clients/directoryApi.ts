@@ -96,6 +96,7 @@ export interface DirectoryClientsPageResult {
 export interface DirectoryClientDropdownItem {
   id: string;
   clientName: string;
+  email: string | null;
 }
 
 export interface CompanyDropdownItem {
@@ -227,16 +228,21 @@ const directoryApi = baseApi.injectEndpoints({
     }),
 
     /**
-     * Minimal, unpaginated client list for a picker (StaffFormDialog's
-     * "Assigned Clients" checklist) — deliberately separate from
+     * Minimal, unpaginated client list for a picker — StaffFormDialog's
+     * "Assigned Clients" checklist (no `companyId`, every client) and the
+     * onboarding wizard's Company step "pick an existing client of this
+     * company" dropdown (`companyId` set). Deliberately separate from
      * `getDirectoryClients` (the Clients directory page's paginated list),
      * same reasoning as `getCompaniesDropdown` above: a picker needs every
-     * client to check against, not one page of 10.
+     * matching client, not one page of 10 — and a real unpaginated backend
+     * route (`GET clients/dropdown`), not a padded `limit=100` on the
+     * paginated one.
      */
-    getDirectoryClientsDropdown: build.query<DirectoryClientDropdownItem[], void>({
-      query: () => 'clients?limit=100',
-      transformResponse: (raw: BackendPageResult<BackendDirectoryClient>) =>
-        raw.data.map((c) => ({ id: c.id, clientName: c.clientName })),
+    getDirectoryClientsDropdown: build.query<DirectoryClientDropdownItem[], { companyId?: string } | void>({
+      query: (filters) => ({
+        url: 'clients/dropdown',
+        ...((filters?.companyId !== undefined) && { params: { companyId: filters.companyId } }),
+      }),
       providesTags: [{ type: 'DirectoryClient' as const, id: 'LIST' }],
     }),
 

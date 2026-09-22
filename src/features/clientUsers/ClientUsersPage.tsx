@@ -38,7 +38,7 @@ import {
 import { AddClientUserDialog } from '@/features/clients/AddClientUserDialog';
 import {
   useGetCompaniesDropdownQuery,
-  useGetDirectoryClientsQuery,
+  useGetDirectoryClientsDropdownQuery,
 } from '@/features/clients/directoryApi';
 import {
   useDeactivateClientUserMutation,
@@ -89,13 +89,16 @@ export default function ClientUsersPage() {
 
   // Company drives the Client dropdown: clients are only selectable (and only
   // listed) once a company is chosen, and only that company's clients show.
-  // Uses the directory clients endpoint (real Client ids — the same id space
-  // the `clientId` list filter matches on, unlike the onboarding-request ids
-  // `useGetClientsQuery` returns).
-  const directoryClientsQ = useGetDirectoryClientsQuery({ pageSize: 100 });
-  const companyClients = company
-    ? (directoryClientsQ.data?.rows ?? []).filter((c) => c.companyId === company.companyId)
-    : [];
+  // Uses the real, unpaginated `clients/dropdown` endpoint (2026-09-22),
+  // scoped server-side by the selected company — real Client ids (the same
+  // id space the `clientId` list filter matches on, unlike the
+  // onboarding-request ids `useGetClientsQuery` returns), not a padded
+  // `pageSize: 100` fetch-everything-then-filter-client-side.
+  const companyUuid = company ? allCompanies.find((c) => c.companyId === company.companyId)?.id : undefined;
+  const { data: companyClients = [] } = useGetDirectoryClientsDropdownQuery(
+    { companyId: companyUuid },
+    { skip: !companyUuid },
+  );
   const searchCompanies = (query: string): { data: CompanyOption[]; isFetching: boolean } => {
     const q = query.trim().toLowerCase();
     return {

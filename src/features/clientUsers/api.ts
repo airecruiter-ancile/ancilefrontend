@@ -131,18 +131,33 @@ const clientUsersApi = baseApi.injectEndpoints({
     }),
 
     /**
-     * Minimal, unpaginated client-user list for picker/cross-check UIs —
-     * AddClientUserDialog's "map an existing person" tab and CompanyStep's
-     * as-you-type email/company duplicate check both need the full set of
-     * known people, not one page of 10. Deliberately separate from
-     * `getClientUsers` (the Client Users page's own paginated query), same
-     * reasoning as getCompaniesDropdown.
+     * Client-user list for AddClientUserDialog's "map an existing person"
+     * tab. Deliberately separate from `getClientUsers` (the Client Users
+     * page's own paginated query), same reasoning as getCompaniesDropdown.
+     * (CompanyStep's own as-you-type email/company duplicate check used to
+     * reuse this too, but now uses the purpose-built
+     * `checkClientUserEmailStatus` below instead — see its own doc comment.)
      */
     getClientUsersDropdown: build.query<ClientUserPerson[], void>({
-      query: () => ({ url: 'client-users', params: { limit: 100 } }),
+      query: () => ({ url: 'client-users', params: { limit: 10 } }),
       transformResponse: (raw: BackendPageResult<BackendClientUserListItem>) =>
         raw.data.map(toFrontendClientUser),
       providesTags: [{ type: 'ClientUser' as const, id: 'LIST' }],
+    }),
+
+    /** Onboarding wizard's Company step (2026-09-22) — live "is this email
+     * already known?" check for the Primary User Details email, scoped to
+     * the selected existing company. A single, purpose-built lookup (backed
+     * by the same `checkEmailStatus` the public external-registration flow
+     * already uses) instead of fetching a whole client-user list and
+     * re-deriving this client-side — also the only way to keep detecting
+     * "already belongs to a DIFFERENT company" correctly, since a
+     * company-scoped list alone can't distinguish that from "brand new". */
+    checkClientUserEmailStatus: build.query<
+      { status: 'new' | 'mapped' | 'different_company'; fullName?: string },
+      { email: string; companyId: number }
+    >({
+      query: (params) => ({ url: 'client-users/check-email', params }),
     }),
 
     updateClientUser: build.mutation<{ id: string }, UpdateClientUserArgs>({
@@ -193,6 +208,7 @@ const clientUsersApi = baseApi.injectEndpoints({
 export const {
   useGetClientUsersQuery,
   useGetClientUsersDropdownQuery,
+  useCheckClientUserEmailStatusQuery,
   useUpdateClientUserMutation,
   useRemoveClientUserAssignmentMutation,
   useDeactivateClientUserMutation,

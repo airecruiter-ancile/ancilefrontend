@@ -420,13 +420,13 @@ export interface UpdateFormResponsePayload {
 const clientsApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     getClients: build.query<Client[], ClientListFilters | void>({
-      // No pagination UI exists in this app yet (every list page fetches one
-      // batch and filters/searches client-side) — 100 comfortably covers
-      // real usage today without adding pagination just for this page.
-      query: () => 'onboarding-requests?limit=100',
-      transformResponse: (raw: PaginatedResponse<BackendCustomer>, _meta, filters) => {
+      // Real unpaginated backend route (`GET onboarding-requests/dropdown`,
+      // 2026-09-22), not a padded `limit=100` on the paginated one — every
+      // list page here fetches one batch and filters/searches client-side.
+      query: () => 'onboarding-requests/dropdown',
+      transformResponse: (raw: BackendCustomer[], _meta, filters) => {
         const search = (filters as ClientListFilters | void)?.search?.trim().toLowerCase() ?? '';
-        const mapped = raw.data.map((c) => toFrontendClient(c));
+        const mapped = raw.map((c) => toFrontendClient(c));
         return search
           ? mapped.filter(
               (c) =>

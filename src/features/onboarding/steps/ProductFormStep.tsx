@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, CheckCircle2, FileQuestion, Loader2 } from 'lucide-react';
+import { AlertCircle, FileQuestion, Loader2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 
@@ -87,11 +87,9 @@ export function ProductFormStep({
   );
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Fields that ask the same question across two or more selected products'
-  // templates (e.g. "Name" on one product's form, "full name" on another's)
-  // collapse into a single group so the client is asked once, not once per
-  // product. A field with no duplicate is its own single-member group and
-  // renders exactly as authored — see fieldDedup.ts.
+  // One group per field, in product order — cross-product merging (asking a
+  // shared question like "Name" once instead of once per product) is
+  // currently disabled, see fieldDedup.ts's own doc comment.
   const groups = useMemo(() => mergeFieldsAcrossProducts(results), [results]);
 
   // One flat, deduplicated field list to render/validate — each group's
@@ -132,35 +130,6 @@ export function ProductFormStep({
     return m;
   }, [priorResponses]);
 
-  // "Add a subscription for an existing client" (2026-09-21 follow-up) — a
-  // field this client has already answered in a genuinely PRIOR, separate
-  // onboarding request (priorByProduct, not this same in-progress draft's
-  // own initialByProduct) is carried forward automatically and hidden from
-  // the canvas entirely instead of just pre-filled-for-review: the admin
-  // shouldn't have to re-confirm an answer that was already collected and
-  // committed once. A brand-new field on the product's template (no prior
-  // answer for it anywhere) still always shows, so a template change since
-  // the client's last answer surfaces normally instead of being silently
-  // skipped. `initialByProduct` (this same request's own resumed/saved
-  // draft) intentionally does NOT count here — that's still open, unsaved
-  // work on THIS request, not a past, already-committed one.
-  const priorAnsweredGroupKeys = useMemo(() => {
-    const keys = new Set<string>();
-    for (const g of groups) {
-      const hasOwnDraftAnswer = g.members.some((member) => {
-        const responses = initialByProduct.get(member.productId);
-        return responses ? member.field.id in responses : false;
-      });
-      if (hasOwnDraftAnswer) continue;
-      const hasPriorAnswer = g.members.some((member) => {
-        const responses = priorByProduct.get(member.productId);
-        return responses ? member.field.id in responses : false;
-      });
-      if (hasPriorAnswer) keys.add(g.key);
-    }
-    return keys;
-  }, [groups, initialByProduct, priorByProduct]);
-
   const defaultValues = useMemo(
     () =>
       Object.fromEntries(
@@ -194,15 +163,15 @@ export function ProductFormStep({
   // new object every render anyway). Hidden fields are simply excluded from
   // the canvas grid below; `toFormResponses` independently excludes their
   // values from the submitted payload using the same check.
+  //
+  // 2026-09-22 — a field with a prior answer (from an earlier onboarding
+  // request for this same client, via `priorByProduct` above) is always
+  // still shown here, pre-filled with that answer for the admin to review
+  // and edit — it's never silently hidden just because it was answered
+  // before (that was tried and explicitly reverted: the admin wants to see
+  // and fill in the form every time, not have it disappear).
   const watchedValues = (useWatch({ control }) ?? {}) as Record<string, unknown>;
-  const visibleFields = renderFields.filter(
-    (f) => isFieldVisible(f, renderFields, watchedValues) && !priorAnsweredGroupKeys.has(f.id),
-  );
-  // A field hidden here purely because it was already answered in a prior
-  // request still keeps its carried-forward value in the form state (RHF
-  // retains defaultValues for fields that never mount an input) — it's
-  // included in `toFormResponses`'s output below exactly as if it were
-  // still on screen, just not shown for re-review.
+  const visibleFields = renderFields.filter((f) => isFieldVisible(f, renderFields, watchedValues));
 
   // Templates load after mount, so the schema/defaultValues computed above
   // arrive later than useForm's initial (empty) snapshot — reset once they
@@ -310,20 +279,6 @@ export function ProductFormStep({
                   ))}
                 </div>
               ))}
-            </div>
-          ) : renderFields.length > 0 ? (
-            // Every field on the selected product(s) already has an answer
-            // from a prior onboarding request for this same client — see
-            // `priorAnsweredGroupKeys` above. Nothing left to ask; their
-            // existing answers are carried forward automatically on submit.
-            <div className="flex flex-col items-center gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-6 py-10 text-center text-sm text-emerald-800">
-              <CheckCircle2 className="h-6 w-6" />
-              <p className="font-medium">Nothing new to fill out</p>
-              <p className="text-emerald-700">
-                This client has already answered every question for the selected product(s) in an earlier
-                onboarding request — their existing answers will be reused. You can submit &amp; activate
-                directly.
-              </p>
             </div>
           ) : results.every((r) => !r.error) ? (
             // No `error` (that has its own banner above) and no fields at

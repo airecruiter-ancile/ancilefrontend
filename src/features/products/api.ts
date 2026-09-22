@@ -295,19 +295,15 @@ const productsApi = baseApi.injectEndpoints({
      * Minimal, unpaginated product catalog for picker/cross-check UIs — used
      * as a full-list reference by PackagesPage, AddSubscriptionDialog,
      * PlansPage, OnboardingRequestsListPage, OnboardingWizardPage's resume
-     * flow, and NewFormDialog. `limit=100` (this app's own hard cap on the
-     * backend's `limit` query param) rather than the backend's own
-     * default-10, since previously this endpoint silently truncated to 10
-     * products for every one of those consumers. Deliberately separate from
-     * `getProductsList` (the Products page's own paginated query), same
-     * reasoning as getCompaniesDropdown.
+     * flow, and NewFormDialog. A real unpaginated backend route
+     * (`GET products/dropdown`, 2026-09-22), not a padded `limit=100` on the
+     * paginated one. Deliberately separate from `getProductsList` (the
+     * Products page's own paginated query), same reasoning as
+     * getCompaniesDropdown.
      */
     getProducts: build.query<Product[], void>({
-      query: () => 'products?limit=100',
-      transformResponse: (raw: BackendPageResult<BackendProduct> | BackendProduct[]) => {
-        const list = Array.isArray(raw) ? raw : raw.data;
-        return list.map(toFrontendProduct);
-      },
+      query: () => 'products/dropdown',
+      transformResponse: (raw: BackendProduct[]) => raw.map(toFrontendProduct),
       providesTags: [{ type: 'Product', id: 'LIST' }],
     }),
 
@@ -413,7 +409,7 @@ const productsApi = baseApi.injectEndpoints({
      * same reasoning as getCompaniesDropdown.
      */
     getPackagesDropdown: build.query<Package[], void>({
-      query: () => ({ url: 'packages', params: { limit: 100 } }),
+      query: () => ({ url: 'packages', params: { limit: 10 } }),
       transformResponse: (raw: BackendPackageListResponse | BackendPackage[]) => {
         const list = Array.isArray(raw) ? raw : raw.data;
         return list.map(toFrontendPackage);

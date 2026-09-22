@@ -18,10 +18,27 @@ export function SuccessStep({
 }: SuccessStepProps) {
   return (
     <div className="mx-auto max-w-lg py-8 text-center">
-      <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-600">
-        <CheckCircle2 className="h-8 w-8" />
+      {/* A two-beat "ta-da" reveal — the circle pops in first, the checkmark
+          a moment after, with a soft glow pulsing behind both (same halo
+          technique WizardStepper's active step uses) — same tailwindcss-
+          animate primitives (animate-in/zoom-in/fade-in/duration/delay) this
+          app already uses everywhere else, just choreographed as two stages
+          instead of one for a livelier, "order confirmed" feel. */}
+      <div className="relative mx-auto mb-4 grid h-14 w-14 place-items-center">
+        <span
+          className="absolute -inset-4 rounded-full animate-pulse"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(16,185,129,0.35) 0%, rgba(16,185,129,0.16) 55%, rgba(16,185,129,0) 75%)',
+          }}
+        />
+        <div className="relative grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-600 animate-in zoom-in-50 duration-500">
+          <CheckCircle2 className="h-8 w-8 animate-in zoom-in-50 fade-in duration-300 delay-200 fill-mode-both" />
+        </div>
       </div>
-      <h2 className="text-xl font-semibold">Client activated successfully</h2>
+      <h2 className="text-xl font-semibold animate-in fade-in slide-in-from-bottom-2 duration-500 delay-300 fill-mode-both">
+        Client activated successfully
+      </h2>
       <p className="mt-2 text-sm text-muted-foreground">
         <span className="font-medium text-foreground">{clientName}</span> has
         been onboarded. Data has been pushed to ATS and Funnel. Invitation

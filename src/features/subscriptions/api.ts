@@ -182,13 +182,13 @@ const subscriptionsApi = baseApi.injectEndpoints({
     }),
 
     /** Minimal, unpaginated subscription list for cross-referencing "how many
-     * active subscriptions does this package have" (PackagesPage.tsx) —
-     * deliberately separate from `getSubscriptions` (the Subscriptions list
+     * active subscriptions does this package have" (PackagesPage.tsx) — a
+     * real unpaginated backend route (`GET subscriptions/dropdown`,
+     * 2026-09-22), not a padded `limit=100` on the paginated one.
+     * Deliberately separate from `getSubscriptions` (the Subscriptions list
      * page's paginated query), same reasoning as getCompaniesDropdown. */
     getSubscriptionsForCounting: build.query<{ productOrPackage: string }[], void>({
-      query: () => 'subscriptions?limit=100',
-      transformResponse: (raw: PaginatedResponse<BackendSubscriptionDto>) =>
-        raw.data.map((s) => ({ productOrPackage: s.productOrPackage })),
+      query: () => 'subscriptions/dropdown',
       providesTags: [{ type: 'Subscription' as const, id: 'LIST' }],
     }),
 

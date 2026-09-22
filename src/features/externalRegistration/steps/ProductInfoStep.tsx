@@ -34,10 +34,9 @@ interface ProductInfoStepProps {
 
 /**
  * Mirrors the internal onboarding wizard's ProductFormStep.tsx exactly,
- * including the cross-product field merge (see fieldDedup.ts) — external
- * registration now allows selecting more than one product, so it faces the
- * same duplicate-field problem (e.g. one product's "Name" field and
- * another's "full name" field) the internal wizard already solves.
+ * including calling the same `mergeFieldsAcrossProducts` (see fieldDedup.ts)
+ * — cross-product merging is currently disabled there, so each selected
+ * product's fields render separately here too, one set per product.
  */
 export function ProductInfoStep({ backendProductIds, company, billing, onSubmit, onBack }: ProductInfoStepProps) {
   const { data: results = [], isLoading } = useGetExternalFormTemplatesByProductsQuery(backendProductIds);

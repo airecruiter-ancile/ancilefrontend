@@ -501,19 +501,28 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
         </div>
       )}
 
-      <div className="grid grid-cols-1 gap-0 md:grid-cols-[220px_1fr_280px]">
-        <aside className="border-b bg-muted/30 p-3 md:border-b-0 md:border-r">
-          <div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+      {/* 2026-09-22 — a long field list previously grew this whole grid to
+          full content height, pushing the page far past one screen. Each
+          column now caps at the viewport (same `calc(100vh-22rem)` offset
+          this page's own form-list table already uses above) and scrolls
+          its own content internally, so the three columns stay aligned and
+          the field list becomes a scrollable panel instead of an
+          ever-growing page. */}
+      <div className="grid grid-cols-1 gap-0 md:grid-cols-[220px_1fr_280px] md:h-[calc(100vh-22rem)]">
+        <aside className="flex flex-col border-b bg-muted/30 p-3 md:border-b-0 md:border-r md:overflow-hidden">
+          <div className="mb-2 shrink-0 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
             Field types
           </div>
-          <FieldTypePalette
-            activeType={(isAddingNew || !!selectedField) ? draft.type : null}
-            onSelect={handleTypeSelect}
-          />
+          <div className="min-h-0 md:flex-1 md:overflow-y-auto">
+            <FieldTypePalette
+              activeType={(isAddingNew || !!selectedField) ? draft.type : null}
+              onSelect={handleTypeSelect}
+            />
+          </div>
         </aside>
 
-        <div className="flex max-h-[60vh] flex-col overflow-y-auto border-b bg-background p-4 md:border-b-0 md:border-r">
-          <div className="mb-2 flex items-center justify-between">
+        <div className="flex flex-col border-b bg-background p-4 md:border-b-0 md:border-r md:overflow-hidden">
+          <div className="mb-2 flex shrink-0 items-center justify-between">
             <span className="text-xs font-semibold text-muted-foreground">
               Form canvas — click a field to edit
             </span>
@@ -529,6 +538,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
             </Can>
           </div>
 
+          <div className="min-h-0 md:flex-1 md:overflow-y-auto">
           {form.fields.length === 0 && !isAddingNew ? (
             <div className="flex flex-col items-center rounded-md border border-dashed p-8 text-center">
               <p className="text-sm text-muted-foreground">No fields yet — start building your form.</p>
@@ -589,13 +599,15 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
               )}
             </div>
           )}
+          </div>
 
         </div>
 
-        <aside className="bg-muted/30 p-4">
-          <div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+        <aside className="flex flex-col bg-muted/30 p-4 md:overflow-hidden">
+          <div className="mb-2 shrink-0 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
             Field properties
           </div>
+          <div className="min-h-0 md:flex-1 md:overflow-y-auto">
           {(selectedField || isAddingNew) ? (
             <div className="space-y-3">
               <div className="space-y-1.5">
@@ -922,6 +934,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
               Select a field to edit its properties, or add a new field from the sidebar.
             </p>
           )}
+          </div>
         </aside>
       </div>
 

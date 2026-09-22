@@ -228,7 +228,7 @@ const rolesApi = baseApi.injectEndpoints({
      * deliberately separate from `getRoles` (the Roles Admin page's paginated
      * query), same reasoning as getCompaniesDropdown. */
     getRolesDropdown: build.query<RoleDropdownItem[], void>({
-      query: () => ({ url: 'roles', params: { limit: 100 } }),
+      query: () => ({ url: 'roles', params: { limit: 10 } }),
       transformResponse: (raw: BackendPageResult<BackendRole>) =>
         raw.data.map((r) => ({ id: r.id, name: r.roleName })),
       providesTags: [{ type: 'Role' as const, id: 'LIST' }],
@@ -272,17 +272,16 @@ const rolesApi = baseApi.injectEndpoints({
 
         if (permissions !== undefined) {
           // The full RBAC catalog (13 resources × 4 actions = 52 rows today)
-          // must come back in one page — a truncated page here means every
-          // resource past the cutoff silently can't be looked up below,
-          // so any of its checked cells get dropped from the PUT payload
-          // (and then cleared by the backend's replace-semantics DELETE,
-          // regardless of what was actually checked in the UI). 100 is this
-          // API's own hard @Max on `limit` (pagination-query.dto.ts) — safe
-          // headroom for a catalog that only grows a few rows per new
-          // resource, well past what 52 needs today.
-          const catalogResult = await fetchWithBQ('permissions?limit=100');
+          // must come back in one call — a truncated result here means every
+          // resource past the cutoff silently can't be looked up below, so
+          // any of its checked cells get dropped from the PUT payload (and
+          // then cleared by the backend's replace-semantics DELETE,
+          // regardless of what was actually checked in the UI). Real
+          // unpaginated backend route (`GET permissions/dropdown`,
+          // 2026-09-22), not this API's own shared `limit` hard `@Max(100)`.
+          const catalogResult = await fetchWithBQ('permissions/dropdown');
           if (catalogResult.error) return { error: catalogResult.error };
-          const catalog = (catalogResult.data as BackendPageResult<BackendPermission>).data;
+          const catalog = catalogResult.data as BackendPermission[];
           const permissionIds = resolvePermissionIds(permissions, catalog);
 
           const putResult = await fetchWithBQ({
