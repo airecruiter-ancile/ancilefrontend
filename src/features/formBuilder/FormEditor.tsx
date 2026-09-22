@@ -1140,7 +1140,11 @@ const OPTION_FIELD_TYPES: ReadonlySet<FormFieldType> = new Set([
  * Placeholder, Help text, Required, and Data Requirement are hidden for all
  * three display types. Options is additionally restricted to Dropdown/
  * Multi-select/Checkbox; conditional visibility is offered to every input
- * type (not just choice fields — any field may be a dependent).
+ * type (not just choice fields — any field may be a dependent) plus, as of
+ * 2026-09-22, Sub heading specifically — a section heading that should only
+ * appear alongside the fields it introduces (e.g. a "Billing contact"
+ * sub heading shown only when billing differs from the recruiting contact).
+ * Heading/Paragraph don't get this control.
  */
 export function getVisibleFieldControls(type: FormFieldType): PropertiesPanelVisibility {
   if (getFieldKind(type) === 'input') {
@@ -1164,7 +1168,11 @@ export function getVisibleFieldControls(type: FormFieldType): PropertiesPanelVis
     helpText: false,
     required: false,
     options: false,
-    conditional: false,
+    // Sub heading may itself be a conditional dependent (e.g. a "Billing
+    // contact" section heading that only appears when the recruiting
+    // contact differs from billing) — Heading/Paragraph don't get this
+    // control, per the specific request that added it.
+    conditional: type === 'subheading',
     dataRequirement: false,
     pageBreak: type === 'heading' || type === 'subheading',
   };

@@ -268,7 +268,7 @@ export function StaffFormDialog({
               {rolesQ.isLoading ? (
                 <p className="text-xs text-muted-foreground">Loading roles…</p>
               ) : (
-                <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <ul className="grid max-h-48 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
                   {(rolesQ.data ?? []).map((r) => (
                     <li key={r.id} className="flex items-center gap-2">
                       <input
@@ -305,7 +305,7 @@ export function StaffFormDialog({
               {clientsQ.isLoading ? (
                 <p className="text-xs text-muted-foreground">Loading clients…</p>
               ) : (
-                <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <ul className="grid max-h-48 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
                   {(clientsQ.data ?? []).map((c) => (
                     <li key={c.id} className="flex items-center gap-2">
                       <input
