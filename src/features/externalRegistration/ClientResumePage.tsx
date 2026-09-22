@@ -101,6 +101,20 @@ export default function ClientResumePage() {
         body = (
           <ProductInfoStep
             backendProductIds={info.backendProductIds}
+            // Autofills tagged fields (CONTACT_EMAIL etc.) from what this
+            // person already gave at Step 1 — previously omitted here (see
+            // ProductInfoStep's own doc comment), which is exactly why
+            // reopening the resume link showed every field blank.
+            company={{
+              companyMode: 'new',
+              name: info.companyName,
+              clientName: info.clientName,
+              clientEmail: info.clientEmail ?? undefined,
+              contactName: info.contactName ?? '',
+              contactEmail: info.contactEmail ?? '',
+              contactPhone: info.contactPhone ?? undefined,
+            }}
+            billing={{ billingEmail: info.billingEmail ?? '' }}
             onSubmit={async (formResponses) => {
               try {
                 await submitForms({ customerId: info.customerId, formResponses }).unwrap();
