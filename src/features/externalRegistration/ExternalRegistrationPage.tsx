@@ -1,8 +1,10 @@
+import { ArrowLeft } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useAppDispatch } from '@/app/hooks';
 import { PageHeader } from '@/components/PageHeader';
 import { ToastRegion } from '@/components/ToastRegion';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { FormThankYouScreen } from '@/features/formBuilder/FormThankYouScreen';
@@ -45,6 +47,17 @@ export default function ExternalRegistrationPage() {
   const [draft, setDraft] = useState<ExternalDraft>({});
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [isComplete, setIsComplete] = useState(false);
+  // The furthest step ever reached this session — NOT just "steps before
+  // wherever `currentStep` happens to be right now". Only ever grows.
+  // Needed because clicking a stepper circle to look back at an earlier,
+  // now-locked step (Company/Package/Billing/Payment, post-payment) moves
+  // `currentStep` itself backward — if `completedSteps` were derived from
+  // `currentStep` alone (the original design, before locked/view-only steps
+  // existed), every step from there forward — including Forms, the one step
+  // that's still genuinely editable — would drop out of the clickable set,
+  // leaving no way back to it (2026-09-22, found live: stuck on Company
+  // step 1 post-payment with no working way forward).
+  const [furthestStepIndex, setFurthestStepIndex] = useState(0);
 
   // 2026-09-15 — 'forms' now holds two sub-screens (what used to be its own
   // top-level 'users' step) so the outer wizard stays at exactly 5 steps
@@ -92,6 +105,9 @@ export default function ExternalRegistrationPage() {
     if (!stored) return;
     setDraft(stored.draft);
     setCurrentStep(stored.currentStep);
+    setFurthestStepIndex((prev) =>
+      Math.max(prev, EXTERNAL_STEPS.findIndex((s) => s.key === stored.currentStep)),
+    );
     dispatch(toastPushed({ variant: 'info', message: 'Recovered your registration progress from this browser.' }));
   }, [dispatch]);
 
@@ -109,6 +125,7 @@ export default function ExternalRegistrationPage() {
 
   const goToStep = useCallback((step: ExternalStepKey) => {
     setCurrentStep(step);
+    setFurthestStepIndex((prev) => Math.max(prev, EXTERNAL_STEPS.findIndex((s) => s.key === step)));
     if (typeof window !== 'undefined') window.scrollTo({ top: 0 });
   }, []);
 
@@ -123,16 +140,19 @@ export default function ExternalRegistrationPage() {
 
   const stepIndex = EXTERNAL_STEPS.findIndex((s) => s.key === currentStep);
 
-  // 2026-09-15 — steps strictly before the current one are always safe to
-  // jump back to (each already has whatever draft state it needs, since you
-  // had to pass through it to get here) — same "completed = already visited"
-  // reasoning WizardStepper's internal-wizard caller uses, just without that
-  // caller's separate explicit tracking (nothing here needs to jump
-  // *forward*, so there's no distinct "submitted" state to track).
-  const completedSteps = useMemo(
-    () => EXTERNAL_STEPS.slice(0, stepIndex).map((s) => s.key),
-    [stepIndex],
-  );
+  // "completed = already visited" (same reasoning WizardStepper's internal-
+  // wizard caller uses), tracked against the session's high-water mark
+  // rather than the currently-viewed step so looking back never strands you
+  // — see furthestStepIndex's own comment above. Normal forward progress
+  // (currently standing on the furthest step reached) keeps the original
+  // "the step you're actively on shows its number, not a checkmark, and
+  // isn't clickable" look — the furthest step only joins `completedSteps`
+  // (and so becomes clickable / shows done) once you've navigated back
+  // *before* it, which is exactly when something needs to stay reachable.
+  const completedSteps = useMemo(() => {
+    const upperBound = stepIndex < furthestStepIndex ? furthestStepIndex + 1 : furthestStepIndex;
+    return EXTERNAL_STEPS.slice(0, upperBound).map((s) => s.key);
+  }, [furthestStepIndex, stepIndex]);
 
   let body: React.ReactNode;
 
@@ -148,6 +168,7 @@ export default function ExternalRegistrationPage() {
         body = (
           <CompanyDetailsStep
             initial={draft.company}
+            readOnly={!!customerId}
             onSubmit={async (values) => {
               setDraft((d) => ({ ...d, company: values }));
               goToStep('package');
@@ -165,6 +186,7 @@ export default function ExternalRegistrationPage() {
         body = (
           <SelectPackageStep
             initial={draft.package}
+            readOnly={!!customerId}
             onSubmit={(selection) => {
               setDraft((d) => ({ ...d, package: selection }));
               goToStep('billing');
@@ -182,6 +204,7 @@ export default function ExternalRegistrationPage() {
             initial={draft.billing}
             defaultBillingEmail={draft.company?.contactEmail}
             pkg={draft.package}
+            readOnly={!!customerId}
             onSubmit={async (values) => {
               setDraft((d) => ({ ...d, billing: values }));
               goToStep('payment');
@@ -197,7 +220,28 @@ export default function ExternalRegistrationPage() {
       // get written for real, in one sequence — mirrors the internal
       // onboarding wizard's own Card-tab commit (onCommitCardPayment).
       case 'payment':
-        body = draft.company && draft.package && draft.billing ? (
+        // Once payment has succeeded, this step is locked like the three
+        // before it — but GuestPaymentStep is a live Stripe Elements card
+        // form, not a plain field set, so there's nothing sensible to show
+        // "read-only" (and re-rendering it risks a second charge attempt).
+        // A static notice plus Back is enough — the client already has the
+        // real confirmation from when they first paid.
+        body = customerId ? (
+          <div className="space-y-5">
+            <div>
+              <h2 className="text-base font-semibold">Payment completed</h2>
+              <p className="text-sm text-muted-foreground">
+                Your payment has already been processed and can&apos;t be changed here.
+              </p>
+            </div>
+            <div className="flex justify-start pt-2">
+              <Button type="button" variant="outline" onClick={() => goBack('payment')}>
+                <ArrowLeft className="mr-2 h-4 w-4" />
+                Back
+              </Button>
+            </div>
+          </div>
+        ) : draft.company && draft.package && draft.billing ? (
           <GuestPaymentStep
             company={draft.company}
             pkg={draft.package}
@@ -277,6 +321,11 @@ export default function ExternalRegistrationPage() {
                     dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
                   }
                 }}
+                // Back is safe again now that Company/Package/Billing/Payment
+                // all render locked/view-only once `customerId` is set (see
+                // their own `readOnly` props above) — going back no longer
+                // means going back to an *editable* copy of already-paid-for
+                // details, just a look at them.
                 onBack={() => goBack('forms')}
               />
             ) : null
@@ -321,6 +370,11 @@ export default function ExternalRegistrationPage() {
                 steps={EXTERNAL_STEPS}
                 currentStep={currentStep}
                 completedSteps={completedSteps}
+                // Free to navigate to any earlier, already-visited step even
+                // after payment — Company/Package/Billing/Payment each
+                // render locked/view-only once `customerId` is set (their
+                // own `readOnly` props), so this is a look-back, not a way
+                // to re-edit what's already been paid for.
                 onStepClick={(key) => goToStep(key as ExternalStepKey)}
               />
             </div>

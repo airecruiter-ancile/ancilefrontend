@@ -18,6 +18,11 @@ import { externalCompanySchema, type ExternalCompanyFormInput } from '../schemas
 interface CompanyDetailsStepProps {
   initial?: ExternalCompanyFormInput;
   isSubmitting?: boolean;
+  /** Locked, view-only mode — every field disabled, Continue disabled, Back
+   * still works. Set once payment has succeeded: these details are already
+   * paid for and can no longer be edited, but staff/the client can still
+   * look back at what was submitted. */
+  readOnly?: boolean;
   onSubmit: (values: ExternalCompanyFormInput) => Promise<void>;
   onBack: () => void;
 }
@@ -46,7 +51,14 @@ const BACKEND_TO_FORM_FIELD: Record<string, keyof ExternalCompanyFormInput> = {
 const DEBOUNCE_MS = 400;
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export function CompanyDetailsStep({ initial, isSubmitting = false, onSubmit, onBack }: CompanyDetailsStepProps) {
+export function CompanyDetailsStep({
+  initial,
+  isSubmitting = false,
+  readOnly = false,
+  onSubmit,
+  onBack,
+}: CompanyDetailsStepProps) {
+  const fieldsDisabled = isSubmitting || readOnly;
   const dispatch = useAppDispatch();
   const { register, control, handleSubmit, setValue, setError, formState: { errors } } = useForm<ExternalCompanyFormInput>({
     resolver: zodResolver(externalCompanySchema),
@@ -82,7 +94,7 @@ export function CompanyDetailsStep({ initial, isSubmitting = false, onSubmit, on
   }, [companyText]);
 
   const { data: companyMatch } = useMatchExternalCompanyQuery(debouncedCompanyText, {
-    skip: debouncedCompanyText.length < 2,
+    skip: readOnly || debouncedCompanyText.length < 2,
   });
 
   // The match check itself stays exactly as safe as before (single exact
@@ -147,6 +159,7 @@ export function CompanyDetailsStep({ initial, isSubmitting = false, onSubmit, on
     { email: debouncedEmail, companyId: watchedCompanyId! },
     {
       skip:
+        readOnly ||
         companyMode !== 'existing' ||
         watchedCompanyId === undefined ||
         !EMAIL_SHAPE.test(debouncedEmail),
@@ -211,7 +224,7 @@ export function CompanyDetailsStep({ initial, isSubmitting = false, onSubmit, on
           value={companyText}
           onChange={(e) => handleCompanyTextChange(e.target.value)}
           placeholder="Your company or organisation's name"
-          disabled={isSubmitting}
+          disabled={fieldsDisabled}
           aria-invalid={!!errors.name || !!errors.companyId}
         />
         {showCompanyMatch ? (
@@ -225,14 +238,14 @@ export function CompanyDetailsStep({ initial, isSubmitting = false, onSubmit, on
       </Field>
 
       <Field label="Client" error={errors.clientName?.message}>
-        <Input placeholder="Client name" disabled={isSubmitting} {...register('clientName')} />
+        <Input placeholder="Client name" disabled={fieldsDisabled} {...register('clientName')} />
       </Field>
 
       <Field label="Client Email Address" error={errors.clientEmail?.message}>
         <Input
           type="email"
           placeholder="client@company.com"
-          disabled={isSubmitting}
+          disabled={fieldsDisabled}
           aria-invalid={!!errors.clientEmail}
           {...register('clientEmail')}
         />
@@ -249,7 +262,7 @@ export function CompanyDetailsStep({ initial, isSubmitting = false, onSubmit, on
         <Field label="User Name" required error={errors.contactName?.message}>
           <Input
             placeholder="Full name"
-            disabled={isSubmitting}
+            disabled={fieldsDisabled}
             aria-invalid={!!errors.contactName}
             {...register('contactName')}
           />
@@ -258,7 +271,7 @@ export function CompanyDetailsStep({ initial, isSubmitting = false, onSubmit, on
           <Input
             type="email"
             placeholder="name@company.com"
-            disabled={isSubmitting}
+            disabled={fieldsDisabled}
             aria-invalid={!!errors.contactEmail}
             {...register('contactEmail')}
           />
@@ -278,7 +291,7 @@ export function CompanyDetailsStep({ initial, isSubmitting = false, onSubmit, on
         <Input
           type="tel"
           placeholder="+1 (555) 000-0000"
-          disabled={isSubmitting}
+          disabled={fieldsDisabled}
           aria-invalid={!!errors.contactPhone}
           {...register('contactPhone')}
         />
@@ -291,7 +304,7 @@ export function CompanyDetailsStep({ initial, isSubmitting = false, onSubmit, on
         </Button>
         <Button
           type="submit"
-          disabled={isSubmitting || !isFormValid || emailStatus?.status === 'different_company'}
+          disabled={fieldsDisabled || !isFormValid || emailStatus?.status === 'different_company'}
         >
           {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
           Continue

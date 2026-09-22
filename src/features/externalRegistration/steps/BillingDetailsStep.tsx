@@ -16,6 +16,9 @@ interface BillingDetailsStepProps {
   initial?: ExternalBillingFormInput;
   defaultBillingEmail?: string;
   pkg: PackageSelection;
+  /** Locked, view-only mode — see CompanyDetailsStep's identical prop doc
+   * comment. */
+  readOnly?: boolean;
   onSubmit: (values: ExternalBillingFormInput) => void;
   onBack: () => void;
 }
@@ -33,7 +36,14 @@ const CYCLE_LABEL: Record<PackageSelection['billingCycle'], string> = {
  * summary box (that's shown on the previous Package step instead, same as
  * internal never repeats it here either).
  */
-export function BillingDetailsStep({ initial, defaultBillingEmail, pkg, onSubmit, onBack }: BillingDetailsStepProps) {
+export function BillingDetailsStep({
+  initial,
+  defaultBillingEmail,
+  pkg,
+  readOnly = false,
+  onSubmit,
+  onBack,
+}: BillingDetailsStepProps) {
   const { register, handleSubmit, control, reset, formState: { errors } } = useForm<ExternalBillingFormInput>({
     resolver: zodResolver(externalBillingSchema),
     defaultValues: {
@@ -78,6 +88,7 @@ export function BillingDetailsStep({ initial, defaultBillingEmail, pkg, onSubmit
             type="email"
             placeholder="billing@company.com"
             aria-invalid={!!errors.billingEmail}
+            disabled={readOnly}
             {...register('billingEmail')}
           />
           {errors.billingEmail ? (
@@ -96,6 +107,7 @@ export function BillingDetailsStep({ initial, defaultBillingEmail, pkg, onSubmit
             id="ext-billing-notes"
             rows={3}
             placeholder="Any special billing instructions"
+            disabled={readOnly}
             {...register('notes')}
           />
         </div>
@@ -106,7 +118,7 @@ export function BillingDetailsStep({ initial, defaultBillingEmail, pkg, onSubmit
           <ArrowLeft className="mr-2 h-4 w-4" />
           Back
         </Button>
-        <Button type="submit" disabled={!isFormValid}>
+        <Button type="submit" disabled={readOnly || !isFormValid}>
           Continue to Payment
           <ArrowRight className="ml-2 h-4 w-4" />
         </Button>

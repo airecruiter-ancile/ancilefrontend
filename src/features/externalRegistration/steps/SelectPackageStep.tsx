@@ -25,6 +25,9 @@ interface CycleOption {
 
 interface SelectPackageStepProps {
   initial?: PackageSelection;
+  /** Locked, view-only mode — see CompanyDetailsStep's identical prop doc
+   * comment. */
+  readOnly?: boolean;
   onSubmit: (selection: PackageSelection) => void;
   onBack: () => void;
 }
@@ -54,7 +57,12 @@ const PRICE_TYPE_TO_LABEL: Record<string, string> = {
  * pricing) instead of picking products first and having packages filtered
  * down to match — that two-step flow is gone, along with SelectProductStep.
  */
-export function SelectPackageStep({ initial, onSubmit, onBack }: SelectPackageStepProps) {
+export function SelectPackageStep({
+  initial,
+  readOnly = false,
+  onSubmit,
+  onBack,
+}: SelectPackageStepProps) {
   const { data: packages = [], isLoading: packagesLoading } = useGetExternalPackageCatalogQuery();
 
   // Only packages with at least one priced cycle are selectable — one with
@@ -190,11 +198,13 @@ export function SelectPackageStep({ initial, onSubmit, onBack }: SelectPackageSt
                             aria-checked={isSelected}
                             aria-label={`${opt.displayLabel} — ${formatCurrency(opt.price)} per ${CYCLE_LABEL[opt.cycle]}`}
                             onClick={() => field.onChange(isSelected ? '' : opt.key)}
+                            disabled={readOnly}
                             className={cn(
                               'flex items-baseline gap-1 rounded-full border px-3 py-1.5 text-sm font-medium transition',
                               isSelected
                                 ? 'border-primary bg-primary text-primary-foreground shadow-sm'
                                 : 'border-border bg-background text-foreground hover:border-primary/40 hover:bg-primary/5',
+                              readOnly && 'cursor-not-allowed opacity-70',
                             )}
                           >
                             <span>{formatCurrency(opt.price)}</span>
@@ -225,7 +235,7 @@ export function SelectPackageStep({ initial, onSubmit, onBack }: SelectPackageSt
           <ArrowLeft className="mr-2 h-4 w-4" />
           Back
         </Button>
-        <Button type="submit" disabled={packagesLoading || !isFormValid}>
+        <Button type="submit" disabled={readOnly || packagesLoading || !isFormValid}>
           Continue
           <ArrowRight className="ml-2 h-4 w-4" />
         </Button>
