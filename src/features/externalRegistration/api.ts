@@ -92,6 +92,15 @@ export interface ExternalResumeInfo {
   clientName: string;
   status: ResumeOnboardingStatus;
   backendProductIds: string[];
+  /** Only what's needed to autofill the Forms step's tagged fields
+   * (`ClientResumePage.tsx` builds `company`/`billing` from these) — same
+   * data this person already typed in at Step 1. */
+  companyName: string;
+  clientEmail: string | null;
+  contactName: string | null;
+  contactEmail: string | null;
+  contactPhone: string | null;
+  billingEmail: string | null;
 }
 
 const externalRegistrationApi = baseApi.injectEndpoints({
