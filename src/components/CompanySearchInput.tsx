@@ -112,7 +112,17 @@ export function CompanySearchInput({
         disabled={disabled}
         aria-invalid={ariaInvalid}
         autoComplete="off"
-        onFocus={() => setIsOpen(true)}
+        onFocus={() => {
+          setIsOpen(true);
+          // A pre-filled box (e.g. Edit dialog's current company) otherwise
+          // keeps filtering the dropdown down to just that match — clear it
+          // on focus so opening the list always shows every company
+          // (`useSearch('')`, same "empty query -> everything" convention
+          // this file's own call sites already use), not just whatever was
+          // already there. Clicking away without picking anything restores
+          // the committed value's text (see the click-outside handler below).
+          setQuery('');
+        }}
         onChange={(e) => {
           setQuery(e.target.value);
           setIsOpen(true);
