@@ -1114,6 +1114,17 @@ export default function OnboardingWizardPage() {
     winningThankYou,
   ]);
 
+  // Mirrors goToStep's own lock guards exactly, so the stepper's visual
+  // state and what's actually clickable never diverge. Rendered as plain,
+  // non-interactive progress indicators (WizardStepper's disabledSteps)
+  // instead of clickable-but-blocked-with-a-toast — once these steps are
+  // truly off-limits, they're just showing where you've been, not offering
+  // a control that immediately bounces you back out with a warning.
+  const disabledStepKeys: WizardStepKey[] = [
+    ...(completedSteps.includes('payment') ? PRE_PAYMENT_STEPS : []),
+    ...(currentStep === 'productForm' ? (['payment'] as WizardStepKey[]) : []),
+  ];
+
   return (
     // Two prior attempts kept the header/stepper as a `position: sticky`
     // block sharing the same scrolling box as the wizard content (merging
@@ -1143,6 +1154,7 @@ export default function OnboardingWizardPage() {
               currentStep={currentStep}
               completedSteps={completedSteps}
               onStepClick={(key) => goToStep(key as WizardStepKey)}
+              disabledSteps={disabledStepKeys}
             />
           </div>
         )}

@@ -104,6 +104,15 @@ export function StaffFormDialog({
   } = form;
   const selectedRoles = watch('roles');
   const selectedClientIds = watch('assignedClientIds');
+  // A Super Admin bypasses RBAC entirely at runtime (see roles/api.ts's
+  // fullMatrix doc comment) and is never meaningfully "suspended"/"pending"
+  // — the Status control is locked to Active while this role is checked,
+  // matching the constraint enforced everywhere else this role appears.
+  const isSuperAdmin = selectedRoles.includes('Super Admin');
+
+  useEffect(() => {
+    if (isSuperAdmin) setValue('status', 'active', { shouldValidate: true });
+  }, [isSuperAdmin, setValue]);
 
   useEffect(() => {
     if (!open) return;
@@ -245,7 +254,7 @@ export function StaffFormDialog({
                 name="status"
                 control={control}
                 render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
+                  <Select value={field.value} onValueChange={field.onChange} disabled={isSuperAdmin}>
                     <SelectTrigger id="staff-status">
                       <SelectValue />
                     </SelectTrigger>
@@ -259,6 +268,9 @@ export function StaffFormDialog({
                   </Select>
                 )}
               />
+              {isSuperAdmin && (
+                <p className="text-xs text-muted-foreground">Super Admin is always active.</p>
+              )}
             </div>
           </div>
 

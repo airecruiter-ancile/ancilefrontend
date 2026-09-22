@@ -17,6 +17,13 @@ interface WizardStepperProps {
   currentStep: string;
   completedSteps: readonly string[];
   onStepClick: (step: string) => void;
+  /** Completed steps that can no longer actually be revisited (e.g. the
+   * internal wizard's Company/Package/Billing/Payment once a later step has
+   * made them off-limits) — rendered as plain, non-interactive progress
+   * indicators instead of clickable buttons, not merely disabled-but-clickable-
+   * with-a-toast. Unused/empty for callers with no such concept (external
+   * registration), where every completed step stays freely revisitable. */
+  disabledSteps?: readonly string[];
 }
 
 /**
@@ -28,9 +35,11 @@ export function WizardStepper({
   currentStep,
   completedSteps,
   onStepClick,
+  disabledSteps = [],
 }: WizardStepperProps) {
   const currentIndex = steps.findIndex((s) => s.key === currentStep);
   const doneSet = new Set(completedSteps);
+  const disabledSet = new Set(disabledSteps);
 
   return (
     <ol
@@ -47,7 +56,7 @@ export function WizardStepper({
       {steps.map((step, i) => {
         const isDone = doneSet.has(step.key);
         const isActive = step.key === currentStep;
-        const isClickable = isDone && !isActive;
+        const isClickable = isDone && !isActive && !disabledSet.has(step.key);
         const isFutureConnector = i < steps.length - 1;
         const nextDone = isFutureConnector && doneSet.has(step.key);
 
