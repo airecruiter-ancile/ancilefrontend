@@ -232,31 +232,35 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
   const isClientEmailAvailable = existingClientId !== undefined || clientEmailAvailability?.available !== false;
 
   // Live email check — same debounce pattern as the name-availability check
-  // above, watching contactEmail instead. Only meaningful in "Existing
-  // Company" mode: a brand-new company can't already have anyone on it
-  // (mirrors isCompanyAvailable's own new-mode short-circuit).
+  // above, watching contactEmail instead. Runs for BOTH company modes: a
+  // brand-new company has no assignments of its own, but the real question
+  // is whether this email already belongs to some OTHER company — that can
+  // happen regardless of mode, and the backend's write-time
+  // assertSameCompany() throws exactly that unconditionally (create() 409s
+  // with USER_COMPANY_MISMATCH regardless of new-vs-existing company).
   const contactEmailValue = useWatch({ control, name: 'contactEmail' });
   const [debouncedContactEmail, setDebouncedContactEmail] = useState('');
   useEffect(() => {
-    if (companyMode !== 'existing' || watchedCompanyId === undefined) {
-      setDebouncedContactEmail('');
-      return;
-    }
     const trimmed = (contactEmailValue ?? '').trim().toLowerCase();
     const timer = setTimeout(() => setDebouncedContactEmail(trimmed), NEW_NAME_CHECK_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [contactEmailValue, companyMode, watchedCompanyId]);
+  }, [contactEmailValue]);
 
   // Purpose-built backend lookup (2026-09-22) — same status check the public
-  // external-registration flow already uses, scoped to whichever company is
-  // picked above, `includeName: true` server-side since staff are already
-  // authenticated. Replaces fetching an entire client-user list and
-  // re-deriving mapped/different-company client-side — see
-  // clientUsers/api.ts's own doc comment on `checkClientUserEmailStatus`.
-  const emailCheckSkip =
-    companyMode !== 'existing' || watchedCompanyId === undefined || !EMAIL_SHAPE.test(debouncedContactEmail);
+  // external-registration flow already uses, `includeName: true` server-side
+  // since staff are already authenticated. Replaces fetching an entire
+  // client-user list and re-deriving mapped/different-company client-side —
+  // see clientUsers/api.ts's own doc comment on `checkClientUserEmailStatus`.
+  // `companyId` is only passed in "Existing Company" mode — omitting it (see
+  // that endpoint's own doc comment) makes the backend treat any existing
+  // assignment at all as a mismatch, which is exactly right for "new
+  // company" mode: there's no company yet to compare against.
+  const emailCheckSkip = !EMAIL_SHAPE.test(debouncedContactEmail);
   const { data: emailCheck, isFetching: emailCheckLoading } = useCheckClientUserEmailStatusQuery(
-    { email: debouncedContactEmail, companyId: watchedCompanyId ?? 0 },
+    {
+      email: debouncedContactEmail,
+      ...(companyMode === 'existing' && watchedCompanyId !== undefined ? { companyId: watchedCompanyId } : {}),
+    },
     { skip: emailCheckSkip },
   );
 
