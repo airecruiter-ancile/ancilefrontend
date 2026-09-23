@@ -537,13 +537,13 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
             existing company is selected: a brand-new company can't already
             have anyone on it. */}
         {emailCheck?.status === 'mapped' ? (
-          <p className="md:col-span-2 text-xs font-medium text-emerald-700">
+          <p className="md:col-start-2 text-xs font-medium text-emerald-700">
             Existing user — {emailCheck.fullName ?? 'this person'} will be mapped to this client too.
           </p>
         ) : emailCheck?.status === 'different_company' ? (
           <CrossFieldAlert
             message="This email already belongs to a person in a different company and can't be added here."
-            className="md:col-span-2"
+            className="md:col-start-2"
           />
         ) : null}
 

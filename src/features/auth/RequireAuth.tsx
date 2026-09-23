@@ -11,9 +11,19 @@ interface RequireAuthProps {
   children: ReactNode;
 }
 
-// sessionStorage key for the JWT — survives page reloads within the tab but
-// is cleared when the tab closes. Used in ngrok / cross-domain setups where
-// the httpOnly cookie domain differs from the Vite dev-server origin.
+// localStorage key for the JWT — GET /auth/me is gated by JwtAuthGuard
+// (Bearer-token only, ancilebackend/src/modules/auth/guards/jwt-auth.guard.ts)
+// with no cookie fallback, so this token is the ENTIRE "am I logged in"
+// mechanism, not just a cross-domain/ngrok convenience. It used to live in
+// sessionStorage, which the browser deliberately scopes per-tab — every new
+// tab (or a duplicated tab) started with none of it and got bounced to
+// /login even while another tab in the same browser was fully authenticated
+// (reported 2026-09-23). localStorage is shared across every tab/window of
+// the same origin, so a new tab now rehydrates immediately via Priority 2
+// below instead of forcing a fresh OAuth round-trip. The JWT's own bounded
+// expiry (JWT_EXPIRES_IN, matching SESSION_TTL_SECONDS) already limits how
+// long a stored copy is usable, so this isn't a materially larger exposure
+// window than the cookie-backed session already was.
 const JWT_KEY = 'ancile_access_token';
 
 // baseApi.ts imports this alongside RequireAuth to clear the JWT on a 401;
@@ -21,17 +31,18 @@ const JWT_KEY = 'ancile_access_token';
 // shared constant.
 // eslint-disable-next-line react-refresh/only-export-components
 export function clearStoredToken() {
-  try { sessionStorage.removeItem(JWT_KEY); } catch { /* ignore */ }
+  try { localStorage.removeItem(JWT_KEY); } catch { /* ignore */ }
 }
 
 // Counterpart to clearStoredToken — any login path that mints a JWT outside
 // this component's own OAuth-redirect handling (e.g. LoginPage's dev-bypass
 // form) must call this too, or a page refresh loses the in-memory Redux
-// token entirely (Redux resets on reload; this sessionStorage copy is what
-// Priority 2 below rehydrates from).
+// token entirely (Redux resets on reload; this localStorage copy is what
+// Priority 2 below rehydrates from — shared across every tab, not just this
+// one).
 // eslint-disable-next-line react-refresh/only-export-components
 export function storeToken(token: string) {
-  try { sessionStorage.setItem(JWT_KEY, token); } catch { /* ignore */ }
+  try { localStorage.setItem(JWT_KEY, token); } catch { /* ignore */ }
 }
 
 /**
@@ -56,8 +67,10 @@ export function storeToken(token: string) {
  * the backend is exposed via ngrok while the frontend runs on localhost), the
  * httpOnly session cookie is scoped to the ngrok domain and never reaches the
  * Vite dev server. The backend therefore embeds a short-lived JWT in the
- * redirect as ?token=<jwt>. We persist that JWT in sessionStorage so it
- * survives in-tab page reloads without requiring a new sign-in.
+ * redirect as ?token=<jwt>. We persist that JWT in localStorage — shared
+ * across every tab of this origin, not just this one — so it survives page
+ * reloads AND stays usable if the visitor opens a new tab, without requiring
+ * a new sign-in either way.
  */
 export function RequireAuth({ children }: RequireAuthProps) {
   const authenticated = useAppSelector(selectIsAuthenticated);
@@ -95,10 +108,11 @@ export function RequireAuth({ children }: RequireAuthProps) {
       navigate(location.pathname + location.hash, { replace: true });
     }
 
-    // Priority 2: JWT persisted from a previous load in this tab (page reload case)
+    // Priority 2: JWT persisted from a previous load — localStorage, so this
+    // also covers a brand-new tab that never itself ran the OAuth redirect.
     let storedToken: string | undefined;
     if (!urlToken) {
-      try { storedToken = sessionStorage.getItem(JWT_KEY) ?? undefined; } catch { /* ignore */ }
+      try { storedToken = localStorage.getItem(JWT_KEY) ?? undefined; } catch { /* ignore */ }
       if (storedToken) dispatch(accessTokenSet(storedToken));
     }
 
@@ -108,9 +122,10 @@ export function RequireAuth({ children }: RequireAuthProps) {
       .then(async (session) => {
         if (session) {
           sessionStorage.removeItem('ancile_auth_pending');
-          // Persist the URL token so reloads can reuse it without a new login.
+          // Persist the URL token so reloads (and other tabs) can reuse it
+          // without a new login.
           if (urlToken) {
-            try { sessionStorage.setItem(JWT_KEY, urlToken); } catch { /* ignore */ }
+            try { localStorage.setItem(JWT_KEY, urlToken); } catch { /* ignore */ }
           }
           dispatch(sessionEstablished(session));
           // No JWT at all — fall back to fetching one via the cookie session.
@@ -119,7 +134,7 @@ export function RequireAuth({ children }: RequireAuthProps) {
               const token = await getJwtToken();
               if (token) {
                 dispatch(accessTokenSet(token));
-                try { sessionStorage.setItem(JWT_KEY, token); } catch { /* ignore */ }
+                try { localStorage.setItem(JWT_KEY, token); } catch { /* ignore */ }
               }
             } catch {
               // Token fetch failed; protected API calls will return 401.

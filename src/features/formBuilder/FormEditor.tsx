@@ -1277,7 +1277,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
           )}
           <div
             className={cn(
-              'max-h-[65vh] overflow-y-auto space-y-5 rounded-md py-1 pr-1',
+              'max-h-[65vh] overflow-y-auto space-y-5 rounded-md p-4',
               form.borderWidth === 'thin' && 'border',
               form.borderWidth === 'medium' && 'border-2',
               form.borderWidth === 'hard' && 'border-4',
