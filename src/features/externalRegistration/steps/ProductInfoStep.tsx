@@ -12,7 +12,7 @@ import {
 } from '@/features/formBuilder/dynamicFields';
 import { mergeFieldsAcrossProducts } from '@/features/formBuilder/fieldDedup';
 import { FormPageProgressBar } from '@/features/formBuilder/FormPageProgressBar';
-import { groupFieldsIntoRows } from '@/features/formBuilder/formLayout';
+import { colSpanClass, groupFieldsIntoRows } from '@/features/formBuilder/formLayout';
 import { buildFormPages } from '@/features/formBuilder/pageFlow';
 import type { AutofillSource } from '@/features/formBuilder/requirementAutofill';
 import { useFormPagination } from '@/features/formBuilder/useFormPagination';
@@ -187,9 +187,9 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
               }}
             >
               {groupFieldsIntoRows(fieldsToRender).map((row, rowIdx) => (
-                <div key={row.map((f) => f.id).join('-') || rowIdx} className="grid grid-cols-12 gap-4">
+                <div key={row.map((f) => f.id).join('-') || rowIdx} className="grid grid-cols-1 gap-4 sm:grid-cols-12">
                   {row.map((field) => (
-                    <div key={field.id} style={{ gridColumn: `span ${field.colSpan}` }}>
+                    <div key={field.id} className={colSpanClass(field.colSpan)}>
                       <DynamicField
                         field={field}
                         register={register}
