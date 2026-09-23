@@ -331,7 +331,26 @@ export function ProductFormStep({
           Loading form template…
         </div>
       ) : (
-        <form onSubmit={handleFormSubmit} className="flex min-h-0 flex-1 flex-col gap-6">
+        <form
+          onSubmit={handleFormSubmit}
+          // Standard HTML forms behavior, not a React bug: once a
+          // type="submit" button exists anywhere in this form (the last
+          // page's footer), pressing Enter in ANY single-line text input
+          // fires that button natively — no click, no double-click race,
+          // just typing and hitting Enter out of habit. That's exactly what
+          // was reported as "submit fires on its own while filling up the
+          // form" on the last page. Textarea (a real newline is expected)
+          // and an actually-focused button (genuine keyboard activation,
+          // e.g. tabbing to Submit and pressing Enter) are left alone —
+          // every other input just gets Enter swallowed.
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return;
+            const tag = (e.target as HTMLElement).tagName;
+            if (tag === 'TEXTAREA' || tag === 'BUTTON') return;
+            e.preventDefault();
+          }}
+          className="flex min-h-0 flex-1 flex-col gap-6"
+        >
           {isPaginated && (
             <FormPageProgressBar
               pages={pages!}
