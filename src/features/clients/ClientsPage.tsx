@@ -1,7 +1,8 @@
-import { ClipboardCheck, Eye, SquarePen } from 'lucide-react';
+import { ClipboardCheck, Eye, ShieldCheck, ShieldMinus, SquarePen } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { useAppDispatch } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
@@ -31,7 +32,9 @@ import { EditClientDialog } from '@/features/clients/EditClientDialog';
 import {
   useGetCompaniesDropdownQuery,
   useGetDirectoryClientsQuery,
+  useUpdateClientStatusMutation,
 } from '@/features/clients/directoryApi';
+import { toastPushed } from '@/features/ui/toastSlice';
 import { formatDate } from '@/lib/format';
 import type { DirectoryClientRow } from '@/types/domain';
 
@@ -41,6 +44,7 @@ import type { DirectoryClientRow } from '@/types/domain';
  * belonging to a Company, with its own user count.
  */
 export default function ClientsPage() {
+  const dispatch = useAppDispatch();
   const [search, setSearch] = useState('');
   const [companyFilter, setCompanyFilter] = useState<string>('all');
   const [page, setPage] = useState(1);
@@ -53,6 +57,23 @@ export default function ClientsPage() {
     page,
     pageSize,
   });
+  const [updateClientStatus, { isLoading: isUpdatingClientStatus }] =
+    useUpdateClientStatusMutation();
+
+  const handleToggleClientStatus = async (client: DirectoryClientRow) => {
+    const nextStatus = client.status === 'active' ? 'inactive' : 'active';
+    try {
+      await updateClientStatus({ id: client.id, status: nextStatus }).unwrap();
+      dispatch(
+        toastPushed({
+          variant: 'success',
+          message: `${client.clientName} ${nextStatus === 'active' ? 'activated' : 'deactivated'}.`,
+        }),
+      );
+    } catch {
+      dispatch(toastPushed({ variant: 'destructive', message: 'Could not update client status.' }));
+    }
+  };
 
   // Every filter change here is a real server-side re-query now — always
   // land back on page 1 so the new filter's own first page shows, not
@@ -224,6 +245,36 @@ export default function ClientsPage() {
                           </Button>
                         </TooltipTrigger>
                         <TooltipContent>Edit</TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+
+                    <TooltipProvider delayDuration={300}>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            size="icon"
+                            variant="ghost"
+                            className={
+                              c.status === 'active'
+                                ? 'h-8 w-8 text-red-600 hover:bg-red-50 hover:text-red-700'
+                                : 'h-8 w-8 text-green-600 hover:bg-green-50 hover:text-green-700'
+                            }
+                            disabled={isUpdatingClientStatus}
+                            onClick={() => handleToggleClientStatus(c)}
+                          >
+                            {c.status === 'active' ? (
+                              <ShieldMinus className="h-4 w-4" aria-hidden />
+                            ) : (
+                              <ShieldCheck className="h-4 w-4" aria-hidden />
+                            )}
+                            <span className="sr-only">
+                              {c.status === 'active' ? 'Deactivate' : 'Activate'}
+                            </span>
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          {c.status === 'active' ? 'Deactivate' : 'Activate'}
+                        </TooltipContent>
                       </Tooltip>
                     </TooltipProvider>
                   </div>
