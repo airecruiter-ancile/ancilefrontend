@@ -301,12 +301,29 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
               <span />
             )}
             {isPaginated && !isLastPage ? (
-              <Button type="button" disabled={isSubmitting || isNavigating || navCooldown} onClick={handleNextPage}>
+              // Distinct `key`s (footer-next/footer-submit) are load-bearing,
+              // not cosmetic: without them React reuses the SAME <button> DOM
+              // node across this swap and just mutates its `type` attribute
+              // button→submit in place. Confirmed live (2026-09-23): a single
+              // click on "Next" that lands on the last page can have that
+              // mutation land while the browser is still resolving that same
+              // click's default action, so the click — dispatched against a
+              // type="button" element — ends up submitting the form anyway,
+              // skipping the last page's own fields (including Agreement)
+              // entirely. Distinct keys force a real unmount/remount instead
+              // of an in-place mutation, so the Submit button is a fresh DOM
+              // node the original click was never dispatched against.
+              <Button
+                key="footer-next"
+                type="button"
+                disabled={isSubmitting || isNavigating || navCooldown}
+                onClick={handleNextPage}
+              >
                 Next
                 <ArrowRight className="ml-2 h-4 w-4" />
               </Button>
             ) : (
-              <Button type="submit" disabled={isSubmitting || !isFormValid || navCooldown}>
+              <Button key="footer-submit" type="submit" disabled={isSubmitting || !isFormValid || navCooldown}>
                 {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                 Submit &amp; activate
                 <ArrowRight className="ml-2 h-4 w-4" />

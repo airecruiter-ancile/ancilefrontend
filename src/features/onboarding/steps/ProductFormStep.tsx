@@ -467,11 +467,25 @@ export function ProductFormStep({
                 Save Draft
               </Button>
               {isPaginated && !isLastPage ? (
-                <Button type="button" disabled={isSubmitting || isNavigating || navCooldown} onClick={handleNextPage}>
+                // Distinct `key`s (footer-next/footer-submit) are
+                // load-bearing, not cosmetic — see the identical comment in
+                // externalRegistration/steps/ProductInfoStep.tsx (this
+                // file's counterpart, fixed alongside it 2026-09-23) for the
+                // full mechanism: without them, React reuses the same
+                // <button> DOM node across this swap and mutates its `type`
+                // button→submit in place, which can let a single "Next"
+                // click that lands on the last page submit the form
+                // natively instead of just advancing to it.
+                <Button
+                  key="footer-next"
+                  type="button"
+                  disabled={isSubmitting || isNavigating || navCooldown}
+                  onClick={handleNextPage}
+                >
                   Next
                 </Button>
               ) : (
-                <Button type="submit" disabled={isSubmitting || !isFormValid || navCooldown}>
+                <Button key="footer-submit" type="submit" disabled={isSubmitting || !isFormValid || navCooldown}>
                   {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                   {isSubmitting ? 'Activating…' : 'Submit & activate'}
                 </Button>
