@@ -147,16 +147,23 @@ export function ProductFormStep({
     () =>
       Object.fromEntries(
         groups.map((g) => {
+          const field = { ...g.field, id: g.key };
+          // A signature/file never carries a default from anywhere — not a
+          // past, different onboarding request, and not even this same
+          // session's own saved draft. It must always start blank and be
+          // captured fresh by whoever is actually filling out this form.
+          const isSensitiveCapture = field.type === 'signature' || field.type === 'file';
           let saved: unknown;
-          for (const member of g.members) {
-            const productResponses =
-              initialByProduct.get(member.productId) ?? priorByProduct.get(member.productId);
-            if (productResponses && member.field.id in productResponses) {
-              saved = productResponses[member.field.id];
-              break;
+          if (!isSensitiveCapture) {
+            for (const member of g.members) {
+              const productResponses =
+                initialByProduct.get(member.productId) ?? priorByProduct.get(member.productId);
+              if (productResponses && member.field.id in productResponses) {
+                saved = productResponses[member.field.id];
+                break;
+              }
             }
           }
-          const field = { ...g.field, id: g.key };
           return [g.key, saved !== undefined ? saved : dynamicFieldDefault(field, autofillSource)];
         }),
       ),
