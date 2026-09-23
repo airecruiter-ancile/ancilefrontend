@@ -12,9 +12,10 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { cn } from '@/lib/utils';
 import { getFieldKind, type FormField } from '@/types/domain';
 
-import { packFieldOptions } from './formLayout';
+import { colSpanClass, packFieldOptions } from './formLayout';
 import { headingClassName } from './headingStyle';
 import { resolveFieldAutofillValue, type AutofillSource } from './requirementAutofill';
 import { SignaturePad } from './SignaturePad';
@@ -196,12 +197,11 @@ function CheckboxGroupInput({
       render={({ field: cf }) => (
         <div className="space-y-2">
           {rows.map((row, rowIdx) => (
-            <div key={rowIdx} className="grid grid-cols-12 gap-x-3 gap-y-1">
+            <div key={rowIdx} className="grid grid-cols-1 gap-x-3 gap-y-1 sm:grid-cols-12">
               {row.map((opt) => (
                 <label
                   key={opt.value}
-                  style={{ gridColumn: `span ${opt.colSpan}` }}
-                  className="flex items-center gap-2 text-sm"
+                  className={cn('flex items-center gap-2 text-sm', colSpanClass(opt.colSpan))}
                 >
                   <input
                     type="checkbox"
@@ -253,12 +253,11 @@ function RadioGroupInput({
       render={({ field: cf }) => (
         <div className="space-y-2">
           {rows.map((row, rowIdx) => (
-            <div key={rowIdx} className="grid grid-cols-12 gap-x-3 gap-y-1">
+            <div key={rowIdx} className="grid grid-cols-1 gap-x-3 gap-y-1 sm:grid-cols-12">
               {row.map((opt) => (
                 <label
                   key={opt.value}
-                  style={{ gridColumn: `span ${opt.colSpan}` }}
-                  className="flex items-center gap-2 text-sm"
+                  className={cn('flex items-center gap-2 text-sm', colSpanClass(opt.colSpan))}
                 >
                   <input
                     type="radio"

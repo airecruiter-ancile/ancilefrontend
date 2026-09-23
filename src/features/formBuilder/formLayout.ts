@@ -39,6 +39,40 @@ export function groupFieldsIntoRows(fields: FormField[]): FormField[][] {
   return packByColSpan(fields);
 }
 
+// A literal lookup, not a template-string class name (`sm:col-span-${n}`) —
+// Tailwind's JIT scanner only picks up classes it finds as plain string
+// literals in the source; a dynamically-built class name that only exists
+// at runtime gets purged and silently does nothing. This map exists so
+// every possible class string appears literally here, once.
+const COL_SPAN_CLASSES: Record<number, string> = {
+  1: 'col-span-12 sm:col-span-1',
+  2: 'col-span-12 sm:col-span-2',
+  3: 'col-span-12 sm:col-span-3',
+  4: 'col-span-12 sm:col-span-4',
+  5: 'col-span-12 sm:col-span-5',
+  6: 'col-span-12 sm:col-span-6',
+  7: 'col-span-12 sm:col-span-7',
+  8: 'col-span-12 sm:col-span-8',
+  9: 'col-span-12 sm:col-span-9',
+  10: 'col-span-12 sm:col-span-10',
+  11: 'col-span-12 sm:col-span-11',
+  12: 'col-span-12 sm:col-span-12',
+};
+
+/**
+ * A form-builder colSpan (1-12, on a `sm:grid-cols-12` row) as a responsive
+ * Tailwind class: always full width below the `sm` breakpoint, the
+ * configured width at `sm` and up. Replaces a bare inline
+ * `style={{ gridColumn: `span ${colSpan}` }}`, which has no breakpoint of
+ * its own — a half-width field stayed half-width (cramped, sometimes
+ * unreadable) even at phone widths. Every caller that lays out
+ * colSpan-bearing cells in a `grid-cols-12`-family row should use this
+ * instead of building the style/class inline.
+ */
+export function colSpanClass(colSpan: number): string {
+  return COL_SPAN_CLASSES[colSpan] ?? COL_SPAN_CLASSES[12]!;
+}
+
 export interface SizedOption {
   value: string;
   colSpan: number;
