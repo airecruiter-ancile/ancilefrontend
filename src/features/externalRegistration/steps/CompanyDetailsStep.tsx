@@ -158,33 +158,36 @@ export function CompanyDetailsStep({
   });
   const clientEmailTaken = clientEmailStatus?.available === false;
 
-  // Live "is this email already registered?" check — only meaningful once
-  // an existing company is picked (a brand-new company can't already have
-  // anyone on it, same short-circuit the internal wizard's CompanyStep.tsx
-  // uses). Public endpoint, so — unlike the internal wizard, which can
-  // check client-side against already-loaded staff data — this hits the
-  // new external/users/check-email route and never learns a matched
-  // person's name (see checkEmailStatus's own doc comment, backend).
+  // Live "is this email already registered?" check — runs for BOTH company
+  // modes now. A brand-new company has no assignments of its own, but the
+  // real question is whether this email already belongs to any OTHER
+  // company — that can absolutely happen even when registering a new one,
+  // and the backend's write-time assertSameCompany() throws exactly that
+  // case unconditionally (create() 409s with USER_COMPANY_MISMATCH
+  // regardless of new-vs-existing company mode). `companyId` is only
+  // included in 'existing' mode — omitting it (see checkExternalEmailStatus's
+  // own doc comment) makes checkEmailStatus treat any existing assignment at
+  // all as a mismatch, which is exactly right for 'new' mode: there's no
+  // company yet to compare against. Public endpoint, so — unlike the
+  // internal wizard, which can check client-side against already-loaded
+  // staff data — this hits the external/users/check-email route and never
+  // learns a matched person's name (see checkEmailStatus's own doc comment,
+  // backend).
   const contactEmailValue = useWatch({ control, name: 'contactEmail' });
   const [debouncedEmail, setDebouncedEmail] = useState('');
   useEffect(() => {
-    if (companyMode !== 'existing' || watchedCompanyId === undefined) {
-      setDebouncedEmail('');
-      return;
-    }
     const trimmed = (contactEmailValue ?? '').trim().toLowerCase();
     const timer = setTimeout(() => setDebouncedEmail(trimmed), DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [contactEmailValue, companyMode, watchedCompanyId]);
+  }, [contactEmailValue]);
 
   const { data: emailStatus } = useCheckExternalEmailStatusQuery(
-    { email: debouncedEmail, companyId: watchedCompanyId! },
     {
-      skip:
-        readOnly ||
-        companyMode !== 'existing' ||
-        watchedCompanyId === undefined ||
-        !EMAIL_SHAPE.test(debouncedEmail),
+      email: debouncedEmail,
+      ...(companyMode === 'existing' && watchedCompanyId !== undefined ? { companyId: watchedCompanyId } : {}),
+    },
+    {
+      skip: readOnly || !EMAIL_SHAPE.test(debouncedEmail),
     },
   );
 

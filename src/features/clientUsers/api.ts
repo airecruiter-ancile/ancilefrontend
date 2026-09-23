@@ -167,9 +167,12 @@ const clientUsersApi = baseApi.injectEndpoints({
      * company-scoped list alone can't distinguish that from "brand new". */
     checkClientUserEmailStatus: build.query<
       { status: 'new' | 'mapped' | 'different_company'; fullName?: string },
-      { email: string; companyId: number }
+      { email: string; companyId?: number }
     >({
-      query: (params) => ({ url: 'client-users/check-email', params }),
+      query: ({ email, companyId }) => ({
+        url: 'client-users/check-email',
+        params: { email, ...(companyId !== undefined && { companyId }) },
+      }),
     }),
 
     updateClientUser: build.mutation<{ id: string }, UpdateClientUserArgs>({

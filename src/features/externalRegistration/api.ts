@@ -182,14 +182,17 @@ const externalRegistrationApi = baseApi.injectEndpoints({
 
     /** Live email check backing the Company Details (primary contact) and
      * Add User (secondary) steps — see checkEmailStatus's own doc comment
-     * (backend) for why this never returns a name. */
+     * (backend) for why this never returns a name. `companyId` is omitted
+     * for the Company step's own "new company" mode — there's no company
+     * yet to compare against, and the backend treats that as "any existing
+     * assignment at all is a mismatch." */
     checkExternalEmailStatus: build.query<
       { status: EmailCheckStatus },
-      { email: string; companyId: number }
+      { email: string; companyId?: number }
     >({
       query: ({ email, companyId }) => ({
         url: 'external/users/check-email',
-        params: { email, companyId },
+        params: { email, ...(companyId !== undefined && { companyId }) },
       }),
     }),
 

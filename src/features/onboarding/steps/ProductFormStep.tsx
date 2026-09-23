@@ -3,6 +3,7 @@ import { AlertCircle, FileQuestion, Loader2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 
+import { useAppDispatch } from '@/app/hooks';
 import { Button } from '@/components/ui/button';
 import { useGetFormTemplatesByProductsQuery, type ProductFormTemplateResult } from '@/features/formBuilder/api';
 import {
@@ -17,6 +18,7 @@ import { groupFieldsIntoRows } from '@/features/formBuilder/formLayout';
 import { buildFormPages } from '@/features/formBuilder/pageFlow';
 import type { AutofillSource } from '@/features/formBuilder/requirementAutofill';
 import { useFormPagination } from '@/features/formBuilder/useFormPagination';
+import { toastPushed } from '@/features/ui/toastSlice';
 import { cn } from '@/lib/utils';
 import { getFieldKind } from '@/types/domain';
 
@@ -75,6 +77,7 @@ export function ProductFormStep({
   onSaveDraft,
   onBack,
 }: ProductFormStepProps) {
+  const dispatch = useAppDispatch();
   const { data: results = EMPTY_RESULTS, isLoading } = useGetFormTemplatesByProductsQuery(backendProductIds, {
     skip: backendProductIds.length === 0,
   });
@@ -261,13 +264,30 @@ export function ProductFormStep({
   // error message shown right under it (DynamicField already reads
   // `errors[field.id]`), and advancing is blocked until it's fixed. Fields
   // on other pages are left alone, matching the per-page validity
-  // `useFormPagination` already computes.
+  // `useFormPagination` already computes. A blocked Next used to fail
+  // completely silently — on a page with several fields, the one red error
+  // message can easily sit scrolled out of view, so it just looked like the
+  // button did nothing. A toast plus scrolling to the first offending field
+  // makes the block visible regardless of scroll position.
   const handleNextPage = async () => {
     if (!currentPage || isNavigating) return;
     setIsNavigating(true);
     try {
       const valid = await trigger(currentPage.fields.map((f) => f.id));
-      if (valid) goNext();
+      if (!valid) {
+        dispatch(
+          toastPushed({
+            variant: 'destructive',
+            message: 'Please fill in the required fields on this page before continuing.',
+          }),
+        );
+        const firstInvalidId = currentPage.fields.find((f) => errors[f.id])?.id;
+        if (firstInvalidId) {
+          document.getElementById(`df-${firstInvalidId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        return;
+      }
+      goNext();
     } finally {
       setIsNavigating(false);
     }

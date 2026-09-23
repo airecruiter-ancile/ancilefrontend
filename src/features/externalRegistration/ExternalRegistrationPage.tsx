@@ -310,12 +310,14 @@ export default function ExternalRegistrationPage() {
                 dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
               }
             }}
-            // Back is safe again now that Company/Package/Billing/Payment
-            // all render locked/view-only once `customerId` is set (see
-            // their own `readOnly` props above) — going back no longer
-            // means going back to an *editable* copy of already-paid-for
-            // details, just a look at them.
-            onBack={() => goBack('forms')}
+            // No onBack here at all — 'forms' is only ever reached after
+            // payment has already succeeded (customerId is set before
+            // goToStep('forms') is called, in the payment step's own
+            // onSubmit above), so there's nothing left to go back TO. Back
+            // *within* this step's own pages (page 2+ of a paginated form)
+            // still works — that's ProductInfoStep's own in-form pagination
+            // Back, unrelated to this prop, which only ever governs leaving
+            // the step entirely from its first page.
           />
         ) : null;
         break;
