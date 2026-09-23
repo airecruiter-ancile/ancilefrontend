@@ -262,17 +262,6 @@ const externalRegistrationApi = baseApi.injectEndpoints({
       query: (token) => `external/resume/${token}`,
     }),
 
-    /** Step 6 — add the primary client user. 409 USER_ALREADY_EXISTS if that email is already on this customer. */
-    addExternalUser: build.mutation<
-      { id: string },
-      { customerId: string; email: string; name: string; isPrimary?: boolean }
-    >({
-      query: ({ customerId, ...body }) => ({
-        url: `external/${customerId}/users`,
-        method: 'POST',
-        body,
-      }),
-    }),
   }),
 });
 
@@ -289,7 +278,6 @@ export const {
   useGuestCreateExternalSetupIntentMutation,
   useRecordExternalPaymentMutation,
   useSubmitExternalFormsMutation,
-  useAddExternalUserMutation,
   useGetExternalResumeInfoQuery,
   useMatchExternalCompanyQuery,
   useCheckExternalEmailStatusQuery,

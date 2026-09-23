@@ -81,11 +81,3 @@ export const BillingCycleToBackend: Record<ExternalBillingCycle, 'WEEKLY' | 'MON
   monthly: 'MONTHLY',
   annual: 'ANNUAL',
 };
-
-// Mirrors the internal onboarding wizard's inviteSchema exactly
-// (onboarding/schemas.ts).
-export const externalInviteSchema = z.object({
-  fullName: z.string().trim().min(2, 'Enter your full name.'),
-  email: z.string().trim().email('A valid email is required.'),
-});
-export type ExternalInviteFormInput = z.infer<typeof externalInviteSchema>;

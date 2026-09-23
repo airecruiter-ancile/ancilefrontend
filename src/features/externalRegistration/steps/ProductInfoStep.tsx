@@ -135,10 +135,30 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
   // an unfilled required field shows its error right under it and blocks
   // advancing until fixed.
   const handleNextPage = async () => {
-    if (!currentPage) return;
-    const valid = await trigger(currentPage.fields.map((f) => f.id));
-    if (valid) goNext();
+    if (!currentPage || isNavigating) return;
+    setIsNavigating(true);
+    try {
+      const valid = await trigger(currentPage.fields.map((f) => f.id));
+      if (valid) goNext();
+    } finally {
+      setIsNavigating(false);
+    }
   };
+
+  // Next and Submit occupy the exact same footer position and swap the
+  // instant the last page is reached — a fast double-click aimed at "Next"
+  // can otherwise land on the just-swapped-in Submit button before the new
+  // page is even seen, submitting the form (and completing registration)
+  // before the Agreement/signature fields were ever filled in. Briefly
+  // disabling every footer nav button right after any page change closes
+  // that window.
+  const [isNavigating, setIsNavigating] = useState(false);
+  const [navCooldown, setNavCooldown] = useState(false);
+  useEffect(() => {
+    setNavCooldown(true);
+    const timer = setTimeout(() => setNavCooldown(false), 400);
+    return () => clearTimeout(timer);
+  }, [currentIndex]);
 
   return (
     <div className="space-y-5">
@@ -221,14 +241,14 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
               <span />
             )}
             {isPaginated && !isLastPage ? (
-              <Button type="button" disabled={isSubmitting} onClick={handleNextPage}>
+              <Button type="button" disabled={isSubmitting || isNavigating || navCooldown} onClick={handleNextPage}>
                 Next
                 <ArrowRight className="ml-2 h-4 w-4" />
               </Button>
             ) : (
-              <Button type="submit" disabled={isSubmitting || !isFormValid}>
+              <Button type="submit" disabled={isSubmitting || !isFormValid || navCooldown}>
                 {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                Submit Registration
+                Submit &amp; activate
                 <ArrowRight className="ml-2 h-4 w-4" />
               </Button>
             )}

@@ -263,10 +263,28 @@ export function ProductFormStep({
   // on other pages are left alone, matching the per-page validity
   // `useFormPagination` already computes.
   const handleNextPage = async () => {
-    if (!currentPage) return;
-    const valid = await trigger(currentPage.fields.map((f) => f.id));
-    if (valid) goNext();
+    if (!currentPage || isNavigating) return;
+    setIsNavigating(true);
+    try {
+      const valid = await trigger(currentPage.fields.map((f) => f.id));
+      if (valid) goNext();
+    } finally {
+      setIsNavigating(false);
+    }
   };
+
+  // Next and Submit occupy the exact same footer position and swap the
+  // instant the last page is reached — a fast double-click aimed at "Next"
+  // can otherwise land on the just-swapped-in Submit button before the new
+  // page is even seen, submitting the form early. Briefly disabling every
+  // footer nav button right after any page change closes that window.
+  const [isNavigating, setIsNavigating] = useState(false);
+  const [navCooldown, setNavCooldown] = useState(false);
+  useEffect(() => {
+    setNavCooldown(true);
+    const timer = setTimeout(() => setNavCooldown(false), 400);
+    return () => clearTimeout(timer);
+  }, [currentIndex]);
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-5">
@@ -380,11 +398,11 @@ export function ProductFormStep({
                 Save Draft
               </Button>
               {isPaginated && !isLastPage ? (
-                <Button type="button" disabled={isSubmitting} onClick={handleNextPage}>
+                <Button type="button" disabled={isSubmitting || isNavigating || navCooldown} onClick={handleNextPage}>
                   Next
                 </Button>
               ) : (
-                <Button type="submit" disabled={isSubmitting || !isFormValid}>
+                <Button type="submit" disabled={isSubmitting || !isFormValid || navCooldown}>
                   {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                   {isSubmitting ? 'Activating…' : 'Submit & activate'}
                 </Button>

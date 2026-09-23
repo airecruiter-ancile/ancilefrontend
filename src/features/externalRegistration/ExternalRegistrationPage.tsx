@@ -13,7 +13,6 @@ import { WizardStepper } from '@/features/onboarding/WizardStepper';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
 import { cn } from '@/lib/utils';
-import { generateId } from '@/lib/uuid';
 
 import {
   useCreateExternalCustomerMutation,
@@ -24,7 +23,6 @@ import {
 } from './api';
 import { clearExternalDraft, readExternalDraft, writeExternalDraft } from './externalDraftStorage';
 import { BillingCycleToBackend } from './schemas';
-import { AddUserStep } from './steps/AddUserStep';
 import { CompanyDetailsStep } from './steps/CompanyDetailsStep';
 import { CompleteStep } from './steps/CompleteStep';
 import { GuestPaymentStep } from './steps/GuestPaymentStep';
@@ -61,16 +59,6 @@ export default function ExternalRegistrationPage() {
   // step 1 post-payment with no working way forward).
   const [furthestStepIndex, setFurthestStepIndex] = useState(0);
 
-  // 2026-09-15 — 'forms' now holds two sub-screens (what used to be its own
-  // top-level 'users' step) so the outer wizard stays at exactly 5 steps
-  // like the internal one. This never moves the outer stepper — only the
-  // phase within the current step — so goBack() (which does move the outer
-  // stepper) is only called from the pair's *first* phase. 'package' no
-  // longer needs an equivalent: it's a single direct pick now, same as the
-  // internal wizard's own PackageStep.tsx (no separate product-selection
-  // screen at all — see SelectPackageStep.tsx).
-  const [formsPhase, setFormsPhase] = useState<'form' | 'users'>('form');
-
   // Mirrors OnboardingWizardPage.tsx — independently subscribes to the same,
   // already-cached query ProductInfoStep uses internally so this page can
   // show a self-dismissing "thank you" overlay right after a successful
@@ -99,6 +87,9 @@ export default function ExternalRegistrationPage() {
   // mount (crash/tab-close/lost-connection recovery) since nothing here has
   // a backend row to resume from until payment succeeds below. Runs once;
   // any snapshot found is stale-capped inside readExternalDraft itself.
+  // Silent — no toast: this page has no topbar for ToastRegion's positioning
+  // to anchor against, so it overlapped the stepper instead of sitting
+  // clear of it.
   const hasHydratedDraftRef = useRef(false);
   useEffect(() => {
     if (hasHydratedDraftRef.current) return;
@@ -110,8 +101,7 @@ export default function ExternalRegistrationPage() {
     setFurthestStepIndex((prev) =>
       Math.max(prev, EXTERNAL_STEPS.findIndex((s) => s.key === stored.currentStep)),
     );
-    dispatch(toastPushed({ variant: 'info', message: 'Recovered your registration progress from this browser.' }));
-  }, [dispatch]);
+  }, []);
 
   // Debounced mirror of every draft/step change — stops once a real backend
   // row exists (customerId set at payment success below, which also clears
@@ -208,7 +198,7 @@ export default function ExternalRegistrationPage() {
         body = draft.package ? (
           <BillingDetailsStep
             initial={draft.billing}
-            defaultBillingEmail={draft.company?.contactEmail}
+            defaultBillingEmail={draft.company?.clientEmail || draft.company?.contactEmail}
             pkg={draft.package}
             readOnly={!!customerId}
             onSubmit={async (values) => {
@@ -283,15 +273,6 @@ export default function ExternalRegistrationPage() {
                 // resurrecting on a later, unrelated /register visit.
                 clearExternalDraft();
                 setCustomerId(res.id);
-                // The backend creates the primary ClientUser row atomically
-                // with the customer (from this same contact info) — seed the
-                // draft to match, so the Users step shows the primary as
-                // already added instead of prompting to re-add the same
-                // email (which would now 409 as a duplicate).
-                setDraft((d) => ({
-                  ...d,
-                  users: [{ id: generateId(), fullName: company.contactName, email: company.contactEmail, isPrimary: true }],
-                }));
                 goToStep('forms');
               } catch (err) {
                 const parsed = parseApiError(err, 'Failed to complete your registration. Please try again.');
@@ -305,51 +286,38 @@ export default function ExternalRegistrationPage() {
         ) : null;
         break;
 
-      // 2026-09-15 — same collapse as 'package' above: was two top-level
-      // steps ('forms' then 'users'), now two phases of this one 'forms'
-      // step.
+      // The primary ClientUser row is already created atomically with the
+      // customer (backend's CustomerRepository.createWithPrimaryUser) — there
+      // used to be a second "Account users" sub-screen here to optionally add
+      // a secondary user, but that's redundant with this step's own final
+      // Submit action, and ClientResumePage's own PENDING_FORMS case never
+      // had it to begin with. Submitting the dynamic form now finishes
+      // registration directly, matching that.
       case 'forms':
-        body =
-          formsPhase === 'form' ? (
-            draft.package ? (
-              <ProductInfoStep
-                backendProductIds={draft.package.backendProductIds}
-                company={draft.company}
-                billing={draft.billing}
-                onSubmit={async (formResponses) => {
-                  if (!customerId) return;
-                  try {
-                    await submitForms({ customerId, formResponses }).unwrap();
-                    setFormsPhase('users');
-                    if (winningThankYou) setThankYouOverlay(winningThankYou);
-                  } catch (err) {
-                    const parsed = parseApiError(err, 'Failed to save form responses.');
-                    dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
-                  }
-                }}
-                // Back is safe again now that Company/Package/Billing/Payment
-                // all render locked/view-only once `customerId` is set (see
-                // their own `readOnly` props above) — going back no longer
-                // means going back to an *editable* copy of already-paid-for
-                // details, just a look at them.
-                onBack={() => goBack('forms')}
-              />
-            ) : null
-          ) : (
-            <AddUserStep
-              initial={draft.users}
-              customerId={customerId ?? undefined}
-              // Only meaningful for an existing company — a brand-new one
-              // can't already have anyone on it, so the live-check is skipped
-              // entirely in that case (see AddUserStep's own handling).
-              companyId={draft.company?.companyMode === 'existing' ? draft.company.companyId : undefined}
-              onSubmit={(users) => {
-                setDraft((d) => ({ ...d, users }));
+        body = draft.package ? (
+          <ProductInfoStep
+            backendProductIds={draft.package.backendProductIds}
+            company={draft.company}
+            billing={draft.billing}
+            onSubmit={async (formResponses) => {
+              if (!customerId) return;
+              try {
+                await submitForms({ customerId, formResponses }).unwrap();
                 setIsComplete(true);
-              }}
-              onBack={() => setFormsPhase('form')}
-            />
-          );
+                if (winningThankYou) setThankYouOverlay(winningThankYou);
+              } catch (err) {
+                const parsed = parseApiError(err, 'Failed to save form responses.');
+                dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
+              }
+            }}
+            // Back is safe again now that Company/Package/Billing/Payment
+            // all render locked/view-only once `customerId` is set (see
+            // their own `readOnly` props above) — going back no longer
+            // means going back to an *editable* copy of already-paid-for
+            // details, just a look at them.
+            onBack={() => goBack('forms')}
+          />
+        ) : null;
         break;
 
       default:
