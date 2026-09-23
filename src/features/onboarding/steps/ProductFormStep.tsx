@@ -41,6 +41,9 @@ const EMPTY_RESULTS: ProductFormTemplateResult[] = [];
 // Same stable-reference reasoning as EMPTY_RESULTS above, for the prior-
 // answers query.
 const EMPTY_PRODUCT_RESPONSES: { productId: string; responses: Record<string, unknown> }[] = [];
+// Same stable-reference reasoning again — the fallback before useWatch has
+// anything to report.
+const EMPTY_WATCHED_VALUES: Record<string, unknown> = {};
 
 interface ProductFormStepProps {
   backendProductIds: string[];
@@ -190,16 +193,23 @@ export function ProductFormStep({
   // and edit — it's never silently hidden just because it was answered
   // before (that was tried and explicitly reverted: the admin wants to see
   // and fill in the form every time, not have it disappear).
-  const watchedValues = (useWatch({ control }) ?? {}) as Record<string, unknown>;
-  const visibleFields = renderFields.filter((f) => isFieldVisible(f, renderFields, watchedValues));
+  const watchedValues = (useWatch({ control }) ?? EMPTY_WATCHED_VALUES) as Record<string, unknown>;
 
-  // Splits the (already-visible) fields into pages wherever the admin marked
-  // a Heading/Sub heading field as a page break in the Form Builder — `null`
-  // when none were marked, so this renders exactly as before the feature
-  // (one continuous list, no progress bar). The one whole-form useForm/
-  // schema/submit pipeline above is unchanged; pagination only changes what
-  // renders and when "Next" is enabled.
-  const pages = buildFormPages(visibleFields);
+  // Splits fields into pages wherever the admin marked a Heading/Sub heading
+  // field as a page break in the Form Builder — `null` when none were
+  // marked, so this renders exactly as before the feature (one continuous
+  // list, no progress bar). Built from the FULL field list, not a
+  // visibility-filtered one — a page's own existence must never depend on a
+  // live, in-progress field value (the progress bar below lists every page
+  // up front and must never shrink out from under the admin mid-fill: that
+  // was a real bug — a page's leading field losing a `dependsOnFieldId`
+  // match while sitting on an EARLIER page silently dropped it from the
+  // count, flipping the next page's Next button into a real Submit with no
+  // warning). Visibility still hides individual fields WITHIN a page, just
+  // never whole pages — see `fieldsToRender` below. The one whole-form
+  // useForm/schema/submit pipeline above is unchanged; pagination only
+  // changes what renders and when "Next" is enabled.
+  const pages = buildFormPages(renderFields);
   const {
     isPaginated,
     currentPage,
@@ -211,7 +221,13 @@ export function ProductFormStep({
     goBack,
     goToPage,
   } = useFormPagination(pages, control);
-  const fieldsToRender = isPaginated && currentPage ? currentPage.fields : visibleFields;
+  const fieldsToRender = useMemo(
+    () =>
+      (isPaginated && currentPage ? currentPage.fields : renderFields).filter((f) =>
+        isFieldVisible(f, renderFields, watchedValues),
+      ),
+    [isPaginated, currentPage, renderFields, watchedValues],
+  );
 
   // Templates load after mount, so the schema/defaultValues computed above
   // arrive later than useForm's initial (empty) snapshot — reset once they
@@ -280,7 +296,14 @@ export function ProductFormStep({
     if (!currentPage || isNavigating) return;
     setIsNavigating(true);
     try {
-      const valid = await trigger(currentPage.fields.map((f) => f.id));
+      // Only the fields actually visible on this page — currentPage.fields
+      // now includes conditionally-hidden ones too (pages are built from
+      // the unfiltered field list), and there's nothing to fill in on a
+      // field the admin can't even see.
+      const visibleIds = currentPage.fields
+        .filter((f) => isFieldVisible(f, renderFields, watchedValues))
+        .map((f) => f.id);
+      const valid = await trigger(visibleIds);
       if (!valid) {
         dispatch(
           toastPushed({

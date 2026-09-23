@@ -25,6 +25,10 @@ import { getFieldKind } from '@/types/domain';
 import { useGetExternalFormTemplatesByProductsQuery } from '../api';
 import type { ExternalBillingFormInput, ExternalCompanyFormInput } from '../schemas';
 
+/** Stable fallback for `useWatch` before any field has registered — a fresh
+ * `{}` literal every render would defeat memoizing anything keyed on it. */
+const EMPTY_WATCHED_VALUES: Record<string, unknown> = {};
+
 interface ProductInfoStepProps {
   backendProductIds: string[];
   /** Already-collected registration data — a tagged field (e.g.
@@ -82,13 +86,17 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
 
   // Conditional visibility ("show this field only when…") — mirrors
   // ProductFormStep.tsx's identical wiring exactly (see its comments).
-  const watchedValues = (useWatch({ control }) ?? {}) as Record<string, unknown>;
-  const visibleFields = renderFields.filter((f) => isFieldVisible(f, renderFields, watchedValues));
+  const watchedValues = (useWatch({ control }) ?? EMPTY_WATCHED_VALUES) as Record<string, unknown>;
 
   // Mirrors ProductFormStep.tsx's identical pagination wiring — see its
   // comments. `null` when no Heading/Sub heading field was marked as a page
-  // break, which renders exactly as before this feature.
-  const pages = buildFormPages(visibleFields);
+  // break, which renders exactly as before this feature. Built from the
+  // FULL field list, not a visibility-filtered one — a page's own existence
+  // must never depend on a live, in-progress field value (the breadcrumb
+  // below lists every page up front and never shrinks). Visibility still
+  // hides individual fields WITHIN a page, just not whole pages — see
+  // `fieldsToRender` below.
+  const pages = buildFormPages(renderFields);
   const {
     isPaginated,
     currentPage,
@@ -100,7 +108,13 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
     goBack,
     goToPage,
   } = useFormPagination(pages, control);
-  const fieldsToRender = isPaginated && currentPage ? currentPage.fields : visibleFields;
+  const fieldsToRender = useMemo(
+    () =>
+      (isPaginated && currentPage ? currentPage.fields : renderFields).filter((f) =>
+        isFieldVisible(f, renderFields, watchedValues),
+      ),
+    [isPaginated, currentPage, renderFields, watchedValues],
+  );
 
   useEffect(() => {
     reset(defaultValues);
@@ -145,7 +159,14 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
     if (!currentPage || isNavigating) return;
     setIsNavigating(true);
     try {
-      const valid = await trigger(currentPage.fields.map((f) => f.id));
+      // Only the fields actually visible on this page — currentPage.fields
+      // now includes conditionally-hidden ones too (pages are built from
+      // the unfiltered field list), and there's nothing to fill in on a
+      // field the registrant can't even see.
+      const visibleIds = currentPage.fields
+        .filter((f) => isFieldVisible(f, renderFields, watchedValues))
+        .map((f) => f.id);
+      const valid = await trigger(visibleIds);
       if (!valid) {
         dispatch(
           toastPushed({
