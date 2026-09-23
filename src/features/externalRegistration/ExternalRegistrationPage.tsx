@@ -1,5 +1,6 @@
 import { ArrowLeft } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 import { useAppDispatch } from '@/app/hooks';
 import { PageHeader } from '@/components/PageHeader';
@@ -34,6 +35,7 @@ import { EXTERNAL_STEPS, type ExternalDraft, type ExternalStepKey } from './type
 
 export default function ExternalRegistrationPage() {
   const dispatch = useAppDispatch();
+  const navigate = useNavigate();
   // 2026-09-15 — deferred-until-payment-succeeds: Company/Package/Billing
   // stay pure draft state (no mutation fired), and the first real write is
   // createCustomer at Payment step success (see the 'payment' case below) —
@@ -133,9 +135,13 @@ export default function ExternalRegistrationPage() {
     (from: ExternalStepKey) => {
       const idx = EXTERNAL_STEPS.findIndex((s) => s.key === from);
       if (idx > 0) goToStep(EXTERNAL_STEPS[idx - 1]!.key);
-      else window.location.href = '/login';
+      // react-router's navigate (not window.location.href) — the router is
+      // mounted with a basename (import.meta.env.BASE_URL, router.tsx) for
+      // deployments reverse-proxied under a sub-path (e.g. /ancile_bm_dev/);
+      // a raw '/login' href bypasses that basename and 404s there.
+      else navigate('/login');
     },
-    [goToStep],
+    [goToStep, navigate],
   );
 
   const stepIndex = EXTERNAL_STEPS.findIndex((s) => s.key === currentStep);

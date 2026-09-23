@@ -12,7 +12,11 @@ import { useIsFormValid } from '@/features/onboarding/useIsFormValid';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
 
-import { useCheckExternalEmailStatusQuery, useMatchExternalCompanyQuery } from '../api';
+import {
+  useCheckExternalClientEmailAvailableQuery,
+  useCheckExternalEmailStatusQuery,
+  useMatchExternalCompanyQuery,
+} from '../api';
 import { externalCompanySchema, type ExternalCompanyFormInput } from '../schemas';
 
 interface CompanyDetailsStepProps {
@@ -136,6 +140,24 @@ export function CompanyDetailsStep({
 
   const showCompanyMatch = !!companyMatch && debouncedCompanyText.length >= 2 && !matchDismissed;
 
+  // Live "is this client email already registered?" check — unlike the
+  // contact-email check below, this has no existing-company short-circuit:
+  // a Client's own email is globally unique (see
+  // checkExternalClientEmailAvailable's doc comment), so it's checked as
+  // soon as it looks like an email at all, regardless of companyMode.
+  const clientEmailValue = useWatch({ control, name: 'clientEmail' });
+  const [debouncedClientEmail, setDebouncedClientEmail] = useState('');
+  useEffect(() => {
+    const trimmed = (clientEmailValue ?? '').trim().toLowerCase();
+    const timer = setTimeout(() => setDebouncedClientEmail(trimmed), DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [clientEmailValue]);
+
+  const { data: clientEmailStatus } = useCheckExternalClientEmailAvailableQuery(debouncedClientEmail, {
+    skip: readOnly || !EMAIL_SHAPE.test(debouncedClientEmail),
+  });
+  const clientEmailTaken = clientEmailStatus?.available === false;
+
   // Live "is this email already registered?" check — only meaningful once
   // an existing company is picked (a brand-new company can't already have
   // anyone on it, same short-circuit the internal wizard's CompanyStep.tsx
@@ -170,7 +192,7 @@ export function CompanyDetailsStep({
   // resets values on an explicit reset() call, and neither error path below
   // calls one, so a rejected submission leaves everything typed as-is.
   const handleFormSubmit = handleSubmit(async (values) => {
-    if (emailStatus?.status === 'different_company') return;
+    if (emailStatus?.status === 'different_company' || clientEmailTaken) return;
     try {
       await onSubmit(values);
     } catch (err) {
@@ -246,9 +268,14 @@ export function CompanyDetailsStep({
           type="email"
           placeholder="client@company.com"
           disabled={fieldsDisabled}
-          aria-invalid={!!errors.clientEmail}
+          aria-invalid={!!errors.clientEmail || clientEmailTaken}
           {...register('clientEmail')}
         />
+        {clientEmailTaken ? (
+          <p className="text-xs font-medium text-destructive">
+            A client with this email already exists. Please enter a different email.
+          </p>
+        ) : null}
       </Field>
 
       <div>
@@ -304,7 +331,9 @@ export function CompanyDetailsStep({
         </Button>
         <Button
           type="submit"
-          disabled={fieldsDisabled || !isFormValid || emailStatus?.status === 'different_company'}
+          disabled={
+            fieldsDisabled || !isFormValid || emailStatus?.status === 'different_company' || clientEmailTaken
+          }
         >
           {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
           Continue

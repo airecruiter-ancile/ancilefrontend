@@ -59,7 +59,7 @@ export default function ClientResumePage() {
       </div>
     );
   } else {
-    subtitle = info.clientName;
+    subtitle = info.companyName ? `${info.clientName} · ${info.companyName}` : info.clientName;
     const effectiveStatus = advancedTo === 'forms' ? 'PENDING_FORMS' : advancedTo === 'submitted' ? 'PENDING_ACTIVATION' : info.status;
 
     switch (effectiveStatus) {

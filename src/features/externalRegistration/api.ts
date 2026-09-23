@@ -193,6 +193,18 @@ const externalRegistrationApi = baseApi.injectEndpoints({
       }),
     }),
 
+    /** Company Details step's clientEmail field — is this prospective
+     * Client's own email already taken? Unlike checkExternalEmailStatus
+     * above, this has no companyId to scope against: a Client's email is
+     * globally unique (see CheckClientEmailAvailableDto's doc comment on
+     * the backend), so a duplicate always blocks regardless of company. */
+    checkExternalClientEmailAvailable: build.query<{ available: boolean; message?: string }, string>({
+      query: (clientEmail) => ({
+        url: 'external/clients/email-available',
+        params: { clientEmail },
+      }),
+    }),
+
     /** Step 3 — plan selection + billing cycle/email in one call. */
     submitExternalPlan: build.mutation<unknown, SubmitExternalPlanArgs>({
       query: ({ customerId, ...body }) => ({
@@ -281,4 +293,5 @@ export const {
   useGetExternalResumeInfoQuery,
   useMatchExternalCompanyQuery,
   useCheckExternalEmailStatusQuery,
+  useCheckExternalClientEmailAvailableQuery,
 } = externalRegistrationApi;

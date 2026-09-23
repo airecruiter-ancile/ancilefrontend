@@ -51,8 +51,15 @@ const baseQueryWithEnvelopeUnwrap: BaseQueryFn<string | FetchArgs, unknown, Fetc
       clearStoredToken();
       clearStoredWizardDraft();
       api.dispatch(sessionCleared());
-      if (window.location.pathname !== '/login') {
-        window.location.href = '/login';
+      // Outside React Router here (plain RTK Query middleware, no
+      // useNavigate available), and a bare '/login' ignores the app's
+      // basename (router.tsx) on a deployment reverse-proxied under a
+      // sub-path (e.g. /ancile_bm_dev/) — both the comparison and the
+      // redirect target need that same prefix or this 404s, or worse,
+      // loops (the pathname check never matches, so it re-fires every time).
+      const loginPath = `${import.meta.env.BASE_URL}login`.replace(/\/{2,}/g, '/');
+      if (window.location.pathname !== loginPath) {
+        window.location.href = loginPath;
       }
     }
     return result;

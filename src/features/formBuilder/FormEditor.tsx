@@ -1262,7 +1262,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
           if (open) setPreviewPageIndex(0);
         }}
       >
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{form.name} — Preview</DialogTitle>
           </DialogHeader>
