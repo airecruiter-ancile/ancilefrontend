@@ -3,6 +3,7 @@ import { AlertCircle, ArrowLeft, ArrowRight, Loader2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 
+import { useAppDispatch } from '@/app/hooks';
 import { Button } from '@/components/ui/button';
 import {
   buildDynamicFormSchema,
@@ -17,6 +18,7 @@ import { buildFormPages } from '@/features/formBuilder/pageFlow';
 import type { AutofillSource } from '@/features/formBuilder/requirementAutofill';
 import { useFormPagination } from '@/features/formBuilder/useFormPagination';
 import { useIsFormValid } from '@/features/onboarding/useIsFormValid';
+import { toastPushed } from '@/features/ui/toastSlice';
 import { cn } from '@/lib/utils';
 import { getFieldKind } from '@/types/domain';
 
@@ -43,6 +45,7 @@ interface ProductInfoStepProps {
  * product's fields render separately here too, one set per product.
  */
 export function ProductInfoStep({ backendProductIds, company, billing, onSubmit, onBack }: ProductInfoStepProps) {
+  const dispatch = useAppDispatch();
   const { data: results = [], isLoading } = useGetExternalFormTemplatesByProductsQuery(backendProductIds);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -133,13 +136,30 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
 
   // Mirrors ProductFormStep.tsx — validates only the current page's fields;
   // an unfilled required field shows its error right under it and blocks
-  // advancing until fixed.
+  // advancing until fixed. A blocked Next used to fail completely silently
+  // — on a page with several fields, the one red error message can easily
+  // sit scrolled out of view, so it just looked like the button did
+  // nothing. A toast plus scrolling to the first offending field makes the
+  // block visible regardless of scroll position.
   const handleNextPage = async () => {
     if (!currentPage || isNavigating) return;
     setIsNavigating(true);
     try {
       const valid = await trigger(currentPage.fields.map((f) => f.id));
-      if (valid) goNext();
+      if (!valid) {
+        dispatch(
+          toastPushed({
+            variant: 'destructive',
+            message: 'Please fill in the required fields on this page before continuing.',
+          }),
+        );
+        const firstInvalidId = currentPage.fields.find((f) => errors[f.id])?.id;
+        if (firstInvalidId) {
+          document.getElementById(`df-${firstInvalidId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        return;
+      }
+      goNext();
     } finally {
       setIsNavigating(false);
     }

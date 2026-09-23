@@ -166,6 +166,14 @@ export function dynamicFieldDefault(f: FormField, autofillSource?: AutofillSourc
     return f.defaultOption && f.options?.includes(f.defaultOption) ? f.defaultOption : '';
   }
   if (f.type === 'checkbox') return false;
+  // Never autofilled from AutofillSource — a signature/file value must only
+  // ever come from the person actually filling out the form. Without this
+  // guard, a field of either type could silently start non-blank if its
+  // label or Requirement code ever happened to match one of the text-based
+  // autofill entries (company/contact/client name, email, phone) — a
+  // Signature field showing a pre-existing stroke instead of a blank canvas
+  // is exactly that failure mode.
+  if (f.type === 'signature' || f.type === 'file') return undefined;
   if (autofillSource) {
     const autofilled = resolveFieldAutofillValue(f, autofillSource);
     if (autofilled !== undefined) return autofilled;
