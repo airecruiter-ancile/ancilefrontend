@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { optionalEmailSchema, optionalPhoneSchema } from '@/lib/validation';
+import { optionalPhoneSchema } from '@/lib/validation';
 
 /**
  * A trimmed-down subset of `onboarding/schemas.ts`'s companySchema, but the
@@ -21,8 +21,12 @@ export const externalCompanySchema = z
     companyMode: z.enum(['new', 'existing']),
     companyId: z.number().int().positive().optional(),
     name: z.string().trim().optional(),
-    clientName: z.string().trim().optional().transform((v) => v || undefined),
-    clientEmail: optionalEmailSchema,
+    // 2026-09-24 — Client/Client Email required frontend-only, at the
+    // user's explicit request ("no backend required now"): the backend DTO
+    // still accepts both as optional, unchanged — this is purely a UI-side
+    // validation tightening on the external self-registration form.
+    clientName: z.string().trim().min(2, 'Client name is required.'),
+    clientEmail: z.string().trim().email('A valid client email is required.'),
     contactName: z.string().trim().min(2, 'Contact name is required.'),
     contactEmail: z.string().trim().email('A valid email is required.'),
     contactPhone: optionalPhoneSchema,

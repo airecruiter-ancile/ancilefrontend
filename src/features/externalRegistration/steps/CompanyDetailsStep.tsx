@@ -272,11 +272,16 @@ export function CompanyDetailsStep({
         ) : null}
       </Field>
 
-      <Field label="Client" error={errors.clientName?.message}>
-        <Input placeholder="Client name" disabled={fieldsDisabled} {...register('clientName')} />
+      <Field label="Client" required error={errors.clientName?.message}>
+        <Input
+          placeholder="Client name"
+          disabled={fieldsDisabled}
+          aria-invalid={!!errors.clientName}
+          {...register('clientName')}
+        />
       </Field>
 
-      <Field label="Client Email Address" error={errors.clientEmail?.message}>
+      <Field label="Client Email Address" required error={errors.clientEmail?.message}>
         <Input
           type="email"
           placeholder="client@company.com"
