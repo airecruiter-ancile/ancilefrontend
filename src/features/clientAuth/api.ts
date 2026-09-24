@@ -52,3 +52,20 @@ export async function changeClientPassword(accessToken: string, newPassword: str
     throw new Error(await readErrorMessage(res, 'Could not update your password.'));
   }
 }
+
+/**
+ * BM -> Funnel SSO handoff (funnel-sso.spec.md) — the Client Dashboard's
+ * "Go" button. Backend mints a short-lived, BM-private-key-signed JWT and
+ * returns Funnel's own `?token=<jwt>` URL; this never sees or holds a key,
+ * it just navigates the browser there.
+ */
+export async function getFunnelSsoRedirectUrl(accessToken: string): Promise<string> {
+  const res = await fetch(`${BASE}/auth/client-funnel-sso`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) {
+    throw new Error(await readErrorMessage(res, 'Could not open Funnel right now.'));
+  }
+  const body = (await res.json()) as { data: { redirectUrl: string } };
+  return body.data.redirectUrl;
+}

@@ -12,15 +12,16 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { changeClientPassword } from '@/features/clientAuth/api';
+import { changeClientPassword, getFunnelSsoRedirectUrl } from '@/features/clientAuth/api';
 import { useClientSession } from '@/features/clientAuth/RequireClientAuth';
 import { clearStoredClientToken } from '@/features/clientAuth/clientTokenStorage';
 import { toastPushed } from '@/features/ui/toastSlice';
 
 /**
  * The ClientUser dashboard (2026-09-10) — deliberately minimal: two actions.
- * "Reset Password" is the one real, working piece; the second button is a
- * placeholder external link, exactly as requested.
+ * "Reset Password" is the one real, working piece; "Go" (2026-09-23) is the
+ * BM -> Funnel SSO handoff (funnel-sso.spec.md) — was a placeholder
+ * (`google.com`) until the backend endpoint existed to fill it.
  */
 export default function ClientDashboardPage() {
   const dispatch = useAppDispatch();
@@ -31,6 +32,25 @@ export default function ClientDashboardPage() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [openingFunnel, setOpeningFunnel] = useState(false);
+
+  const handleOpenFunnel = async () => {
+    setOpeningFunnel(true);
+    try {
+      const redirectUrl = await getFunnelSsoRedirectUrl(accessToken);
+      // The token is only valid for a few seconds (funnel-sso.spec.md) —
+      // navigate immediately rather than doing anything else with it.
+      window.location.href = redirectUrl;
+    } catch (err) {
+      dispatch(
+        toastPushed({
+          variant: 'destructive',
+          message: err instanceof Error ? err.message : 'Could not open Funnel right now.',
+        }),
+      );
+      setOpeningFunnel(false);
+    }
+  };
 
   const handleLogout = () => {
     clearStoredClientToken();
@@ -92,11 +112,10 @@ export default function ClientDashboardPage() {
             <Button
               variant="outline"
               className="w-full"
-              onClick={() => {
-                window.location.href = 'http://www.google.com';
-              }}
+              onClick={handleOpenFunnel}
+              disabled={openingFunnel}
             >
-              Go
+              {openingFunnel ? 'Opening Funnel…' : 'Go'}
             </Button>
           </div>
         </div>
