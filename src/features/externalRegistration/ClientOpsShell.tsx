@@ -56,7 +56,7 @@ export function ClientOpsShell({
                   <p className="text-xs font-bold uppercase tracking-wider text-primary">
                     Step {currentStepIndex + 1} of {steps.length}
                   </p>
-                  <h1 className="mt-1 text-2xl font-extrabold text-foreground">Set up your client</h1>
+                  <h1 className="client-ops-heading mt-1 text-3xl font-bold text-foreground">Set up your client</h1>
                   <p className="mt-1 text-sm text-muted-foreground">
                     Complete each section to create a secure, ready-to-use account.
                   </p>

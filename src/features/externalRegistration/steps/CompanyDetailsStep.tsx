@@ -248,7 +248,7 @@ export function CompanyDetailsStep({
 
       <div>
         <p className="text-xs font-bold uppercase tracking-wider text-primary">Company details</p>
-        <h2 className="mt-1 text-xl font-extrabold text-foreground">Tell us about the company</h2>
+        <h2 className="client-ops-heading mt-1 text-2xl font-bold text-foreground">Tell us about the company</h2>
         <p className="mt-1 text-sm text-muted-foreground">
           Type your company's name — we'll link it to your existing record if it's already
           registered with Ancile, or register it as new.

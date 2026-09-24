@@ -1,3 +1,12 @@
+/* Condensed display face for this page's two main headings ("Set up your
+ * client" / "Tell us about the company") — the mockup's tall, tight,
+ * bold-uppercase look isn't achievable with Inter (the app's normal body
+ * font), so this pulls in one weight of a condensed Google font instead.
+ * Loaded here (not index.html) since this file is only imported by
+ * ExternalRegistrationPage.tsx, itself lazy-loaded (router.tsx) — visitors
+ * of any other route never fetch it. */
+@import url('https://fonts.googleapis.com/css2?family=Oswald:wght@600;700&display=swap');
+
 /*
  * "Client Operations" brand theme — scoped to the public /register page only
  * (ExternalRegistrationPage.tsx is the sole importer). Re-declares the same
@@ -68,4 +77,12 @@
   --border: 0 0% 27%;
   --input: 0 0% 24%;
   --ring: 24 95% 53%;
+}
+
+/* Applied alongside the usual size/color Tailwind utilities on this page's
+ * two main headings — see the @import above for why Oswald specifically. */
+.client-ops-heading {
+  font-family: 'Oswald', ui-sans-serif, system-ui, sans-serif;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
 }
