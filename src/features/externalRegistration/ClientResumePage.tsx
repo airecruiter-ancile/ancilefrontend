@@ -108,8 +108,8 @@ export default function ClientResumePage() {
             company={{
               companyMode: 'new',
               name: info.companyName,
-              clientName: info.clientName,
-              clientEmail: info.clientEmail ?? undefined,
+              clientName: info.clientName ?? '',
+              clientEmail: info.clientEmail ?? '',
               contactName: info.contactName ?? '',
               contactEmail: info.contactEmail ?? '',
               contactPhone: info.contactPhone ?? undefined,
