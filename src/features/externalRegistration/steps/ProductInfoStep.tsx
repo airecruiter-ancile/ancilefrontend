@@ -268,6 +268,10 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
                 height: winningTemplate?.heightPx ?? undefined,
                 overflowY: winningTemplate?.heightPx ? 'auto' : undefined,
                 backgroundColor: winningTemplate?.backgroundColor ?? undefined,
+                color: winningTemplate?.backgroundColor ? 'hsl(222, 47%, 11%)' : undefined,
+                ...(winningTemplate?.backgroundColor
+                  ? ({ '--foreground': '222 47% 11%', '--muted-foreground': '215 16% 47%' } as React.CSSProperties)
+                  : null),
               }}
             >
               {groupFieldsIntoRows(fieldsToRender).map((row, rowIdx) => (
