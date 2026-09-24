@@ -1,0 +1,71 @@
+/*
+ * "Client Operations" brand theme — scoped to the public /register page only
+ * (ExternalRegistrationPage.tsx is the sole importer). Re-declares the same
+ * CSS custom-property NAMES the shared shadcn primitives already read
+ * (button.tsx/input.tsx/card.tsx/badge.tsx all resolve colors via
+ * `hsl(var(--primary))` etc., never a specific source), but under this
+ * class instead of `:root` — so Button/Input/Card/Badge automatically pick
+ * up the orange/cream palette with zero changes to those shared files,
+ * while `:root`'s own values (the blue theme the internal admin dashboard
+ * uses) are left completely untouched. `.client-ops-theme.dark` overrides
+ * again for dark mode — see useClientOpsDarkMode.ts for how `.dark` gets
+ * applied (always on this page's own wrapper div, never `<html>`/`<body>`,
+ * so this can never affect any other route).
+ *
+ * `--destructive`/`--destructive-foreground` are deliberately NOT
+ * overridden — the global red already reads fine on both the cream and
+ * charcoal backgrounds below.
+ */
+.client-ops-theme {
+  --background: 40 24% 92%;
+  --foreground: 20 8% 12%;
+
+  --card: 0 0% 100%;
+  --card-foreground: 20 8% 12%;
+
+  --popover: 0 0% 100%;
+  --popover-foreground: 20 8% 12%;
+
+  --primary: 24 95% 53%;
+  --primary-foreground: 0 0% 100%;
+
+  --secondary: 40 20% 96%;
+  --secondary-foreground: 20 8% 12%;
+
+  --muted: 40 16% 90%;
+  --muted-foreground: 220 9% 40%;
+
+  --accent: 40 20% 94%;
+  --accent-foreground: 20 8% 12%;
+
+  --border: 30 15% 85%;
+  --input: 30 15% 85%;
+  --ring: 24 95% 53%;
+}
+
+.client-ops-theme.dark {
+  --background: 0 0% 10%;
+  --foreground: 0 0% 98%;
+
+  --card: 0 0% 15%;
+  --card-foreground: 0 0% 98%;
+
+  --popover: 0 0% 15%;
+  --popover-foreground: 0 0% 98%;
+
+  --primary: 24 95% 53%;
+  --primary-foreground: 0 0% 100%;
+
+  --secondary: 0 0% 20%;
+  --secondary-foreground: 0 0% 98%;
+
+  --muted: 0 0% 20%;
+  --muted-foreground: 0 0% 65%;
+
+  --accent: 0 0% 22%;
+  --accent-foreground: 0 0% 98%;
+
+  --border: 0 0% 27%;
+  --input: 0 0% 24%;
+  --ring: 24 95% 53%;
+}

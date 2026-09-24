@@ -75,6 +75,29 @@
   :focus-visible {
     @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
   }
+
+  /* Chrome/Edge fill an autofilled input's background with a hardcoded
+   * light color via a UA-stylesheet `box-shadow: inset` trick, completely
+   * ignoring the input's own `background-color` — invisible on the app's
+   * normal light theme, but a glaring light box on any dark surface (found
+   * live, 2026-09-24: the "Client Operations" dark theme's inputs). `-inset`
+   * shadow painted in `--card` (what an input actually sits on, light or
+   * dark) papers over Chrome's own fill instead of fighting it directly
+   * (background-color alone can't win against the UA style); the long
+   * `transition-delay` is the standard trick to stop Chrome re-asserting
+   * its color on focus/hover after this first paints.
+   */
+  input:-webkit-autofill,
+  input:-webkit-autofill:hover,
+  input:-webkit-autofill:focus,
+  textarea:-webkit-autofill,
+  textarea:-webkit-autofill:hover,
+  textarea:-webkit-autofill:focus {
+    -webkit-text-fill-color: hsl(var(--foreground));
+    -webkit-box-shadow: 0 0 0px 1000px hsl(var(--card)) inset;
+    box-shadow: 0 0 0px 1000px hsl(var(--card)) inset;
+    transition: background-color 600000s ease-in-out 0s;
+  }
 }
 
 /*

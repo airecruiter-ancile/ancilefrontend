@@ -4,9 +4,11 @@ import { useEffect, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 
 import { useAppDispatch } from '@/app/hooks';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Separator } from '@/components/ui/separator';
 
 import { useIsFormValid } from '@/features/onboarding/useIsFormValid';
 import { toastPushed } from '@/features/ui/toastSlice';
@@ -232,13 +234,22 @@ export function CompanyDetailsStep({
 
   return (
     <form onSubmit={handleFormSubmit} className="space-y-5">
-      {/* Same section-header pattern as the internal wizard's own
-          CompanyStep.tsx ("Company details" / "Primary User Details") —
-          the page-level chrome now matches exactly, this closes the gap at
-          the per-step level too. */}
+      {/* "Client Operations" rebrand (2026-09-24) — SECURE SETUP badge pinned
+          to the card corner (ClientOpsShell's card wrapper is `relative`),
+          plus the orange-eyebrow/bold-heading pattern used across the new
+          shell. Steps 2-5 keep their current plain section-header look for
+          now — only Company has this treatment this round. */}
+      <Badge
+        variant="outline"
+        className="absolute right-6 top-6 border-orange-200 bg-orange-50 text-orange-700 dark:border-orange-900 dark:bg-orange-950 dark:text-orange-300"
+      >
+        Secure setup
+      </Badge>
+
       <div>
-        <h2 className="text-base font-semibold">Company details</h2>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-xs font-bold uppercase tracking-wider text-primary">Company details</p>
+        <h2 className="mt-1 text-xl font-extrabold text-foreground">Tell us about the company</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
           Type your company's name — we'll link it to your existing record if it's already
           registered with Ancile, or register it as new.
         </p>
@@ -253,7 +264,7 @@ export function CompanyDetailsStep({
           aria-invalid={!!errors.name || !!errors.companyId}
         />
         {showCompanyMatch ? (
-          <p className="text-xs font-medium text-emerald-700">
+          <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
             Matched to an existing company: <strong>{companyMatch!.companyName}</strong>.{' '}
             <button type="button" className="underline" onClick={handleRejectMatch}>
               Not your company?
@@ -281,6 +292,8 @@ export function CompanyDetailsStep({
         ) : null}
       </Field>
 
+      <Separator />
+
       <div>
         <h2 className="text-base font-semibold">Primary User Details</h2>
         <p className="text-sm text-muted-foreground">
@@ -306,7 +319,7 @@ export function CompanyDetailsStep({
             {...register('contactEmail')}
           />
           {emailStatus?.status === 'mapped' ? (
-            <p className="text-xs font-medium text-emerald-700">
+            <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
               This email is already registered under this company — you'll be added to it.
             </p>
           ) : emailStatus?.status === 'different_company' ? (

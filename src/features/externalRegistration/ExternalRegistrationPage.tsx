@@ -3,13 +3,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { useAppDispatch } from '@/app/hooks';
-import { PageHeader } from '@/components/PageHeader';
 import { ToastRegion } from '@/components/ToastRegion';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { FormThankYouScreen } from '@/features/formBuilder/FormThankYouScreen';
-import { WizardStepper } from '@/features/onboarding/WizardStepper';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
 import { cn } from '@/lib/utils';
@@ -21,6 +18,8 @@ import {
   useSubmitExternalFormsMutation,
   useSubmitExternalPlanMutation,
 } from './api';
+import './clientOpsTheme.css';
+import { ClientOpsShell } from './ClientOpsShell';
 import { clearExternalDraft, readExternalDraft, writeExternalDraft } from './externalDraftStorage';
 import { BillingCycleToBackend } from './schemas';
 import { CompanyDetailsStep } from './steps/CompanyDetailsStep';
@@ -30,6 +29,7 @@ import { ProductInfoStep } from './steps/ProductInfoStep';
 import { SelectPackageStep } from './steps/SelectPackageStep';
 import { BillingDetailsStep } from './steps/BillingDetailsStep';
 import { EXTERNAL_STEPS, type ExternalDraft, type ExternalStepKey } from './types';
+import { useClientOpsDarkMode } from './useClientOpsDarkMode';
 
 export default function ExternalRegistrationPage() {
   const dispatch = useAppDispatch();
@@ -38,6 +38,7 @@ export default function ExternalRegistrationPage() {
   // stay pure draft state (no mutation fired), and the first real write is
   // createCustomer at Payment step success (see the 'payment' case below) —
   // not here at all anymore.
+  const { isDark, toggleDark } = useClientOpsDarkMode();
   const [createCustomer] = useCreateExternalCustomerMutation();
   const [submitPlan] = useSubmitExternalPlanMutation();
   const [recordPayment] = useRecordExternalPaymentMutation();
@@ -329,36 +330,43 @@ export default function ExternalRegistrationPage() {
 
   return (
     <>
-      {/* 2026-09-15 — same Card+PageHeader+WizardStepper chrome as the
-          internal onboarding wizard (OnboardingWizardPage.tsx), not a
-          separate look — the only external-specific part is this outer
-          wrapper providing a page background/scroll region, since this is a
-          standalone public route with no AppShell around it to supply one. */}
-      <div className="flex h-screen justify-center overflow-y-auto bg-muted/30 px-4 py-8">
-        <div className="flex w-full max-w-3xl flex-col">
-          <PageHeader
-            title="Client Registration"
-            description="Public self-registration for prospective clients. A BM Admin reviews and activates your account after you submit."
-          />
-          {isComplete ? null : (
-            <div className="rounded-t-xl border border-b-0 bg-card px-6 py-5 shadow-sm">
-              <WizardStepper
-                steps={EXTERNAL_STEPS}
-                currentStep={currentStep}
-                completedSteps={completedSteps}
-                // Free to navigate to any earlier, already-visited step even
-                // after payment — Company/Package/Billing/Payment each
-                // render locked/view-only once `customerId` is set (their
-                // own `readOnly` props), so this is a look-back, not a way
-                // to re-edit what's already been paid for.
-                onStepClick={(key) => goToStep(key as ExternalStepKey)}
-              />
-            </div>
-          )}
-          <Card className={cn(isComplete ? undefined : 'rounded-t-none border-t-0')}>
-            <CardContent className="p-6">{body}</CardContent>
-          </Card>
-        </div>
+      {/* "Client Operations" branded shell (2026-09-24) — scoped orange/cream
+          theme + dark mode via `client-ops-theme`/`dark` classes here (see
+          clientOpsTheme.css's header comment for why this can't leak to any
+          other route). Replaces the old PageHeader+WizardStepper+Card chrome;
+          this div is also the page's own scroll region, same role the old
+          outer wrapper played (index.css sets html/body/#root to
+          `overflow: hidden` for the internal dashboard shell's own scroll
+          container, which doesn't apply here).
+
+          `bg-background text-foreground` here (not just left to inherit)
+          because shadcn primitives like Label and the outline Button
+          variant set no color of their own — they normally inherit it from
+          `<body>`'s own `text-foreground`, but `<body>` sits OUTSIDE this
+          scoped theme and still resolves the global (blue-theme) var. This
+          div is the actual root of the scoped palette, so it must establish
+          the baseline color itself, same as `body` does for the rest of the
+          app (found live: labels/outline-button text were unreadable in
+          dark mode, inheriting the global dark-navy foreground instead of
+          this theme's near-white one). */}
+      <div className={cn('client-ops-theme h-screen overflow-y-auto bg-background text-foreground', isDark && 'dark')}>
+        <ClientOpsShell
+          isDark={isDark}
+          onToggleDark={toggleDark}
+          steps={EXTERNAL_STEPS}
+          currentStep={currentStep}
+          currentStepIndex={stepIndex}
+          completedSteps={completedSteps}
+          // Free to navigate to any earlier, already-visited step even after
+          // payment — Company/Package/Billing/Payment each render
+          // locked/view-only once `customerId` is set (their own `readOnly`
+          // props), so this is a look-back, not a way to re-edit what's
+          // already been paid for.
+          onStepClick={(key) => goToStep(key as ExternalStepKey)}
+          hideStepList={isComplete}
+        >
+          {body}
+        </ClientOpsShell>
       </div>
 
       {/* Self-dismissing celebratory overlay for a form template's optional
