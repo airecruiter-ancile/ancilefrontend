@@ -203,10 +203,14 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
 
   return (
     <div className="space-y-5">
-      <p className="text-sm text-slate-600">
-        Please complete the product-specific onboarding information below. These questions are configured by Ancile
-        based on your selected products.
-      </p>
+      <div>
+        <p className="text-xs font-bold uppercase tracking-wider text-primary">Other info</p>
+        <h2 className="client-ops-heading mt-1 text-2xl font-bold text-foreground">Additional information</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Please complete the product-specific onboarding information below. These questions are configured by Ancile
+          based on your selected products.
+        </p>
+      </div>
 
       {isLoading ? (
         <div className="flex items-center gap-2 py-8 text-sm text-slate-500">

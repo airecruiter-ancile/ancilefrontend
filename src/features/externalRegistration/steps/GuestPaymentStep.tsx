@@ -133,6 +133,14 @@ export function GuestPaymentStep({ company, pkg, onSubmit, onBack }: GuestPaymen
 
   return (
     <div className="space-y-4">
+      <div>
+        <p className="text-xs font-bold uppercase tracking-wider text-primary">Payment details</p>
+        <h2 className="client-ops-heading mt-1 text-2xl font-bold text-foreground">Complete your payment</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Your card is charged once, securely, to activate this registration.
+        </p>
+      </div>
+
       <div className="overflow-hidden rounded-xl border border-dashed border-slate-300">
         <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/60 px-5 py-3">
           <span className="text-xl font-bold tracking-tight text-[#635bff]">stripe</span>

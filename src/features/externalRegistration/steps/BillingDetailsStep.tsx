@@ -68,8 +68,9 @@ export function BillingDetailsStep({
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
       <div>
-        <h2 className="text-base font-semibold">Billing configuration</h2>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-xs font-bold uppercase tracking-wider text-primary">Billing details</p>
+        <h2 className="client-ops-heading mt-1 text-2xl font-bold text-foreground">Billing configuration</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
           Billing cycle is determined by the package selected in the previous step. The first billing date is set
           automatically once payment is completed.
         </p>
