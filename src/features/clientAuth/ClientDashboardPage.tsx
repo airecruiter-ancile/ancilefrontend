@@ -115,7 +115,7 @@ export default function ClientDashboardPage() {
               onClick={handleOpenFunnel}
               disabled={openingFunnel}
             >
-              {openingFunnel ? 'Opening Funnel…' : 'Go'}
+              {openingFunnel ? 'Redirecting...' : 'Go'}
             </Button>
           </div>
         </div>
