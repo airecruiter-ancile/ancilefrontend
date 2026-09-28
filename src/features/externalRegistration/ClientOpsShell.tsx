@@ -1,5 +1,9 @@
 import { ClientOpsHeader } from './ClientOpsHeader';
 import { ClientOpsStepList } from './ClientOpsStepList';
+// Imported here (not just by ExternalRegistrationPage) because every page
+// that renders this shell needs the scoped theme — ClientResumePage is a
+// separate lazy route and can be the very first thing a visitor loads.
+import './clientOpsTheme.css';
 
 interface ClientOpsStep {
   key: string;
@@ -9,11 +13,14 @@ interface ClientOpsStep {
 interface ClientOpsShellProps {
   isDark: boolean;
   onToggleDark: () => void;
-  steps: readonly ClientOpsStep[];
-  currentStep: string;
-  currentStepIndex: number;
-  completedSteps: readonly string[];
-  onStepClick: (step: string) => void;
+  // The step-list props are only needed when the step list is shown — a
+  // page with `hideStepList` (registration complete, or the resume-link
+  // page, which has no steps at all) omits them.
+  steps?: readonly ClientOpsStep[];
+  currentStep?: string;
+  currentStepIndex?: number;
+  completedSteps?: readonly string[];
+  onStepClick?: (step: string) => void;
   /** True once registration is complete — mirrors ExternalRegistrationPage's
    * `isComplete ? null : <stepper>` guard: no step list/sidebar copy once
    * there's nothing left to navigate. */
@@ -33,11 +40,11 @@ interface ClientOpsShellProps {
 export function ClientOpsShell({
   isDark,
   onToggleDark,
-  steps,
-  currentStep,
-  currentStepIndex,
-  completedSteps,
-  onStepClick,
+  steps = [],
+  currentStep = '',
+  currentStepIndex = 0,
+  completedSteps = [],
+  onStepClick = () => {},
   hideStepList,
   children,
 }: ClientOpsShellProps) {

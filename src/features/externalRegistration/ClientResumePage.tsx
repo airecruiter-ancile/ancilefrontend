@@ -7,11 +7,13 @@ import { Button } from '@/components/ui/button';
 import { ToastRegion } from '@/components/ToastRegion';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { parseApiError } from '@/lib/api/apiError';
+import { cn } from '@/lib/utils';
 
 import { useGetExternalResumeInfoQuery, useRecordExternalPaymentMutation, useSubmitExternalFormsMutation } from './api';
-import { ExternalRegistrationChrome } from './ExternalRegistrationChrome';
+import { ClientOpsShell } from './ClientOpsShell';
 import { PaymentStep } from './steps/PaymentStep';
 import { ProductInfoStep } from './steps/ProductInfoStep';
+import { useClientOpsDarkMode } from './useClientOpsDarkMode';
 
 /**
  * Public, unauthenticated landing page for the "continue your onboarding"
@@ -22,10 +24,15 @@ import { ProductInfoStep } from './steps/ProductInfoStep';
  * `getResumeInfo` resolves it into just enough state (status,
  * backendProductIds) to pick up exactly where the client's onboarding
  * request currently sits, without any login.
+ *
+ * Rendered in the same "Client Onboarding" shell (header, scoped
+ * orange/cream + dark theme, centered card) as the registration flow —
+ * `ClientOpsShell` with `hideStepList`, since this page has no steps.
  */
 export default function ClientResumePage() {
   const { token } = useParams<{ token: string }>();
   const dispatch = useAppDispatch();
+  const { isDark, toggleDark } = useClientOpsDarkMode();
   const { data: info, isLoading, isError } = useGetExternalResumeInfoQuery(token ?? '', { skip: !token });
   const [recordPayment] = useRecordExternalPaymentMutation();
   const [submitForms] = useSubmitExternalFormsMutation();
@@ -38,22 +45,26 @@ export default function ClientResumePage() {
   let body: React.ReactNode;
   let title = 'Continue your onboarding';
   let subtitle = '';
+  // The forms step draws its own eyebrow/heading/description, so a second big
+  // page title stacked above it would just repeat itself — that status shows
+  // only the "client · company" line.
+  let hideTitle = false;
 
   if (!token || isError) {
     title = 'Link no longer valid';
     body = (
       <div className="text-center">
-        <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-red-50 text-red-600">
-          <AlertCircle className="h-8 w-8" />
+        <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full bg-red-50 text-red-600 dark:bg-red-950 dark:text-red-400 sm:mb-4 sm:h-14 sm:w-14">
+          <AlertCircle className="h-7 w-7 sm:h-8 sm:w-8" />
         </div>
-        <p className="text-sm text-slate-600">
+        <p className="text-sm text-muted-foreground">
           This link is invalid or has expired. Please contact Ancile for a new one.
         </p>
       </div>
     );
   } else if (isLoading || !info) {
     body = (
-      <div className="flex items-center justify-center gap-2 py-12 text-sm text-slate-500">
+      <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
         <Loader2 className="h-4 w-4 animate-spin" />
         Loading your onboarding…
       </div>
@@ -67,10 +78,10 @@ export default function ClientResumePage() {
         title = "You're almost set up";
         body = (
           <div className="text-center">
-            <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-sky-50 text-sky-600">
-              <Clock className="h-8 w-8" />
+            <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full bg-sky-50 text-sky-600 dark:bg-sky-950 dark:text-sky-400 sm:mb-4 sm:h-14 sm:w-14">
+              <Clock className="h-7 w-7 sm:h-8 sm:w-8" />
             </div>
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-muted-foreground">
               Your onboarding is still being set up on our end. We&apos;ll email you again as soon as it&apos;s ready
               for payment.
             </p>
@@ -98,6 +109,7 @@ export default function ClientResumePage() {
 
       case 'PENDING_FORMS':
         title = 'A few more details';
+        hideTitle = true;
         body = (
           <ProductInfoStep
             backendProductIds={info.backendProductIds}
@@ -132,10 +144,10 @@ export default function ClientResumePage() {
         title = 'Thanks — almost there';
         body = (
           <div className="text-center">
-            <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-600">
-              <CheckCircle2 className="h-8 w-8" />
+            <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400 sm:mb-4 sm:h-14 sm:w-14">
+              <CheckCircle2 className="h-7 w-7 sm:h-8 sm:w-8" />
             </div>
-            <p className="text-sm text-slate-600">
+            <p className="text-sm text-muted-foreground">
               Your details are under review. An Ancile team member will activate your account shortly.
             </p>
           </div>
@@ -146,11 +158,11 @@ export default function ClientResumePage() {
         title = 'Your account is active';
         body = (
           <div className="text-center">
-            <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-600">
-              <CheckCircle2 className="h-8 w-8" />
+            <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400 sm:mb-4 sm:h-14 sm:w-14">
+              <CheckCircle2 className="h-7 w-7 sm:h-8 sm:w-8" />
             </div>
-            <p className="text-sm text-slate-600">There&apos;s nothing left to do — your account is already active.</p>
-            <Button asChild className="mt-6">
+            <p className="text-sm text-muted-foreground">There&apos;s nothing left to do — your account is already active.</p>
+            <Button asChild className="mt-5 sm:mt-6">
               <Link to="/login">Go to Login</Link>
             </Button>
           </div>
@@ -164,9 +176,25 @@ export default function ClientResumePage() {
 
   return (
     <>
-      <ExternalRegistrationChrome currentStep="complete" title={title} subtitle={subtitle}>
-        {body}
-      </ExternalRegistrationChrome>
+      {/* Same scoped theme root as ExternalRegistrationPage (see its comment
+          for why this div, not <body>, carries bg/text color and `dark`, and
+          why it's its own scroll region). */}
+      <div className={cn('client-ops-theme h-screen overflow-y-auto bg-background text-foreground', isDark && 'dark')}>
+        <ClientOpsShell isDark={isDark} onToggleDark={toggleDark} hideStepList>
+          {hideTitle ? (
+            subtitle ? <p className="mb-3 text-xs text-muted-foreground sm:mb-4 sm:text-sm">{subtitle}</p> : null
+          ) : (
+            <div className="mb-4 sm:mb-6">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-primary sm:text-xs">
+                Continue onboarding
+              </p>
+              <h1 className="client-ops-heading mt-1 text-xl font-bold text-foreground sm:text-2xl">{title}</h1>
+              {subtitle ? <p className="mt-1 text-[13px] text-muted-foreground sm:text-sm">{subtitle}</p> : null}
+            </div>
+          )}
+          {body}
+        </ClientOpsShell>
+      </div>
       <ToastRegion />
     </>
   );
