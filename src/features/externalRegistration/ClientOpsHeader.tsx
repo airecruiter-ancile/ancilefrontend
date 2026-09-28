@@ -1,6 +1,5 @@
-import { ChevronDown, Menu, Moon, Sun } from 'lucide-react';
+import { Moon, Sun } from 'lucide-react';
 
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 
 interface ClientOpsHeaderProps {
@@ -9,11 +8,9 @@ interface ClientOpsHeaderProps {
 }
 
 /**
- * Top navbar for the "Client Operations" branded look — logo mark, "Help
- * center", a dark-mode toggle, and a decorative admin avatar/label. This is
- * a public, unauthenticated route (no real session behind it), so the
- * avatar/"Administrator"/"Help center" bits are static chrome matching the
- * approved mockups, not wired to any real menu or link.
+ * Top navbar for the public "Client Onboarding" registration page — logo
+ * mark and wordmark on the left, a dark-mode toggle on the right. This is a
+ * public, unauthenticated route, so there's no user menu or navigation.
  */
 export function ClientOpsHeader({ isDark, onToggleDark }: ClientOpsHeaderProps) {
   return (
@@ -21,34 +18,13 @@ export function ClientOpsHeader({ isDark, onToggleDark }: ClientOpsHeaderProps) 
       <div className="flex items-center gap-2.5">
         <ClientOpsLogoMark />
         <span className="text-xs font-extrabold uppercase tracking-wider text-foreground sm:text-sm">
-          Client Operations
+          Client Onboarding
         </span>
       </div>
 
-      {/* Below sm: collapses to a single decorative hamburger icon (matches
-          the mobile mockup) instead of the full Help center/avatar group. */}
-      <div className="hidden items-center gap-5 sm:flex">
-        <span className="text-sm text-muted-foreground">Help center</span>
-        <Button type="button" variant="ghost" size="icon" onClick={onToggleDark} aria-label="Toggle dark mode">
-          {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-        </Button>
-        <div className="flex items-center gap-2">
-          <Avatar className="h-7 w-7">
-            <AvatarFallback className="bg-primary text-primary-foreground">A</AvatarFallback>
-          </Avatar>
-          <span className="text-sm font-medium text-foreground">Administrator</span>
-          <ChevronDown className="h-4 w-4 text-muted-foreground" />
-        </div>
-      </div>
-
-      <div className="flex items-center gap-1 sm:hidden">
-        <Button type="button" variant="ghost" size="icon" onClick={onToggleDark} aria-label="Toggle dark mode">
-          {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-        </Button>
-        <Button type="button" variant="ghost" size="icon" aria-label="Menu">
-          <Menu className="h-4 w-4" />
-        </Button>
-      </div>
+      <Button type="button" variant="ghost" size="icon" onClick={onToggleDark} aria-label="Toggle dark mode">
+        {isDark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+      </Button>
     </header>
   );
 }
