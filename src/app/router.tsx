@@ -41,6 +41,9 @@ const NotificationsPage = lazy(
 );
 const AuditLogPage = lazy(() => import('@/features/audit/AuditLogPage'));
 const PlansPage = lazy(() => import('@/features/plans/PlansPage'));
+const PackageCategoriesPage = lazy(
+  () => import('@/features/packageCategories/PackageCategoriesPage'),
+);
 const SettingsPage = lazy(() => import('@/features/settings/SettingsPage'));
 const StaffPage = lazy(() => import('@/features/staff/StaffPage'));
 const RolesPage = lazy(() => import('@/features/roles/RolesPage'));
@@ -232,6 +235,14 @@ export const router = createBrowserRouter(
           element: (
             <RequirePermission permission="products:view">
               <PlansPage />
+            </RequirePermission>
+          ),
+        },
+        {
+          path: 'package-categories',
+          element: (
+            <RequirePermission permission="products:view">
+              <PackageCategoriesPage />
             </RequirePermission>
           ),
         },

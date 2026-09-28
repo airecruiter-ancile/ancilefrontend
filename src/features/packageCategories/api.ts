@@ -1,0 +1,129 @@
+import { DEFAULT_PAGE_SIZE } from '@/components/PaginationFooter';
+import { baseApi } from '@/lib/api/baseApi';
+import type { BackendPageResult } from '@/features/products/api';
+import type { PackageCategory } from '@/types/domain';
+
+// ---- Backend response shape --------------------------------------------------
+
+interface BackendPackageCategory {
+  id: string;
+  packageCategoryId: number;
+  name: string;
+  code: string;
+  isPrimary: boolean;
+  isActive: boolean;
+}
+
+function toFrontendPackageCategory(c: BackendPackageCategory): PackageCategory {
+  return {
+    id: c.id,
+    packageCategoryId: c.packageCategoryId,
+    name: c.name,
+    code: c.code,
+    isPrimary: c.isPrimary,
+    isActive: c.isActive,
+  };
+}
+
+// ---- Arg types ----------------------------------------------------------------
+
+export interface PackageCategoriesListFilters {
+  search?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface PackageCategoriesPageResult {
+  rows: PackageCategory[];
+  page: number;
+  totalPages: number;
+  total: number;
+}
+
+export interface CreatePackageCategoryArgs {
+  name: string;
+  code: string;
+  isPrimary?: boolean;
+  isActive?: boolean;
+}
+
+export interface UpdatePackageCategoryArgs {
+  id: string;
+  name?: string;
+  code?: string;
+  isPrimary?: boolean;
+  isActive?: boolean;
+}
+
+// ---- API slice ------------------------------------------------------------------
+
+const packageCategoriesApi = baseApi.injectEndpoints({
+  endpoints: (build) => ({
+    /**
+     * Every active package category, unpaginated — backs the Package
+     * Category dropdown in CreateEditPlanDialog. Same shape as
+     * getProductCategories's own dropdown query (`GET
+     * product-categories/dropdown`).
+     */
+    getPackageCategoriesDropdown: build.query<PackageCategory[], void>({
+      query: () => 'package-categories/dropdown',
+      transformResponse: (raw: BackendPackageCategory[]) => raw.map(toFrontendPackageCategory),
+      providesTags: [{ type: 'PackageCategory', id: 'LIST' }],
+    }),
+
+    getPackageCategories: build.query<
+      PackageCategoriesPageResult,
+      PackageCategoriesListFilters | void
+    >({
+      query: (filters) => ({
+        url: 'package-categories',
+        params: {
+          limit: filters?.pageSize ?? DEFAULT_PAGE_SIZE,
+          page: filters?.page ?? 1,
+          ...(filters?.search && { search: filters.search }),
+        },
+      }),
+      transformResponse: (raw: BackendPageResult<BackendPackageCategory>): PackageCategoriesPageResult => ({
+        rows: raw.data.map(toFrontendPackageCategory),
+        page: raw.page,
+        totalPages: raw.totalPages,
+        total: raw.total,
+      }),
+      providesTags: (result) =>
+        result
+          ? [
+              ...result.rows.map((c) => ({ type: 'PackageCategory' as const, id: c.id })),
+              { type: 'PackageCategory' as const, id: 'LIST' },
+            ]
+          : [{ type: 'PackageCategory' as const, id: 'LIST' }],
+    }),
+
+    createPackageCategory: build.mutation<PackageCategory, CreatePackageCategoryArgs>({
+      query: (body) => ({ url: 'package-categories', method: 'POST', body }),
+      transformResponse: (raw: BackendPackageCategory) => toFrontendPackageCategory(raw),
+      invalidatesTags: [{ type: 'PackageCategory', id: 'LIST' }],
+    }),
+
+    updatePackageCategory: build.mutation<PackageCategory, UpdatePackageCategoryArgs>({
+      query: ({ id, ...body }) => ({ url: `package-categories/${id}`, method: 'PATCH', body }),
+      transformResponse: (raw: BackendPackageCategory) => toFrontendPackageCategory(raw),
+      invalidatesTags: (_result, _error, { id }) => [
+        { type: 'PackageCategory', id },
+        { type: 'PackageCategory', id: 'LIST' },
+      ],
+    }),
+
+    deletePackageCategory: build.mutation<void, string>({
+      query: (id) => ({ url: `package-categories/${id}`, method: 'DELETE' }),
+      invalidatesTags: [{ type: 'PackageCategory', id: 'LIST' }],
+    }),
+  }),
+});
+
+export const {
+  useGetPackageCategoriesDropdownQuery,
+  useGetPackageCategoriesQuery,
+  useCreatePackageCategoryMutation,
+  useUpdatePackageCategoryMutation,
+  useDeletePackageCategoryMutation,
+} = packageCategoriesApi;

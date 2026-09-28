@@ -1,5 +1,5 @@
 import { FileText, KeyRound, Plus, SquarePen } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { DataTable } from '@/components/DataTable';
@@ -30,7 +30,7 @@ import {
 } from '@/components/ui/tooltip';
 import { CreateEditProductDialog } from '@/features/products/CreateEditProductDialog';
 import { ProductDetailsDialog } from '@/features/products/ProductDetailsDialog';
-import { useGetProductsListQuery } from '@/features/products/api';
+import { useGetProductCategoriesQuery, useGetProductsListQuery } from '@/features/products/api';
 import type { Product } from '@/types/domain';
 
 export default function ProductsPage() {
@@ -51,6 +51,11 @@ export default function ProductsPage() {
     isError: productsIsError,
     refetch: productsRefetch,
   } = useGetProductsListQuery({ search, status: statusFilter, page, pageSize });
+  const { data: productCategories } = useGetProductCategoriesQuery();
+  const categoryNameById = useMemo(
+    () => new Map((productCategories ?? []).map((c) => [c.productCategoryId, c.name])),
+    [productCategories],
+  );
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editProduct, setEditProduct] = useState<Product | undefined>(undefined);
   const [detailProduct, setDetailProduct] = useState<Product | null>(null);
@@ -132,9 +137,10 @@ export default function ProductsPage() {
             className="table-fixed"
             header={
               <TableRow>
-                <TableHead className="w-[40%]">Product Name</TableHead>
-                <TableHead className="w-[30%]">Product Code</TableHead>
-                <TableHead className="w-[19%] text-center">Status</TableHead>
+                <TableHead className="w-[32%]">Product Name</TableHead>
+                <TableHead className="w-[24%]">Product Code</TableHead>
+                <TableHead className="w-[18%]">Category</TableHead>
+                <TableHead className="w-[15%] text-center">Status</TableHead>
                 <TableHead className="w-[11%] text-center">Actions</TableHead>
               </TableRow>
             }
@@ -168,6 +174,14 @@ export default function ProductsPage() {
                       .split('_')
                       .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
                       .join(' ')}
+                  </div>
+                </TableCell>
+
+                <TableCell>
+                  <div className="text-sm text-muted-foreground">
+                    {product.productCategoryId != null
+                      ? (categoryNameById.get(product.productCategoryId) ?? '—')
+                      : '—'}
                   </div>
                 </TableCell>
 
