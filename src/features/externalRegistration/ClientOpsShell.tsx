@@ -51,7 +51,7 @@ export function ClientOpsShell({
         ) : (
           <>
             <div className="grid grid-cols-1 gap-2 sm:gap-8 lg:grid-cols-[320px_1fr]">
-              <div className="flex flex-col gap-3 sm:gap-6">
+              <div className="flex flex-col gap-2 sm:gap-6">
                 <div>
                   <p className="text-[11px] font-bold uppercase tracking-wider text-primary sm:text-xs">
                     Step {currentStepIndex + 1} of {steps.length}
