@@ -118,7 +118,7 @@ export function SelectPackageStep({
     <form onSubmit={handleFormSubmit} className="space-y-4 sm:space-y-5">
       <div>
         <p className="text-[11px] font-bold uppercase tracking-wider text-primary sm:text-xs">Package selection</p>
-        <h2 className="client-ops-heading mt-1 text-xl font-bold text-foreground sm:text-2xl">Select package</h2>
+        <h2 className="client-ops-heading mt-1 text-lg font-bold text-foreground sm:text-2xl">Select package</h2>
         <p className="mt-1 text-[13px] text-muted-foreground sm:text-sm">
           Each package bundles a fixed set of products — its included products and pricing for every available
           billing cycle are shown below. Funnel (client visibility portal) is always bundled — never separately

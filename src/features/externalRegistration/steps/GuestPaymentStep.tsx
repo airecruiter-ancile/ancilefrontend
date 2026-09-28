@@ -135,7 +135,7 @@ export function GuestPaymentStep({ company, pkg, onSubmit, onBack }: GuestPaymen
     <div className="space-y-4">
       <div>
         <p className="text-[11px] font-bold uppercase tracking-wider text-primary sm:text-xs">Payment details</p>
-        <h2 className="client-ops-heading mt-1 text-xl font-bold text-foreground sm:text-2xl">Complete your payment</h2>
+        <h2 className="client-ops-heading mt-1 text-lg font-bold text-foreground sm:text-2xl">Complete your payment</h2>
         <p className="mt-1 text-[13px] text-muted-foreground sm:text-sm">
           Your card is charged once, securely, to activate this registration.
         </p>

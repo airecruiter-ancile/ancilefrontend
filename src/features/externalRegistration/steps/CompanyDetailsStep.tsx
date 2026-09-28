@@ -235,7 +235,7 @@ export function CompanyDetailsStep({
     <form onSubmit={handleFormSubmit} className="space-y-4 sm:space-y-5">
       <div>
         <p className="text-[11px] font-bold uppercase tracking-wider text-primary sm:text-xs">Company details</p>
-        <h2 className="client-ops-heading mt-1 text-xl font-bold text-foreground sm:text-2xl">Tell us about the company</h2>
+        <h2 className="client-ops-heading mt-1 text-lg font-bold text-foreground sm:text-2xl">Tell us about the company</h2>
         <p className="mt-1 text-[13px] text-muted-foreground sm:text-sm">
           {/* Shorter copy below `sm` so it holds to two lines on a phone. */}
           <span className="sm:hidden">Enter your company and client contact information.</span>

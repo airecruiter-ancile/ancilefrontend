@@ -50,13 +50,13 @@ export function ClientOpsShell({
           <div className="relative mx-auto max-w-2xl rounded-2xl bg-card p-4 shadow-sm sm:p-8">{children}</div>
         ) : (
           <>
-            <div className="grid grid-cols-1 gap-4 sm:gap-8 lg:grid-cols-[320px_1fr]">
+            <div className="grid grid-cols-1 gap-2 sm:gap-8 lg:grid-cols-[320px_1fr]">
               <div className="flex flex-col gap-3 sm:gap-6">
                 <div>
                   <p className="text-[11px] font-bold uppercase tracking-wider text-primary sm:text-xs">
                     Step {currentStepIndex + 1} of {steps.length}
                   </p>
-                  <h1 className="client-ops-heading mt-1 text-2xl font-bold text-foreground sm:text-3xl">Set up your client</h1>
+                  <h1 className="client-ops-heading mt-1 text-xl font-bold text-foreground sm:text-3xl">Set up your client</h1>
                   <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
                     Complete each section to create a secure account.
                   </p>
