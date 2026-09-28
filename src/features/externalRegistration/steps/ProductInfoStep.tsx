@@ -23,6 +23,7 @@ import { cn } from '@/lib/utils';
 import { getFieldKind } from '@/types/domain';
 
 import { useGetExternalFormTemplatesByProductsQuery } from '../api';
+import { CollapsibleDescription } from '../CollapsibleDescription';
 import type { ExternalBillingFormInput, ExternalCompanyFormInput } from '../schemas';
 
 /** Stable fallback for `useWatch` before any field has registered — a fresh
@@ -206,10 +207,10 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
       <div>
         <p className="text-[11px] font-bold uppercase tracking-wider text-primary sm:text-xs">Other info</p>
         <h2 className="client-ops-heading mt-1 text-lg font-bold text-foreground sm:text-2xl">Additional information</h2>
-        <p className="mt-1 text-[13px] text-muted-foreground sm:text-sm">
+        <CollapsibleDescription>
           Please complete the product-specific onboarding information below. These questions are configured by Ancile
           based on your selected products.
-        </p>
+        </CollapsibleDescription>
       </div>
 
       {isLoading ? (

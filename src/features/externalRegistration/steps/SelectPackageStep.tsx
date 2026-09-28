@@ -11,6 +11,7 @@ import { formatCurrency } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 import { useGetExternalPackageCatalogQuery } from '../api';
+import { CollapsibleDescription } from '../CollapsibleDescription';
 import { externalPackageSchema, type ExternalBillingCycle } from '../schemas';
 import type { PackageSelection } from '../types';
 
@@ -119,17 +120,17 @@ export function SelectPackageStep({
       <div>
         <p className="text-[11px] font-bold uppercase tracking-wider text-primary sm:text-xs">Package selection</p>
         <h2 className="client-ops-heading mt-1 text-lg font-bold text-foreground sm:text-2xl">Select package</h2>
-        <p className="mt-1 text-[13px] text-muted-foreground sm:text-sm">
+        <CollapsibleDescription>
           Each package bundles a fixed set of products — its included products and pricing for every available
           billing cycle are shown below. Funnel (client visibility portal) is always bundled — never separately
           purchasable.
-        </p>
+        </CollapsibleDescription>
       </div>
 
       {packagesLoading ? (
         <div className="space-y-3">
           {[0, 1].map((i) => (
-            <div key={i} className="rounded-xl border-2 border-border p-4 space-y-2">
+            <div key={i} className="rounded-xl border-2 border-border p-2.5 space-y-2 sm:p-4">
               <Skeleton className="h-4 w-1/3" />
               <Skeleton className="h-3 w-2/3" />
               <Skeleton className="h-8 w-full" />
@@ -144,7 +145,7 @@ export function SelectPackageStep({
           control={control}
           render={({ field }) => (
             <div
-              className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3"
+              className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3"
               role="radiogroup"
               aria-label="Package options"
             >
@@ -156,31 +157,31 @@ export function SelectPackageStep({
                   <div
                     key={pkg.id}
                     className={cn(
-                      'relative flex flex-col rounded-xl border-2 p-3 transition sm:p-4',
+                      'relative flex flex-col rounded-xl border-2 p-2.5 transition sm:p-4',
                       isPackageSelected
                         ? 'border-primary bg-primary/5 shadow-md ring-2 ring-primary/20'
                         : 'border-border bg-card hover:border-primary/40 hover:shadow-sm',
                     )}
                   >
                     {isPackageSelected ? (
-                      <span className="absolute right-4 top-4 grid h-6 w-6 place-items-center rounded-full bg-primary text-primary-foreground">
-                        <Check className="h-3.5 w-3.5" />
+                      <span className="absolute right-2.5 top-2.5 grid h-5 w-5 place-items-center rounded-full bg-primary text-primary-foreground sm:right-4 sm:top-4 sm:h-6 sm:w-6">
+                        <Check className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                       </span>
                     ) : null}
 
-                    <div className="pr-8">
-                      <div className="font-semibold">{pkg.name}</div>
+                    <div className="pr-7 sm:pr-8">
+                      <div className="text-[13px] font-semibold sm:text-sm">{pkg.name}</div>
                       {pkg.description ? (
-                        <p className="mt-0.5 text-xs text-muted-foreground">{pkg.description}</p>
+                        <p className="mt-0.5 text-[11px] text-muted-foreground sm:text-xs">{pkg.description}</p>
                       ) : null}
                     </div>
 
                     {productNames.length > 0 ? (
-                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                      <div className="mt-1.5 flex flex-wrap gap-1 sm:mt-2.5 sm:gap-1.5">
                         {productNames.map((name) => (
                           <span
                             key={name}
-                            className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground"
+                            className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground sm:text-xs"
                           >
                             {name}
                           </span>
@@ -188,7 +189,7 @@ export function SelectPackageStep({
                       </div>
                     ) : null}
 
-                    <div className="mt-3.5 flex flex-wrap gap-2">
+                    <div className="mt-2 flex flex-wrap gap-1.5 sm:mt-3.5 sm:gap-2">
                       {cycles.map((opt) => {
                         const isSelected = field.value === opt.key;
                         return (
@@ -201,7 +202,7 @@ export function SelectPackageStep({
                             onClick={() => field.onChange(isSelected ? '' : opt.key)}
                             disabled={readOnly}
                             className={cn(
-                              'flex items-baseline gap-1 rounded-full border px-3 py-1.5 text-sm font-medium transition',
+                              'flex items-baseline gap-1 rounded-full border px-2.5 py-1 text-[13px] font-medium transition sm:px-3 sm:py-1.5 sm:text-sm',
                               isSelected
                                 ? 'border-primary bg-primary text-primary-foreground shadow-sm'
                                 : 'border-border bg-background text-foreground hover:border-primary/40 hover:bg-primary/5',
@@ -211,7 +212,7 @@ export function SelectPackageStep({
                             <span>{formatCurrency(opt.price)}</span>
                             <span
                               className={cn(
-                                'text-xs',
+                                'text-[11px] sm:text-xs',
                                 isSelected ? 'text-primary-foreground/80' : 'text-muted-foreground',
                               )}
                             >

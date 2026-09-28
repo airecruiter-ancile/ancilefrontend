@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useIsFormValid } from '@/features/onboarding/useIsFormValid';
 
+import { CollapsibleDescription } from '../CollapsibleDescription';
 import { externalBillingSchema, type ExternalBillingFormInput } from '../schemas';
 import type { PackageSelection } from '../types';
 
@@ -70,10 +71,10 @@ export function BillingDetailsStep({
       <div>
         <p className="text-[11px] font-bold uppercase tracking-wider text-primary sm:text-xs">Billing details</p>
         <h2 className="client-ops-heading mt-1 text-lg font-bold text-foreground sm:text-2xl">Billing configuration</h2>
-        <p className="mt-1 text-[13px] text-muted-foreground sm:text-sm">
+        <CollapsibleDescription>
           Billing cycle is determined by the package selected in the previous step. The first billing date is set
           automatically once payment is completed.
-        </p>
+        </CollapsibleDescription>
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
