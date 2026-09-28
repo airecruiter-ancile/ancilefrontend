@@ -45,7 +45,7 @@ export function ClientOpsShell({
     <div className="flex min-h-screen flex-col bg-background">
       <ClientOpsHeader isDark={isDark} onToggleDark={onToggleDark} />
 
-      <div className="mx-auto w-full max-w-6xl flex-1 px-4 py-4 sm:px-6 sm:py-8 lg:px-8">
+      <div className="mx-auto w-full max-w-6xl flex-1 px-4 pb-4 pt-2 sm:px-6 sm:py-8 lg:px-8">
         {hideStepList ? (
           <div className="relative mx-auto max-w-2xl rounded-2xl bg-card p-4 shadow-sm sm:p-8">{children}</div>
         ) : (
@@ -58,7 +58,7 @@ export function ClientOpsShell({
                   </p>
                   <h1 className="client-ops-heading mt-1 text-2xl font-bold text-foreground sm:text-3xl">Set up your client</h1>
                   <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-                    Complete each section to create a secure, ready-to-use account.
+                    Complete each section to create a secure account.
                   </p>
                 </div>
 

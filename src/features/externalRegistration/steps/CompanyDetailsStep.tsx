@@ -4,7 +4,6 @@ import { useEffect, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 
 import { useAppDispatch } from '@/app/hooks';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -234,23 +233,16 @@ export function CompanyDetailsStep({
 
   return (
     <form onSubmit={handleFormSubmit} className="space-y-4 sm:space-y-5">
-      {/* "Client Operations" rebrand (2026-09-24) — SECURE SETUP badge pinned
-          to the card corner (ClientOpsShell's card wrapper is `relative`),
-          plus the orange-eyebrow/bold-heading pattern used across the new
-          shell. Steps 2-5 keep their current plain section-header look for
-          now — only Company has this treatment this round. */}
-      <Badge
-        variant="outline"
-        className="absolute right-4 top-4 px-2 py-0 text-[10px] sm:right-6 sm:top-6 sm:px-2.5 sm:py-0.5 sm:text-[11px] border-orange-200 bg-orange-50 text-orange-700 dark:border-orange-900 dark:bg-orange-950 dark:text-orange-300"
-      >
-        Secure setup
-      </Badge>
-
       <div>
         <p className="text-[11px] font-bold uppercase tracking-wider text-primary sm:text-xs">Company details</p>
         <h2 className="client-ops-heading mt-1 text-xl font-bold text-foreground sm:text-2xl">Tell us about the company</h2>
         <p className="mt-1 text-[13px] text-muted-foreground sm:text-sm">
-          Enter your company’s name and client contact information. This will be used for account setup and registration.
+          {/* Shorter copy below `sm` so it holds to two lines on a phone. */}
+          <span className="sm:hidden">Enter your company and client contact information.</span>
+          <span className="hidden sm:inline">
+            Enter your company’s name and client contact information. This will be used for account setup and
+            registration.
+          </span>
         </p>
       </div>
 
@@ -300,8 +292,11 @@ export function CompanyDetailsStep({
 
       <div>
         <h2 className="text-base font-semibold">Primary User Details</h2>
-        <p className="text-sm text-muted-foreground">
-          The main contact for this client — seeded as the primary client user on activation.
+        <p className="text-[13px] text-muted-foreground sm:text-sm">
+          <span className="sm:hidden">The main contact for this client.</span>
+          <span className="hidden sm:inline">
+            The main contact for this client — seeded as the primary client user on activation.
+          </span>
         </p>
       </div>
 
