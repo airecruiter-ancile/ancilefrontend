@@ -77,13 +77,18 @@ export function BillingDetailsStep({
         </CollapsibleDescription>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <div className="space-y-1.5">
+      {/* Phones only (below `sm`, 640px): two columns so the two read-only
+          fields (cycle, currency) share a row, with email and notes full
+          width beneath — `order-*` reorders them for that. From `sm` up
+          this is exactly the original layout (single column, then
+          two-by-two from `md`), untouched. */}
+      <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] gap-x-2.5 gap-y-3 sm:grid-cols-1 sm:gap-4 md:grid-cols-2">
+        <div className="order-1 space-y-1 sm:order-none sm:space-y-1.5">
           <Label>Billing cycle</Label>
           <Input readOnly value={CYCLE_LABEL[pkg.billingCycle]} className="bg-muted" />
         </div>
 
-        <div className="space-y-1.5">
+        <div className="order-3 col-span-2 space-y-1 sm:order-none sm:col-span-1 sm:space-y-1.5">
           <Label htmlFor="ext-billing-email">Billing email *</Label>
           <Input
             id="ext-billing-email"
@@ -98,16 +103,17 @@ export function BillingDetailsStep({
           ) : null}
         </div>
 
-        <div className="space-y-1.5">
+        <div className="order-2 space-y-1 sm:order-none sm:space-y-1.5">
           <Label htmlFor="ext-currency">Currency</Label>
           <Input id="ext-currency" readOnly value="USD — US Dollar" className="bg-muted" />
         </div>
 
-        <div className="md:col-span-2 space-y-1.5">
+        <div className="order-4 col-span-2 space-y-1 sm:order-none sm:col-span-1 sm:space-y-1.5 md:col-span-2">
           <Label htmlFor="ext-billing-notes">Billing notes (optional)</Label>
           <Textarea
             id="ext-billing-notes"
-            rows={3}
+            rows={2}
+            className="min-h-[56px] sm:min-h-[80px]"
             placeholder="Any special billing instructions"
             disabled={readOnly}
             {...register('notes')}
@@ -115,7 +121,7 @@ export function BillingDetailsStep({
         </div>
       </div>
 
-      <div className="flex justify-between pt-2">
+      <div className="flex justify-between pt-0 sm:pt-2">
         <Button type="button" variant="outline" onClick={onBack}>
           <ArrowLeft className="mr-2 h-4 w-4" />
           Back
