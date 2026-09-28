@@ -25,6 +25,7 @@ import {
   useCreateProductMutation,
   useGetDataRequirementsQuery,
   useGetFeaturesQuery,
+  useGetProductCategoriesQuery,
   useUpdateProductMutation,
 } from '@/features/products/api';
 import { toastPushed } from '@/features/ui/toastSlice';
@@ -33,6 +34,9 @@ import type { Product } from '@/types/domain';
 const schema = z.object({
   name: z.string().min(1, 'Product name is required'),
   description: z.string().default(''),
+  // Holds the category's numeric id as a string (native <select> values are
+  // always strings) — '' represents "no category selected".
+  categoryId: z.string().default(''),
   status: z.enum(['ACTIVE', 'INACTIVE']),
 });
 type Values = z.infer<typeof schema>;
@@ -62,9 +66,12 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
     skip: !isEdit || !open || !product?.numericId,
   });
 
+  const categoriesQ = useGetProductCategoriesQuery(undefined, { skip: !open });
+  const categories = categoriesQ.data ?? [];
+
   const { register, handleSubmit, reset, formState: { errors } } = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: { name: '', description: '', status: 'ACTIVE' },
+    defaultValues: { name: '', description: '', categoryId: '', status: 'ACTIVE' },
   });
 
   useEffect(() => {
@@ -74,9 +81,11 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
           ? {
               name: product.name,
               description: product.description,
+              categoryId:
+                product.productCategoryId != null ? String(product.productCategoryId) : '',
               status: product.status === 'active' ? 'ACTIVE' : 'INACTIVE',
             }
-          : { name: '', description: '', status: 'ACTIVE' },
+          : { name: '', description: '', categoryId: '', status: 'ACTIVE' },
       );
     }
   }, [open, product, reset]);
@@ -89,6 +98,7 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
           name: values.name,
           description: values.description,
           status: values.status,
+          productCategoryId: values.categoryId ? Number(values.categoryId) : null,
         }).unwrap();
         // product.status_changed is a real-time notification event — when
         // the status actually changed, the global toast from
@@ -106,6 +116,7 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
           name: values.name,
           description: values.description,
           status: values.status,
+          ...(values.categoryId && { productCategoryId: Number(values.categoryId) }),
         }).unwrap();
         dispatch(
           toastPushed({
@@ -168,6 +179,23 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
                   placeholder="Brief product description"
                   {...register('description')}
                 />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="prod-category">Category</Label>
+                <select
+                  id="prod-category"
+                  className={selectClass}
+                  disabled={categoriesQ.isLoading}
+                  {...register('categoryId')}
+                >
+                  <option value="">— None —</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.productCategoryId}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="space-y-1.5">

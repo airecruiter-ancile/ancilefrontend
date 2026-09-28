@@ -14,6 +14,7 @@ import {
   Settings as SettingsIcon,
   Shield,
   ShieldCheck,
+  Tags,
   Users,
   UsersRound,
 } from 'lucide-react';
@@ -78,6 +79,7 @@ const navGroups: NavGroup[] = [
     heading: 'Commercial',
     items: [
       { to: '/products', label: 'Products', icon: PackageIcon, permission: 'products:view' },
+      { to: '/package-categories', label: 'Package Categories', icon: Tags, permission: 'products:view' },
       { to: '/packages', label: 'Packages', icon: DollarSign, permission: 'products:view' },
       { to: '/subscriptions', label: 'Subscriptions', icon: RefreshCcw, permission: 'subscriptions:view' },
       { to: '/billing', label: 'Billing & Stripe', icon: CreditCard, permission: 'billing:view' },

@@ -129,6 +129,31 @@ export interface Product {
    * the machine-to-machine feature-sync webhook (POST /products/features) —
    * same underlying column either way. */
   syncEndpoint?: string;
+  /** ancile_product_category.product_category_id — the category's numeric
+   * surrogate id, not its UUID. Null/undefined = uncategorized. */
+  productCategoryId?: number | null;
+  /** The product's own MAIN/ADD_ON classification (its ProductCategory's
+   * name/code) — distinct from PackageProduct.isRequired, which marks a
+   * product as the Main Product within one specific package. */
+  productCategoryName?: string | null;
+  productCategoryCode?: string | null;
+}
+
+export interface ProductCategory {
+  id: string;
+  productCategoryId: number;
+  name: string;
+  code: string;
+  isActive: boolean;
+}
+
+export interface PackageCategory {
+  id: string;
+  packageCategoryId: number;
+  name: string;
+  code: string;
+  isPrimary: boolean;
+  isActive: boolean;
 }
 
 export interface Feature {
@@ -212,6 +237,9 @@ export interface PackageProduct {
   name: string;
   productCode: string;
   featureIds: string[];
+  /** True = this package's Main Product, false = an Add-on. At most one
+   * product per package may be true (Package Composition Rules). */
+  isRequired: boolean;
 }
 
 export type PriceType = 'WEEKLY' | 'MONTHLY' | 'YEARLY';
@@ -226,6 +254,8 @@ export interface PackagePricing {
 export interface Package {
   id: string;
   name: string;
+  /** Auto-derived from name at creation; immutable thereafter. */
+  code: string;
   description: string | null;
   products: PackageProduct[];
   pricing: PackagePricing[];
@@ -240,6 +270,9 @@ export interface Package {
   limitMax: number | null;
   limitRange: LimitRange | null;
   overagePolicy: string | null;
+  /** ancile_package_category.package_category_id — the category's numeric
+   * surrogate id, not its UUID. Null/undefined = uncategorized. */
+  packageCategoryId?: number | null;
   createdAt: string;
 }
 

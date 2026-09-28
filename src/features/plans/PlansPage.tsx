@@ -36,6 +36,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { useGetPackageCategoriesDropdownQuery } from '@/features/packageCategories/api';
 import {
   useGetPackagesListQuery,
   useGetProductsQuery,
@@ -98,6 +99,7 @@ export default function PlansPage() {
   });
   const packages = packagesData?.rows ?? [];
   const productsQ = useGetProductsQuery();
+  const packageCategoriesQ = useGetPackageCategoriesDropdownQuery();
   const [deletePackage, deleteState] = useDeletePackageMutation();
 
   const isLoading = pkgsLoading || productsQ.isLoading;
@@ -113,6 +115,14 @@ export default function PlansPage() {
     }
     return map;
   }, [productsQ.data]);
+
+  const packageCategoryNameById = useMemo(() => {
+    const map: Record<number, string> = {};
+    for (const c of packageCategoriesQ.data ?? []) {
+      map[c.packageCategoryId] = c.name;
+    }
+    return map;
+  }, [packageCategoriesQ.data]);
 
   const handleEdit = (pkg: Package) => {
     setEditingPkg(pkg);
@@ -196,14 +206,15 @@ export default function PlansPage() {
             className="table-fixed"
             header={
               <TableRow>
-                <TableHead className="w-[16%]">Name</TableHead>
-                <TableHead className="w-[18%]">Products</TableHead>
-                <TableHead className="w-[10%] text-center">Payment Plan</TableHead>
-                <TableHead className="w-[9%] text-center">Weekly</TableHead>
-                <TableHead className="w-[9%] text-center">Monthly</TableHead>
-                <TableHead className="w-[9%] text-center">Yearly</TableHead>
-                <TableHead className="w-[10%] text-center">Status</TableHead>
-                <TableHead className="w-[10%]">Created</TableHead>
+                <TableHead className="w-[15%]">Name</TableHead>
+                <TableHead className="w-[16%]">Products</TableHead>
+                <TableHead className="w-[9%]">Package Category</TableHead>
+                <TableHead className="w-[9%] text-center">Payment Plan</TableHead>
+                <TableHead className="w-[8%] text-center">Weekly</TableHead>
+                <TableHead className="w-[8%] text-center">Monthly</TableHead>
+                <TableHead className="w-[8%] text-center">Yearly</TableHead>
+                <TableHead className="w-[9%] text-center">Status</TableHead>
+                <TableHead className="w-[9%]">Created</TableHead>
                 <TableHead className="w-[9%] text-center">Actions</TableHead>
               </TableRow>
             }
@@ -220,9 +231,6 @@ export default function PlansPage() {
             }
           >
             {packages.map((pkg) => {
-              const productNames = pkg.products.map((pp) =>
-                productNameByUuid[pp.productId] ?? pp.productId,
-              );
               const isInactive = pkg.status !== 'active';
               const canDelete = pkg.activeSubscriptions === 0;
 
@@ -231,17 +239,30 @@ export default function PlansPage() {
                   key={pkg.id}
                   className={isInactive ? 'opacity-50' : undefined}
                 >
-                  <TableCell className="font-medium">{pkg.name}</TableCell>
+                  <TableCell className="font-medium">
+                    <div>{pkg.name}</div>
+                    <div className="text-xs font-normal text-muted-foreground">{pkg.code}</div>
+                  </TableCell>
                   <TableCell>
                     <div className="flex flex-col gap-1">
-                      {productNames.length === 0
+                      {pkg.products.length === 0
                         ? <span className="text-muted-foreground">—</span>
-                        : productNames.map((name) => (
-                          <Badge key={name} variant="secondary" className="text-xs font-normal w-fit">
-                            {name}
+                        : pkg.products.map((pp) => (
+                          <Badge
+                            key={pp.productId}
+                            variant={pp.isRequired ? 'info' : 'secondary'}
+                            className="text-xs font-normal w-fit"
+                          >
+                            {productNameByUuid[pp.productId] ?? pp.productId}
+                            {pp.isRequired ? ' · Main' : ' · Add-on'}
                           </Badge>
                         ))}
                     </div>
+                  </TableCell>
+                  <TableCell className="text-sm">
+                    {pkg.packageCategoryId != null
+                      ? (packageCategoryNameById[pkg.packageCategoryId] ?? '—')
+                      : <span className="text-muted-foreground">—</span>}
                   </TableCell>
                   <TableCell className="text-center text-sm">
                     {deriveBillingCycle(pkg)}
@@ -272,7 +293,19 @@ export default function PlansPage() {
                               size="icon"
                               variant="ghost"
                               className="h-8 w-8"
-                              onClick={() => handleEdit(pkg)}
+                              onClick={(e) => {
+                                // Blur first so the hover-triggered tooltip
+                                // closes immediately. Without this, the
+                                // button never gets a pointerleave/blur
+                                // event once the dialog's overlay covers
+                                // it, so the tooltip stays stuck "open" and
+                                // renders on top of the dialog itself
+                                // (TooltipContent's z-index is intentionally
+                                // above DialogContent's, for every other,
+                                // correct case).
+                                e.currentTarget.blur();
+                                handleEdit(pkg);
+                              }}
                             >
                               <SquarePen className="h-4 w-4" />
                               <span className="sr-only">Edit</span>
@@ -290,7 +323,10 @@ export default function PlansPage() {
                                 size="icon"
                                 variant="ghost"
                                 className="h-8 w-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                                onClick={() => setConfirmDelete(pkg)}
+                                onClick={(e) => {
+                                  e.currentTarget.blur();
+                                  setConfirmDelete(pkg);
+                                }}
                                 disabled={!canDelete || pkg.status === 'archived'}
                               >
                                 <Trash2 className="h-4 w-4" />

@@ -1,10 +1,12 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ChevronDown, ChevronRight, Plus, X } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useForm } from 'react-hook-form';
+import type { FieldErrors } from 'react-hook-form';
 import { z } from 'zod';
 
 import { useAppDispatch } from '@/app/hooks';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -15,6 +17,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { MultiSelect } from '@/components/ui/multi-select';
 import {
   Select,
   SelectContent,
@@ -23,12 +26,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
+import { useGetPackageCategoriesDropdownQuery } from '@/features/packageCategories/api';
 import {
   useCreatePackageMutation,
   useUpdatePackageMutation,
@@ -45,11 +43,45 @@ const optionalNum = z.preprocess(
   z.number().min(0).optional(),
 );
 
+// Surfaces a `products` validation error regardless of whether RHF/zod
+// attached it at the array level (e.g. "At least one product is required")
+// or nested on one item (e.g. a row with a blank productId) — a nested-only
+// error previously had no visible message anywhere in the dialog, so a
+// broken row silently blocked submit with no feedback at all.
+function productsErrorMessage(errors: FieldErrors<FormValues>): string | undefined {
+  const productsError = errors.products;
+  if (!productsError) return undefined;
+  if ('message' in productsError && typeof productsError.message === 'string') {
+    return productsError.message;
+  }
+  for (const item of Object.values(productsError)) {
+    for (const fieldError of Object.values(item ?? {})) {
+      const message = (fieldError as { message?: string } | undefined)?.message;
+      if (message) return message;
+    }
+  }
+  return undefined;
+}
+
+// Sentinel for the Main Product <Select>'s "— None —" option — Radix Select
+// reserves the empty string to mean "nothing selected" (shows the
+// placeholder), so a real, non-empty value is needed for an explicit
+// "clear the Main Product" choice.
+const NONE_PRODUCT = '__none__';
+
+// Same reasoning as NONE_PRODUCT, for the Package Category <Select>'s
+// "— None —" option.
+const NONE_CATEGORY = '__none_category__';
+
 // ---- Schemas ---------------------------------------------------------------
 
 const productRowSchema = z.object({
   productId: z.string().min(1, 'Select a product'),
   featureIds: z.array(z.string()),
+  // True = this package's Main Product, false = an Add-on. At most one row
+  // may be true — enforced in the UI (toggling one clears the rest) and
+  // backstopped server-side (Package Composition Rules).
+  isRequired: z.boolean(),
 });
 
 const PAYMENT_PLAN_OPTIONS = [
@@ -72,6 +104,7 @@ const baseSchema = z.object({
   monthlyPrice: optionalNum,
   yearlyPrice:  optionalNum,
   setupFee: optionalNum,
+  packageCategoryId: z.number().optional(),
   products: z.array(productRowSchema).min(1, 'At least one product is required'),
   metricName: z.string().optional(),
   limitRange: z.enum(['WEEKLY', 'MONTHLY', 'YEARLY']).optional(),
@@ -221,6 +254,45 @@ function ProductFeaturePanel({
   );
 }
 
+// Resolves a selected-product row to its Product record, labels it Main/Add-on,
+// and renders its ProductFeaturePanel — used directly under both the Main
+// Product picker and the Add-on Products picker, so each picker's own
+// feature panel(s) sit right beneath it rather than in one combined list.
+function ProductFeatureBlock({
+  row,
+  products,
+  allFeatures,
+  featuresLoading,
+  onToggleFeature,
+}: {
+  row: { productId: string; featureIds: string[]; isRequired: boolean };
+  products: Product[];
+  allFeatures: Feature[];
+  featuresLoading: boolean;
+  onToggleFeature: (productId: string, featureId: string) => void;
+}) {
+  const rowProduct = products.find((p) => p.backendId === row.productId);
+  if (!rowProduct) return null;
+
+  return (
+    <div className="rounded-lg border p-3 space-y-3">
+      <div className="flex items-center justify-between">
+        <span className="text-sm font-medium">{rowProduct.name}</span>
+        <Badge variant={row.isRequired ? 'info' : 'secondary'}>
+          {row.isRequired ? 'Main' : 'Add-on'}
+        </Badge>
+      </div>
+      <ProductFeaturePanel
+        product={rowProduct}
+        features={allFeatures}
+        featuresLoading={featuresLoading}
+        selectedFeatureIds={row.featureIds}
+        onToggleFeature={(featureId) => onToggleFeature(row.productId, featureId)}
+      />
+    </div>
+  );
+}
+
 // ---- Component -------------------------------------------------------------
 
 export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Props) {
@@ -228,6 +300,8 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
   const [createPackage, createState] = useCreatePackageMutation();
   const [updatePackage, updateState] = useUpdatePackageMutation();
   const isSubmitting = createState.isLoading || updateState.isLoading;
+  const packageCategoriesQ = useGetPackageCategoriesDropdownQuery(undefined, { skip: !open });
+  const packageCategories = packageCategoriesQ.data ?? [];
 
   function defaultValues(): FormValues {
     if (mode === 'edit' && pkg) {
@@ -250,9 +324,12 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
         monthlyPrice: monthlyEntry?.priceValue,
         yearlyPrice:  yearlyEntry?.priceValue,
         setupFee: pkg.setupFee ?? undefined,
-        products: pkg.products.length > 0
-          ? pkg.products.map((pp) => ({ productId: pp.productId, featureIds: pp.featureIds }))
-          : [{ productId: '', featureIds: [] }],
+        packageCategoryId: pkg.packageCategoryId ?? undefined,
+        products: pkg.products.map((pp) => ({
+          productId: pp.productId,
+          featureIds: pp.featureIds,
+          isRequired: pp.isRequired,
+        })),
         metricName: pkg.metricName ?? '',
         limitRange: (pkg.limitRange?.toUpperCase() as FormValues['limitRange']) ?? undefined,
         limitMin: pkg.limitMin ?? undefined,
@@ -270,7 +347,8 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
       monthlyPrice: undefined,
       yearlyPrice:  undefined,
       setupFee: undefined,
-      products: [{ productId: '', featureIds: [] }],
+      packageCategoryId: undefined,
+      products: [],
       metricName: '',
       limitRange: undefined,
       limitMin: undefined,
@@ -285,11 +363,40 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
     defaultValues: defaultValues(),
   });
 
-  const { register, watch, setValue, formState: { errors }, reset, handleSubmit } = form;
+  const {
+    register,
+    watch,
+    setValue,
+    clearErrors,
+    formState: { errors },
+    reset,
+    handleSubmit,
+  } = form;
 
   useEffect(() => {
     if (open) reset(defaultValues());
   }, [open, mode, pkg?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Belt-and-suspenders: chargeCycle must always be 'WEEKLY' or 'MONTHLY'
+  // (the enum baseSchema validates against). Two failure modes guarded here:
+  // (1) the value itself somehow isn't one of the two — force it back;
+  // (2) the value IS already valid but a stale error from an earlier
+  // validation pass is still sitting in formState (observed live: display
+  // correctly showed "Monthly" while the old "received ''" message stayed
+  // stuck underneath, from a setValue({shouldValidate:true}) fired on the
+  // `products` field elsewhere racing an in-flight reset()) — clear it
+  // explicitly rather than relying on the next full-schema validation to
+  // happen to overwrite it.
+  const chargeCycleValue = watch('chargeCycle');
+  useEffect(() => {
+    if (!open) return;
+    const isValid = chargeCycleValue === 'WEEKLY' || chargeCycleValue === 'MONTHLY';
+    if (!isValid) {
+      setValue('chargeCycle', 'MONTHLY', { shouldValidate: true });
+    } else if (errors.chargeCycle) {
+      clearErrors('chargeCycle');
+    }
+  }, [open, chargeCycleValue, errors.chargeCycle]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- Feature fetching ------------------------------------------------------
 
@@ -309,36 +416,51 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
   });
   const allFeatures = featuresQ.data ?? [];
 
-  // ---- Product row helpers ---------------------------------------------------
+  // ---- Product selection helpers ----------------------------------------------
+  // `products` stores one row per selected product ({ productId, featureIds,
+  // isRequired }) regardless of how it's picked — the Main Product <Select>
+  // (0 or 1, isRequired: true) and the Add-on Products <MultiSelect> (0..many,
+  // isRequired: false) are just two different UI surfaces writing into the
+  // same underlying array, keeping it a direct match for the submit payload
+  // and for Package Composition Rules (at most one isRequired: true row).
 
-  function addProductRow() {
-    setValue('products', [...productRows, { productId: '', featureIds: [] }]);
-  }
+  const mainProductId = productRows.find((r) => r.isRequired)?.productId ?? '';
+  const addonProductIds = productRows.filter((r) => !r.isRequired).map((r) => r.productId);
 
-  function removeProductRow(idx: number) {
-    setValue(
-      'products',
-      productRows.filter((_, i) => i !== idx),
-      { shouldValidate: true },
-    );
-  }
-
-  function setProductId(idx: number, newProductId: string) {
-    const next = productRows.map((r, i) =>
-      i === idx ? { productId: newProductId, featureIds: [] } : r,
-    );
+  function setMainProduct(newProductId: string) {
+    // `.filter((r) => r.productId)` guards against a stray blank-productId
+    // row (e.g. a leftover placeholder) ever reaching the submit payload —
+    // one previously slipped through here silently and blocked submit with
+    // an unshown "Select a product" error nested at products[n].productId.
+    const addons = productRows.filter((r) => !r.isRequired && r.productId);
+    const next =
+      newProductId && newProductId !== NONE_PRODUCT
+        ? [{ productId: newProductId, featureIds: [], isRequired: true }, ...addons]
+        : addons;
     setValue('products', next, { shouldValidate: true });
   }
 
-  function toggleFeature(idx: number, featureId: string) {
-    const row = productRows[idx];
-    const next = row.featureIds.includes(featureId)
-      ? row.featureIds.filter((id) => id !== featureId)
-      : [...row.featureIds, featureId];
-    const updated = productRows.map((r, i) =>
-      i === idx ? { ...r, featureIds: next } : r,
+  function setAddonProducts(nextIds: string[]) {
+    const main = productRows.filter((r) => r.isRequired && r.productId);
+    const existingByProductId = new Map(productRows.map((r) => [r.productId, r]));
+    const addons = nextIds
+      .filter(Boolean)
+      .map((id) => existingByProductId.get(id) ?? { productId: id, featureIds: [], isRequired: false });
+    setValue('products', [...main, ...addons], { shouldValidate: true });
+  }
+
+  function toggleFeature(productId: string, featureId: string) {
+    const next = productRows.map((r) =>
+      r.productId === productId
+        ? {
+            ...r,
+            featureIds: r.featureIds.includes(featureId)
+              ? r.featureIds.filter((id) => id !== featureId)
+              : [...r.featureIds, featureId],
+          }
+        : r,
     );
-    setValue('products', updated);
+    setValue('products', next);
   }
 
   // ---- Submit ----------------------------------------------------------------
@@ -346,7 +468,7 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
   const onSubmit = handleSubmit(async (values) => {
     const productPayload = values.products
       .filter((r) => r.productId)
-      .map((r) => ({ productId: r.productId, featureIds: r.featureIds }));
+      .map((r) => ({ productId: r.productId, featureIds: r.featureIds, isRequired: r.isRequired }));
 
     const pricing: PricingEntry[] = [
       ...(values.paymentPlan.includes('WEEKLY')  && values.weeklyPrice  !== undefined ? [{ priceType: 'WEEKLY'  as const, priceValue: values.weeklyPrice  }] : []),
@@ -369,12 +491,25 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
           ...(values.overagePolicy ? { overagePolicy: values.overagePolicy } : {}),
           status: values.status as 'ACTIVE' | 'INACTIVE',
           ...(values.setupFee !== undefined ? { setupFee: values.setupFee } : {}),
+          ...(values.packageCategoryId !== undefined
+            ? { packageCategoryId: values.packageCategoryId }
+            : {}),
         }).unwrap();
         dispatch(toastPushed({ variant: 'success', message: 'Package created successfully.' }));
       } else if (pkg) {
+        // Distinguish "untouched" (omit — no-op) from "explicitly cleared
+        // back to None" (send null) — both collapse to
+        // values.packageCategoryId === undefined, so the difference is
+        // whether the package had a category before this edit.
+        const packageCategoryIdForUpdate =
+          values.packageCategoryId !== undefined
+            ? values.packageCategoryId
+            : pkg.packageCategoryId != null
+              ? null
+              : undefined;
+
         await updatePackage({
           id: pkg.id,
-          name: values.name,
           products: productPayload,
           pricing,
           chargeCycle: values.chargeCycle,
@@ -386,6 +521,9 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
           ...(values.overagePolicy ? { overagePolicy: values.overagePolicy } : {}),
           status: values.status,
           ...(values.setupFee !== undefined ? { setupFee: values.setupFee } : {}),
+          ...(packageCategoryIdForUpdate !== undefined
+            ? { packageCategoryId: packageCategoryIdForUpdate }
+            : {}),
         }).unwrap();
         dispatch(toastPushed({ variant: 'success', message: 'Package updated successfully.' }));
       }
@@ -411,12 +549,37 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
 
   const paymentPlan = watch('paymentPlan');
   const chargeCycle = watch('chargeCycle');
+  const packageCategoryId = watch('packageCategoryId');
   const hasWeekly  = paymentPlan.includes('WEEKLY');
   const hasMonthly = paymentPlan.includes('MONTHLY');
   const hasYearly  = paymentPlan.includes('YEARLY');
   const priceCount = [hasWeekly, hasMonthly, hasYearly].filter(Boolean).length;
   const priceGridCls = priceCount === 3 ? 'grid-cols-3' : priceCount === 2 ? 'grid-cols-2' : 'grid-cols-1';
-  const alreadySelectedProductIds = productRows.map((r) => r.productId).filter(Boolean);
+
+  // Each picker only lists products of its own ancile_product_category:
+  // Main Product <- MAIN, Add-on Products <- ADD_ON. A product already
+  // picked as the Main Product can't also be an Add-on, and vice versa —
+  // Package Composition Rules. The `|| already selected` clause keeps an
+  // existing package's product visible in its picker even if that
+  // product's category changed after the package was created, so editing
+  // never silently drops it from the list.
+  const mainProductOptions = products.filter(
+    (p) =>
+      (p.productCategoryCode === 'MAIN' || p.backendId === mainProductId) &&
+      !addonProductIds.includes(p.backendId),
+  );
+  const addonOptions = products
+    .filter(
+      (p) =>
+        (p.productCategoryCode === 'ADD_ON' || addonProductIds.includes(p.backendId)) &&
+        p.backendId !== mainProductId,
+    )
+    .map((p) => ({ id: p.backendId, label: p.name }));
+
+  // Split so each picker's own feature panel(s) render directly beneath it,
+  // instead of one combined list below both pickers.
+  const mainProductRow = productRows.find((r) => r.isRequired);
+  const addonRows = productRows.filter((r) => !r.isRequired);
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
@@ -434,8 +597,24 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
             <section>
               <SectionHeading>Package Details</SectionHeading>
               <div className="space-y-3">
-                <Field label="Name" htmlFor="pkg-name" required error={errors.name?.message}>
-                  <Input id="pkg-name" placeholder="e.g. AI Starter Bundle" {...register('name')} />
+                <Field
+                  label="Name"
+                  htmlFor="pkg-name"
+                  required={mode === 'create'}
+                  error={errors.name?.message}
+                >
+                  <Input
+                    id="pkg-name"
+                    placeholder="e.g. AI Starter Bundle"
+                    disabled={mode === 'edit'}
+                    className={mode === 'edit' ? 'bg-muted text-muted-foreground' : undefined}
+                    {...register('name')}
+                  />
+                  {mode === 'edit' && (
+                    <p className="text-xs text-muted-foreground">
+                      Package name cannot be changed after creation.
+                    </p>
+                  )}
                 </Field>
                 <Field label="Description" htmlFor="pkg-desc">
                   <Textarea
@@ -445,104 +624,94 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
                     {...register('description')}
                   />
                 </Field>
+                <Field label="Package Category" htmlFor="pkg-category">
+                  <Select
+                    value={packageCategoryId != null ? String(packageCategoryId) : NONE_CATEGORY}
+                    onValueChange={(v) =>
+                      setValue('packageCategoryId', v === NONE_CATEGORY ? undefined : Number(v), {
+                        shouldValidate: true,
+                      })
+                    }
+                  >
+                    <SelectTrigger id="pkg-category">
+                      <SelectValue placeholder="None" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NONE_CATEGORY}>— None —</SelectItem>
+                      {packageCategories.map((c) => (
+                        <SelectItem key={c.id} value={String(c.packageCategoryId)}>
+                          {c.name}
+                          {!c.isPrimary && ' (Add-on)'}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
               </div>
             </section>
 
             {/* ---- Products + Features ------------------------------------ */}
             <section>
               <SectionHeading>Products &amp; Features</SectionHeading>
-              {(errors.products as { message?: string })?.message && (
-                <p className="mb-2 text-xs text-destructive">
-                  {(errors.products as { message?: string }).message}
-                </p>
+              {productsErrorMessage(errors) && (
+                <p className="mb-2 text-xs text-destructive">{productsErrorMessage(errors)}</p>
               )}
               <div className="space-y-4">
-                {productRows.map((row, idx) => {
-                  const rowProduct = products.find((p) => p.backendId === row.productId);
-                  const rowError = (errors.products as { [k: number]: { productId?: { message?: string } } })?.[idx]?.productId?.message;
-                  const availableProducts = products.filter(
-                    (p) => !alreadySelectedProductIds.includes(p.backendId) || p.backendId === row.productId,
-                  );
+                <Field label="Main Product" htmlFor="pkg-main-product">
+                  <Select
+                    value={mainProductId || NONE_PRODUCT}
+                    onValueChange={setMainProduct}
+                  >
+                    <SelectTrigger id="pkg-main-product">
+                      <SelectValue placeholder="None" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={NONE_PRODUCT}>— None —</SelectItem>
+                      {mainProductOptions.map((p) => (
+                        <SelectItem key={p.backendId} value={p.backendId}>
+                          {p.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    Optional. A package may have at most one Main Product.
+                  </p>
+                </Field>
 
-                  return (
-                    <div key={idx} className="rounded-lg border p-3 space-y-3">
-                      <div className="flex items-center gap-2">
-                        <div className="flex-1">
-                          <Select
-                            value={row.productId}
-                            onValueChange={(v) => setProductId(idx, v)}
-                          >
-                            <SelectTrigger>
-                              <SelectValue placeholder="Select a product…" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {availableProducts.map((p) => (
-                                <SelectItem key={p.backendId} value={p.backendId}>
-                                  {p.name}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                          {rowError && <p className="mt-1 text-xs text-destructive">{rowError}</p>}
-                        </div>
-                        {productRows.length > 1 && (
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            className="h-9 w-9 shrink-0 text-muted-foreground hover:text-destructive"
-                            onClick={() => removeProductRow(idx)}
-                          >
-                            <X className="h-4 w-4" />
-                            <span className="sr-only">Remove product</span>
-                          </Button>
-                        )}
-                      </div>
+                {/* Main Product's own feature panel sits directly under its
+                    picker — not mixed in with the Add-on section below. */}
+                {mainProductRow && (
+                  <ProductFeatureBlock
+                    row={mainProductRow}
+                    products={products}
+                    allFeatures={allFeatures}
+                    featuresLoading={featuresQ.isLoading}
+                    onToggleFeature={toggleFeature}
+                  />
+                )}
 
-                      {rowProduct && (
-                        <ProductFeaturePanel
-                          product={rowProduct}
-                          features={allFeatures}
-                          featuresLoading={featuresQ.isLoading}
-                          selectedFeatureIds={row.featureIds}
-                          onToggleFeature={(featureId) => toggleFeature(idx, featureId)}
-                        />
-                      )}
-                    </div>
-                  );
-                })}
+                <Field label="Add-on Products">
+                  <MultiSelect
+                    options={addonOptions}
+                    selected={addonProductIds}
+                    onChange={setAddonProducts}
+                    placeholder="Select add-on products…"
+                  />
+                </Field>
 
-                {alreadySelectedProductIds.length < products.length && (() => {
-                  const allRowsHaveFeature = productRows.every(
-                    (r) => r.productId && r.featureIds.length > 0,
-                  );
-                  return (
-                    <TooltipProvider delayDuration={300}>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <span className="w-full">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              className="w-full"
-                              onClick={addProductRow}
-                              disabled={!allRowsHaveFeature}
-                            >
-                              <Plus className="mr-1.5 h-3.5 w-3.5" />
-                              Add product
-                            </Button>
-                          </span>
-                        </TooltipTrigger>
-                        {!allRowsHaveFeature && (
-                          <TooltipContent>
-                            Select at least one feature for each product before adding another
-                          </TooltipContent>
-                        )}
-                      </Tooltip>
-                    </TooltipProvider>
-                  );
-                })()}
+                {/* Each Add-on's own feature panel sits directly under the
+                    Add-on Products picker, in selection order. */}
+                {addonRows.map((row) => (
+                  <ProductFeatureBlock
+                    key={row.productId}
+                    row={row}
+                    products={products}
+                    allFeatures={allFeatures}
+                    featuresLoading={featuresQ.isLoading}
+                    onToggleFeature={toggleFeature}
+                  />
+                ))}
               </div>
             </section>
 

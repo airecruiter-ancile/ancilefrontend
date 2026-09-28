@@ -1,6 +1,6 @@
 import { DEFAULT_PAGE_SIZE } from '@/components/PaginationFooter';
 import { baseApi } from '@/lib/api/baseApi';
-import type { DataRequirement, Feature, LimitRange, Package, PackageProduct, PackagePricing, PriceType, Product } from '@/types/domain';
+import type { DataRequirement, Feature, LimitRange, Package, PackageProduct, PackagePricing, PriceType, Product, ProductCategory } from '@/types/domain';
 
 // ---- Backend response shapes -----------------------------------------------
 
@@ -13,6 +13,18 @@ export interface BackendProduct {
   productKey: string | null;
   status: 'ACTIVE' | 'INACTIVE';
   syncEndpoint?: string | null;
+  productCategoryId?: number | null;
+  /** The product's own MAIN/ADD_ON classification — distinct from a
+   * package's per-product isRequired flag. Null = uncategorized. */
+  productCategory?: { productCategoryId: number; name: string; code: string } | null;
+}
+
+interface BackendProductCategory {
+  id: string;
+  productCategoryId: number;
+  name: string;
+  code: string;
+  isActive: boolean;
 }
 
 interface BackendProductWithSecret extends BackendProduct {
@@ -52,11 +64,13 @@ interface BackendPackageProduct {
   name: string;
   productCode: string;
   featureIds: string[];
+  isRequired: boolean;
 }
 
 export interface BackendPackage {
   id: string;
   name: string;
+  code: string;
   description: string | null;
   products: BackendPackageProduct[];
   pricing: { priceType: PriceType; priceValue: number }[];
@@ -69,6 +83,7 @@ export interface BackendPackage {
   limitMax: number | null;
   limitRange: string | null;
   overagePolicy: string | null;
+  packageCategoryId?: number | null;
   createdAt: string;
 }
 
@@ -102,6 +117,19 @@ export function toFrontendProduct(p: BackendProduct): Product {
     status: p.status === 'ACTIVE' ? 'active' : 'inactive',
     activeSubscriberCount: 0,
     syncEndpoint: p.syncEndpoint ?? undefined,
+    productCategoryId: p.productCategoryId ?? null,
+    productCategoryName: p.productCategory?.name ?? null,
+    productCategoryCode: p.productCategory?.code ?? null,
+  };
+}
+
+function toFrontendProductCategory(c: BackendProductCategory): ProductCategory {
+  return {
+    id: c.id,
+    productCategoryId: c.productCategoryId,
+    name: c.name,
+    code: c.code,
+    isActive: c.isActive,
   };
 }
 
@@ -135,6 +163,7 @@ export function toFrontendPackage(p: BackendPackage): Package {
     name: pp.name,
     productCode: pp.productCode,
     featureIds: pp.featureIds ?? [],
+    isRequired: pp.isRequired ?? false,
   }));
   const pricing: PackagePricing[] = (p.pricing ?? []).map((pr) => ({
     priceType: pr.priceType,
@@ -143,6 +172,7 @@ export function toFrontendPackage(p: BackendPackage): Package {
   return {
     id: p.id,
     name: p.name,
+    code: p.code,
     description: p.description,
     products,
     pricing,
@@ -155,6 +185,7 @@ export function toFrontendPackage(p: BackendPackage): Package {
     limitMax: p.limitMax,
     limitRange: (p.limitRange?.toLowerCase() as LimitRange) ?? null,
     overagePolicy: p.overagePolicy,
+    packageCategoryId: p.packageCategoryId ?? null,
     createdAt: p.createdAt,
   };
 }
@@ -166,6 +197,7 @@ export interface CreateProductArgs {
   description?: string;
   status?: 'ACTIVE' | 'INACTIVE';
   syncEndpoint?: string;
+  productCategoryId?: number;
 }
 
 export interface CreateProductResult {
@@ -181,6 +213,8 @@ export interface UpdateProductArgs {
   status?: 'ACTIVE' | 'INACTIVE';
   /** Pass null to clear an existing sync endpoint; omit to leave unchanged. */
   syncEndpoint?: string | null;
+  /** Pass null to clear the category; omit to leave unchanged. */
+  productCategoryId?: number | null;
 }
 
 export interface RegenerateKeyResult {
@@ -207,6 +241,9 @@ export interface UpdateFeatureArgs {
 export interface PackageProductArg {
   productId: string;
   featureIds: string[];
+  /** True = Main Product, false/omitted = Add-on. At most one product per
+   * package may be true (Package Composition Rules). */
+  isRequired?: boolean;
 }
 
 export interface ProductsListFilters {
@@ -264,11 +301,11 @@ export interface CreatePackageArgs {
   overagePolicy?: string;
   status?: 'ACTIVE' | 'INACTIVE';
   setupFee?: number;
+  packageCategoryId?: number;
 }
 
 export interface UpdatePackageArgs {
   id: string;
-  name?: string;
   description?: string;
   pricing?: PricingEntry[];
   chargeCycle?: 'WEEKLY' | 'MONTHLY';
@@ -280,6 +317,8 @@ export interface UpdatePackageArgs {
   products?: PackageProductArg[];
   status?: 'ACTIVE' | 'INACTIVE' | 'ARCHIVED';
   setupFee?: number;
+  /** Pass null to clear the category; omit to leave unchanged. */
+  packageCategoryId?: number | null;
 }
 
 export interface DeletePackageArgs {
@@ -305,6 +344,17 @@ const productsApi = baseApi.injectEndpoints({
       query: () => 'products/dropdown',
       transformResponse: (raw: BackendProduct[]) => raw.map(toFrontendProduct),
       providesTags: [{ type: 'Product', id: 'LIST' }],
+    }),
+
+    /**
+     * Every active product category, unpaginated — backs the Category
+     * dropdown in CreateEditProductDialog. Same shape as getProducts's own
+     * dropdown query (`GET product-categories/dropdown`).
+     */
+    getProductCategories: build.query<ProductCategory[], void>({
+      query: () => 'product-categories/dropdown',
+      transformResponse: (raw: BackendProductCategory[]) => raw.map(toFrontendProductCategory),
+      providesTags: [{ type: 'ProductCategory', id: 'LIST' }],
     }),
 
     getProductsList: build.query<ProductsPageResult, ProductsListFilters | void>({
@@ -347,6 +397,7 @@ const productsApi = baseApi.injectEndpoints({
           ...(args.description !== undefined && { description: args.description }),
           ...(args.status !== undefined && { status: args.status }),
           ...(args.syncEndpoint !== undefined && { syncEndpoint: args.syncEndpoint }),
+          ...(args.productCategoryId !== undefined && { productCategoryId: args.productCategoryId }),
         },
       }),
       transformResponse: (raw: BackendProductWithSecret): CreateProductResult => ({
@@ -392,6 +443,7 @@ const productsApi = baseApi.injectEndpoints({
           ...(args.description !== undefined && { description: args.description }),
           ...(args.status !== undefined && { status: args.status }),
           ...(args.syncEndpoint !== undefined && { syncEndpoint: args.syncEndpoint }),
+          ...(args.productCategoryId !== undefined && { productCategoryId: args.productCategoryId }),
         },
       }),
       transformResponse: (raw: BackendProduct) => toFrontendProduct(raw),
@@ -472,6 +524,7 @@ const productsApi = baseApi.injectEndpoints({
           ...(body.overagePolicy && { overagePolicy: body.overagePolicy }),
           ...(body.status !== undefined && { status: body.status }),
           ...(body.setupFee !== undefined && { setupFee: body.setupFee }),
+          ...(body.packageCategoryId !== undefined && { packageCategoryId: body.packageCategoryId }),
         },
       }),
       transformResponse: (raw: BackendPackage) => toFrontendPackage(raw),
@@ -483,7 +536,6 @@ const productsApi = baseApi.injectEndpoints({
         url: `packages/${id}`,
         method: 'PATCH',
         body: {
-          ...(body.name !== undefined && { name: body.name }),
           ...(body.description !== undefined && { description: body.description }),
           ...(body.pricing !== undefined && { pricing: body.pricing }),
           ...(body.chargeCycle !== undefined && { chargeCycle: body.chargeCycle }),
@@ -495,6 +547,7 @@ const productsApi = baseApi.injectEndpoints({
           ...(body.products !== undefined && { products: body.products }),
           ...(body.status !== undefined && { status: body.status }),
           ...(body.setupFee !== undefined && { setupFee: body.setupFee }),
+          ...(body.packageCategoryId !== undefined && { packageCategoryId: body.packageCategoryId }),
         },
       }),
       transformResponse: (raw: BackendPackage) => toFrontendPackage(raw),
@@ -582,6 +635,7 @@ const productsApi = baseApi.injectEndpoints({
 
 export const {
   useGetProductsQuery,
+  useGetProductCategoriesQuery,
   useGetProductsListQuery,
   useGetProductByIdQuery,
   useCreateProductMutation,
