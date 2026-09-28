@@ -202,11 +202,11 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
   }, [currentIndex]);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       <div>
-        <p className="text-xs font-bold uppercase tracking-wider text-primary">Other info</p>
-        <h2 className="client-ops-heading mt-1 text-2xl font-bold text-foreground">Additional information</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <p className="text-[11px] font-bold uppercase tracking-wider text-primary sm:text-xs">Other info</p>
+        <h2 className="client-ops-heading mt-1 text-xl font-bold text-foreground sm:text-2xl">Additional information</h2>
+        <p className="mt-1 text-[13px] text-muted-foreground sm:text-sm">
           Please complete the product-specific onboarding information below. These questions are configured by Ancile
           based on your selected products.
         </p>
@@ -236,7 +236,7 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
             if (tag === 'TEXTAREA' || tag === 'BUTTON') return;
             e.preventDefault();
           }}
-          className="space-y-5"
+          className="space-y-4 sm:space-y-5"
         >
           {isPaginated && (
             <FormPageProgressBar

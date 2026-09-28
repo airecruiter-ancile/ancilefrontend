@@ -74,9 +74,9 @@ export function ClientOpsStepList({
       </ol>
 
       {/* Horizontal, condensed — tablet/mobile */}
-      <ol className="scrollbar-hide flex gap-2 overflow-x-auto rounded-xl border border-border bg-card p-3 lg:hidden">
+      <ol className="scrollbar-hide flex gap-1.5 overflow-x-auto rounded-xl border border-border bg-card p-2 sm:gap-2 sm:p-3 lg:hidden">
         {stepStates.map(({ step, index, isDone, isActive, isClickable }) => (
-          <li key={step.key} className="min-w-[64px] flex-1">
+          <li key={step.key} className="min-w-[56px] flex-1">
             <StepBadgeCompact
               badge={String(index + 1).padStart(2, '0')}
               title={step.label}
@@ -149,7 +149,7 @@ function StepBadgeCompact({ badge, title, isActive, isDone, isClickable, onClick
     >
       <span
         className={cn(
-          'grid h-8 w-8 shrink-0 place-items-center rounded-lg text-xs font-bold',
+          'grid h-7 w-7 shrink-0 place-items-center rounded-lg text-xs font-bold sm:h-8 sm:w-8',
           isActive
             ? 'bg-primary text-primary-foreground'
             : isDone
@@ -161,7 +161,7 @@ function StepBadgeCompact({ badge, title, isActive, isDone, isClickable, onClick
       </span>
       <span
         className={cn(
-          'truncate text-[11px] font-medium leading-tight',
+          'truncate text-[10px] font-medium leading-tight sm:text-[11px]',
           isActive ? 'text-primary' : 'text-muted-foreground',
         )}
       >

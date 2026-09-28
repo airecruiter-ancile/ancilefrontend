@@ -233,7 +233,7 @@ export function CompanyDetailsStep({
   });
 
   return (
-    <form onSubmit={handleFormSubmit} className="space-y-5">
+    <form onSubmit={handleFormSubmit} className="space-y-4 sm:space-y-5">
       {/* "Client Operations" rebrand (2026-09-24) — SECURE SETUP badge pinned
           to the card corner (ClientOpsShell's card wrapper is `relative`),
           plus the orange-eyebrow/bold-heading pattern used across the new
@@ -241,15 +241,15 @@ export function CompanyDetailsStep({
           now — only Company has this treatment this round. */}
       <Badge
         variant="outline"
-        className="absolute right-6 top-6 border-orange-200 bg-orange-50 text-orange-700 dark:border-orange-900 dark:bg-orange-950 dark:text-orange-300"
+        className="absolute right-4 top-4 px-2 py-0 text-[10px] sm:right-6 sm:top-6 sm:px-2.5 sm:py-0.5 sm:text-[11px] border-orange-200 bg-orange-50 text-orange-700 dark:border-orange-900 dark:bg-orange-950 dark:text-orange-300"
       >
         Secure setup
       </Badge>
 
       <div>
-        <p className="text-xs font-bold uppercase tracking-wider text-primary">Company details</p>
-        <h2 className="client-ops-heading mt-1 text-2xl font-bold text-foreground">Tell us about the company</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <p className="text-[11px] font-bold uppercase tracking-wider text-primary sm:text-xs">Company details</p>
+        <h2 className="client-ops-heading mt-1 text-xl font-bold text-foreground sm:text-2xl">Tell us about the company</h2>
+        <p className="mt-1 text-[13px] text-muted-foreground sm:text-sm">
           Enter your company’s name and client contact information. This will be used for account setup and registration.
         </p>
       </div>

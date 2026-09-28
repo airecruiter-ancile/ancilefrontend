@@ -226,9 +226,9 @@ export default function ExternalRegistrationPage() {
         body = customerId ? (
           <div className="space-y-5">
             <div>
-              <p className="text-xs font-bold uppercase tracking-wider text-primary">Payment details</p>
-              <h2 className="client-ops-heading mt-1 text-2xl font-bold text-foreground">Payment completed</h2>
-              <p className="mt-1 text-sm text-muted-foreground">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-primary sm:text-xs">Payment details</p>
+              <h2 className="client-ops-heading mt-1 text-xl font-bold text-foreground sm:text-2xl">Payment completed</h2>
+              <p className="mt-1 text-[13px] text-muted-foreground sm:text-sm">
                 Your payment has already been processed and can&apos;t be changed here.
               </p>
             </div>

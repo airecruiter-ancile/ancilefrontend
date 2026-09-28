@@ -134,18 +134,18 @@ export function GuestPaymentStep({ company, pkg, onSubmit, onBack }: GuestPaymen
   return (
     <div className="space-y-4">
       <div>
-        <p className="text-xs font-bold uppercase tracking-wider text-primary">Payment details</p>
-        <h2 className="client-ops-heading mt-1 text-2xl font-bold text-foreground">Complete your payment</h2>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <p className="text-[11px] font-bold uppercase tracking-wider text-primary sm:text-xs">Payment details</p>
+        <h2 className="client-ops-heading mt-1 text-xl font-bold text-foreground sm:text-2xl">Complete your payment</h2>
+        <p className="mt-1 text-[13px] text-muted-foreground sm:text-sm">
           Your card is charged once, securely, to activate this registration.
         </p>
       </div>
 
       <div className="overflow-hidden rounded-xl border border-dashed border-slate-300">
-        <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/60 px-5 py-3">
+        <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50/60 px-3 py-2 sm:px-5 sm:py-3">
           <span className="text-xl font-bold tracking-tight text-[#635bff]">stripe</span>
         </div>
-        <div className="px-5 py-5">
+        <div className="px-3 py-3 sm:px-5 sm:py-5">
           {!paymentClientSecret || !setupClientSecret || !stripeCustomerId ? (
             <div className="flex h-32 items-center justify-center">
               {customerError || intentError || setupIntentError ? (

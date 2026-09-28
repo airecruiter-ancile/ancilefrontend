@@ -17,10 +17,10 @@ interface ClientOpsHeaderProps {
  */
 export function ClientOpsHeader({ isDark, onToggleDark }: ClientOpsHeaderProps) {
   return (
-    <header className="flex h-16 shrink-0 items-center justify-between border-b border-border bg-card px-4 sm:px-6">
+    <header className="flex h-14 shrink-0 items-center justify-between border-b border-border bg-card px-4 sm:h-16 sm:px-6">
       <div className="flex items-center gap-2.5">
         <ClientOpsLogoMark />
-        <span className="text-sm font-extrabold uppercase tracking-wider text-foreground">
+        <span className="text-xs font-extrabold uppercase tracking-wider text-foreground sm:text-sm">
           Client Operations
         </span>
       </div>
@@ -58,7 +58,7 @@ export function ClientOpsHeader({ isDark, onToggleDark }: ClientOpsHeaderProps) 
  * isn't a standard icon lucide-react would have. */
 function ClientOpsLogoMark() {
   return (
-    <svg width="30" height="30" viewBox="0 0 30 30" fill="none" aria-hidden="true">
+    <svg viewBox="0 0 30 30" fill="none" aria-hidden="true" className="h-[26px] w-[26px] sm:h-[30px] sm:w-[30px]">
       <rect width="30" height="30" rx="7" fill="hsl(var(--primary))" />
       <rect x="16" y="4" width="10" height="10" rx="2.5" fill="hsl(var(--primary-foreground))" />
     </svg>
