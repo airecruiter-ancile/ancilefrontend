@@ -89,31 +89,46 @@ export default function ExternalRegistrationPage() {
   // step 1 post-payment with no working way forward).
   const [furthestStepIndex, setFurthestStepIndex] = useState(0);
 
-  // Mirrors OnboardingWizardPage.tsx — independently subscribes to the same,
-  // already-cached query ProductInfoStep uses internally so this page can
-  // show a self-dismissing "thank you" overlay right after a successful
-  // Forms submit, without touching ProductInfoStep's own props/transition
-  // logic. The first selected product with a template governs it.
-  //
-  // 2026-09-29 — only the WINNING package's products (Main if selected,
-  // else the first Add-on picked) feed Other Info's forms now, not every
-  // selected package's — see getWinningPackageSelection's own doc comment.
-  // Must stay identical to the `backendProductIds` passed to
-  // <ProductInfoStep> below so this query and ProductInfoStep's own stay
-  // cache-aligned (the "already-cached" comment above depends on it).
-  const backendProductIds = getWinningPackageSelection(draft.package)?.backendProductIds ?? [];
-  const { data: formTemplateResults } = useGetExternalFormTemplatesByProductsQuery(backendProductIds, {
-    skip: backendProductIds.length === 0,
+  // 2026-09-29 — which package's products feed Other Info's forms: the
+  // top-priority package (Main if selected, else the first Add-on picked)
+  // UNLESS it has no product with a published form, in which case the next
+  // package in that same priority order that DOES have one wins instead —
+  // see getWinningPackageSelection's own doc comment for the full rule.
+  // Determining that requires knowing, up front, which of EVERY selected
+  // package's products have a form, so this queries the union of all of
+  // them in one shot (not just the eventual winner's) — a deliberate
+  // reversion of a narrower, winner-only query used for a few hours earlier
+  // today, before this fall-through rule existed.
+  const allSelectedProductIds = useMemo(
+    () => [...new Set((draft.package?.selections ?? []).flatMap((s) => s.backendProductIds))],
+    [draft.package],
+  );
+  const { data: allFormResults } = useGetExternalFormTemplatesByProductsQuery(allSelectedProductIds, {
+    skip: allSelectedProductIds.length === 0,
   });
+  const productsWithForm = useMemo(
+    () => new Set((allFormResults ?? []).filter((r) => r.template).map((r) => r.productId)),
+    [allFormResults],
+  );
+  const backendProductIds =
+    getWinningPackageSelection(draft.package, productsWithForm)?.backendProductIds ?? [];
+
+  // Mirrors OnboardingWizardPage.tsx — shows a self-dismissing "thank you"
+  // overlay right after a successful Forms submit, without touching
+  // ProductInfoStep's own props/transition logic. Derived straight from the
+  // union query above (filtered to the winning package's own products)
+  // rather than a second query — the union already has everything needed.
   const winningThankYou = useMemo(() => {
-    const winning = formTemplateResults?.find((r) => r.template)?.template;
+    const winning = (allFormResults ?? []).find(
+      (r) => backendProductIds.includes(r.productId) && r.template,
+    )?.template;
     if (!winning?.thankYouEnabled) return null;
     return {
       heading: winning.thankYouHeading,
       message: winning.thankYouMessage,
       accentColor: winning.thankYouAccentColor,
     };
-  }, [formTemplateResults]);
+  }, [allFormResults, backendProductIds]);
   const [thankYouOverlay, setThankYouOverlay] = useState<{
     heading?: string | null;
     message?: string | null;
@@ -332,9 +347,11 @@ export default function ExternalRegistrationPage() {
         body = draft.package ? (
           <ProductInfoStep
             // 2026-09-29 — only the winning package's products (see
-            // getWinningPackageSelection) — every other selected package is
-            // still billed/provisioned, it just contributes no form fields.
-            backendProductIds={getWinningPackageSelection(draft.package)?.backendProductIds ?? []}
+            // getWinningPackageSelection, computed above with the
+            // fall-through-to-next-package-with-a-form rule applied) — every
+            // other selected package is still billed/provisioned, it just
+            // contributes no form fields.
+            backendProductIds={backendProductIds}
             company={draft.company}
             billing={draft.billing}
             onSubmit={async (formResponses) => {

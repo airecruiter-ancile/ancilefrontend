@@ -49,3 +49,37 @@ describe('getWinningPackageSelection', () => {
     expect(result).toBe(addon);
   });
 });
+
+describe('getWinningPackageSelection — with productsWithForm (fall-through)', () => {
+  it('falls through to the next-priority Add-on when the first-selected one has no form', () => {
+    const addon1 = entry({ packageId: 'addon-1', backendProductIds: ['p-addon-1'] });
+    const addon2 = entry({ packageId: 'addon-2', backendProductIds: ['p-addon-2'] });
+    const productsWithForm = new Set(['p-addon-2']);
+    const result = getWinningPackageSelection({ selections: [addon1, addon2] }, productsWithForm);
+    expect(result).toBe(addon2);
+  });
+
+  it('still picks Main when Main has a form, ignoring Add-on order entirely', () => {
+    const addon = entry({ packageId: 'addon-1', backendProductIds: ['p-addon-1'] });
+    const main = entry({ packageId: 'main-1', isMain: true, backendProductIds: ['p-main-1'] });
+    const productsWithForm = new Set(['p-main-1', 'p-addon-1']);
+    const result = getWinningPackageSelection({ selections: [addon, main] }, productsWithForm);
+    expect(result).toBe(main);
+  });
+
+  it('falls through past a formless Main to the first Add-on that has a form', () => {
+    const main = entry({ packageId: 'main-1', isMain: true, backendProductIds: ['p-main-1'] });
+    const addon1 = entry({ packageId: 'addon-1', backendProductIds: ['p-addon-1'] });
+    const addon2 = entry({ packageId: 'addon-2', backendProductIds: ['p-addon-2'] });
+    const productsWithForm = new Set(['p-addon-2']);
+    const result = getWinningPackageSelection({ selections: [main, addon1, addon2] }, productsWithForm);
+    expect(result).toBe(addon2);
+  });
+
+  it('falls back to the top-priority entry when nobody has a form', () => {
+    const addon1 = entry({ packageId: 'addon-1', backendProductIds: ['p-addon-1'] });
+    const addon2 = entry({ packageId: 'addon-2', backendProductIds: ['p-addon-2'] });
+    const result = getWinningPackageSelection({ selections: [addon1, addon2] }, new Set());
+    expect(result).toBe(addon1);
+  });
+});
