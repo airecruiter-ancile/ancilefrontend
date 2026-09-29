@@ -1,4 +1,4 @@
-import { PauseCircle, PlayCircle, XCircle } from 'lucide-react';
+import { PauseCircle, PlayCircle, SquarePen, XCircle } from 'lucide-react';
 
 import { useAppDispatch } from '@/app/hooks';
 import { Button } from '@/components/ui/button';
@@ -14,6 +14,7 @@ import type { Subscription } from '@/types/domain';
 
 interface SubscriptionActionsMenuProps {
   subscription: Subscription;
+  onEditRequested: (s: Subscription) => void;
   onPauseRequested: (s: Subscription) => void;
   onCancelRequested: (s: Subscription) => void;
 }
@@ -21,12 +22,16 @@ interface SubscriptionActionsMenuProps {
 /**
  * Row-level actions for a subscription — visible icon buttons with tooltips,
  * matching the Client Users page's established convention (BRD-009) rather
- * than a hidden dropdown menu. Pause and cancel open the confirmation dialogs
- * (raised via props so the parent owns the dialog state); resume fires
- * directly because BRD-002 does not require a reason to resume.
+ * than a hidden dropdown menu. Edit opens `ChangeNextBillingDateDialog` (the
+ * same details-modal ClientDetailPage's own "Change Billing Date" button
+ * already uses — reused here rather than building a second one). Pause and
+ * cancel open the confirmation dialogs (raised via props so the parent owns
+ * the dialog state); resume fires directly because BRD-002 does not require
+ * a reason to resume.
  */
 export function SubscriptionActionsMenu({
   subscription,
+  onEditRequested,
   onPauseRequested,
   onCancelRequested,
 }: SubscriptionActionsMenuProps) {
@@ -66,6 +71,22 @@ export function SubscriptionActionsMenu({
 
   return (
     <div className="flex items-center justify-end gap-1">
+      <TooltipProvider delayDuration={300}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              size="icon"
+              variant="ghost"
+              className="h-8 w-8 text-black hover:bg-accent hover:text-black"
+              onClick={() => onEditRequested(subscription)}
+            >
+              <SquarePen className="h-4 w-4" />
+              <span className="sr-only">Edit subscription</span>
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>Edit subscription</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
       {canPause ? (
         <TooltipProvider delayDuration={300}>
           <Tooltip>

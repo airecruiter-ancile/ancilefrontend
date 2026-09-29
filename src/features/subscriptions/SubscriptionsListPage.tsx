@@ -22,6 +22,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { CancelSubscriptionDialog } from '@/features/subscriptions/CancelSubscriptionDialog';
+import { ChangeNextBillingDateDialog } from '@/features/subscriptions/ChangeNextBillingDateDialog';
 import { PauseSubscriptionDialog } from '@/features/subscriptions/PauseSubscriptionDialog';
 import { SubscriptionActionsMenu } from '@/features/subscriptions/SubscriptionActionsMenu';
 import { useGetSubscriptionsQuery } from '@/features/subscriptions/api';
@@ -49,6 +50,7 @@ export default function SubscriptionsListPage() {
     { pollingInterval: 20000 },
   );
 
+  const [editTarget, setEditTarget] = useState<Subscription | null>(null);
   const [pauseTarget, setPauseTarget] = useState<Subscription | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Subscription | null>(null);
 
@@ -65,16 +67,14 @@ export default function SubscriptionsListPage() {
 
   const tableHeader = (
     <TableRow>
-      <TableHead className="w-[18%]">Client</TableHead>
-      <TableHead className="w-[20%]">Product / package</TableHead>
-      <TableHead className="w-[14%]">Plan</TableHead>
-      <TableHead className="w-[10%] text-right">Amount</TableHead>
-      <TableHead className="w-[10%]">Cycle</TableHead>
-      <TableHead className="w-[10%] text-center">Status</TableHead>
-      <TableHead className="w-[12%]">Next billing</TableHead>
-      <TableHead className="w-[6%] text-right">
-        <span className="sr-only">Actions</span>
-      </TableHead>
+      <TableHead className="w-[17%]">Client</TableHead>
+      <TableHead className="w-[18%]">Product / package</TableHead>
+      <TableHead className="w-[13%]">Plan</TableHead>
+      <TableHead className="w-[9%] text-right">Amount</TableHead>
+      <TableHead className="w-[9%]">Cycle</TableHead>
+      <TableHead className="w-[9%] text-center">Status</TableHead>
+      <TableHead className="w-[11%]">Next billing</TableHead>
+      <TableHead className="w-[14%] text-right">Actions</TableHead>
     </TableRow>
   );
 
@@ -203,6 +203,7 @@ export default function SubscriptionsListPage() {
                   <TableCell className="text-right">
                     <SubscriptionActionsMenu
                       subscription={s}
+                      onEditRequested={setEditTarget}
                       onPauseRequested={setPauseTarget}
                       onCancelRequested={setCancelTarget}
                     />
@@ -224,6 +225,13 @@ export default function SubscriptionsListPage() {
         </Card>
       </div>
 
+      <ChangeNextBillingDateDialog
+        subscription={editTarget}
+        open={editTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setEditTarget(null);
+        }}
+      />
       <PauseSubscriptionDialog
         subscription={pauseTarget}
         open={pauseTarget !== null}
