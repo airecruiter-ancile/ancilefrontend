@@ -28,7 +28,13 @@ import { GuestPaymentStep } from './steps/GuestPaymentStep';
 import { ProductInfoStep } from './steps/ProductInfoStep';
 import { SelectPackageStep } from './steps/SelectPackageStep';
 import { BillingDetailsStep } from './steps/BillingDetailsStep';
-import { EXTERNAL_STEPS, type ExternalDraft, type ExternalStepKey, type PackageSelection } from './types';
+import {
+  EXTERNAL_STEPS,
+  getWinningPackageSelection,
+  type ExternalDraft,
+  type ExternalStepKey,
+  type PackageSelection,
+} from './types';
 import { useClientOpsDarkMode } from './useClientOpsDarkMode';
 
 import type { ExternalBillingFormInput } from './schemas';
@@ -88,7 +94,14 @@ export default function ExternalRegistrationPage() {
   // show a self-dismissing "thank you" overlay right after a successful
   // Forms submit, without touching ProductInfoStep's own props/transition
   // logic. The first selected product with a template governs it.
-  const backendProductIds = draft.package?.selections?.flatMap((s) => s.backendProductIds) ?? [];
+  //
+  // 2026-09-29 — only the WINNING package's products (Main if selected,
+  // else the first Add-on picked) feed Other Info's forms now, not every
+  // selected package's — see getWinningPackageSelection's own doc comment.
+  // Must stay identical to the `backendProductIds` passed to
+  // <ProductInfoStep> below so this query and ProductInfoStep's own stay
+  // cache-aligned (the "already-cached" comment above depends on it).
+  const backendProductIds = getWinningPackageSelection(draft.package)?.backendProductIds ?? [];
   const { data: formTemplateResults } = useGetExternalFormTemplatesByProductsQuery(backendProductIds, {
     skip: backendProductIds.length === 0,
   });
@@ -318,7 +331,10 @@ export default function ExternalRegistrationPage() {
       case 'forms':
         body = draft.package ? (
           <ProductInfoStep
-            backendProductIds={(draft.package.selections ?? []).flatMap((s) => s.backendProductIds)}
+            // 2026-09-29 — only the winning package's products (see
+            // getWinningPackageSelection) — every other selected package is
+            // still billed/provisioned, it just contributes no form fields.
+            backendProductIds={getWinningPackageSelection(draft.package)?.backendProductIds ?? []}
             company={draft.company}
             billing={draft.billing}
             onSubmit={async (formResponses) => {

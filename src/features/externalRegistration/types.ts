@@ -27,6 +27,23 @@ export interface PackageSelection {
   selections: PackageSelectionEntry[];
 }
 
+/**
+ * 2026-09-29 — which single package's bundled products drive the "Other
+ * Info" step's forms: the Main package if one is selected, else (Main is
+ * optional) the first Add-on the registrant selected. `selections` is built
+ * in selection order (`SelectPackageStep.tsx`'s `handleToggle` pure-appends
+ * new Add-ons and never reorders on a cycle swap), so when no Main is
+ * present every entry is an Add-on and `selections[0]` already *is* "the
+ * first Add-on selected" — no separate branch needed. Every other selected
+ * package is still billed/provisioned as normal; it just contributes no
+ * form fields here.
+ */
+export function getWinningPackageSelection(
+  pkg: PackageSelection | undefined,
+): PackageSelectionEntry | undefined {
+  return pkg?.selections.find((s) => s.isMain) ?? pkg?.selections[0];
+}
+
 export interface ExternalDraft {
   company?: ExternalCompanyFormInput;
   package?: PackageSelection;
