@@ -27,6 +27,7 @@ import {
   useSubmitOnboardingPlanMutation,
   useUpsertOnboardingDraftMutation,
   type CommitOnboardingArgs,
+  type CommitOnboardingSubscriptionArgs,
 } from './api';
 import { WizardStepper } from './WizardStepper';
 import { BillingStep } from './steps/BillingStep';
@@ -35,7 +36,14 @@ import { PackageStep } from './steps/PackageStep';
 import { PaymentStep } from './steps/PaymentStep';
 import { ProductFormStep } from './steps/ProductFormStep';
 import { SuccessStep } from './steps/SuccessStep';
-import type { CompanySection, OnboardingDraft, PaymentSubmitValues, WizardStepKey } from './types';
+import type {
+  BillingSection,
+  CompanySection,
+  OnboardingDraft,
+  PackageSection,
+  PaymentSubmitValues,
+  WizardStepKey,
+} from './types';
 import { WIZARD_STEPS } from './types';
 import { clearStoredWizardDraft, readStoredWizardDraft, writeStoredWizardDraft } from './wizardDraftStorage';
 
@@ -85,6 +93,51 @@ function extractErrorMessage(err: unknown, fallback: string): string {
   return fallback;
 }
 
+/** `PackageSelectionEntry.planType` → the backend's billing-cycle enum. */
+function billingCycleFromPlanType(planType: 'weekly' | 'monthly' | 'annual'): 'WEEKLY' | 'MONTHLY' | 'ANNUAL' {
+  return planType === 'annual' ? 'ANNUAL' : planType === 'weekly' ? 'WEEKLY' : 'MONTHLY';
+}
+
+const PLAN_TYPE_LABEL: Record<'weekly' | 'monthly' | 'annual', string> = {
+  weekly: 'Weekly',
+  monthly: 'Monthly',
+  annual: 'Annual',
+};
+
+/** Billing step's read-only cycle display — each selected package keeps its
+ * own independent billing cycle (2026-09-28), so this is a single label
+ * only when every selection actually shares one; otherwise it lists each
+ * distinct cycle present, rather than showing one (potentially wrong) value. */
+function packageCycleSummary(pkg: PackageSection | undefined): string | undefined {
+  if (!pkg || pkg.selections.length === 0) return undefined;
+  const distinct = [...new Set(pkg.selections.map((s) => s.planType))];
+  if (distinct.length === 1) return PLAN_TYPE_LABEL[distinct[0]!];
+  return `Mixed (${distinct.map((c) => PLAN_TYPE_LABEL[c]).join(', ')})`;
+}
+
+/**
+ * One entry per selected package (0-1 Main + N Add-ons, 2026-09-28) —
+ * shared by every call site that used to submit a single `{planId,
+ * billingCycle, billingEmail, planNotes}` (commitOnboarding, updatePlan).
+ * `billingEmail`/`planNotes` come from the one shared Billing step, so every
+ * entry carries the same value — `billingNotes` (Manual Invoice's terms/PO,
+ * formatted by the caller) is likewise shared across every package.
+ */
+function buildSubscriptionArgs(
+  pkg: PackageSection,
+  billing: BillingSection,
+  extra?: { billingNotes?: string },
+): CommitOnboardingSubscriptionArgs[] {
+  return pkg.selections.map((s) => ({
+    planId: s.planId,
+    billingCycle: billingCycleFromPlanType(s.planType),
+    billingEmail: billing.billingEmail,
+    ...(billing.notes !== undefined && { planNotes: billing.notes }),
+    ...(extra?.billingNotes !== undefined && { billingNotes: extra.billingNotes }),
+    isMain: s.isMain,
+  }));
+}
+
 /**
  * Assembles the Step 5 "commit everything" payload for the deferred Card/ACH
  * default path (2026-09-07) — everything Company/Package/Billing/Payment
@@ -99,10 +152,8 @@ function buildCommitPayload(
   draftId: string | null,
 ): CommitOnboardingArgs | null {
   const { company, package: pkg, billing, payment } = draft;
-  if (!company || !pkg || !billing || !payment) return null;
+  if (!company || !pkg || !billing || !payment || pkg.selections.length === 0) return null;
   if (payment.method !== 'card' && payment.method !== 'ach') return null;
-
-  const billingCycle = pkg.planType === 'annual' ? 'ANNUAL' : pkg.planType === 'weekly' ? 'WEEKLY' : 'MONTHLY';
 
   let paymentArgs: CommitOnboardingArgs['payment'];
   if (payment.method === 'card') {
@@ -128,12 +179,7 @@ function buildCommitPayload(
       primaryEmail: company.contactEmail,
       ...(company.contactPhone !== undefined && { phone: company.contactPhone }),
     },
-    subscription: {
-      planId: pkg.planId,
-      billingCycle,
-      billingEmail: billing.billingEmail,
-      ...(billing.notes !== undefined && { planNotes: billing.notes }),
-    },
+    subscriptions: buildSubscriptionArgs(pkg, billing),
     payment: paymentArgs,
     formResponses,
     ...(draftId !== null && { draftId }),
@@ -179,7 +225,7 @@ export default function OnboardingWizardPage() {
   // prop or touching its own transition logic at all. The first selected
   // product with a template governs it, matching ProductFormStep's own
   // "first wins" choice for width/height/background.
-  const backendProductIds = draft.package?.backendProductIds ?? [];
+  const backendProductIds = draft.package?.selections.flatMap((s) => s.backendProductIds) ?? [];
   const { data: formTemplateResults } = useGetFormTemplatesByProductsQuery(backendProductIds, {
     skip: backendProductIds.length === 0,
   });
@@ -333,11 +379,14 @@ export default function OnboardingWizardPage() {
         ...(client.contactPhone !== undefined && { contactPhone: client.contactPhone }),
         ...(client.clientEmail !== undefined && { clientEmail: client.clientEmail }),
       },
+      // Placeholder single entry — a resumed request already has real
+      // Subscription row(s) server-side; this only exists so the Forms
+      // step's `backendProductIds` keeps working until/unless the admin
+      // actually revisits and resubmits the Package step (same "re-pick
+      // before Next re-enables" soft spot the old single-select code had
+      // for a resumed request landing back here with a blank `planId`).
       package: {
-        planId: '',
-        planType: 'monthly',
-        chargeCycle: 'monthly',
-        backendProductIds,
+        selections: [{ planId: '', planType: 'monthly', backendProductIds, isMain: true }],
       },
       users: [
         { id: generateId(), fullName: client.contactName, email: client.contactEmail, isPrimary: true },
@@ -566,7 +615,7 @@ export default function OnboardingWizardPage() {
     async (
       values: { method: 'stripe_link' } | { method: 'invoice'; terms: string; poNumber?: string },
     ): Promise<{ hostedInvoiceUrl?: string } | null> => {
-      if (!draft.company || !draft.package || !draft.billing) {
+      if (!draft.company || !draft.package || !draft.billing || draft.package.selections.length === 0) {
         dispatch(toastPushed({ variant: 'destructive', message: 'Previous steps incomplete.' }));
         return null;
       }
@@ -576,12 +625,9 @@ export default function OnboardingWizardPage() {
       try {
         await submitPlan({
           customerId: resolvedCustomerId,
-          planId: draft.package.planId,
-          billingCycle:
-            draft.package.planType === 'annual' ? 'ANNUAL' : draft.package.planType === 'weekly' ? 'WEEKLY' : 'MONTHLY',
-          billingEmail: draft.billing.billingEmail,
-          ...(draft.billing.notes !== undefined && { planNotes: draft.billing.notes }),
-          ...(values.method === 'invoice' && { billingNotes: buildInvoiceNotes(values.terms, values.poNumber) }),
+          subscriptions: buildSubscriptionArgs(draft.package, draft.billing, {
+            ...(values.method === 'invoice' && { billingNotes: buildInvoiceNotes(values.terms, values.poNumber) }),
+          }),
         }).unwrap();
       } catch (err) {
         dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to save billing details.') }));
@@ -639,7 +685,7 @@ export default function OnboardingWizardPage() {
    */
   const onCommitCardPayment = useCallback(
     async (values: Extract<PaymentSubmitValues, { method: 'card' }>): Promise<boolean> => {
-      if (!draft.company || !draft.package || !draft.billing) {
+      if (!draft.company || !draft.package || !draft.billing || draft.package.selections.length === 0) {
         dispatch(toastPushed({ variant: 'destructive', message: 'Previous steps incomplete.' }));
         return false;
       }
@@ -649,11 +695,7 @@ export default function OnboardingWizardPage() {
       try {
         await submitPlan({
           customerId: resolvedCustomerId,
-          planId: draft.package.planId,
-          billingCycle:
-            draft.package.planType === 'annual' ? 'ANNUAL' : draft.package.planType === 'weekly' ? 'WEEKLY' : 'MONTHLY',
-          billingEmail: draft.billing.billingEmail,
-          ...(draft.billing.notes !== undefined && { planNotes: draft.billing.notes }),
+          subscriptions: buildSubscriptionArgs(draft.package, draft.billing),
         }).unwrap();
       } catch (err) {
         dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to save billing details.') }));
@@ -709,18 +751,14 @@ export default function OnboardingWizardPage() {
   const onUseExistingPaymentMethod = useCallback(
     async (paymentMethodId: string): Promise<void> => {
       if (!customerId) return;
-      if (!draft.package || !draft.billing) {
+      if (!draft.package || !draft.billing || draft.package.selections.length === 0) {
         dispatch(toastPushed({ variant: 'destructive', message: 'Previous steps incomplete.' }));
         return;
       }
       try {
         await submitPlan({
           customerId,
-          planId: draft.package.planId,
-          billingCycle:
-            draft.package.planType === 'annual' ? 'ANNUAL' : draft.package.planType === 'weekly' ? 'WEEKLY' : 'MONTHLY',
-          billingEmail: draft.billing.billingEmail,
-          ...(draft.billing.notes !== undefined && { planNotes: draft.billing.notes }),
+          subscriptions: buildSubscriptionArgs(draft.package, draft.billing),
         }).unwrap();
       } catch (err) {
         dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to save billing details.') }));
@@ -775,19 +813,11 @@ export default function OnboardingWizardPage() {
   const handleSaveDraft = useCallback(
     async (step: WizardStepKey, nextDraft: OnboardingDraft): Promise<void> => {
       if (customerId) {
-        if (nextDraft.package && nextDraft.billing) {
+        if (nextDraft.package && nextDraft.billing && nextDraft.package.selections.length > 0) {
           try {
             await submitPlan({
               customerId,
-              planId: nextDraft.package.planId,
-              billingCycle:
-                nextDraft.package.planType === 'annual'
-                  ? 'ANNUAL'
-                  : nextDraft.package.planType === 'weekly'
-                    ? 'WEEKLY'
-                    : 'MONTHLY',
-              billingEmail: nextDraft.billing.billingEmail,
-              ...(nextDraft.billing.notes !== undefined && { planNotes: nextDraft.billing.notes }),
+              subscriptions: buildSubscriptionArgs(nextDraft.package, nextDraft.billing),
             }).unwrap();
           } catch (err) {
             dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to save billing details.') }));
@@ -839,7 +869,7 @@ export default function OnboardingWizardPage() {
       await handleSaveDraft('payment', draft);
       return;
     }
-    if (!draft.company || !draft.package || !draft.billing) {
+    if (!draft.company || !draft.package || !draft.billing || draft.package.selections.length === 0) {
       dispatch(toastPushed({ variant: 'destructive', message: 'Previous steps incomplete.' }));
       return;
     }
@@ -849,11 +879,7 @@ export default function OnboardingWizardPage() {
     try {
       await submitPlan({
         customerId: resolvedCustomerId,
-        planId: draft.package.planId,
-        billingCycle:
-          draft.package.planType === 'annual' ? 'ANNUAL' : draft.package.planType === 'weekly' ? 'WEEKLY' : 'MONTHLY',
-        billingEmail: draft.billing.billingEmail,
-        ...(draft.billing.notes !== undefined && { planNotes: draft.billing.notes }),
+        subscriptions: buildSubscriptionArgs(draft.package, draft.billing),
       }).unwrap();
     } catch (err) {
       dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to save draft.') }));
@@ -940,7 +966,7 @@ export default function OnboardingWizardPage() {
         return (
           <BillingStep
             initial={draft.billing}
-            chargeCycle={draft.package?.chargeCycle}
+            cycleSummary={packageCycleSummary(draft.package)}
             // Only ever from Client Email Address — the primary contact's
             // own email (contactEmail) is a different person's personal
             // address, not this client's billing identity, so it's
@@ -1005,7 +1031,7 @@ export default function OnboardingWizardPage() {
       case 'productForm':
         return (
           <ProductFormStep
-            backendProductIds={draft.package?.backendProductIds ?? []}
+            backendProductIds={draft.package?.selections.flatMap((s) => s.backendProductIds) ?? []}
             company={draft.company}
             billing={draft.billing}
             customerId={customerId}

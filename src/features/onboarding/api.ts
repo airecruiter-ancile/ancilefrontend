@@ -39,10 +39,26 @@ export interface GuestCustomerResult {
   stripeCustomerId: string;
 }
 
+/** Each selected package keeps its own independent billing cycle
+ * (2026-09-28) — no shared-cycle requirement, so pricing is resolved per
+ * plan against its own entry's cycle before summing into one combined
+ * cycle-1 charge. */
 export interface GuestPaymentIntentArgs {
   stripeCustomerId: string;
+  selections: { planId: string; billingCycle: 'WEEKLY' | 'MONTHLY' | 'ANNUAL' }[];
+}
+
+/** One selected package — 0-1 entry across the array may set `isMain: true`
+ * (the Main Packages section's single pick); any number may be Add-ons.
+ * Every entry must share one `billingCycle` (see `assertSharedBillingCycle`
+ * on the backend), enforced client-side by `packageSchema`'s `superRefine`. */
+export interface CommitOnboardingSubscriptionArgs {
   planId: string;
   billingCycle: 'WEEKLY' | 'MONTHLY' | 'ANNUAL';
+  billingEmail: string;
+  planNotes?: string;
+  billingNotes?: string;
+  isMain?: boolean;
 }
 
 /**
@@ -60,13 +76,7 @@ export interface CommitOnboardingArgs {
     primaryEmail: string;
     phone?: string;
   };
-  subscription: {
-    planId: string;
-    billingCycle: 'WEEKLY' | 'MONTHLY' | 'ANNUAL';
-    billingEmail: string;
-    planNotes?: string;
-    billingNotes?: string;
-  };
+  subscriptions: CommitOnboardingSubscriptionArgs[];
   payment:
     | { method: 'card'; stripeCustomerId: string; paymentMethodId: string }
     | { method: 'ach'; accountHolderName: string; routingNumber: string; accountNumber: string; accountType: 'checking' | 'savings' };
@@ -98,10 +108,7 @@ export interface OnboardingDraftListItem {
 
 export interface SubmitPlanArgs {
   customerId: string;
-  planId: string;
-  billingCycle: 'WEEKLY' | 'MONTHLY' | 'ANNUAL';
-  billingEmail: string;
-  planNotes?: string;
+  subscriptions: CommitOnboardingSubscriptionArgs[];
 }
 
 export interface SubmitBillingArgs {

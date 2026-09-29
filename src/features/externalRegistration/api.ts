@@ -47,8 +47,10 @@ export interface GuestCustomerResult {
 
 export interface GuestPaymentIntentArgs {
   stripeCustomerId: string;
-  planId: string;
-  billingCycle: 'WEEKLY' | 'MONTHLY' | 'ANNUAL';
+  /** External registration is single-package-select-only — always a
+   * one-entry array, matching the shared backend DTO's shape (internal
+   * onboarding's multi-package selection doesn't apply here). */
+  selections: { planId: string; billingCycle: 'WEEKLY' | 'MONTHLY' | 'ANNUAL' }[];
 }
 
 export type EmailCheckStatus = 'new' | 'mapped' | 'different_company';
@@ -208,12 +210,18 @@ const externalRegistrationApi = baseApi.injectEndpoints({
       }),
     }),
 
-    /** Step 3 — plan selection + billing cycle/email in one call. */
+    /** Step 3 — plan selection + billing cycle/email in one call. External
+     * self-registration is single-package-select-only — always wraps its one
+     * plan into a one-entry array, matching the shared backend `updatePlan`
+     * endpoint's now-plural `subscriptions[]` (2026-09-28, for the internal
+     * wizard's 0-1 Main + N Add-ons selection). */
     submitExternalPlan: build.mutation<unknown, SubmitExternalPlanArgs>({
-      query: ({ customerId, ...body }) => ({
+      query: ({ customerId, planId, billingCycle, billingEmail, planNotes }) => ({
         url: `external/${customerId}/billing`,
         method: 'PUT',
-        body,
+        body: {
+          subscriptions: [{ planId, billingCycle, billingEmail, ...(planNotes !== undefined && { planNotes }) }],
+        },
       }),
     }),
 

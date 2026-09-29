@@ -59,15 +59,33 @@ export const companySchema = z
   });
 export type CompanyFormInput = z.infer<typeof companySchema>;
 
-// planId stores a composite key: `${packageId}:${'weekly'|'monthly'|'annual'}` —
-// productIds/backendProductIds aren't independently validated form fields;
+// Each selection's `key` stores a composite: `${packageId}:${'weekly'|'monthly'|'annual'}`
+// — productIds/backendProductIds aren't independently validated form fields;
 // they're derived from the selected package's own product bundle at submit
-// time (see PackageStep.tsx), which is why this schema only covers the
-// actual user-facing inputs (which package+cycle, optional notes).
-export const packageSchema = z.object({
-  planId: z.string().min(1, 'Select a package and billing cycle.'),
-  notes: z.string().trim().optional().transform((v) => v || undefined),
+// time (see PackageStep.tsx). Package Composition Rules: at most one entry
+// may be `isMain: true` (the Main Packages section is a single radio pick),
+// any number may come from Add-on Packages — mirrors the backend's
+// `assertAtMostOneMainSubscription` guard. Each package keeps its own
+// independent billing cycle (2026-09-28) — no shared-cycle requirement.
+export const packageSelectionEntrySchema = z.object({
+  key: z.string().min(1),
+  isMain: z.boolean(),
 });
+export const packageSchema = z
+  .object({
+    selections: z.array(packageSelectionEntrySchema).min(1, 'Select at least one package.'),
+    notes: z.string().trim().optional().transform((v) => v || undefined),
+  })
+  .superRefine((v, ctx) => {
+    const mainCount = v.selections.filter((s) => s.isMain).length;
+    if (mainCount > 1) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Only one package may be the Main package.',
+        path: ['selections'],
+      });
+    }
+  });
 export type PackageFormInput = z.infer<typeof packageSchema>;
 
 export const billingSchema = z.object({

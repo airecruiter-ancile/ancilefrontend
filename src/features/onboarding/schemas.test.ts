@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { companySchema } from './schemas';
+import { companySchema, packageSchema } from './schemas';
 
 // Client Email Address vs. User Email must not collide — mirrors the
 // backend's IsNotEqualTo check on the same two fields (2026-09-08,
@@ -39,5 +39,66 @@ describe('companySchema — clientEmail vs contactEmail', () => {
   it('accepts no clientEmail at all (optional field)', () => {
     const result = companySchema.safeParse({ ...validNewCompany });
     expect(result.success).toBe(true);
+  });
+});
+
+// Package Composition Rules (2026-09-28): 0-1 Main package + N Add-on
+// packages, all sharing one billing cycle — mirrors the backend's
+// assertAtMostOneMainSubscription/assertSharedBillingCycle guards.
+describe('packageSchema — 0-1 Main + N Add-ons', () => {
+  it('accepts a single Main-only selection', () => {
+    const result = packageSchema.safeParse({
+      selections: [{ key: 'pkg-1:monthly', isMain: true }],
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('accepts one Main plus multiple Add-ons sharing the same cycle', () => {
+    const result = packageSchema.safeParse({
+      selections: [
+        { key: 'pkg-1:monthly', isMain: true },
+        { key: 'pkg-2:monthly', isMain: false },
+        { key: 'pkg-3:monthly', isMain: false },
+      ],
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('accepts Add-ons only, with zero Main packages selected', () => {
+    const result = packageSchema.safeParse({
+      selections: [
+        { key: 'pkg-2:monthly', isMain: false },
+        { key: 'pkg-3:monthly', isMain: false },
+      ],
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('rejects more than one package flagged isMain', () => {
+    const result = packageSchema.safeParse({
+      selections: [
+        { key: 'pkg-1:monthly', isMain: true },
+        { key: 'pkg-2:monthly', isMain: true },
+      ],
+    });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(result.error.issues[0]?.message).toBe('Only one package may be the Main package.');
+    }
+  });
+
+  it('2026-09-28: allows selections that do NOT share one billing cycle — each package keeps its own independent cycle', () => {
+    const result = packageSchema.safeParse({
+      selections: [
+        { key: 'pkg-1:monthly', isMain: true },
+        { key: 'pkg-2:annual', isMain: false },
+      ],
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('rejects zero selections', () => {
+    const result = packageSchema.safeParse({ selections: [] });
+    expect(result.success).toBe(false);
   });
 });

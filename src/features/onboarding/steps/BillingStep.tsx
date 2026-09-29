@@ -13,7 +13,12 @@ import { useIsFormValid } from '../useIsFormValid';
 
 interface BillingStepProps {
   initial?: BillingSection;
-  chargeCycle?: 'weekly' | 'monthly';
+  /** Read-only display summary of the selected package(s)' billing
+   * cycle(s) — a single label ("Weekly") when every selected package
+   * shares one cycle, or "Mixed (...)" listing each distinct cycle when
+   * they don't (2026-09-28: packages no longer have to share one cycle).
+   * `undefined` before any package is selected. */
+  cycleSummary?: string;
   /** The Client's own email, captured on the Company step — the correct
    * default for billing email (distinct from the primary contact's email,
    * which this is deliberately never defaulted from). */
@@ -31,7 +36,7 @@ interface BillingStepProps {
 
 export function BillingStep({
   initial,
-  chargeCycle,
+  cycleSummary,
   defaultBillingEmail,
   isSubmitting = false,
   onSubmit,
@@ -80,14 +85,10 @@ export function BillingStep({
       </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        {chargeCycle ? (
+        {cycleSummary ? (
           <div className="space-y-1.5">
             <Label>Billing cycle</Label>
-            <Input
-              readOnly
-              value={chargeCycle === 'weekly' ? 'Weekly' : 'Monthly'}
-              className="bg-muted"
-            />
+            <Input readOnly value={cycleSummary} className="bg-muted" />
           </div>
         ) : null}
 

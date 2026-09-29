@@ -34,15 +34,22 @@ export interface CompanySection {
  * bundles a fixed set of products, shown alongside its own pricing), so
  * backendProductIds is derived from the chosen package's own product bundle
  * rather than captured as an independent step.
+ *
+ * One entry per selected package (2026-09-28) — Package Composition Rules:
+ * 0-1 entry may set `isMain: true` (the Main Packages section is a true
+ * radio, at most one pick), any number may come from the Add-on Packages
+ * section. Each entry keeps its own independent `planType` (billing cycle) —
+ * no shared-cycle requirement across selections.
  */
-export interface PackageSection {
+export interface PackageSelectionEntry {
   planId: string;
   planType: 'weekly' | 'monthly' | 'annual';
-  /** The package's own charge_cycle (WEEKLY/MONTHLY only) — display-only on
-   * the Billing step; the pricing/subscription logic uses `planType` (the
-   * cycle actually picked from the package's pricing tiers), not this. */
-  chargeCycle: 'weekly' | 'monthly';
   backendProductIds: string[];
+  isMain: boolean;
+}
+
+export interface PackageSection {
+  selections: PackageSelectionEntry[];
   notes?: string;
 }
 

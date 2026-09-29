@@ -142,13 +142,17 @@ interface BackendSubscription {
   id: string;
   subscriptionId: number;
   onboardingRequestId: number;
+  // The parent OnboardingRequest's own `subscriptionId` FK (its Main
+  // package's subscriptionId) — this row IS the Main package iff its own
+  // `subscriptionId` above equals this. Absent on older/narrower includes.
+  onboardingRequest?: { subscriptionId: number | null };
   productId: number;
   // Every product the subscribed package bundles (BUNDLED plans only —
   // absent/empty for an INDIVIDUAL plan, which has no products beyond its
   // own productId above).
   plan?: { packageProducts?: { productId: number }[] };
   planId: number;
-  billingCycle: 'MONTHLY' | 'ANNUAL';
+  billingCycle: 'WEEKLY_ONLY' | 'MONTHLY_ONLY' | 'ANNUAL_ONLY' | 'BOTH';
   billingEmail: string;
   firstBillingDate: string;
   status: 'PENDING' | 'ACTIVE' | 'PAUSED' | 'SUSPENDED' | 'CANCELLED' | 'EXPIRED';
@@ -188,6 +192,20 @@ const SUBSCRIPTION_STATUS_MAP: Record<BackendSubscription['status'], Subscriptio
   SUSPENDED: 'suspended',
   CANCELLED: 'cancelled',
   EXPIRED: 'expired',
+};
+
+// 2026-09-28 fix — was comparing against the bare 'MONTHLY'/'ANNUAL' strings,
+// but the real backend enum is always '_ONLY'-suffixed (or 'BOTH'), so that
+// comparison was always false and every subscription showed "Annual"
+// regardless of its real cycle. Mirrors subscriptions/api.ts's own
+// BILLING_CYCLE_MAP — no dedicated frontend "weekly" bucket yet, so
+// WEEKLY_ONLY/BOTH collapse to 'monthly' for this coarse cycle badge; the
+// real cadence is still visible via amount/nextBillingDate.
+const BILLING_CYCLE_MAP: Record<BackendSubscription['billingCycle'], BillingCycle> = {
+  WEEKLY_ONLY: 'monthly',
+  MONTHLY_ONLY: 'monthly',
+  ANNUAL_ONLY: 'annual',
+  BOTH: 'monthly',
 };
 
 // Keyed by numeric product_id SERIAL (1/2/3 in seed order).
@@ -265,11 +283,13 @@ function toFrontendSubscription(s: BackendSubscription, clientId: string, client
     productOrPackage: productName,
     planName: '',
     amount: 0,
-    billingCycle: s.billingCycle === 'MONTHLY' ? 'monthly' : 'annual',
+    billingCycle: BILLING_CYCLE_MAP[s.billingCycle],
     status: SUBSCRIPTION_STATUS_MAP[s.status] ?? 'pending',
     nextBillingDate: s.nextBillingDate ? s.nextBillingDate.slice(0, 10) : null,
     stripeSubscriptionId: s.stripeSubscriptionId ?? undefined,
     pauseReason: s.pauseReason ?? undefined,
+    onboardingRequestId: s.onboardingRequestId,
+    isMain: s.onboardingRequest ? s.onboardingRequest.subscriptionId === s.subscriptionId : undefined,
   };
 }
 

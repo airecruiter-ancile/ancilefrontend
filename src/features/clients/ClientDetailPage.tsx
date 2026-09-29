@@ -1,5 +1,5 @@
 import { FileText, Plus, ShieldMinus, UserCheck, UserMinus } from 'lucide-react';
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
 import { EmptyState } from '@/components/EmptyState';
@@ -164,6 +164,22 @@ export default function ClientDetailPage() {
     (subscriptionsClampedPage - 1) * subscriptionsPageSize,
     subscriptionsClampedPage * subscriptionsPageSize,
   );
+
+  // Package Composition Rules (2026-09-28): one onboarding can now hold
+  // several packages (0-1 Main + N Add-ons), each its own Subscription row
+  // (and its own real Stripe recurring subscription — this grouping is
+  // display-only, the data model keeps one row per package). Rows sharing
+  // `onboardingRequestId` render together under one "Bundle" header instead
+  // of as unrelated rows; a single-package onboarding is unaffected (group
+  // size 1 renders exactly as before, no header, no badge).
+  const onboardingGroupSizes = new Map<number, number>();
+  for (const sub of subscriptions) {
+    if (sub.onboardingRequestId === undefined) continue;
+    onboardingGroupSizes.set(
+      sub.onboardingRequestId,
+      (onboardingGroupSizes.get(sub.onboardingRequestId) ?? 0) + 1,
+    );
+  }
 
   // Resolve each submitted answer's field id to its readable label via that
   // product's own (currently published) form template — the response itself
@@ -553,10 +569,37 @@ export default function ClientDetailPage() {
                       </TableCell>
                     </TableRow>
                   ) : (
-                    pagedSubscriptions.map((sub) => (
-                      <TableRow key={sub.id}>
+                    pagedSubscriptions.map((sub, idx) => {
+                      const groupSize =
+                        sub.onboardingRequestId !== undefined
+                          ? onboardingGroupSizes.get(sub.onboardingRequestId) ?? 1
+                          : 1;
+                      const isBundleMember = groupSize > 1;
+                      const prev = pagedSubscriptions[idx - 1];
+                      const isFirstInGroup =
+                        isBundleMember && sub.onboardingRequestId !== prev?.onboardingRequestId;
+                      return (
+                        <Fragment key={sub.id}>
+                          {isFirstInGroup ? (
+                            <TableRow className="bg-muted/40 hover:bg-muted/40">
+                              <TableCell
+                                colSpan={8}
+                                className="py-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+                              >
+                                Bundle — {groupSize} packages
+                              </TableCell>
+                            </TableRow>
+                          ) : null}
+                          <TableRow className={isBundleMember ? 'bg-muted/10' : undefined}>
                         <TableCell className="font-mono text-xs font-semibold">{`SUB-${sub.subscriptionId}`}</TableCell>
-                        <TableCell>{sub.productOrPackage}</TableCell>
+                        <TableCell>
+                          {sub.productOrPackage}
+                          {isBundleMember && sub.isMain !== undefined ? (
+                            <Badge variant={sub.isMain ? 'default' : 'muted'} className="ml-2 align-middle">
+                              {sub.isMain ? 'Main' : 'Add-on'}
+                            </Badge>
+                          ) : null}
+                        </TableCell>
                         <TableCell className="capitalize">{sub.billingCycle}</TableCell>
                         <TableCell className="text-right tabular-nums">{formatCurrency(sub.amount)}/mo</TableCell>
                         <TableCell>
@@ -602,8 +645,10 @@ export default function ClientDetailPage() {
                             )}
                           </div>
                         </TableCell>
-                      </TableRow>
-                    ))
+                          </TableRow>
+                        </Fragment>
+                      );
+                    })
                   )}
                 </TableBody>
               </Table>

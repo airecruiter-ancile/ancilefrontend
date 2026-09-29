@@ -927,8 +927,8 @@ interface PaymentStepProps {
   onContinue: () => void;
 }
 
-/** Maps the wizard's PackageSection.planType to the guest-checkout endpoint's billing-cycle enum. */
-function planTypeToBillingCycle(planType: PackageSection['planType']): 'WEEKLY' | 'MONTHLY' | 'ANNUAL' {
+/** Maps a PackageSelectionEntry.planType to the guest-checkout endpoint's billing-cycle enum. */
+function planTypeToBillingCycle(planType: PackageSection['selections'][number]['planType']): 'WEEKLY' | 'MONTHLY' | 'ANNUAL' {
   if (planType === 'weekly') return 'WEEKLY';
   if (planType === 'annual') return 'ANNUAL';
   return 'MONTHLY';
@@ -1052,8 +1052,10 @@ export function PaymentStep({
       const [pi, si] = await Promise.all([
         guestCreatePaymentIntent({
           stripeCustomerId: custRes.stripeCustomerId,
-          planId: pkg.planId,
-          billingCycle: planTypeToBillingCycle(pkg.planType),
+          selections: pkg.selections.map((s) => ({
+            planId: s.planId,
+            billingCycle: planTypeToBillingCycle(s.planType),
+          })),
         }).unwrap(),
         guestCreateSetupIntent({ stripeCustomerId: custRes.stripeCustomerId }).unwrap(),
       ]);

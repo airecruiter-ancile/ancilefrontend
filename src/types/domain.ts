@@ -326,6 +326,21 @@ export interface Subscription {
   nextBillingDate: string | null;
   stripeSubscriptionId?: string;
   pauseReason?: string;
+  /** The OnboardingRequest this package was selected under (2026-09-28) —
+   * a client can hold several onboardings, and one onboarding can now hold
+   * several packages (0-1 Main + N Add-ons), each its own Subscription row
+   * with its own real Stripe recurring subscription. Rows sharing this id
+   * came from the same package selection and are grouped together in the
+   * UI, even though each still bills separately in Stripe. Optional only
+   * because not every list endpoint surfaces it yet (SubscriptionsListPage's
+   * own endpoint doesn't). */
+  onboardingRequestId?: number;
+  /** True for the package flagged Main at selection time (at most one per
+   * onboardingRequestId) — derived server-side by comparing this row's own
+   * subscriptionId against its OnboardingRequest's `subscriptionId` FK
+   * (there's no stored `isMain` column). Optional for the same reason as
+   * `onboardingRequestId` above. */
+  isMain?: boolean;
   cancellation?: {
     reason: CancelReason;
     notes?: string;

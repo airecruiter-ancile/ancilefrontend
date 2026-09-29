@@ -348,6 +348,57 @@ No frontend change needed — `OnboardingWizardPage.tsx`'s `upsertOnboardingDraf
 
 4 new tests in `ancilebackend`'s `onboarding-draft.service.spec.ts` (resume email sent + correct args on create, sent again on update/re-save, skipped when staff user can't be resolved). Full backend suite 591/595 (same 4 pre-existing unrelated failures). `npm run build`/lint clean.
 
+## Addendum (2026-09-28) — Package step: cards grouped into Main/Add-on sections (single selection unchanged)
+
+**Decided:** `PackageStep.tsx` now renders two labeled sections — "Main Packages" and "Add-on Packages" — instead of one flat grid. A package is bucketed by its own Package Category (`Package.packageCategoryId` → that category's `isPrimary`, resolved via a new `useGetPackageCategoriesDropdownQuery()` call): `isPrimary === true` → Main Packages; `isPrimary === false` **or no category assigned** → Add-on Packages (the residual bucket, so a pre-existing uncategorized package — the norm today, since Package Category is a newly-added field — doesn't silently disappear from the picker). This is presentation only: the underlying `Controller name="planId"` is still one single-select `radiogroup` spanning both sections — picking a cycle button in either section still replaces whatever was previously selected anywhere, exactly as before. No data contract change (`PackageSection` is untouched).
+
+**Why:** Requested directly, via screenshot, mirroring the Main/Add-on grouping already built for `CreateEditPlanDialog`'s product pickers and the Package Composition Rules doc. Confirmed via `AskUserQuestion` before implementing that this round was visual grouping only, *not* the true multi-package selection described in the addendum below — that's deliberately still exactly-one-package-total here.
+
+**Implementation:** extracted `PackageCard`/`PackageSection` sub-components (shared by both sections, so they render identically) out of what was previously one inline `.map()`; `mainPackages`/`addonPackages` are two `useMemo`-filtered views over the existing `availablePackages`.
+
+**Verified live:** screenshotted the running wizard — packages correctly split into their sections; selecting a card in one section then a different one in the other still leaves exactly one `[role="radio"][aria-checked="true"]` at a time (confirmed via automated click sequence, not just visual inspection). `npm run type-check`/`lint` clean.
+
+## Addendum (2026-09-28, same day) — PROPOSED, NOT YET IMPLEMENTED: true multi-package selection (0-1 Main + N Add-ons in one onboarding)
+
+**Status: design proposal, pending review.** Nothing in this section has been built. Written in response to a direct, twice-repeated request for the Package step's Add-on section to support selecting *several* packages at once (not just visually group them) — investigated first, since the existing single-package model turned out to run deep enough that building it without a review checkpoint was declined in favor of writing this up first (`AskUserQuestion`).
+
+**Problem:** a client legitimately needs one Main package plus several Add-on packages as one onboarding, one client relationship — not a chain of separate wizard runs, each creating its own `Client`. The current model can't express this: `PackageSection.planId` is a single string, read as such at **6+ call sites** in `OnboardingWizardPage.tsx` (one per payment-method commit path: Card guest-checkout, ACH, save-draft-at-payment-grid, the deferred `commitOnboarding` path, etc.), and the backend's `Subscription` model, while structurally allowing several rows per `OnboardingRequest`/`Client` (`subscriptions: Subscription[]` already exists), is only ever *driven* one-at-a-time — `CommitOnboardingDto.subscription` is a single nested object, and `OnboardingService.activate()`/`activateAch()` both hard-read `request.currentSubscription` (singular).
+
+**Constraint to enforce:** 0 or 1 package with `isMain: true` selected; 0 to many with `isMain: false`. Mirrors `CreateEditPlanDialog`'s Main/Add-on product picker and the backend's `assertAtMostOneMainProduct` guard on `PackageProduct.isRequired` — same rule, one level up (packages instead of products-within-a-package).
+
+**Proposed data contract:**
+```ts
+export interface PackageSelectionEntry {
+  planId: string;
+  planType: 'weekly' | 'monthly' | 'annual';
+  chargeCycle: 'weekly' | 'monthly';
+  backendProductIds: string[];
+  isMain: boolean;
+}
+export interface PackageSection {
+  selections: PackageSelectionEntry[];  // length >= 1; at most one isMain: true
+  notes?: string;
+}
+```
+`packageSchema` replaces its single `planId` string with `selections: z.array(...).min(1)` plus a whole-schema `.superRefine` rejecting more than one `isMain: true` entry. `PackageStep.tsx`'s Main section becomes a real 0-1 radio pick (same `NONE`-sentinel pattern already used for Main Product in `CreateEditPlanDialog`); Add-on becomes a genuine multi-select (toggle membership in `selections`, not single-replace).
+
+**Confirmed, does NOT need to change:** `BillingStep.tsx` shows no price today at all (only billing cycle, billing email, currency, notes) — so summed pricing has nothing to render there. The Forms step's cross-product field-merge logic (`fieldDedup.ts`, see `onboarding-multi-product-form-merge.spec.md`) already operates on a flat product list, package-unaware — a wider `backendProductIds` union (now spanning every selected package's products, not one package's) flows through it with **no changes needed** to that file.
+
+**Proposed backend change:** `CommitOnboardingDto.subscription` (one object) → `subscriptions: CommitOnboardingSubscriptionDto[]` (1+, at most one `isMain`). `OnboardingRequestRepository.commitOnboarding()`'s transaction loops `tx.subscription.create()` once per entry instead of once total (confirmed: no schema migration needed — `Subscription`'s required fields are all already resolvable per-package, and multiple rows per `onboardingRequestId` already work today, just never exercised). `OnboardingRequest.currentSubscription`/`subscriptionId` (singular, `@unique`) is set to the Main package's subscription (or the first-created one, if no Main was picked) — preserving every existing singular-consumer code path (`updatePlan`, `updateBilling`, `recordPayment`, list views) exactly as-is for pre-commit-flow purposes, rather than rewriting all of them to iterate the plural relation.
+
+**Biggest open gap, flagged not resolved — activation:** `activate()`/`activateAch()` only ever activate `currentSubscription`. Left as-is, only the Main (or arbitrary-first) package's subscription would ever get a real Stripe recurring subscription and go `ACTIVE`; every other selected package's `Subscription` row would be created but permanently stuck `PENDING`, silently never billed. Recommended fix: loop the Stripe-subscription-creation step (`StripeService.createRecurringSubscription()`) across *every* `Subscription` row just created in that commit, producing N independent Stripe subscriptions (one Stripe Subscription per package) — confirmed as the natural extension, since `createRecurringSubscription()` already creates one Stripe Subscription per call with a single line item, no existing multi-price-line-item batching to repurpose instead. Its idempotency key (`sub-create-${stripeCustomerId}-${anchor}`) would need `planId` folded in too, or two packages activated at the same anchor in the same request would collide.
+
+**Open questions — need an explicit decision before implementation starts:**
+1. **Setup fee.** If 2+ selected packages each define their own setup fee, is the client charged the sum of all of them, or only the Main package's?
+2. **Mixed billing cycles.** Can a client pick one weekly package + one monthly package together, or must every selected package share one cycle? *Recommend requiring a shared cycle* — the alternative means multiple billing anchors/renewal dates per client from one onboarding, which nothing in this Stripe integration or `BillingStep.tsx`'s single `chargeCycle` display is built to represent.
+3. **ACH / Payment Link / Manual Invoice pricing.** Only the Card guest-checkout price-resolution call site (`POST onboarding/guest/payment-intent` → `OnboardingRepository.findPlanForPricing`, today keyed on one `planId`) was traced precisely enough to spec here. The other three payment methods have their own analogous resolution points that need the same array generalization — their exact call sites are implementation-time discovery, not assumed complete by this document.
+4. **Frontend files this touches**, once approved: `types.ts`, `schemas.ts`, `PackageStep.tsx`, `OnboardingWizardPage.tsx` (every one of the 6+ `draft.package.planId` call sites plus `buildCommitPayload`), `PaymentStep.tsx` (Card's price-intent call confirmed; ACH/Link/Invoice per open question 3), `BillingStep.tsx` only if open question 2 resolves toward allowing mixed cycles.
+5. **Backend files this touches**, once approved: `commit-onboarding.dto.ts`, `onboarding.service.ts` (`commit`/`activate`/`activateAch`), `onboarding-request.repository.ts` (`commitOnboarding`, `activateWithSubscription`), `stripe.service.ts` (`createRecurringSubscription`'s idempotency key), the guest payment-intent endpoint + `OnboardingRepository.findPlanForPricing`.
+
+**Explicitly out of scope:** the external self-service registration flow (already single-product-select-only, per `onboarding-multi-product-form-merge.spec.md`'s own scope note) — untouched. Changing an already-active client's package set after onboarding — still a create-flow-only concern.
+
+**Test plan, once implementation begins:** unit-test `packageSchema`'s "at most one Main" refinement (mirrors `onboarding-multi-product-form-merge.spec.md`'s pattern of pure-function unit tests ahead of a real test runner); backend test asserting a 3-package selection (1 Main + 2 Add-on) commit creates exactly 3 `Subscription` rows sharing one `onboardingRequestId`; live Stripe-test-mode verification that N real recurring subscriptions are created and billed independently once the activation-loop decision above is implemented.
+
 ## Test plan (deferred to Vitest wiring)
 
 - Schema unit tests per step (invalid inputs rejected)
