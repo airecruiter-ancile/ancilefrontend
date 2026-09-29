@@ -1,4 +1,5 @@
-import { PauseCircle, PlayCircle, SquarePen, XCircle } from 'lucide-react';
+import { PauseCircle, PlayCircle, RotateCwFadingClock, SquarePen, XCircle } from 'lucide-react';
+import type { MouseEvent } from 'react';
 
 import { useAppDispatch } from '@/app/hooks';
 import { Button } from '@/components/ui/button';
@@ -10,6 +11,7 @@ import {
 } from '@/components/ui/tooltip';
 import { useResumeSubscriptionMutation } from '@/features/subscriptions/api';
 import { toastPushed } from '@/features/ui/toastSlice';
+import { formatDate } from '@/lib/format';
 import type { Subscription } from '@/types/domain';
 
 interface SubscriptionActionsMenuProps {
@@ -44,7 +46,24 @@ export function SubscriptionActionsMenu({
   const canPause = subscription.status === 'active';
   const canResume =
     subscription.status === 'paused' || subscription.status === 'suspended';
-  const canCancel = !isTerminal;
+  // A subscription already mid-way through the 10-day-notice deferred
+  // cancellation flow (subscription-cancellation-notice-period.spec.md)
+  // can't be re-cancelled — the backend itself rejects it — so the icon is
+  // replaced by a muted note instead of just disappearing, so it's clear
+  // why Cancel isn't offered here.
+  const canCancel = !isTerminal && !subscription.pendingCancellation;
+
+  // Radix Tooltip keeps a trigger's tooltip open as long as it holds focus,
+  // and a mouse click leaves a <button> focused in Chromium — without this,
+  // clicking Edit/Pause/Cancel opens its dialog while the row's tooltip
+  // (bg-primary, z-[300] — intentionally above Dialog's z-[200] so a Select
+  // rendered *inside* a dialog still shows above it) stays open floating
+  // over the dialog, since the tooltip's trigger is now a hovered/focused
+  // row element the dialog visually covers but doesn't blur.
+  const handleActionClick = (e: MouseEvent<HTMLButtonElement>, action: () => void) => {
+    e.currentTarget.blur();
+    action();
+  };
 
   const handleResume = async () => {
     try {
@@ -78,13 +97,16 @@ export function SubscriptionActionsMenu({
               size="icon"
               variant="ghost"
               className="h-8 w-8 text-black hover:bg-accent hover:text-black"
-              onClick={() => onEditRequested(subscription)}
+              disabled={!!subscription.pendingCancellation}
+              onClick={(e) => handleActionClick(e, () => onEditRequested(subscription))}
             >
               <SquarePen className="h-4 w-4" />
               <span className="sr-only">Edit subscription</span>
             </Button>
           </TooltipTrigger>
-          <TooltipContent>Edit subscription</TooltipContent>
+          <TooltipContent>
+            {subscription.pendingCancellation ? 'Pending cancellation — editing is disabled' : 'Edit subscription'}
+          </TooltipContent>
         </Tooltip>
       </TooltipProvider>
       {canPause ? (
@@ -95,13 +117,16 @@ export function SubscriptionActionsMenu({
                 size="icon"
                 variant="ghost"
                 className="h-8 w-8 text-amber-600 hover:bg-amber-50 hover:text-amber-700"
-                onClick={() => onPauseRequested(subscription)}
+                disabled={!!subscription.pendingCancellation}
+                onClick={(e) => handleActionClick(e, () => onPauseRequested(subscription))}
               >
                 <PauseCircle className="h-4 w-4" />
                 <span className="sr-only">Pause subscription</span>
               </Button>
             </TooltipTrigger>
-            <TooltipContent>Pause subscription</TooltipContent>
+            <TooltipContent>
+              {subscription.pendingCancellation ? 'Pending cancellation — pausing is disabled' : 'Pause subscription'}
+            </TooltipContent>
           </Tooltip>
         </TooltipProvider>
       ) : null}
@@ -114,7 +139,7 @@ export function SubscriptionActionsMenu({
                 variant="ghost"
                 className="h-8 w-8 text-green-600 hover:bg-green-50 hover:text-green-700"
                 disabled={resuming}
-                onClick={handleResume}
+                onClick={(e) => handleActionClick(e, handleResume)}
               >
                 <PlayCircle className="h-4 w-4" />
                 <span className="sr-only">Resume subscription</span>
@@ -132,13 +157,27 @@ export function SubscriptionActionsMenu({
                 size="icon"
                 variant="ghost"
                 className="h-8 w-8 text-red-600 hover:bg-red-50 hover:text-red-700"
-                onClick={() => onCancelRequested(subscription)}
+                onClick={(e) => handleActionClick(e, () => onCancelRequested(subscription))}
               >
                 <XCircle className="h-4 w-4" />
                 <span className="sr-only">Cancel subscription</span>
               </Button>
             </TooltipTrigger>
             <TooltipContent>Cancel subscription</TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      ) : subscription.pendingCancellation ? (
+        <TooltipProvider delayDuration={300}>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="inline-flex h-8 w-8 items-center justify-center text-black">
+                <RotateCwFadingClock className="h-4 w-4" />
+                <span className="sr-only">Pending cancellation</span>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>
+              Pending cancellation — finalizes {formatDate(subscription.pendingCancellation.finalizeAt)}
+            </TooltipContent>
           </Tooltip>
         </TooltipProvider>
       ) : null}

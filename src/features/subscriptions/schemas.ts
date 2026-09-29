@@ -22,9 +22,11 @@ export const pauseSubscriptionSchema = z.object({
 export type PauseSubscriptionInput = z.infer<typeof pauseSubscriptionSchema>;
 
 export const cancelSubscriptionSchema = z.object({
-  reason: z.enum(CANCEL_REASONS, {
-    errorMap: () => ({ message: 'Select a cancellation reason.' }),
-  }),
+  // Optional per explicit request (2026-09-29) — the Reason field in the
+  // Cancel dialog is collapsed/opt-in, not a required field. Note this
+  // departs from BRD-002's "pause and cancel both require a reason" as
+  // originally documented above.
+  reason: z.enum(CANCEL_REASONS).optional(),
   notes: z
     .string()
     .trim()

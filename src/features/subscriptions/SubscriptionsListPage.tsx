@@ -25,7 +25,8 @@ import { CancelSubscriptionDialog } from '@/features/subscriptions/CancelSubscri
 import { ChangeNextBillingDateDialog } from '@/features/subscriptions/ChangeNextBillingDateDialog';
 import { PauseSubscriptionDialog } from '@/features/subscriptions/PauseSubscriptionDialog';
 import { SubscriptionActionsMenu } from '@/features/subscriptions/SubscriptionActionsMenu';
-import { useGetSubscriptionsQuery } from '@/features/subscriptions/api';
+import { useGetSubscriptionsQuery, useGetSubscriptionStatsQuery } from '@/features/subscriptions/api';
+import { useGetPackageCategoriesDropdownQuery } from '@/features/packageCategories/api';
 import { formatCurrency, formatDate } from '@/lib/format';
 import type { BillingCycle, Subscription, SubscriptionStatus } from '@/types/domain';
 
@@ -39,14 +40,25 @@ export default function SubscriptionsListPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<SubscriptionStatus | 'all'>('all');
   const [cycle, setCycle] = useState<BillingCycle | 'all'>('all');
+  const [packageCategoryFilter, setPackageCategoryFilter] = useState<number | 'all'>('all');
 
   const resetToFirstPage = <T,>(setter: (value: T) => void) => (value: T) => {
     setter(value);
     setPage(1);
   };
 
+  const { data: packageCategories } = useGetPackageCategoriesDropdownQuery();
+
   const { data, isLoading, isError, refetch } = useGetSubscriptionsQuery(
-    { search, status: statusFilter, cycle, page, pageSize },
+    { search, status: statusFilter, cycle, packageCategoryId: packageCategoryFilter, page, pageSize },
+    { pollingInterval: 20000 },
+  );
+
+  // Independent of statusFilter/page — the cards summarize the whole
+  // searched/filtered set's status breakdown, not just what the table's
+  // own status filter and pagination currently narrow it down to.
+  const { data: stats } = useGetSubscriptionStatsQuery(
+    { search, cycle, packageCategoryId: packageCategoryFilter },
     { pollingInterval: 20000 },
   );
 
@@ -56,25 +68,18 @@ export default function SubscriptionsListPage() {
 
   const rows = useMemo(() => data?.rows ?? [], [data]);
 
-  const stats = useMemo(() => ({
-    active: rows.filter((s) => s.status === 'active').length,
-    paused: rows.filter((s) => s.status === 'paused').length,
-    failedOrSuspended: rows.filter(
-      (s) => s.status === 'payment_failed' || s.status === 'suspended',
-    ).length,
-    total: rows.length,
-  }), [rows]);
-
   const tableHeader = (
     <TableRow>
-      <TableHead className="w-[17%]">Client</TableHead>
-      <TableHead className="w-[18%]">Product / package</TableHead>
-      <TableHead className="w-[13%]">Plan</TableHead>
-      <TableHead className="w-[9%] text-right">Amount</TableHead>
-      <TableHead className="w-[9%]">Cycle</TableHead>
-      <TableHead className="w-[9%] text-center">Status</TableHead>
-      <TableHead className="w-[11%]">Next billing</TableHead>
-      <TableHead className="w-[14%] text-right">Actions</TableHead>
+      <TableHead className="w-[9%]">Onboarding req.</TableHead>
+      <TableHead className="w-[13%]">Client</TableHead>
+      <TableHead className="w-[10%]">Plan</TableHead>
+      <TableHead className="w-[10%]">Package category</TableHead>
+      <TableHead className="w-[7%] text-right">Amount</TableHead>
+      <TableHead className="w-[7%]">Cycle</TableHead>
+      <TableHead className="w-[7%] text-center">Status</TableHead>
+      <TableHead className="w-[9%]">Current billing</TableHead>
+      <TableHead className="w-[9%]">Next billing</TableHead>
+      <TableHead className="w-[19%] text-right">Actions</TableHead>
     </TableRow>
   );
 
@@ -96,24 +101,36 @@ export default function SubscriptionsListPage() {
           ]}
         />
 
-        <div className="mb-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <StatCard label="Total in view" value={stats.total.toString()} />
+        <div className="mb-5 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+          <StatCard label="Total in view" value={(stats?.total ?? 0).toString()} />
           <StatCard
             label="Active"
-            value={stats.active.toString()}
+            value={(stats?.active ?? 0).toString()}
             changeLabel="Recurring"
             changeDirection="up"
           />
           <StatCard
+            label="Pending"
+            value={(stats?.pending ?? 0).toString()}
+            changeLabel="Awaiting first charge"
+            changeDirection="warning"
+          />
+          <StatCard
             label="Paused"
-            value={stats.paused.toString()}
+            value={(stats?.paused ?? 0).toString()}
             changeLabel="Services restricted"
             changeDirection="warning"
           />
           <StatCard
             label="Payment failed / suspended"
-            value={stats.failedOrSuspended.toString()}
+            value={(stats?.paymentFailedOrSuspended ?? 0).toString()}
             changeLabel="Finance follow-up"
+            changeDirection="down"
+          />
+          <StatCard
+            label="Cancelled"
+            value={(stats?.cancelled ?? 0).toString()}
+            changeLabel="Churned"
             changeDirection="down"
           />
         </div>
@@ -159,6 +176,25 @@ export default function SubscriptionsListPage() {
                       <SelectItem value="annual">Annual</SelectItem>
                     </SelectContent>
                   </Select>
+
+                  <Select
+                    value={packageCategoryFilter === 'all' ? 'all' : String(packageCategoryFilter)}
+                    onValueChange={resetToFirstPage((v: string) =>
+                      setPackageCategoryFilter(v === 'all' ? 'all' : Number(v)),
+                    )}
+                  >
+                    <SelectTrigger className="w-[170px]">
+                      <SelectValue placeholder="All Categories" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All Categories</SelectItem>
+                      {(packageCategories ?? []).map((category) => (
+                        <SelectItem key={category.packageCategoryId} value={String(category.packageCategoryId)}>
+                          {category.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </>
               }
               count={`${data?.total ?? rows.length} subscriptions`}
@@ -176,10 +212,13 @@ export default function SubscriptionsListPage() {
               isError={isError}
               errorState={<TableError entity="subscriptions" onRetry={refetch} />}
               isEmpty={rows.length === 0}
-              emptyState={<TableEmpty entity="subscriptions" filtered={search.length > 0 || statusFilter !== 'all' || cycle !== 'all'} onRetry={refetch} />}
+              emptyState={<TableEmpty entity="subscriptions" filtered={search.length > 0 || statusFilter !== 'all' || cycle !== 'all' || packageCategoryFilter !== 'all'} onRetry={refetch} />}
             >
               {rows.map((s) => (
                 <TableRow key={s.id}>
+                  <TableCell className="font-mono text-xs text-muted-foreground">
+                    {s.onboardingRequestId !== undefined ? `REQ-${s.onboardingRequestId}` : '—'}
+                  </TableCell>
                   <TableCell>
                     <Link
                       to={`/clients/${s.clientId}`}
@@ -188,14 +227,17 @@ export default function SubscriptionsListPage() {
                       {s.clientName}
                     </Link>
                   </TableCell>
-                  <TableCell>{s.productOrPackage}</TableCell>
                   <TableCell>{s.planName}</TableCell>
+                  <TableCell>{s.packageCategoryName ?? '—'}</TableCell>
                   <TableCell className="text-right tabular-nums">
                     {formatCurrency(s.amount)}
                   </TableCell>
                   <TableCell className="capitalize">{s.billingCycle}</TableCell>
                   <TableCell className="text-center">
                     <SubscriptionStatusBadge status={s.status} />
+                  </TableCell>
+                  <TableCell>
+                    {s.currentBillingDate ? formatDate(s.currentBillingDate) : '—'}
                   </TableCell>
                   <TableCell>
                     {s.nextBillingDate ? formatDate(s.nextBillingDate) : '—'}

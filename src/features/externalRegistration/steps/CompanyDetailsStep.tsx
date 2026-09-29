@@ -14,11 +14,7 @@ import { toastPushed } from '@/features/ui/toastSlice';
 import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
 import { useResetScrollOnResize } from '@/lib/useResetScrollOnResize';
 
-import {
-  useCheckExternalClientEmailAvailableQuery,
-  useCheckExternalEmailStatusQuery,
-  useMatchExternalCompanyQuery,
-} from '../api';
+import { useCheckExternalEmailStatusQuery, useMatchExternalCompanyQuery } from '../api';
 import { externalCompanySchema, type ExternalCompanyFormInput } from '../schemas';
 
 interface CompanyDetailsStepProps {
@@ -87,13 +83,14 @@ export function CompanyDetailsStep({
   const companyMode = useWatch({ control, name: 'companyMode' });
   const watchedCompanyId = useWatch({ control, name: 'companyId' });
 
-  // 2026-09-15 — replaced the typeahead dropdown with a plain input plus a
-  // silent background check: the input always shows exactly what was typed
-  // (never overwritten with an existing company's official name — only its
-  // id gets used), while a debounced call to `matchExternalCompany` decides
-  // behind the scenes whether this links to an existing company or creates
-  // a new one. The authoritative version of this same check runs again
-  // server-side at submit time.
+  // The input always shows exactly what was typed (never overwritten with
+  // an existing company's official name — only its id gets used), while a
+  // debounced call to `matchExternalCompany` silently decides behind the
+  // scenes whether this links to an existing company or creates a new one
+  // — no visible indication either way. The match check itself stays a
+  // single exact match or null, never a list (see matchExternalCompany's
+  // own doc comment). The authoritative version of this same check runs
+  // again server-side at submit time.
   const [companyText, setCompanyText] = useState(initial?.name ?? '');
   const [debouncedCompanyText, setDebouncedCompanyText] = useState('');
   useEffect(() => {
@@ -105,16 +102,8 @@ export function CompanyDetailsStep({
     skip: readOnly || debouncedCompanyText.length < 2,
   });
 
-  // The match check itself stays exactly as safe as before (single exact
-  // match or null, never a list — see matchExternalCompany's own doc
-  // comment) — this only controls whether a found match is SHOWN to the
-  // visitor and can be rejected, instead of silently auto-linking them.
-  // Reset on every keystroke so a fresh edit gets a fresh chance to match.
-  const [matchDismissed, setMatchDismissed] = useState(false);
-
   const handleCompanyTextChange = (value: string) => {
     setCompanyText(value);
-    setMatchDismissed(false);
     // Optimistic default for every keystroke — upgraded to 'existing' below
     // once the debounced match check resolves. Keeps `name` (the field
     // actually submitted) in sync even if the user hits Continue before the
@@ -125,42 +114,13 @@ export function CompanyDetailsStep({
   };
 
   useEffect(() => {
-    if (debouncedCompanyText.length < 2 || !companyMatch || matchDismissed) {
+    if (debouncedCompanyText.length < 2 || !companyMatch) {
       return;
     }
     setValue('companyMode', 'existing', { shouldValidate: true });
     setValue('companyId', companyMatch.companyId, { shouldValidate: true });
     setValue('name', undefined);
-  }, [companyMatch, debouncedCompanyText, matchDismissed, setValue]);
-
-  // "Not your company?" — explicitly overrides the auto-applied match back
-  // to a brand-new company, without touching what's typed.
-  const handleRejectMatch = () => {
-    setMatchDismissed(true);
-    setValue('companyMode', 'new', { shouldValidate: true });
-    setValue('companyId', undefined);
-    setValue('name', companyText, { shouldValidate: true });
-  };
-
-  const showCompanyMatch = !!companyMatch && debouncedCompanyText.length >= 2 && !matchDismissed;
-
-  // Live "is this client email already registered?" check — unlike the
-  // contact-email check below, this has no existing-company short-circuit:
-  // a Client's own email is globally unique (see
-  // checkExternalClientEmailAvailable's doc comment), so it's checked as
-  // soon as it looks like an email at all, regardless of companyMode.
-  const clientEmailValue = useWatch({ control, name: 'clientEmail' });
-  const [debouncedClientEmail, setDebouncedClientEmail] = useState('');
-  useEffect(() => {
-    const trimmed = (clientEmailValue ?? '').trim().toLowerCase();
-    const timer = setTimeout(() => setDebouncedClientEmail(trimmed), DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [clientEmailValue]);
-
-  const { data: clientEmailStatus } = useCheckExternalClientEmailAvailableQuery(debouncedClientEmail, {
-    skip: readOnly || !EMAIL_SHAPE.test(debouncedClientEmail),
-  });
-  const clientEmailTaken = clientEmailStatus?.available === false;
+  }, [companyMatch, debouncedCompanyText, setValue]);
 
   // Live "is this email already registered?" check — runs for BOTH company
   // modes now. A brand-new company has no assignments of its own, but the
@@ -199,7 +159,7 @@ export function CompanyDetailsStep({
   // resets values on an explicit reset() call, and neither error path below
   // calls one, so a rejected submission leaves everything typed as-is.
   const handleFormSubmit = handleSubmit(async (values) => {
-    if (emailStatus?.status === 'different_company' || clientEmailTaken) return;
+    if (emailStatus?.status === 'different_company') return;
     try {
       await onSubmit(values);
     } catch (err) {
@@ -262,14 +222,6 @@ export function CompanyDetailsStep({
           disabled={fieldsDisabled}
           aria-invalid={!!errors.name || !!errors.companyId}
         />
-        {showCompanyMatch ? (
-          <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
-            Matched to an existing company: <strong>{companyMatch!.companyName}</strong>.{' '}
-            <button type="button" className="underline" onClick={handleRejectMatch}>
-              Not your company?
-            </button>
-          </p>
-        ) : null}
       </Field>
 
       <Field label="Client" required error={errors.clientName?.message}>
@@ -286,14 +238,9 @@ export function CompanyDetailsStep({
           type="email"
           placeholder="client@company.com"
           disabled={fieldsDisabled}
-          aria-invalid={!!errors.clientEmail || clientEmailTaken}
+          aria-invalid={!!errors.clientEmail}
           {...register('clientEmail')}
         />
-        {clientEmailTaken ? (
-          <p className="text-xs font-medium text-destructive">
-            A client with this email already exists. Please enter a different email.
-          </p>
-        ) : null}
       </Field>
 
       <Separator />
@@ -325,11 +272,7 @@ export function CompanyDetailsStep({
             aria-invalid={!!errors.contactEmail}
             {...register('contactEmail')}
           />
-          {emailStatus?.status === 'mapped' ? (
-            <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
-              This email is already registered under this company — you'll be added to it.
-            </p>
-          ) : emailStatus?.status === 'different_company' ? (
+          {emailStatus?.status === 'different_company' ? (
             <p className="text-xs font-medium text-destructive">
               This email is already registered under a different company and can't be used here.
             </p>
@@ -355,9 +298,7 @@ export function CompanyDetailsStep({
         </Button>
         <Button
           type="submit"
-          disabled={
-            fieldsDisabled || !isFormValid || emailStatus?.status === 'different_company' || clientEmailTaken
-          }
+          disabled={fieldsDisabled || !isFormValid || emailStatus?.status === 'different_company'}
         >
           {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
           Continue

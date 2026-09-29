@@ -320,9 +320,17 @@ export interface Subscription {
   clientName: string;
   productOrPackage: string;
   planName: string;
+  /** The plan's PackageCategory name (e.g. "AI Recruiting", "Add-ons") —
+   * null for a plan with no category assigned. Optional because only
+   * SubscriptionsListPage's own endpoint surfaces it today (matches
+   * `onboardingRequestId`'s own precedent). */
+  packageCategoryName?: string | null;
   amount: number;
   billingCycle: BillingCycle;
   status: SubscriptionStatus;
+  /** When the current billing period started (the most recent charge) —
+   * distinct from `nextBillingDate`, the upcoming renewal. */
+  currentBillingDate: string | null;
   nextBillingDate: string | null;
   stripeSubscriptionId?: string;
   pauseReason?: string;
@@ -331,9 +339,12 @@ export interface Subscription {
    * several packages (0-1 Main + N Add-ons), each its own Subscription row
    * with its own real Stripe recurring subscription. Rows sharing this id
    * came from the same package selection and are grouped together in the
-   * UI, even though each still bills separately in Stripe. Optional only
-   * because not every list endpoint surfaces it yet (SubscriptionsListPage's
-   * own endpoint doesn't). */
+   * UI, even though each still bills separately in Stripe — also the scope
+   * a Main-package cancellation cascades to
+   * (subscription-cascading-cancellation.spec.md). Still optional here only
+   * for `isMain`'s sake (not every endpoint derives that), not this field —
+   * both `ClientDetailPage`'s and `SubscriptionsListPage`'s own endpoints
+   * surface it as of 2026-09-29. */
   onboardingRequestId?: number;
   /** True for the package flagged Main at selection time (at most one per
    * onboardingRequestId) — derived server-side by comparing this row's own
@@ -345,6 +356,17 @@ export interface Subscription {
     reason: CancelReason;
     notes?: string;
     at: string;
+  };
+  /** Non-null while a cancellation is scheduled but not yet finalized —
+   * requested within the 10-day notice window (subscription-cancellation-
+   * notice-period.spec.md). `notice_deferred` (the "Yes"/no-charge choice)
+   * finalizes `finalizeAt` days after `requestedAt`; `charged_with_credit`
+   * (the "No" choice) lets the already-scheduled cycle bill normally and
+   * finalizes 30 days after that. */
+  pendingCancellation?: {
+    requestedAt: string;
+    finalizeAt: string;
+    deferralType: 'notice_deferred' | 'charged_with_credit';
   };
   lifecycle?: SubscriptionLifecycleEntry[];
 }

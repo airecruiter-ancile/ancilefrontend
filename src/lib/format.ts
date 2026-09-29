@@ -1,4 +1,4 @@
-import { format, formatDistanceToNowStrict, parseISO } from 'date-fns';
+import { differenceInCalendarDays, format, formatDistanceToNowStrict, parseISO } from 'date-fns';
 
 /**
  * Money is displayed in USD across BM (per prototype V2 pricing).
@@ -47,4 +47,14 @@ export function formatDate(value: string | Date, pattern = 'dd MMM yyyy'): strin
 export function formatRelative(value: string | Date): string {
   const date = typeof value === 'string' ? parseISO(value) : value;
   return formatDistanceToNowStrict(date, { addSuffix: true });
+}
+
+/** Whole calendar days from today until `value` (negative if `value` is in
+ * the past) — used by CancelSubscriptionDialog's 10-day notice-period check
+ * (subscription-cancellation-notice-period.spec.md). Mirrors the backend's
+ * own `differenceInCalendarDays` (src/shared/date-math.ts) so both sides
+ * agree on the same boundary; the backend re-validates regardless. */
+export function daysUntilCalendar(value: string | Date): number {
+  const date = typeof value === 'string' ? parseISO(value) : value;
+  return differenceInCalendarDays(date, new Date());
 }

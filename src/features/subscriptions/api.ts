@@ -14,6 +14,8 @@ export interface SubscriptionListFilters {
   search?: string;
   status?: SubscriptionStatus | 'all';
   cycle?: BillingCycle | 'all';
+  /** The Plan's PackageCategory.packageCategoryId, or 'all'. */
+  packageCategoryId?: number | 'all';
   page?: number;
   pageSize?: number;
 }
@@ -39,6 +41,21 @@ export interface SubscriptionsPageResult {
   total: number;
 }
 
+/** Status breakdown backing SubscriptionsListPage's stat cards — across
+ * every subscription matching the given search/cycle/packageCategoryId
+ * filters, not just the current page, and independent of any status
+ * filter (`GET subscriptions/stats`). */
+export interface SubscriptionStats {
+  total: number;
+  active: number;
+  pending: number;
+  paused: number;
+  paymentFailedOrSuspended: number;
+  cancelled: number;
+}
+
+export type SubscriptionStatsFilters = Pick<SubscriptionListFilters, 'search' | 'cycle' | 'packageCategoryId'>;
+
 interface PauseArgs {
   id: string;
   reason: string;
@@ -53,14 +70,35 @@ export interface PausePreview {
   maxAmountCents: number;
 }
 
+/** subscription-cascading-cancellation.spec.md — which active Add-ons
+ * cancelling a Main package would cascade to. `isMainPackage: false` (empty
+ * `affectedAddOns`) for an Add-on subscription — cancelling one never
+ * cascades. */
+export interface CancellationImpact {
+  isMainPackage: boolean;
+  affectedAddOns: {
+    id: string;
+    planName: string;
+    amount: number;
+    billingCycle: BillingCycle;
+  }[];
+}
+
 interface ResumeArgs {
   id: string;
 }
 
+/** Required only when the subscription's nextBillingDate is under 10 days
+ * away — 'defer' (no charge, finalizes in 10 days) or 'charge_and_credit'
+ * (final cycle bills normally, finalizes 30 days after that). The backend
+ * re-validates the notice-period check itself regardless of what's sent. */
+export type InsufficientNoticeAction = 'defer' | 'charge_and_credit';
+
 interface CancelArgs {
   id: string;
-  reason: CancelReason;
+  reason?: CancelReason;
   notes?: string;
+  insufficientNoticeAction?: InsufficientNoticeAction;
 }
 
 interface ChangeNextBillingDateArgs {
@@ -84,17 +122,35 @@ type BackendCancelReason = 'CLIENT_REQUEST' | 'NON_PAYMENT' | 'BREACH_OF_TERMS' 
 interface BackendSubscriptionDto {
   id: string;
   subscriptionId: number;
+  onboardingRequestId: number;
   clientId: string;
   clientName: string;
   productOrPackage: string;
   planName: string;
+  packageCategoryName: string | null;
   amount: number;
   billingCycle: BackendBillingCycle;
   status: BackendSubscriptionStatus;
+  currentBillingDate: string | null;
   nextBillingDate: string | null;
   stripeSubscriptionId: string | null;
   pauseReason: string | null;
   cancellation: { reason: BackendCancelReason; notes: string | null; at: string } | null;
+  pendingCancellation: {
+    requestedAt: string;
+    finalizeAt: string;
+    deferralType: 'NOTICE_DEFERRED' | 'CHARGED_WITH_CREDIT';
+  } | null;
+}
+
+interface BackendCancellationImpact {
+  isMainPackage: boolean;
+  affectedAddOns: {
+    id: string;
+    planName: string;
+    amount: number;
+    billingCycle: BackendBillingCycle;
+  }[];
 }
 
 const STATUS_MAP: Record<BackendSubscriptionStatus, SubscriptionStatus> = {
@@ -127,17 +183,28 @@ const CANCEL_REASON_TO_BACKEND: Record<CancelReason, BackendCancelReason> = {
   other: 'OTHER',
 };
 
+const DEFERRAL_TYPE_TO_FRONTEND: Record<
+  'NOTICE_DEFERRED' | 'CHARGED_WITH_CREDIT',
+  'notice_deferred' | 'charged_with_credit'
+> = {
+  NOTICE_DEFERRED: 'notice_deferred',
+  CHARGED_WITH_CREDIT: 'charged_with_credit',
+};
+
 function toFrontendSubscription(s: BackendSubscriptionDto): Subscription {
   return {
     id: s.id,
     subscriptionId: s.subscriptionId,
+    onboardingRequestId: s.onboardingRequestId,
     clientId: s.clientId,
     clientName: s.clientName,
     productOrPackage: s.productOrPackage,
     planName: s.planName,
+    packageCategoryName: s.packageCategoryName,
     amount: s.amount,
     billingCycle: BILLING_CYCLE_MAP[s.billingCycle],
     status: STATUS_MAP[s.status] ?? 'pending',
+    currentBillingDate: s.currentBillingDate ? s.currentBillingDate.slice(0, 10) : null,
     nextBillingDate: s.nextBillingDate ? s.nextBillingDate.slice(0, 10) : null,
     stripeSubscriptionId: s.stripeSubscriptionId ?? undefined,
     pauseReason: s.pauseReason ?? undefined,
@@ -146,6 +213,13 @@ function toFrontendSubscription(s: BackendSubscriptionDto): Subscription {
         reason: CANCEL_REASON_TO_FRONTEND[s.cancellation.reason],
         notes: s.cancellation.notes ?? undefined,
         at: s.cancellation.at,
+      },
+    }),
+    ...(s.pendingCancellation && {
+      pendingCancellation: {
+        requestedAt: s.pendingCancellation.requestedAt,
+        finalizeAt: s.pendingCancellation.finalizeAt,
+        deferralType: DEFERRAL_TYPE_TO_FRONTEND[s.pendingCancellation.deferralType],
       },
     }),
   };
@@ -164,6 +238,8 @@ const subscriptionsApi = baseApi.injectEndpoints({
             filters.status !== 'all' &&
             STATUS_TO_BACKEND[filters.status] && { status: STATUS_TO_BACKEND[filters.status] }),
           ...(filters?.cycle && filters.cycle !== 'all' && { cycle: filters.cycle }),
+          ...(filters?.packageCategoryId !== undefined &&
+            filters.packageCategoryId !== 'all' && { packageCategoryId: filters.packageCategoryId }),
         },
       }),
       transformResponse: (raw: PaginatedResponse<BackendSubscriptionDto>): SubscriptionsPageResult => ({
@@ -181,6 +257,19 @@ const subscriptionsApi = baseApi.injectEndpoints({
           : [{ type: 'Subscription' as const, id: 'LIST' }],
     }),
 
+    getSubscriptionStats: build.query<SubscriptionStats, SubscriptionStatsFilters | void>({
+      query: (filters) => ({
+        url: 'subscriptions/stats',
+        params: {
+          ...(filters?.search && { search: filters.search }),
+          ...(filters?.cycle && filters.cycle !== 'all' && { cycle: filters.cycle }),
+          ...(filters?.packageCategoryId !== undefined &&
+            filters.packageCategoryId !== 'all' && { packageCategoryId: filters.packageCategoryId }),
+        },
+      }),
+      providesTags: [{ type: 'Subscription' as const, id: 'LIST' }],
+    }),
+
     /** Minimal, unpaginated subscription list for cross-referencing "how many
      * active subscriptions does this package have" (PackagesPage.tsx) — a
      * real unpaginated backend route (`GET subscriptions/dropdown`,
@@ -196,6 +285,22 @@ const subscriptionsApi = baseApi.injectEndpoints({
     // decays every second it sits open, so it's deliberately not cached.
     getPausePreview: build.query<PausePreview, string>({
       query: (id) => `subscriptions/${id}/pause-preview`,
+    }),
+
+    // Fetched every time the Cancel dialog opens (subscription-cascading-
+    // cancellation.spec.md) — which active Add-on subscriptions cancelling
+    // this one would cascade to. Empty/isMainPackage:false for an Add-on.
+    getCancellationImpact: build.query<CancellationImpact, string>({
+      query: (id) => `subscriptions/${id}/cancellation-impact`,
+      transformResponse: (raw: BackendCancellationImpact): CancellationImpact => ({
+        isMainPackage: raw.isMainPackage,
+        affectedAddOns: raw.affectedAddOns.map((a) => ({
+          id: a.id,
+          planName: a.planName,
+          amount: a.amount,
+          billingCycle: BILLING_CYCLE_MAP[a.billingCycle],
+        })),
+      }),
     }),
 
     pauseSubscription: build.mutation<Subscription, PauseArgs>({
@@ -225,10 +330,14 @@ const subscriptionsApi = baseApi.injectEndpoints({
     }),
 
     cancelSubscription: build.mutation<Subscription, CancelArgs>({
-      query: ({ id, reason, notes }) => ({
+      query: ({ id, reason, notes, insufficientNoticeAction }) => ({
         url: `subscriptions/${id}/cancel`,
         method: 'PATCH',
-        body: { reason: CANCEL_REASON_TO_BACKEND[reason], ...(notes !== undefined && { notes }) },
+        body: {
+          ...(reason !== undefined && { reason: CANCEL_REASON_TO_BACKEND[reason] }),
+          ...(notes !== undefined && { notes }),
+          ...(insufficientNoticeAction !== undefined && { insufficientNoticeAction }),
+        },
       }),
       transformResponse: (raw: BackendSubscriptionDto) => toFrontendSubscription(raw),
       invalidatesTags: (_r, _e, arg) => [
@@ -258,8 +367,10 @@ const subscriptionsApi = baseApi.injectEndpoints({
 
 export const {
   useGetSubscriptionsQuery,
+  useGetSubscriptionStatsQuery,
   useGetSubscriptionsForCountingQuery,
   useGetPausePreviewQuery,
+  useGetCancellationImpactQuery,
   usePauseSubscriptionMutation,
   useResumeSubscriptionMutation,
   useCancelSubscriptionMutation,

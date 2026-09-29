@@ -38,16 +38,6 @@ export const externalCompanySchema = z
   .refine((v) => v.companyMode !== 'new' || (v.name !== undefined && v.name.trim().length >= 2), {
     message: 'Company name is required.',
     path: ['name'],
-  })
-  // Mirrors internal companySchema's identical rule exactly — the client's
-  // own contact email and the user's own login email are two different
-  // people and shouldn't be allowed to collide.
-  .superRefine((v, ctx) => {
-    if (!v.clientEmail) return;
-    if (v.clientEmail.trim().toLowerCase() !== v.contactEmail.trim().toLowerCase()) return;
-    const message = 'Client email must be different from the user email.';
-    ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: ['clientEmail'] });
-    ctx.addIssue({ code: z.ZodIssueCode.custom, message, path: ['contactEmail'] });
   });
 export type ExternalCompanyFormInput = z.infer<typeof externalCompanySchema>;
 
