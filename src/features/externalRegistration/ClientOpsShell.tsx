@@ -1,9 +1,14 @@
+import { useRef } from 'react';
+
+import { useResetScrollOnResize } from '@/lib/useResetScrollOnResize';
+
 import { ClientOpsHeader } from './ClientOpsHeader';
 import { ClientOpsStepList } from './ClientOpsStepList';
 // Imported here (not just by ExternalRegistrationPage) because every page
 // that renders this shell needs the scoped theme — ClientResumePage is a
 // separate lazy route and can be the very first thing a visitor loads.
 import './clientOpsTheme.css';
+import { useHideStripeBadge } from './useHideStripeBadge';
 
 interface ClientOpsStep {
   key: string;
@@ -18,7 +23,6 @@ interface ClientOpsShellProps {
   // page, which has no steps at all) omits them.
   steps?: readonly ClientOpsStep[];
   currentStep?: string;
-  currentStepIndex?: number;
   completedSteps?: readonly string[];
   onStepClick?: (step: string) => void;
   /** True once registration is complete — mirrors ExternalRegistrationPage's
@@ -28,46 +32,81 @@ interface ClientOpsShellProps {
   children: React.ReactNode;
 }
 
+// Sidebar heading (2026-09-29) — replaced a static "Set up your client" that
+// never changed and just duplicated whichever step's own heading was
+// already showing in the card. This is deliberately NOT a per-step label
+// (that would still duplicate the card's own eyebrow text) — instead a
+// short, encouraging line tied to *progress*, which the card's own copy
+// never expresses. Scaled by position rather than hardcoded to 5 steps, so
+// it keeps working if a step is ever added/removed.
+const PROGRESS_ENCOURAGEMENT = [
+  "Let's get started",
+  "You're making progress",
+  'More than halfway there',
+  'Almost done',
+  'Last step!',
+] as const;
+
+function progressEncouragement(stepIndex: number, totalSteps: number): string {
+  if (totalSteps <= 1) return PROGRESS_ENCOURAGEMENT[0];
+  const ratio = Math.max(0, stepIndex) / (totalSteps - 1);
+  const bucket = Math.round(ratio * (PROGRESS_ENCOURAGEMENT.length - 1));
+  return PROGRESS_ENCOURAGEMENT[bucket];
+}
+
 /**
  * Page-level layout for the "Client Operations" branded look — owns the
- * header, the "STEP X OF N" sidebar copy, the step list, the "Need
+ * header, the sidebar's progress heading, the step list, the "Need
  * assistance?" box, and the card that holds the active step's own content
  * (passed as `children`). Does not own any per-step content/copy itself —
- * steps 2-5 keep rendering their current visuals inside the card this
- * round; only Company (CompanyDetailsStep.tsx) has its own matching
- * eyebrow/heading/badge for now.
+ * every step (CompanyDetailsStep.tsx, SelectPackageStep.tsx,
+ * BillingDetailsStep.tsx, GuestPaymentStep.tsx, ProductInfoStep.tsx) renders
+ * its own eyebrow/heading/description inside the card. Also hides Stripe's
+ * floating "Powered by Stripe" badge (`useHideStripeBadge`) at this shared
+ * level, not per-step — every step's own `stripePromise = loadStripe(...)`
+ * is created at module scope, so Stripe.js (and its badge) initializes the
+ * moment the page loads, well before the registrant ever reaches Payment.
  */
 export function ClientOpsShell({
   isDark,
   onToggleDark,
   steps = [],
   currentStep = '',
-  currentStepIndex = 0,
   completedSteps = [],
   onStepClick = () => {},
   hideStepList,
   children,
 }: ClientOpsShellProps) {
+  const stepIndex = steps.findIndex((s) => s.key === currentStep);
+  useHideStripeBadge();
+  // Each step also resets its own inner `overflow-y-auto` region
+  // (useResetScrollOnResize calls inside CompanyDetailsStep/SelectPackageStep/
+  // etc.), but the card region below is a SEPARATE scrolling box wrapping
+  // the whole step — its own scrollTop persists across a resize
+  // independently of the step's inner one, so it needs its own reset too.
+  const cardScrollRef = useRef<HTMLDivElement>(null);
+  useResetScrollOnResize(cardScrollRef);
+
   return (
-    <div className="flex min-h-screen flex-col bg-background">
+    // `h-screen` (not `min-h-screen`) — the header and sidebar (step list +
+    // Need assistance box) stay fixed/always visible; only the card scrolls
+    // internally (below). Previously the whole page — header, sidebar, AND
+    // the card's own list of packages — scrolled together as one long flow,
+    // so reaching Back/Continue on a long package list meant scrolling past
+    // the header and step tracker too, not just the packages themselves.
+    <div className="flex h-screen flex-col bg-background">
       <ClientOpsHeader isDark={isDark} onToggleDark={onToggleDark} />
 
-      <div className="mx-auto w-full max-w-6xl flex-1 px-4 pb-4 pt-2 sm:px-6 sm:py-8 lg:px-8">
+      <div className="mx-auto flex w-full min-h-0 flex-1 max-w-6xl flex-col px-4 pb-4 pt-2 sm:px-6 sm:py-8 lg:px-8">
         {hideStepList ? (
           <div className="relative mx-auto max-w-2xl rounded-2xl bg-card p-4 shadow-sm sm:p-8">{children}</div>
         ) : (
           <>
-            <div className="grid grid-cols-1 gap-2 sm:gap-8 lg:grid-cols-[320px_1fr]">
-              <div className="flex flex-col gap-2 sm:gap-6">
-                <div>
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-primary sm:text-xs">
-                    Step {currentStepIndex + 1} of {steps.length}
-                  </p>
-                  <h1 className="client-ops-heading mt-1 text-xl font-bold text-foreground sm:text-3xl">Set up your client</h1>
-                  <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-                    Complete each section to create a secure account.
-                  </p>
-                </div>
+            <div className="flex min-h-0 flex-1 flex-col gap-2 sm:gap-8 lg:flex-row">
+              <div className="flex shrink-0 flex-col gap-2 sm:gap-6 lg:w-[320px]">
+                <h1 className="client-ops-heading text-lg font-bold text-foreground sm:text-2xl">
+                  {progressEncouragement(stepIndex, steps.length)}
+                </h1>
 
                 <ClientOpsStepList
                   steps={steps}
@@ -81,10 +120,15 @@ export function ClientOpsShell({
                 </div>
               </div>
 
-              <div className="relative rounded-2xl bg-card p-4 shadow-sm sm:p-8">{children}</div>
+              <div
+                ref={cardScrollRef}
+                className="relative min-h-0 min-w-0 flex-1 overflow-y-auto rounded-2xl bg-card p-4 shadow-sm sm:p-8"
+              >
+                {children}
+              </div>
             </div>
 
-            <div className="mt-4 sm:mt-6 lg:hidden">
+            <div className="mt-4 shrink-0 sm:mt-6 lg:hidden">
               <NeedAssistanceBox />
             </div>
           </>

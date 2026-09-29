@@ -1,11 +1,12 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useForm } from 'react-hook-form';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { useResetScrollOnResize } from '@/lib/useResetScrollOnResize';
 
 import { billingSchema, type BillingFormInput } from '../schemas';
 import type { BillingSection } from '../types';
@@ -43,6 +44,8 @@ export function BillingStep({
   onSaveDraft,
   onBack,
 }: BillingStepProps) {
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useResetScrollOnResize(scrollRef);
   const form = useForm<BillingFormInput>({
     resolver: zodResolver(billingSchema),
     defaultValues: {
@@ -75,7 +78,7 @@ export function BillingStep({
       {/* Back/Save Draft/Next below stays fixed — this region takes
           whatever space is left in the wizard's viewport and scrolls
           internally only if its own content doesn't fit. */}
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-1">
+      <div ref={scrollRef} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-1">
       <div>
         <h2 className="text-base font-semibold">Billing configuration</h2>
         <p className="text-sm text-muted-foreground">

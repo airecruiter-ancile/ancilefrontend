@@ -63,11 +63,30 @@ export type ExternalProductsFormInput = z.infer<typeof externalProductsSchema>;
 export const EXTERNAL_BILLING_CYCLES = ['weekly', 'monthly', 'annual'] as const;
 export type ExternalBillingCycle = (typeof EXTERNAL_BILLING_CYCLES)[number];
 
-// planId stores a composite key: `${packageId}:${'weekly'|'monthly'|'annual'}`,
-// same convention as the internal onboarding wizard's planSchema.
-export const externalPackageSchema = z.object({
-  planId: z.string().min(1, 'Select a package and billing cycle.'),
+// Each selection's `key` stores a composite: `${packageId}:${'weekly'|'monthly'|'annual'}`,
+// same convention as the internal onboarding wizard's packageSchema. Package
+// Composition Rules (2026-09-29, feature parity with internal): at most one
+// entry may be `isMain: true` (the Main Packages section is a single radio
+// pick), any number may come from Add-on Packages. No shared-cycle
+// requirement across selections.
+export const externalPackageSelectionEntrySchema = z.object({
+  key: z.string().min(1),
+  isMain: z.boolean(),
 });
+export const externalPackageSchema = z
+  .object({
+    selections: z.array(externalPackageSelectionEntrySchema).min(1, 'Select at least one package.'),
+  })
+  .superRefine((v, ctx) => {
+    const mainCount = v.selections.filter((s) => s.isMain).length;
+    if (mainCount > 1) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'Only one package may be the Main package.',
+        path: ['selections'],
+      });
+    }
+  });
 export type ExternalPackageFormInput = z.infer<typeof externalPackageSchema>;
 
 // 2026-09-15 — notes added, matching the internal wizard's own

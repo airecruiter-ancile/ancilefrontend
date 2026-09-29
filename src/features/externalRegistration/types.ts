@@ -6,13 +6,25 @@ import type { ExternalBillingCycle, ExternalBillingFormInput, ExternalCompanyFor
  * step — `backendProductIds` comes from the *picked package's own* bundled
  * products, same as internal's `PackageSection.backendProductIds`. There's
  * no more standalone `ProductsSelection` in the draft at all.
+ *
+ * 2026-09-29 — one entry per selected package (feature parity with the
+ * internal wizard's own multi-package selection): 0-1 entry may set
+ * `isMain: true` (the Main Packages section is a true radio, at most one
+ * pick), any number may come from Add-on Packages. Each entry keeps its own
+ * independent `billingCycle` — no shared-cycle requirement across
+ * selections, same as internal.
  */
-export interface PackageSelection {
+export interface PackageSelectionEntry {
   packageId: string;
   packageName: string;
   billingCycle: ExternalBillingCycle;
   price: number;
   backendProductIds: string[];
+  isMain: boolean;
+}
+
+export interface PackageSelection {
+  selections: PackageSelectionEntry[];
 }
 
 export interface ExternalDraft {

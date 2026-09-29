@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertCircle, FileQuestion, Loader2 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 
 import { useAppDispatch } from '@/app/hooks';
@@ -19,6 +19,7 @@ import { buildFormPages } from '@/features/formBuilder/pageFlow';
 import type { AutofillSource } from '@/features/formBuilder/requirementAutofill';
 import { useFormPagination } from '@/features/formBuilder/useFormPagination';
 import { toastPushed } from '@/features/ui/toastSlice';
+import { useResetScrollOnResize } from '@/lib/useResetScrollOnResize';
 import { cn } from '@/lib/utils';
 import { getFieldKind } from '@/types/domain';
 
@@ -81,6 +82,8 @@ export function ProductFormStep({
   onBack,
 }: ProductFormStepProps) {
   const dispatch = useAppDispatch();
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useResetScrollOnResize(scrollRef);
   const { data: results = EMPTY_RESULTS, isLoading } = useGetFormTemplatesByProductsQuery(backendProductIds, {
     skip: backendProductIds.length === 0,
   });
@@ -394,6 +397,7 @@ export function ProductFormStep({
               whatever space is left in the wizard's viewport and scrolls
               internally only if its own content doesn't fit. */}
           <div
+            ref={scrollRef}
             className={cn(
               'min-h-0 flex-1 space-y-6 overflow-y-auto rounded-md px-1',
               winningTemplate?.borderWidth === 'thin' && 'border',

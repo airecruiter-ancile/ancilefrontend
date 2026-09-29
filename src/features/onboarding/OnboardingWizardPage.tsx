@@ -11,6 +11,7 @@ import { FormThankYouScreen } from '@/features/formBuilder/FormThankYouScreen';
 import { useGetProductsQuery } from '@/features/products/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
+import { useResetScrollOnResize } from '@/lib/useResetScrollOnResize';
 import { cn } from '@/lib/utils';
 import { generateId } from '@/lib/uuid';
 
@@ -254,6 +255,13 @@ export default function OnboardingWizardPage() {
   // carve-out (`onCommitCarveOut`) still uses this — Card/ACH's default path
   // never calls `createCustomer` at all.
   const creatingCustomerRef = useRef<Promise<string | null> | null>(null);
+  // Each step also resets its own inner `overflow-y-auto` region
+  // (useResetScrollOnResize calls inside CompanyStep/PackageStep/etc.), but
+  // this outer body region below is a SEPARATE scrolling box wrapping the
+  // whole Card — its own scrollTop persists across a resize independently
+  // of the step's inner one, so it needs its own reset too.
+  const wizardBodyScrollRef = useRef<HTMLDivElement>(null);
+  useResetScrollOnResize(wizardBodyScrollRef);
 
   // Resuming from the "continue where you left off" email: `?resume=<id>`
   // reloads an already-created onboarding request (the Payment-Link/Manual-
@@ -1186,7 +1194,7 @@ export default function OnboardingWizardPage() {
         )}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div ref={wizardBodyScrollRef} className="min-h-0 flex-1 overflow-y-auto">
         <Card className={cn('flex h-full flex-col', result ? undefined : 'rounded-t-none border-t-0')}>
           <CardContent className="flex h-full flex-col p-6">
             {stepBody}

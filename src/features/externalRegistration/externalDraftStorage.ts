@@ -7,7 +7,12 @@ import type { ExternalDraft, ExternalStepKey } from './types';
 // side to resume from. `localStorage`, not `sessionStorage`: a prospective
 // client "crossing the browser" — closing the tab, restarting the browser —
 // should still find their answers, not just a same-tab refresh.
-const EXTERNAL_DRAFT_STORAGE_KEY = 'ancile:external-registration-draft:v1';
+// v2 (2026-09-29): `PackageSelection` changed from a single package to
+// `{selections: PackageSelectionEntry[]}` (0-1 Main + N Add-ons) — bumped so
+// a v1 draft saved under the old single-package shape is never read back
+// into the new code (it would crash on `.selections.flatMap(...)` calls
+// expecting the new shape) rather than silently misinterpreted.
+const EXTERNAL_DRAFT_STORAGE_KEY = 'ancile:external-registration-draft:v2';
 
 // A snapshot older than this is more likely to be confusing than helpful
 // (stale pricing, a promotion that's since ended) — treated as if it

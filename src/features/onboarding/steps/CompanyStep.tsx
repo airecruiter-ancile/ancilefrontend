@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { Controller, useForm, useWatch, type FieldError } from 'react-hook-form';
 
@@ -18,6 +18,7 @@ import { useGetCompaniesDropdownQuery, useGetDirectoryClientsDropdownQuery } fro
 import { useCheckClientUserEmailStatusQuery } from '@/features/clientUsers/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
+import { useResetScrollOnResize } from '@/lib/useResetScrollOnResize';
 import { cn } from '@/lib/utils';
 
 import { useCheckClientEmailAvailableQuery, useCheckCompanyNameAvailableQuery } from '../api';
@@ -77,6 +78,8 @@ const BACKEND_TO_FORM_FIELD: Record<string, keyof CompanyFormInput> = {
 export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDraft, onCancel }: CompanyStepProps) {
   const dispatch = useAppDispatch();
   const { data: companies = [], isLoading: companiesLoading } = useGetCompaniesDropdownQuery();
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useResetScrollOnResize(scrollRef);
 
   const form = useForm<CompanyFormInput>({
     resolver: zodResolver(companySchema),
@@ -332,7 +335,7 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
       {/* Cancel/Save Draft/Next below stays fixed — this region takes
           whatever space is left in the wizard's viewport and scrolls
           internally only if its own content doesn't fit. */}
-      <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-1">
+      <div ref={scrollRef} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-1">
       <div>
         <h2 className="text-base font-semibold">Company details</h2>
         <p className="text-sm text-muted-foreground">

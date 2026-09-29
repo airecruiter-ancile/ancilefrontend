@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Check } from 'lucide-react';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 
 import { AppAlert } from '@/components/AppAlert';
@@ -9,6 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useGetPackageCategoriesDropdownQuery } from '@/features/packageCategories/api';
 import { useGetPackagesDropdownQuery } from '@/features/products/api';
 import { formatCurrency } from '@/lib/format';
+import { useResetScrollOnResize } from '@/lib/useResetScrollOnResize';
 import { cn } from '@/lib/utils';
 import type { Package } from '@/types/domain';
 
@@ -246,6 +247,8 @@ export function PackageStep({
   onBack,
 }: PackageStepProps) {
   const { data: packages = [], isLoading: packagesLoading } = useGetPackagesDropdownQuery();
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useResetScrollOnResize(scrollRef);
   const { data: packageCategories = [] } = useGetPackageCategoriesDropdownQuery();
 
   // Only packages with at least one priced cycle are selectable — one with
@@ -411,7 +414,7 @@ export function PackageStep({
           the wizard's viewport (not a guessed pixel/vh cap, which can't
           account for a given browser's own chrome) and scrolls internally
           only if its own content doesn't fit. */}
-      <div className="min-h-0 flex-1 overflow-y-auto px-1">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-1">
       {packagesLoading ? (
         <div className="space-y-3">
           {[0, 1].map((i) => (

@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatCurrency } from '@/lib/format';
+import { useResetScrollOnResize } from '@/lib/useResetScrollOnResize';
 import { cn } from '@/lib/utils';
 
 import {
@@ -789,6 +790,8 @@ function ExistingMethodPanel({
 }) {
   const [submittingId, setSubmittingId] = useState<string | null>(null);
   const [savingDraft, setSavingDraft] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useResetScrollOnResize(scrollRef);
 
   const handleUse = async (id: string) => {
     setSubmittingId(id);
@@ -813,7 +816,7 @@ function ExistingMethodPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto">
+      <div ref={scrollRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto">
         {paymentAlreadyRecorded ? (
           <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 py-8 text-center">
             <CheckCircle2 className="h-8 w-8 text-emerald-500" aria-hidden />
@@ -969,6 +972,8 @@ export function PaymentStep({
     company.companyMode === 'existing' ? null : paymentMethodToTab(initial?.method),
   );
   const [savingGridDraft, setSavingGridDraft] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useResetScrollOnResize(scrollRef);
 
   // Payment has actually been completed for this request — NOT the same as
   // `!!customerId` (see the prop's own doc comment: the "existing client"
@@ -1203,7 +1208,7 @@ export function PaymentStep({
         </div>
       ) : noExistingMethodFoundNewClient ? (
         <div className="flex min-h-0 flex-1 flex-col gap-4">
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
             <TabSelector active={selectedMethod} onSelect={setSelectedMethod} />
           </div>
           <div className="flex shrink-0 items-center justify-between border-t border-slate-100 pt-4">
@@ -1246,7 +1251,7 @@ export function PaymentStep({
             <CardHeader />
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
+          <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
             {selectedMethod === 'card' && renderCardTab()}
             {selectedMethod === 'ach' && (
               <AchForm initial={initial} onSubmit={onSubmit} onBack={onBack} onFooterChange={setFooter} />

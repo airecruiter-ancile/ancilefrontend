@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowLeft, ArrowRight, Loader2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 
 import { useAppDispatch } from '@/app/hooks';
@@ -12,6 +12,7 @@ import { Separator } from '@/components/ui/separator';
 import { useIsFormValid } from '@/features/onboarding/useIsFormValid';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
+import { useResetScrollOnResize } from '@/lib/useResetScrollOnResize';
 
 import {
   useCheckExternalClientEmailAvailableQuery,
@@ -64,6 +65,8 @@ export function CompanyDetailsStep({
   onBack,
 }: CompanyDetailsStepProps) {
   const fieldsDisabled = isSubmitting || readOnly;
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useResetScrollOnResize(scrollRef);
   const dispatch = useAppDispatch();
   const { register, control, handleSubmit, setValue, setError, formState: { errors } } = useForm<ExternalCompanyFormInput>({
     resolver: zodResolver(externalCompanySchema),
@@ -232,8 +235,12 @@ export function CompanyDetailsStep({
   });
 
   return (
-    <form onSubmit={handleFormSubmit} className="space-y-4 sm:space-y-5">
-      <div>
+    // `h-full min-h-0 flex-col` — mirrors SelectPackageStep.tsx's own fix:
+    // the header and the Back/Continue footer stay fixed in place, and only
+    // the field list (the part that can grow long depending on breakpoint/
+    // company-match state) scrolls, in its own bounded region below.
+    <form onSubmit={handleFormSubmit} className="flex h-full min-h-0 flex-col gap-4 sm:gap-5">
+      <div className="shrink-0">
         <p className="text-[11px] font-bold uppercase tracking-wider text-primary sm:text-xs">Company details</p>
         <h2 className="client-ops-heading mt-1 text-lg font-bold text-foreground sm:text-2xl">Tell us about the company</h2>
         <p className="mt-1 text-[13px] text-muted-foreground sm:text-sm">
@@ -246,6 +253,7 @@ export function CompanyDetailsStep({
         </p>
       </div>
 
+      <div ref={scrollRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto sm:space-y-5">
       <Field label="Company / Organisation" required error={errors.name?.message ?? errors.companyId?.message}>
         <Input
           value={companyText}
@@ -338,8 +346,9 @@ export function CompanyDetailsStep({
           {...register('contactPhone')}
         />
       </Field>
+      </div>
 
-      <div className="flex justify-between pt-2">
+      <div className="flex shrink-0 justify-between pt-2">
         <Button type="button" variant="outline" onClick={onBack} disabled={isSubmitting}>
           <ArrowLeft className="mr-2 h-4 w-4" />
           Back

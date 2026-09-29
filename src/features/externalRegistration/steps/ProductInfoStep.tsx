@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { AlertCircle, ArrowLeft, ArrowRight, Loader2 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 
 import { useAppDispatch } from '@/app/hooks';
@@ -19,6 +19,7 @@ import type { AutofillSource } from '@/features/formBuilder/requirementAutofill'
 import { useFormPagination } from '@/features/formBuilder/useFormPagination';
 import { useIsFormValid } from '@/features/onboarding/useIsFormValid';
 import { toastPushed } from '@/features/ui/toastSlice';
+import { useResetScrollOnResize } from '@/lib/useResetScrollOnResize';
 import { cn } from '@/lib/utils';
 import { getFieldKind } from '@/types/domain';
 
@@ -53,6 +54,8 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
   const dispatch = useAppDispatch();
   const { data: results = [], isLoading } = useGetExternalFormTemplatesByProductsQuery(backendProductIds);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useResetScrollOnResize(scrollRef);
 
   // Mirrors ProductFormStep.tsx — the first selected product with a
   // template governs this combined step's presentation.
@@ -203,8 +206,12 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
   }, [currentIndex]);
 
   return (
-    <div className="space-y-4 sm:space-y-5">
-      <div>
+    // `h-full min-h-0 flex-col` — mirrors the other steps' own fix: the
+    // header stays fixed, and the form (below) manages its own internal
+    // fixed-footer/scrollable-fields split — the dynamic field list is the
+    // part most likely to grow long depending on the selected products.
+    <div className="flex h-full min-h-0 flex-col gap-4 sm:gap-5">
+      <div className="shrink-0">
         <p className="text-[11px] font-bold uppercase tracking-wider text-primary sm:text-xs">Other info</p>
         <h2 className="client-ops-heading mt-1 text-lg font-bold text-foreground sm:text-2xl">Additional information</h2>
         <CollapsibleDescription>
@@ -237,17 +244,21 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
             if (tag === 'TEXTAREA' || tag === 'BUTTON') return;
             e.preventDefault();
           }}
-          className="space-y-4 sm:space-y-5"
+          className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-5"
         >
           {isPaginated && (
-            <FormPageProgressBar
-              pages={pages!}
-              currentIndex={currentIndex}
-              furthestIndex={furthestIndex}
-              progressPct={progressPct}
-              onPageClick={goToPage}
-            />
+            <div className="shrink-0">
+              <FormPageProgressBar
+                pages={pages!}
+                currentIndex={currentIndex}
+                furthestIndex={furthestIndex}
+                progressPct={progressPct}
+                onPageClick={goToPage}
+              />
+            </div>
           )}
+
+          <div ref={scrollRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto sm:space-y-5">
           {results.filter((r) => r.error).map((r) => (
             <div key={r.productId} className="flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-destructive">
               <AlertCircle className="h-4 w-4 shrink-0" />
@@ -291,8 +302,9 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
               ))}
             </div>
           ) : null}
+          </div>
 
-          <div className="flex justify-between pt-2">
+          <div className="flex shrink-0 justify-between pt-2">
             {/* At page 1 (or unpaginated), Back leaves this step entirely
                 (the wizard's own onBack, if any). Past page 1, Back moves to
                 the previous page of this same form instead. */}

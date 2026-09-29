@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
-import { useMemo } from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { useEffect, useMemo, useRef } from 'react';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 
 import { AppAlert } from '@/components/AppAlert';
 import { Button } from '@/components/ui/button';
@@ -9,11 +9,12 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useIsFormValid } from '@/features/onboarding/useIsFormValid';
 import { formatCurrency } from '@/lib/format';
 import { cn } from '@/lib/utils';
+import { useResetScrollOnResize } from '@/lib/useResetScrollOnResize';
 
-import { useGetExternalPackageCatalogQuery } from '../api';
+import { useGetExternalPackageCatalogQuery, useGetExternalPackageCategoriesDropdownQuery } from '../api';
 import { CollapsibleDescription } from '../CollapsibleDescription';
-import { externalPackageSchema, type ExternalBillingCycle } from '../schemas';
-import type { PackageSelection } from '../types';
+import { externalPackageSchema, type ExternalBillingCycle, type ExternalPackageFormInput } from '../schemas';
+import type { PackageSelection, PackageSelectionEntry } from '../types';
 
 type BillingCycle = ExternalBillingCycle;
 
@@ -51,13 +52,191 @@ const PRICE_TYPE_TO_LABEL: Record<string, string> = {
   YEARLY: 'Yearly',
 };
 
-/**
- * 2026-09-15 — rewritten to mirror the internal onboarding wizard's own
- * PackageStep.tsx exactly: a registrant picks a package directly (each one
- * already bundles a fixed set of products, shown alongside its own
- * pricing) instead of picking products first and having packages filtered
- * down to match — that two-step flow is gone, along with SelectProductStep.
- */
+/** One entry in the form's `selections` array — `key` is `${packageId}:${cycle}`. */
+type SelectionEntry = { key: string; isMain: boolean };
+
+// Stable empty-array reference for useWatch's `?? []` fallback — a fresh `[]`
+// literal every render would change identity each time, defeating every
+// useMemo below that depends on watchedSelections.
+const EMPTY_SELECTIONS: SelectionEntry[] = [];
+
+function entryToKey(packageId: string, cycle: BillingCycle): string {
+  return `${packageId}:${cycle}`;
+}
+
+function keyToPackageId(key: string): string {
+  return key.split(':')[0]!;
+}
+
+// One package's selectable card — shared by the Main and Add-on sections.
+// `isMainSection` decides the toggle semantics: Main is a 0-1 radio (picking
+// one clears any previously-picked Main package, but leaves Add-ons alone);
+// Add-on is a genuine multi-select (picking one never touches any other
+// selection). Within a single card, its own cycle buttons stay mutually
+// exclusive — picking a different cycle for the same package swaps it,
+// never adds a second entry for that package. Mirrors the internal
+// onboarding wizard's own PackageStep.tsx exactly (feature parity,
+// 2026-09-29).
+function PackageCard({
+  pkg,
+  cycles,
+  isMainSection,
+  selections,
+  selectedMainPackageId,
+  readOnly,
+  onToggle,
+}: {
+  pkg: { id: string; name: string; description?: string | null; products: { name: string }[] };
+  cycles: CycleOption[];
+  isMainSection: boolean;
+  selections: SelectionEntry[];
+  /** The currently-selected Main package's id, or null — while set, every
+   * OTHER Main Packages card is fully locked out (all of its buttons,
+   * regardless of cycle), not just cycle-mismatched ones. A true 0-1 radio:
+   * the registrant must deselect the current Main pick before a different
+   * Main package becomes clickable again. Never applies to the Add-on
+   * section. */
+  selectedMainPackageId: string | null;
+  readOnly: boolean;
+  onToggle: (packageId: string, cycle: BillingCycle, isMainSection: boolean) => void;
+}) {
+  const productNames = pkg.products.map((p) => p.name);
+  const selectedEntry = selections.find((s) => keyToPackageId(s.key) === pkg.id);
+  const isPackageSelected = !!selectedEntry;
+  const isLockedOutByOtherMain =
+    isMainSection && selectedMainPackageId !== null && selectedMainPackageId !== pkg.id;
+
+  return (
+    <div
+      className={cn(
+        'relative flex flex-col rounded-xl border-2 p-2.5 transition sm:p-4',
+        isPackageSelected
+          ? 'border-primary bg-primary/5 shadow-md ring-2 ring-primary/20'
+          : isLockedOutByOtherMain
+            ? 'border-border bg-card opacity-60'
+            : 'border-border bg-card hover:border-primary/40 hover:shadow-sm',
+      )}
+    >
+      {isPackageSelected ? (
+        <span className="absolute right-2.5 top-2.5 grid h-5 w-5 place-items-center rounded-full bg-primary text-primary-foreground sm:right-4 sm:top-4 sm:h-6 sm:w-6">
+          <Check className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
+        </span>
+      ) : null}
+
+      <div className="pr-7 sm:pr-8">
+        <div className="text-[13px] font-semibold sm:text-sm">{pkg.name}</div>
+        {pkg.description ? (
+          <p className="mt-0.5 text-[11px] text-muted-foreground sm:text-xs">{pkg.description}</p>
+        ) : null}
+      </div>
+
+      {productNames.length > 0 ? (
+        <div className="mt-1.5 flex flex-wrap gap-1 sm:mt-2.5 sm:gap-1.5">
+          {productNames.map((name) => (
+            <span
+              key={name}
+              className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground sm:text-xs"
+            >
+              {name}
+            </span>
+          ))}
+        </div>
+      ) : null}
+
+      <div className="mt-2 flex flex-wrap gap-1.5 sm:mt-3.5 sm:gap-2">
+        {cycles.map((opt) => {
+          const isSelected = selectedEntry?.key === opt.key;
+          const isLockedOut = readOnly || isLockedOutByOtherMain;
+          return (
+            <button
+              key={opt.key}
+              type="button"
+              role={isMainSection ? 'radio' : 'checkbox'}
+              aria-checked={isSelected}
+              aria-label={`${opt.displayLabel} — ${formatCurrency(opt.price)} per ${CYCLE_LABEL[opt.cycle]}`}
+              disabled={isLockedOut}
+              onClick={() => onToggle(pkg.id, opt.cycle, isMainSection)}
+              title={
+                isLockedOutByOtherMain
+                  ? 'Deselect the current Main package first — only one Main package may be selected.'
+                  : undefined
+              }
+              className={cn(
+                'flex items-baseline gap-1 rounded-full border px-2.5 py-1 text-[13px] font-medium transition sm:px-3 sm:py-1.5 sm:text-sm',
+                isSelected
+                  ? 'border-primary bg-primary text-primary-foreground shadow-sm'
+                  : isLockedOut
+                    ? 'cursor-not-allowed border-border bg-muted text-muted-foreground/50'
+                    : 'border-border bg-background text-foreground hover:border-primary/40 hover:bg-primary/5',
+              )}
+            >
+              <span>{formatCurrency(opt.price)}</span>
+              <span
+                className={cn(
+                  'text-[11px] sm:text-xs',
+                  isSelected ? 'text-primary-foreground/80' : 'text-muted-foreground',
+                )}
+              >
+                /{CYCLE_LABEL[opt.cycle]}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+interface PackageEntry {
+  pkg: { id: string; name: string; description?: string | null; products: { name: string }[] };
+  cycles: CycleOption[];
+}
+
+function PackageSectionGroup({
+  title,
+  entries,
+  isMainSection,
+  selections,
+  selectedMainPackageId,
+  readOnly,
+  onToggle,
+}: {
+  title: string;
+  entries: PackageEntry[];
+  isMainSection: boolean;
+  selections: SelectionEntry[];
+  selectedMainPackageId: string | null;
+  readOnly: boolean;
+  onToggle: (packageId: string, cycle: BillingCycle, isMainSection: boolean) => void;
+}) {
+  if (entries.length === 0) return null;
+  return (
+    <div>
+      <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground sm:mb-3 sm:text-xs">
+        {title}
+      </h3>
+      <div
+        className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3"
+        role={isMainSection ? 'radiogroup' : 'group'}
+        aria-label={title}
+      >
+        {entries.map(({ pkg, cycles }) => (
+          <PackageCard
+            key={pkg.id}
+            pkg={pkg}
+            cycles={cycles}
+            isMainSection={isMainSection}
+            selections={selections}
+            selectedMainPackageId={selectedMainPackageId}
+            readOnly={readOnly}
+            onToggle={onToggle}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function SelectPackageStep({
   initial,
   readOnly = false,
@@ -65,6 +244,9 @@ export function SelectPackageStep({
   onBack,
 }: SelectPackageStepProps) {
   const { data: packages = [], isLoading: packagesLoading } = useGetExternalPackageCatalogQuery();
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useResetScrollOnResize(scrollRef);
+  const { data: packageCategories = [] } = useGetExternalPackageCategoriesDropdownQuery();
 
   // Only packages with at least one priced cycle are selectable — one with
   // none has nothing a registrant could actually choose to subscribe to.
@@ -87,27 +269,112 @@ export function SelectPackageStep({
         .filter((entry) => entry.cycles.length > 0),
     [packages],
   );
+  const availablePackageById = useMemo(
+    () => new Map(availablePackages.map((e) => [e.pkg.id, e])),
+    [availablePackages],
+  );
 
-  const { control, handleSubmit, formState: { errors } } = useForm({
+  // Main/Add-on split by each package's own Package Category (isPrimary) —
+  // same rule as internal's PackageStep.tsx: a Main package's category has
+  // isPrimary true; everything else (an Add-on category, or no category
+  // assigned at all) falls into Add-on Packages.
+  const isPrimaryByCategoryId = useMemo(() => {
+    const map = new Map<number, boolean>();
+    for (const c of packageCategories) {
+      map.set(c.packageCategoryId, c.isPrimary);
+    }
+    return map;
+  }, [packageCategories]);
+
+  const mainPackages = useMemo(
+    () =>
+      availablePackages.filter(
+        ({ pkg }) =>
+          pkg.packageCategoryId != null && isPrimaryByCategoryId.get(pkg.packageCategoryId) === true,
+      ),
+    [availablePackages, isPrimaryByCategoryId],
+  );
+  const addonPackages = useMemo(
+    () =>
+      availablePackages.filter(
+        ({ pkg }) =>
+          !(pkg.packageCategoryId != null && isPrimaryByCategoryId.get(pkg.packageCategoryId) === true),
+      ),
+    [availablePackages, isPrimaryByCategoryId],
+  );
+
+  const initialSelections: SelectionEntry[] = useMemo(
+    () =>
+      (initial?.selections ?? []).map((s) => ({
+        key: entryToKey(s.packageId, s.billingCycle),
+        isMain: s.isMain,
+      })),
+    [initial],
+  );
+
+  const form = useForm<ExternalPackageFormInput>({
     resolver: zodResolver(externalPackageSchema),
-    defaultValues: {
-      planId: initial ? `${initial.packageId}:${initial.billingCycle}` : '',
-    },
+    defaultValues: { selections: initialSelections },
   });
+  const { control, handleSubmit, formState: { errors } } = form;
   const isFormValid = useIsFormValid(control, externalPackageSchema);
 
-  const toPackageSelection = (values: { planId: string }): PackageSelection | null => {
-    const [pkgId, cycle] = values.planId.split(':') as [string, BillingCycle];
-    const entry = availablePackages.find((e) => e.pkg.id === pkgId);
-    const cycleOpt = entry?.cycles.find((c) => c.cycle === cycle);
-    if (!entry || !cycleOpt) return null;
-    return {
-      packageId: entry.pkg.id,
-      packageName: entry.pkg.name,
-      billingCycle: cycle,
-      price: cycleOpt.price,
-      backendProductIds: entry.pkg.products.map((p) => p.productId),
-    };
+  // Same "initial arrives after mount" gotcha as CompanyDetailsStep — a
+  // resumed draft's `initial` is only known once it finishes loading
+  // asynchronously, after this step has already mounted with react-hook-
+  // form's one-time `defaultValues` read.
+  useEffect(() => {
+    if (initial) {
+      form.reset({ selections: initialSelections });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initial]);
+
+  const watchedSelections = useWatch({ control, name: 'selections' }) ?? EMPTY_SELECTIONS;
+  const selectedMainPackageId = useMemo(() => {
+    const main = watchedSelections.find((s) => s.isMain);
+    return main ? keyToPackageId(main.key) : null;
+  }, [watchedSelections]);
+
+  const handleToggle = (packageId: string, cycle: BillingCycle, isMainSection: boolean) => {
+    const key = entryToKey(packageId, cycle);
+    const current = form.getValues('selections') ?? [];
+    const existingForPackage = current.find((s) => keyToPackageId(s.key) === packageId);
+
+    let next: SelectionEntry[];
+    if (existingForPackage?.key === key) {
+      // Same package, same cycle already selected — toggle off.
+      next = current.filter((s) => s.key !== key);
+    } else if (existingForPackage) {
+      // Same package, different cycle selected — swap in place, preserving isMain.
+      next = current.map((s) => (s.key === existingForPackage.key ? { key, isMain: s.isMain } : s));
+    } else if (isMainSection) {
+      // Main is a 0-1 radio — picking one replaces any previous Main pick,
+      // but never touches Add-on selections.
+      next = [...current.filter((s) => !s.isMain), { key, isMain: true }];
+    } else {
+      next = [...current, { key, isMain: false }];
+    }
+    form.setValue('selections', next, { shouldValidate: true, shouldDirty: true });
+  };
+
+  const toPackageSelection = (values: ExternalPackageFormInput): PackageSelection | null => {
+    const selections: PackageSelectionEntry[] = [];
+    for (const s of values.selections) {
+      const [packageId, cycle] = s.key.split(':') as [string, BillingCycle];
+      const entry = availablePackageById.get(packageId);
+      const cycleOpt = entry?.cycles.find((c) => c.cycle === cycle);
+      if (!entry || !cycleOpt) return null;
+      selections.push({
+        packageId: entry.pkg.id,
+        packageName: entry.pkg.name,
+        billingCycle: cycle,
+        price: cycleOpt.price,
+        backendProductIds: entry.pkg.products.map((p) => p.productId),
+        isMain: s.isMain,
+      });
+    }
+    return selections.length > 0 ? { selections } : null;
   };
 
   const handleFormSubmit = handleSubmit((values) => {
@@ -116,17 +383,22 @@ export function SelectPackageStep({
   });
 
   return (
-    <form onSubmit={handleFormSubmit} className="space-y-4 sm:space-y-5">
-      <div>
+    // `h-full min-h-0 flex-col` — mirrors the internal onboarding wizard's
+    // own PackageStep.tsx: the header and the Back/Continue footer stay
+    // fixed in place, and only the package grid scrolls, in its own bounded
+    // region below.
+    <form onSubmit={handleFormSubmit} className="flex h-full min-h-0 flex-col gap-4 sm:gap-5">
+      <div className="shrink-0">
         <p className="text-[11px] font-bold uppercase tracking-wider text-primary sm:text-xs">Package selection</p>
         <h2 className="client-ops-heading mt-1 text-lg font-bold text-foreground sm:text-2xl">Select package</h2>
         <CollapsibleDescription>
-          Each package bundles a fixed set of products — its included products and pricing for every available
-          billing cycle are shown below. Funnel (client visibility portal) is always bundled — never separately
-          purchasable.
+          Pick at most one Main package, plus any number of Add-on packages. Each package bundles a fixed set
+          of products — its included products and pricing for every available billing cycle are shown below.
+          Funnel (client visibility portal) is always bundled — never separately purchasable.
         </CollapsibleDescription>
       </div>
 
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
       {packagesLoading ? (
         <div className="space-y-3">
           {[0, 1].map((i) => (
@@ -141,98 +413,39 @@ export function SelectPackageStep({
         <AppAlert variant="warning" description="No packages with active pricing are available yet." />
       ) : (
         <Controller
-          name="planId"
+          name="selections"
           control={control}
           render={({ field }) => (
-            <div
-              className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3"
-              role="radiogroup"
-              aria-label="Package options"
-            >
-              {availablePackages.map(({ pkg, cycles }) => {
-                const productNames = pkg.products.map((p) => p.name);
-                const isPackageSelected = cycles.some((c) => c.key === field.value);
-
-                return (
-                  <div
-                    key={pkg.id}
-                    className={cn(
-                      'relative flex flex-col rounded-xl border-2 p-2.5 transition sm:p-4',
-                      isPackageSelected
-                        ? 'border-primary bg-primary/5 shadow-md ring-2 ring-primary/20'
-                        : 'border-border bg-card hover:border-primary/40 hover:shadow-sm',
-                    )}
-                  >
-                    {isPackageSelected ? (
-                      <span className="absolute right-2.5 top-2.5 grid h-5 w-5 place-items-center rounded-full bg-primary text-primary-foreground sm:right-4 sm:top-4 sm:h-6 sm:w-6">
-                        <Check className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
-                      </span>
-                    ) : null}
-
-                    <div className="pr-7 sm:pr-8">
-                      <div className="text-[13px] font-semibold sm:text-sm">{pkg.name}</div>
-                      {pkg.description ? (
-                        <p className="mt-0.5 text-[11px] text-muted-foreground sm:text-xs">{pkg.description}</p>
-                      ) : null}
-                    </div>
-
-                    {productNames.length > 0 ? (
-                      <div className="mt-1.5 flex flex-wrap gap-1 sm:mt-2.5 sm:gap-1.5">
-                        {productNames.map((name) => (
-                          <span
-                            key={name}
-                            className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground sm:text-xs"
-                          >
-                            {name}
-                          </span>
-                        ))}
-                      </div>
-                    ) : null}
-
-                    <div className="mt-2 flex flex-wrap gap-1.5 sm:mt-3.5 sm:gap-2">
-                      {cycles.map((opt) => {
-                        const isSelected = field.value === opt.key;
-                        return (
-                          <button
-                            key={opt.key}
-                            type="button"
-                            role="radio"
-                            aria-checked={isSelected}
-                            aria-label={`${opt.displayLabel} — ${formatCurrency(opt.price)} per ${CYCLE_LABEL[opt.cycle]}`}
-                            onClick={() => field.onChange(isSelected ? '' : opt.key)}
-                            disabled={readOnly}
-                            className={cn(
-                              'flex items-baseline gap-1 rounded-full border px-2.5 py-1 text-[13px] font-medium transition sm:px-3 sm:py-1.5 sm:text-sm',
-                              isSelected
-                                ? 'border-primary bg-primary text-primary-foreground shadow-sm'
-                                : 'border-border bg-background text-foreground hover:border-primary/40 hover:bg-primary/5',
-                              readOnly && 'cursor-not-allowed opacity-70',
-                            )}
-                          >
-                            <span>{formatCurrency(opt.price)}</span>
-                            <span
-                              className={cn(
-                                'text-[11px] sm:text-xs',
-                                isSelected ? 'text-primary-foreground/80' : 'text-muted-foreground',
-                              )}
-                            >
-                              /{CYCLE_LABEL[opt.cycle]}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
+            <div className="space-y-4 sm:space-y-6">
+              <PackageSectionGroup
+                title="Main Packages"
+                entries={mainPackages}
+                isMainSection
+                selections={field.value ?? []}
+                selectedMainPackageId={selectedMainPackageId}
+                readOnly={readOnly}
+                onToggle={handleToggle}
+              />
+              <PackageSectionGroup
+                title="Add-on Packages"
+                entries={addonPackages}
+                isMainSection={false}
+                selections={field.value ?? []}
+                selectedMainPackageId={selectedMainPackageId}
+                readOnly={readOnly}
+                onToggle={handleToggle}
+              />
             </div>
           )}
         />
       )}
+      </div>
 
-      {errors.planId ? <p className="text-xs font-medium text-destructive">{errors.planId.message}</p> : null}
+      {errors.selections ? (
+        <p className="shrink-0 text-xs font-medium text-destructive">{errors.selections.message}</p>
+      ) : null}
 
-      <div className="flex justify-between pt-2">
+      <div className="flex shrink-0 justify-between pt-2">
         <Button type="button" variant="outline" onClick={onBack}>
           <ArrowLeft className="mr-2 h-4 w-4" />
           Back

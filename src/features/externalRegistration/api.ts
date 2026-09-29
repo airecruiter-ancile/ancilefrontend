@@ -8,7 +8,27 @@ import {
 } from '@/features/products/api';
 import { toFrontendTemplateFromOnboarding, type BackendOnboardingFormTemplate } from '@/features/formBuilder/api';
 import { baseApi } from '@/lib/api/baseApi';
-import type { Package, Product } from '@/types/domain';
+import type { Package, PackageCategory, Product } from '@/types/domain';
+
+interface BackendPackageCategory {
+  id: string;
+  packageCategoryId: number;
+  name: string;
+  code: string;
+  isPrimary: boolean;
+  isActive: boolean;
+}
+
+function toFrontendPackageCategory(c: BackendPackageCategory): PackageCategory {
+  return {
+    id: c.id,
+    packageCategoryId: c.packageCategoryId,
+    name: c.name,
+    code: c.code,
+    isPrimary: c.isPrimary,
+    isActive: c.isActive,
+  };
+}
 
 /**
  * Public self-registration flow — same request/response shapes as
@@ -47,20 +67,28 @@ export interface GuestCustomerResult {
 
 export interface GuestPaymentIntentArgs {
   stripeCustomerId: string;
-  /** External registration is single-package-select-only — always a
-   * one-entry array, matching the shared backend DTO's shape (internal
-   * onboarding's multi-package selection doesn't apply here). */
+  /** One entry per selected package (2026-09-29, feature parity with the
+   * internal wizard) — each keeps its own independent billingCycle, no
+   * shared-cycle requirement. */
   selections: { planId: string; billingCycle: 'WEEKLY' | 'MONTHLY' | 'ANNUAL' }[];
 }
 
 export type EmailCheckStatus = 'new' | 'mapped' | 'different_company';
 
-export interface SubmitExternalPlanArgs {
-  customerId: string;
+/** One selected package — 0-1 entry across the array may set `isMain: true`
+ * (the Main Packages section's single pick); any number may be Add-ons.
+ * Each entry keeps its own independent `billingCycle`. */
+export interface SubmitExternalPlanSubscriptionArgs {
   planId: string;
   billingCycle: 'WEEKLY' | 'MONTHLY' | 'ANNUAL';
   billingEmail: string;
   planNotes?: string;
+  isMain?: boolean;
+}
+
+export interface SubmitExternalPlanArgs {
+  customerId: string;
+  subscriptions: SubmitExternalPlanSubscriptionArgs[];
 }
 
 export interface SubmitExternalFormsArgs {
@@ -125,6 +153,15 @@ const externalRegistrationApi = baseApi.injectEndpoints({
         const list = Array.isArray(raw) ? raw : raw.data;
         return list.map(toFrontendPackage);
       },
+    }),
+
+    /** Package step's Main/Add-on segregation (2026-09-29, feature parity
+     * with the internal wizard's own PackageStep.tsx) — every active
+     * package category, unpaginated; a package's own category (isPrimary)
+     * decides which section it renders under. */
+    getExternalPackageCategoriesDropdown: build.query<PackageCategory[], void>({
+      query: () => 'external/package-categories/dropdown',
+      transformResponse: (raw: BackendPackageCategory[]) => raw.map(toFrontendPackageCategory),
     }),
 
     getExternalFormTemplatesByProducts: build.query<ExternalFormTemplateResult[], string[]>({
@@ -216,12 +253,10 @@ const externalRegistrationApi = baseApi.injectEndpoints({
      * endpoint's now-plural `subscriptions[]` (2026-09-28, for the internal
      * wizard's 0-1 Main + N Add-ons selection). */
     submitExternalPlan: build.mutation<unknown, SubmitExternalPlanArgs>({
-      query: ({ customerId, planId, billingCycle, billingEmail, planNotes }) => ({
+      query: ({ customerId, subscriptions }) => ({
         url: `external/${customerId}/billing`,
         method: 'PUT',
-        body: {
-          subscriptions: [{ planId, billingCycle, billingEmail, ...(planNotes !== undefined && { planNotes }) }],
-        },
+        body: { subscriptions },
       }),
     }),
 
@@ -279,6 +314,7 @@ const externalRegistrationApi = baseApi.injectEndpoints({
 export const {
   useGetExternalProductsQuery,
   useGetExternalPackageCatalogQuery,
+  useGetExternalPackageCategoriesDropdownQuery,
   useGetExternalFormTemplatesByProductsQuery,
   useCreateExternalCustomerMutation,
   useSubmitExternalPlanMutation,

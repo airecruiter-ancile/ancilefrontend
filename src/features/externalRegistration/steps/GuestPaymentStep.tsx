@@ -108,7 +108,10 @@ export function GuestPaymentStep({ company, pkg, onSubmit, onBack }: GuestPaymen
         const [pi, si] = await Promise.all([
           guestCreateIntent({
             stripeCustomerId: cust.stripeCustomerId,
-            selections: [{ planId: pkg.packageId, billingCycle: BillingCycleToBackend[pkg.billingCycle] }],
+            selections: (pkg.selections ?? []).map((s) => ({
+              planId: s.packageId,
+              billingCycle: BillingCycleToBackend[s.billingCycle],
+            })),
           }).unwrap(),
           guestCreateSetupIntent({ stripeCustomerId: cust.stripeCustomerId }).unwrap(),
         ]);

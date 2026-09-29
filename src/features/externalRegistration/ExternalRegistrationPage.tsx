@@ -28,8 +28,31 @@ import { GuestPaymentStep } from './steps/GuestPaymentStep';
 import { ProductInfoStep } from './steps/ProductInfoStep';
 import { SelectPackageStep } from './steps/SelectPackageStep';
 import { BillingDetailsStep } from './steps/BillingDetailsStep';
-import { EXTERNAL_STEPS, type ExternalDraft, type ExternalStepKey } from './types';
+import { EXTERNAL_STEPS, type ExternalDraft, type ExternalStepKey, type PackageSelection } from './types';
 import { useClientOpsDarkMode } from './useClientOpsDarkMode';
+
+import type { ExternalBillingFormInput } from './schemas';
+import type { SubmitExternalPlanSubscriptionArgs } from './api';
+
+/**
+ * One entry per selected package (0-1 Main + N Add-ons, 2026-09-29) — shared
+ * by the one `submitExternalPlan` call site below. `billingEmail`/`notes`
+ * come from the one shared Billing step, so every entry carries the same
+ * value, mirroring the internal onboarding wizard's own
+ * `buildSubscriptionArgs`.
+ */
+function buildSubscriptionArgs(
+  pkg: PackageSelection,
+  billing: ExternalBillingFormInput,
+): SubmitExternalPlanSubscriptionArgs[] {
+  return (pkg.selections ?? []).map((s) => ({
+    planId: s.packageId,
+    billingCycle: BillingCycleToBackend[s.billingCycle],
+    billingEmail: billing.billingEmail,
+    ...(billing.notes !== undefined && { planNotes: billing.notes }),
+    isMain: s.isMain,
+  }));
+}
 
 export default function ExternalRegistrationPage() {
   const dispatch = useAppDispatch();
@@ -65,7 +88,7 @@ export default function ExternalRegistrationPage() {
   // show a self-dismissing "thank you" overlay right after a successful
   // Forms submit, without touching ProductInfoStep's own props/transition
   // logic. The first selected product with a template governs it.
-  const backendProductIds = draft.package?.backendProductIds ?? [];
+  const backendProductIds = draft.package?.selections?.flatMap((s) => s.backendProductIds) ?? [];
   const { data: formTemplateResults } = useGetExternalFormTemplatesByProductsQuery(backendProductIds, {
     skip: backendProductIds.length === 0,
   });
@@ -262,10 +285,7 @@ export default function ExternalRegistrationPage() {
 
                 await submitPlan({
                   customerId: res.id,
-                  planId: pkg.packageId,
-                  billingCycle: BillingCycleToBackend[pkg.billingCycle],
-                  billingEmail: billing.billingEmail,
-                  ...(billing.notes !== undefined && { planNotes: billing.notes }),
+                  subscriptions: buildSubscriptionArgs(pkg, billing),
                 }).unwrap();
 
                 await recordPayment({ customerId: res.id, paymentMethodId }).unwrap();
@@ -298,7 +318,7 @@ export default function ExternalRegistrationPage() {
       case 'forms':
         body = draft.package ? (
           <ProductInfoStep
-            backendProductIds={draft.package.backendProductIds}
+            backendProductIds={(draft.package.selections ?? []).flatMap((s) => s.backendProductIds)}
             company={draft.company}
             billing={draft.billing}
             onSubmit={async (formResponses) => {
@@ -356,7 +376,6 @@ export default function ExternalRegistrationPage() {
           onToggleDark={toggleDark}
           steps={EXTERNAL_STEPS}
           currentStep={currentStep}
-          currentStepIndex={stepIndex}
           completedSteps={completedSteps}
           // Free to navigate to any earlier, already-visited step even after
           // payment — Company/Package/Billing/Payment each render
