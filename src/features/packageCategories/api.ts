@@ -29,6 +29,9 @@ function toFrontendPackageCategory(c: BackendPackageCategory): PackageCategory {
 
 export interface PackageCategoriesListFilters {
   search?: string;
+  /** true = Main Package categories only, false = Add-on Package
+   * categories only. Omit for every type. */
+  isPrimary?: boolean;
   page?: number;
   pageSize?: number;
 }
@@ -81,6 +84,7 @@ const packageCategoriesApi = baseApi.injectEndpoints({
           limit: filters?.pageSize ?? DEFAULT_PAGE_SIZE,
           page: filters?.page ?? 1,
           ...(filters?.search && { search: filters.search }),
+          ...(filters?.isPrimary !== undefined && { isPrimary: filters.isPrimary }),
         },
       }),
       transformResponse: (raw: BackendPageResult<BackendPackageCategory>): PackageCategoriesPageResult => ({

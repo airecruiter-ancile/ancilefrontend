@@ -26,6 +26,13 @@ import { TableEmpty, TableError } from '@/components/TableStates';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { TableCell, TableHead, TableRow } from '@/components/ui/table';
 import {
   Tooltip,
@@ -51,6 +58,7 @@ const REORDERABLE_PAGE_SIZE = 100;
 export default function PackageCategoriesPage() {
   const dispatch = useAppDispatch();
   const [search, setSearch] = useState('');
+  const [categoryTypeFilter, setCategoryTypeFilter] = useState<'all' | 'main' | 'addon'>('all');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(REORDERABLE_PAGE_SIZE);
 
@@ -64,7 +72,12 @@ export default function PackageCategoriesPage() {
     isLoading,
     isError,
     refetch,
-  } = useGetPackageCategoriesQuery({ search, page, pageSize });
+  } = useGetPackageCategoriesQuery({
+    search,
+    isPrimary: categoryTypeFilter === 'all' ? undefined : categoryTypeFilter === 'main',
+    page,
+    pageSize,
+  });
   const [deleteCategory] = useDeletePackageCategoryMutation();
   const [reorderCategories] = useReorderPackageCategoriesMutation();
 
@@ -82,7 +95,7 @@ export default function PackageCategoriesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [categoriesData]);
 
-  const canReorder = search.trim() === '';
+  const canReorder = search.trim() === '' && categoryTypeFilter === 'all';
 
   const dndSensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -154,6 +167,23 @@ export default function PackageCategoriesPage() {
               placeholder: 'Search by name, code…',
               width: 'w-[260px]',
             }}
+            filters={
+              <Select
+                value={categoryTypeFilter}
+                onValueChange={resetToFirstPage((v: string) =>
+                  setCategoryTypeFilter(v as 'all' | 'main' | 'addon'),
+                )}
+              >
+                <SelectTrigger className="w-[180px]">
+                  <SelectValue placeholder="All Types" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Types</SelectItem>
+                  <SelectItem value="main">Main Package</SelectItem>
+                  <SelectItem value="addon">Add-on Package</SelectItem>
+                </SelectContent>
+              </Select>
+            }
             count={`${categoriesData?.total ?? categories.length} ${(categoriesData?.total ?? categories.length) === 1 ? 'category' : 'categories'}`}
           />
         </CardContent>
@@ -180,7 +210,7 @@ export default function PackageCategoriesPage() {
             emptyState={
               <TableEmpty
                 entity="package categories"
-                filtered={search.trim() !== ''}
+                filtered={search.trim() !== '' || categoryTypeFilter !== 'all'}
                 onRetry={refetch}
               />
             }

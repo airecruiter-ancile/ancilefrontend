@@ -61,11 +61,20 @@ export function SubscriptionActionsMenu({
   // Add-on. Also hidden once a downgrade is already scheduled (only one
   // pending plan change at a time) — the TrendingDown indicator takes its
   // place.
-  const canChangePlan =
-    subscription.status === 'active' &&
-    subscription.isMainPackage === true &&
-    !subscription.pendingCancellation &&
-    !subscription.pendingPlanChange;
+  //
+  // Shown (not hidden) for every other Main-package row, even when the
+  // backend would reject it right now (status !== active, or a
+  // cancellation pending) — staff reported not being able to tell why the
+  // action was simply missing for a PENDING row. Clicking it while blocked
+  // explains why instead of performing the action, rather than disappearing
+  // silently.
+  const showChangePlan = subscription.isMainPackage === true && !subscription.pendingPlanChange;
+  const changePlanBlockedReason =
+    subscription.status !== 'active'
+      ? `Only available once the subscription is active (currently ${subscription.status}).`
+      : subscription.pendingCancellation
+        ? 'A cancellation is already scheduled for this subscription.'
+        : null;
   // A subscription already mid-way through the 10-day-notice deferred
   // cancellation flow (subscription-cancellation-notice-period.spec.md)
   // can't be re-cancelled — the backend itself rejects it — so Cancel is
@@ -119,8 +128,16 @@ export function SubscriptionActionsMenu({
           >
             Change Billing Date
           </DropdownMenuItem>
-          {canChangePlan && (
-            <DropdownMenuItem onClick={() => onChangePlanRequested(subscription)}>
+          {showChangePlan && (
+            <DropdownMenuItem
+              onClick={() => {
+                if (changePlanBlockedReason) {
+                  dispatch(toastPushed({ variant: 'info', message: changePlanBlockedReason }));
+                  return;
+                }
+                onChangePlanRequested(subscription);
+              }}
+            >
               Upgrade / Downgrade
             </DropdownMenuItem>
           )}

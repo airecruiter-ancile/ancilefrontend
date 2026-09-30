@@ -174,22 +174,6 @@ export default function ClientDetailPage() {
     subscriptionsClampedPage * subscriptionsPageSize,
   );
 
-  // Package Composition Rules (2026-09-28): one onboarding can now hold
-  // several packages (0-1 Main + N Add-ons), each its own Subscription row
-  // (and its own real Stripe recurring subscription — this grouping is
-  // display-only, the data model keeps one row per package). Rows sharing
-  // `onboardingRequestId` render together under one "Bundle" header instead
-  // of as unrelated rows; a single-package onboarding is unaffected (group
-  // size 1 renders exactly as before, no header, no badge).
-  const onboardingGroupSizes = new Map<number, number>();
-  for (const sub of subscriptions) {
-    if (sub.onboardingRequestId === undefined) continue;
-    onboardingGroupSizes.set(
-      sub.onboardingRequestId,
-      (onboardingGroupSizes.get(sub.onboardingRequestId) ?? 0) + 1,
-    );
-  }
-
   // Resolve each submitted answer's field id to its readable label via that
   // product's own (currently published) form template — the response itself
   // only stores field ids (DynamicField/ProductFormStep write answers keyed
@@ -567,9 +551,12 @@ export default function ClientDetailPage() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Subscription ID</TableHead>
+                    <TableHead>Onboarding ID</TableHead>
                     <TableHead>Product</TableHead>
+                    <TableHead>Package Category</TableHead>
                     <TableHead>Cycle</TableHead>
                     <TableHead className="text-right">Price</TableHead>
+                    <TableHead>Current Billing</TableHead>
                     <TableHead>Next Billing</TableHead>
                     <TableHead>Stripe Sub ID</TableHead>
                     <TableHead className="text-center">Status</TableHead>
@@ -579,34 +566,19 @@ export default function ClientDetailPage() {
                 <TableBody>
                   {subscriptions.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={8} className="text-center text-muted-foreground py-8">
+                      <TableCell colSpan={11} className="text-center text-muted-foreground py-8">
                         No subscriptions found.
                       </TableCell>
                     </TableRow>
                   ) : (
-                    pagedSubscriptions.map((sub, idx) => {
-                      const groupSize =
-                        sub.onboardingRequestId !== undefined
-                          ? onboardingGroupSizes.get(sub.onboardingRequestId) ?? 1
-                          : 1;
-                      const isBundleMember = groupSize > 1;
-                      const prev = pagedSubscriptions[idx - 1];
-                      const isFirstInGroup =
-                        isBundleMember && sub.onboardingRequestId !== prev?.onboardingRequestId;
+                    pagedSubscriptions.map((sub) => {
                       return (
                         <Fragment key={sub.id}>
-                          {isFirstInGroup ? (
-                            <TableRow className="bg-muted/40 hover:bg-muted/40">
-                              <TableCell
-                                colSpan={8}
-                                className="py-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
-                              >
-                                Bundle — {groupSize} packages
-                              </TableCell>
-                            </TableRow>
-                          ) : null}
-                          <TableRow className={isBundleMember ? 'bg-muted/10' : undefined}>
+                          <TableRow>
                         <TableCell className="font-mono text-xs font-semibold">{`SUB-${sub.subscriptionId}`}</TableCell>
+                        <TableCell className="font-mono text-xs text-muted-foreground">
+                          {sub.onboardingRequestId !== undefined ? `REQ-${sub.onboardingRequestId}` : <EmptyValue />}
+                        </TableCell>
                         <TableCell>
                           {sub.productOrPackage}
                           {sub.isMainPackage !== undefined ? (
@@ -615,8 +587,12 @@ export default function ClientDetailPage() {
                             </Badge>
                           ) : null}
                         </TableCell>
+                        <TableCell>{sub.packageCategoryName ?? <EmptyValue />}</TableCell>
                         <TableCell className="capitalize">{sub.billingCycle}</TableCell>
                         <TableCell className="text-right tabular-nums">{formatCurrency(sub.amount)}/mo</TableCell>
+                        <TableCell>
+                          {sub.currentBillingDate ? formatDate(sub.currentBillingDate) : <EmptyValue />}
+                        </TableCell>
                         <TableCell>
                           {sub.nextBillingDate ? formatDate(sub.nextBillingDate) : <EmptyValue />}
                         </TableCell>
@@ -632,12 +608,24 @@ export default function ClientDetailPage() {
                           {(() => {
                             const canChangeBillingDate =
                               sub.status === 'active' || sub.status === 'pending';
-                            const canChangePlan =
-                              sub.isMainPackage && sub.status === 'active' && !sub.pendingPlanChange;
+                            // Shown (not hidden) for every Main-package row
+                            // without a pending change, even when the
+                            // backend would reject it right now — see
+                            // SubscriptionActionsMenu.tsx's own
+                            // showChangePlan/changePlanBlockedReason for the
+                            // full reasoning (staff couldn't tell why the
+                            // action was simply missing for a non-active row).
+                            const showChangePlan = sub.isMainPackage && !sub.pendingPlanChange;
+                            const changePlanBlockedReason =
+                              sub.status !== 'active'
+                                ? `Only available once the subscription is active (currently ${sub.status}).`
+                                : sub.pendingCancellation
+                                  ? 'A cancellation is already scheduled for this subscription.'
+                                  : null;
                             const canPause = sub.status === 'active';
                             const canCancel = sub.status !== 'cancelled' && sub.status !== 'expired';
                             const hasAnyAction =
-                              canChangeBillingDate || canChangePlan || canPause || canCancel;
+                              canChangeBillingDate || showChangePlan || canPause || canCancel;
 
                             if (!hasAnyAction) {
                               return <div className="flex justify-end" />;
@@ -662,8 +650,21 @@ export default function ClientDetailPage() {
                                         Change Billing Date
                                       </DropdownMenuItem>
                                     )}
-                                    {canChangePlan && (
-                                      <DropdownMenuItem onClick={() => setChangePlanTarget(sub)}>
+                                    {showChangePlan && (
+                                      <DropdownMenuItem
+                                        onClick={() => {
+                                          if (changePlanBlockedReason) {
+                                            dispatch(
+                                              toastPushed({
+                                                variant: 'info',
+                                                message: changePlanBlockedReason,
+                                              }),
+                                            );
+                                            return;
+                                          }
+                                          setChangePlanTarget(sub);
+                                        }}
+                                      >
                                         Upgrade / Downgrade
                                       </DropdownMenuItem>
                                     )}
