@@ -39,7 +39,7 @@ export function formatCompactNumber(value: number): string {
   return COMPACT_NUM.format(value);
 }
 
-export function formatDate(value: string | Date, pattern = 'dd MMM yyyy'): string {
+export function formatDate(value: string | Date, pattern = 'MM-dd-yyyy'): string {
   const date = typeof value === 'string' ? parseISO(value) : value;
   return format(date, pattern);
 }

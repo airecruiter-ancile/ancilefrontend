@@ -130,7 +130,7 @@ function toFrontendInvoice(raw: BackendInvoice): Invoice {
     clientName: raw.clientName,
     amount: raw.amountCents / 100,
     currency: 'USD',
-    period: `${formatDate(raw.periodStart, 'dd MMM')} – ${formatDate(raw.periodEnd, 'dd MMM yyyy')}`,
+    period: `${formatDate(raw.periodStart, 'MM-dd')} – ${formatDate(raw.periodEnd)}`,
     issuedAt: raw.issuedAt,
     status: INVOICE_STATUS_MAP[raw.status] ?? 'open',
     ...(raw.stripePaymentIntentId !== null && { stripePaymentIntentId: raw.stripePaymentIntentId }),

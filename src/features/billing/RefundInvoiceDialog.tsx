@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { EmptyValue } from '@/components/EmptyValue';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -114,11 +115,11 @@ export function RefundInvoiceDialog({
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
           <div className="rounded-md border bg-muted/40 px-3 py-2 text-xs">
             <div className="font-medium">
-              {invoice?.id ?? '—'} · {invoice?.clientName ?? '—'}
+              {invoice?.id ?? <EmptyValue />} · {invoice?.clientName ?? <EmptyValue />}
             </div>
             <div className="text-muted-foreground">
               Invoice total:{' '}
-              {invoice ? formatCurrency(invoice.amount) : '—'}
+              {invoice ? formatCurrency(invoice.amount) : <EmptyValue />}
             </div>
           </div>
 

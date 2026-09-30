@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 
 import { useAppDispatch } from '@/app/hooks';
+import { EmptyValue } from '@/components/EmptyValue';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -46,12 +47,19 @@ interface CancelSubscriptionDialogProps {
   subscription: Subscription | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Escape hatch out of cancellation — e.g. the client's next billing date
+   * falls inside the notice window purely because it's due soon, and
+   * pushing it out would solve that without cancelling anything. Closes
+   * this dialog and hands the subscription off to the caller's own
+   * ChangeNextBillingDateDialog. */
+  onChangeBillingDateRequested: (s: Subscription) => void;
 }
 
 export function CancelSubscriptionDialog({
   subscription,
   open,
   onOpenChange,
+  onChangeBillingDateRequested,
 }: CancelSubscriptionDialogProps) {
   const dispatch = useAppDispatch();
   const [cancelSubscription, { isLoading }] = useCancelSubscriptionMutation();
@@ -146,6 +154,12 @@ export function CancelSubscriptionDialog({
   const handleYes = handleSubmit((values) => submitCancellation(values, 'defer'));
   const handleNo = handleSubmit((values) => submitCancellation(values, 'charge_and_credit'));
 
+  const handleChangeBillingDateInstead = () => {
+    if (!subscription) return;
+    onOpenChange(false);
+    onChangeBillingDateRequested(subscription);
+  };
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
@@ -198,7 +212,7 @@ export function CancelSubscriptionDialog({
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
           <div className="rounded-md border bg-muted/40 px-3 py-2 text-xs">
             <div className="font-medium">
-              {subscription?.clientName ?? '—'} · {subscription?.planName ?? '—'}
+              {subscription?.clientName ?? <EmptyValue />} · {subscription?.planName ?? <EmptyValue />}
             </div>
             <div className="text-muted-foreground">
               {subscription
@@ -206,6 +220,14 @@ export function CancelSubscriptionDialog({
                 : ''}
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={handleChangeBillingDateInstead}
+            className="text-xs font-medium text-primary hover:underline"
+          >
+            Change billing date instead of cancelling
+          </button>
 
           <div className="space-y-1.5">
             <button

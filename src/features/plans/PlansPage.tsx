@@ -1,11 +1,28 @@
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
 import { Plus, SquarePen, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 import { DataTable } from '@/components/DataTable';
+import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
+import { SortableTableRow } from '@/components/SortableTableRow';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { PageHeader } from '@/components/PageHeader';
-import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
+import { PaginationFooter } from '@/components/PaginationFooter';
 import { PackageStatusBadge } from '@/components/StatusBadge';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -41,13 +58,19 @@ import {
   useGetPackagesListQuery,
   useGetProductsQuery,
   useDeletePackageMutation,
+  useReorderPackagesMutation,
 } from '@/features/products/api';
 import { useAppDispatch } from '@/app/hooks';
 import { toastPushed } from '@/features/ui/toastSlice';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatDate } from '@/lib/format';
 import type { Package } from '@/types/domain';
 
 import { CreateEditPlanDialog } from './CreateEditPlanDialog';
+
+// Every realistic package catalog fits comfortably on one page — see
+// ProductsPage.tsx's own REORDERABLE_PAGE_SIZE for why this sidesteps the
+// cross-page-boundary reordering problem entirely.
+const REORDERABLE_PAGE_SIZE = 100;
 
 function useDebounce<T>(value: T, delay: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -58,12 +81,12 @@ function useDebounce<T>(value: T, delay: number): T {
   return debounced;
 }
 
-function deriveBillingCycle(pkg: Package): string {
+function deriveBillingCycle(pkg: Package): React.ReactNode {
   const parts: string[] = [];
   if (pkg.pricing.some((p) => p.priceType === 'WEEKLY'  && p.priceValue > 0)) parts.push('Weekly');
   if (pkg.pricing.some((p) => p.priceType === 'MONTHLY' && p.priceValue > 0)) parts.push('Monthly');
   if (pkg.pricing.some((p) => p.priceType === 'YEARLY'  && p.priceValue > 0)) parts.push('Yearly');
-  return parts.length > 0 ? parts.join(' / ') : '—';
+  return parts.length > 0 ? parts.join(' / ') : <EmptyValue />;
 }
 
 export default function PlansPage() {
@@ -71,8 +94,9 @@ export default function PlansPage() {
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [packageCategoryFilter, setPackageCategoryFilter] = useState<number | 'all'>('all');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [pageSize, setPageSize] = useState(REORDERABLE_PAGE_SIZE);
   const debouncedSearch = useDebounce(search, 350);
 
   const resetToFirstPage = <T,>(setter: (value: T) => void) => (value: T) => {
@@ -94,6 +118,7 @@ export default function PlansPage() {
   } = useGetPackagesListQuery({
     search: debouncedSearch || undefined,
     status: statusFilter,
+    packageCategoryId: packageCategoryFilter === 'all' ? undefined : packageCategoryFilter,
     page,
     pageSize,
   });
@@ -101,6 +126,41 @@ export default function PlansPage() {
   const productsQ = useGetProductsQuery();
   const packageCategoriesQ = useGetPackageCategoriesDropdownQuery();
   const [deletePackage, deleteState] = useDeletePackageMutation();
+  const [reorderPackages] = useReorderPackagesMutation();
+
+  // Local mirror reordered instantly on drop, resynced whenever the server
+  // data changes underneath it — see ProductsPage.tsx's own
+  // orderedProducts for the full reasoning.
+  const [orderedPackages, setOrderedPackages] = useState<Package[]>(packages);
+  useEffect(() => {
+    setOrderedPackages(packages);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [packagesData]);
+
+  const canReorder =
+    debouncedSearch.trim() === '' && statusFilter === 'all' && packageCategoryFilter === 'all';
+
+  const dndSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  const handleDragEnd = async (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const oldIndex = orderedPackages.findIndex((p) => p.id === active.id);
+    const newIndex = orderedPackages.findIndex((p) => p.id === over.id);
+    if (oldIndex === -1 || newIndex === -1) return;
+
+    const reordered = arrayMove(orderedPackages, oldIndex, newIndex);
+    setOrderedPackages(reordered);
+    try {
+      await reorderPackages({ ids: reordered.map((p) => p.id) }).unwrap();
+    } catch {
+      setOrderedPackages(packages);
+      dispatch(toastPushed({ variant: 'destructive', message: 'Could not save the new order.' }));
+    }
+  };
 
   const isLoading = pkgsLoading || productsQ.isLoading;
 
@@ -116,10 +176,10 @@ export default function PlansPage() {
     return map;
   }, [productsQ.data]);
 
-  const packageCategoryNameById = useMemo(() => {
-    const map: Record<number, string> = {};
+  const packageCategoryById = useMemo(() => {
+    const map: Record<number, { name: string; isPrimary: boolean }> = {};
     for (const c of packageCategoriesQ.data ?? []) {
-      map[c.packageCategoryId] = c.name;
+      map[c.packageCategoryId] = { name: c.name, isPrimary: c.isPrimary };
     }
     return map;
   }, [packageCategoriesQ.data]);
@@ -193,6 +253,24 @@ export default function PlansPage() {
                     <SelectItem value="inactive">Inactive</SelectItem>
                   </SelectContent>
                 </Select>
+                <Select
+                  value={String(packageCategoryFilter)}
+                  onValueChange={resetToFirstPage((v: string) =>
+                    setPackageCategoryFilter(v === 'all' ? 'all' : Number(v)),
+                  )}
+                >
+                  <SelectTrigger className="w-[200px]">
+                    <SelectValue placeholder="All Categories" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Categories</SelectItem>
+                    {(packageCategoriesQ.data ?? []).map((c) => (
+                      <SelectItem key={c.packageCategoryId} value={String(c.packageCategoryId)}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </>
             }
             count={`${packagesData?.total ?? packages.length} package${(packagesData?.total ?? packages.length) === 1 ? '' : 's'}`}
@@ -206,13 +284,14 @@ export default function PlansPage() {
             className="table-fixed"
             header={
               <TableRow>
-                <TableHead className="w-[15%]">Name</TableHead>
-                <TableHead className="w-[16%]">Products</TableHead>
-                <TableHead className="w-[9%]">Package Category</TableHead>
-                <TableHead className="w-[9%] text-center">Payment Plan</TableHead>
-                <TableHead className="w-[8%] text-center">Weekly</TableHead>
-                <TableHead className="w-[8%] text-center">Monthly</TableHead>
-                <TableHead className="w-[8%] text-center">Yearly</TableHead>
+                <TableHead className="w-8" />
+                <TableHead className="w-[13%]">Name</TableHead>
+                <TableHead className="w-[14%]">Products</TableHead>
+                <TableHead className="w-[11%]">Package Category</TableHead>
+                <TableHead className="w-[8%] text-center">Payment Plan</TableHead>
+                <TableHead className="w-[7%] text-center">Weekly</TableHead>
+                <TableHead className="w-[7%] text-center">Monthly</TableHead>
+                <TableHead className="w-[7%] text-center">Yearly</TableHead>
                 <TableHead className="w-[9%] text-center">Status</TableHead>
                 <TableHead className="w-[9%]">Created</TableHead>
                 <TableHead className="w-[9%] text-center">Actions</TableHead>
@@ -225,18 +304,38 @@ export default function PlansPage() {
             emptyState={
               <TableEmpty
                 entity="packages"
-                filtered={!!debouncedSearch || statusFilter !== 'all'}
+                filtered={!!debouncedSearch || statusFilter !== 'all' || packageCategoryFilter !== 'all'}
                 onRetry={refetch}
               />
             }
           >
-            {packages.map((pkg) => {
+            <DndContext
+              sensors={dndSensors}
+              collisionDetection={closestCenter}
+              onDragEnd={handleDragEnd}
+            >
+              <SortableContext
+                items={orderedPackages.map((p) => p.id)}
+                strategy={verticalListSortingStrategy}
+              >
+            {orderedPackages.map((pkg) => {
               const isInactive = pkg.status !== 'active';
               const canDelete = pkg.activeSubscriptions === 0;
+              // Once a client has actually subscribed to this package, its
+              // commercial terms are locked — editing price/products here
+              // would archive the Stripe Prices those live subscriptions
+              // still reference (PackageService.update()'s own pricing-edit
+              // path), leaving the package's own listing showing a new
+              // price while existing subscribers keep billing at the old
+              // one. Same guard/reasoning as canDelete above, mirrored
+              // server-side.
+              const canEdit = pkg.activeSubscriptions === 0;
 
               return (
-                <TableRow
+                <SortableTableRow
                   key={pkg.id}
+                  id={pkg.id}
+                  disabled={!canReorder}
                   className={isInactive ? 'opacity-50' : undefined}
                 >
                   <TableCell className="font-medium">
@@ -246,7 +345,7 @@ export default function PlansPage() {
                   <TableCell>
                     <div className="flex flex-col gap-1">
                       {pkg.products.length === 0
-                        ? <span className="text-muted-foreground">—</span>
+                        ? <EmptyValue />
                         : pkg.products.map((pp) => (
                           <Badge
                             key={pp.productId}
@@ -260,58 +359,71 @@ export default function PlansPage() {
                     </div>
                   </TableCell>
                   <TableCell className="text-sm">
-                    {pkg.packageCategoryId != null
-                      ? (packageCategoryNameById[pkg.packageCategoryId] ?? '—')
-                      : <span className="text-muted-foreground">—</span>}
+                    {pkg.packageCategoryId != null && packageCategoryById[pkg.packageCategoryId] ? (
+                      <div className="space-y-1">
+                        <div>{packageCategoryById[pkg.packageCategoryId]!.name}</div>
+                        <Badge
+                          variant={packageCategoryById[pkg.packageCategoryId]!.isPrimary ? 'info' : 'muted'}
+                          className="text-[10px]"
+                        >
+                          {packageCategoryById[pkg.packageCategoryId]!.isPrimary ? 'Main Package' : 'Add-on Package'}
+                        </Badge>
+                      </div>
+                    ) : (
+                      <EmptyValue />
+                    )}
                   </TableCell>
                   <TableCell className="text-center text-sm">
                     {deriveBillingCycle(pkg)}
                   </TableCell>
                   <TableCell className="text-center tabular-nums text-sm">
-                    {(() => { const v = pkg.pricing.find((p) => p.priceType === 'WEEKLY')?.priceValue ?? 0; return v > 0 ? `${formatCurrency(v)}/wk` : '—'; })()}
+                    {(() => { const v = pkg.pricing.find((p) => p.priceType === 'WEEKLY')?.priceValue ?? 0; return v > 0 ? `${formatCurrency(v)}/wk` : <EmptyValue />; })()}
                   </TableCell>
                   <TableCell className="text-center tabular-nums text-sm">
-                    {(() => { const v = pkg.pricing.find((p) => p.priceType === 'MONTHLY')?.priceValue ?? 0; return v > 0 ? `${formatCurrency(v)}/mo` : '—'; })()}
+                    {(() => { const v = pkg.pricing.find((p) => p.priceType === 'MONTHLY')?.priceValue ?? 0; return v > 0 ? `${formatCurrency(v)}/mo` : <EmptyValue />; })()}
                   </TableCell>
                   <TableCell className="text-center tabular-nums text-sm">
-                    {(() => { const v = pkg.pricing.find((p) => p.priceType === 'YEARLY')?.priceValue ?? 0; return v > 0 ? `${formatCurrency(v)}/yr` : '—'; })()}
+                    {(() => { const v = pkg.pricing.find((p) => p.priceType === 'YEARLY')?.priceValue ?? 0; return v > 0 ? `${formatCurrency(v)}/yr` : <EmptyValue />; })()}
                   </TableCell>
                   <TableCell className="text-center">
                     <PackageStatusBadge status={pkg.status} />
                   </TableCell>
                   <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
-                    {new Date(pkg.createdAt).toLocaleDateString('en-US', {
-                      month: 'short', day: 'numeric', year: 'numeric',
-                    })}
+                    {formatDate(pkg.createdAt)}
                   </TableCell>
                   <TableCell className="text-center">
                     <div className="flex items-center justify-center gap-1">
                       <TooltipProvider delayDuration={300}>
                         <Tooltip>
                           <TooltipTrigger asChild>
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              className="h-8 w-8"
-                              onClick={(e) => {
-                                // Blur first so the hover-triggered tooltip
-                                // closes immediately. Without this, the
-                                // button never gets a pointerleave/blur
-                                // event once the dialog's overlay covers
-                                // it, so the tooltip stays stuck "open" and
-                                // renders on top of the dialog itself
-                                // (TooltipContent's z-index is intentionally
-                                // above DialogContent's, for every other,
-                                // correct case).
-                                e.currentTarget.blur();
-                                handleEdit(pkg);
-                              }}
-                            >
-                              <SquarePen className="h-4 w-4" />
-                              <span className="sr-only">Edit</span>
-                            </Button>
+                            <span>
+                              <Button
+                                size="icon"
+                                variant="ghost"
+                                className="h-8 w-8"
+                                onClick={(e) => {
+                                  // Blur first so the hover-triggered tooltip
+                                  // closes immediately. Without this, the
+                                  // button never gets a pointerleave/blur
+                                  // event once the dialog's overlay covers
+                                  // it, so the tooltip stays stuck "open" and
+                                  // renders on top of the dialog itself
+                                  // (TooltipContent's z-index is intentionally
+                                  // above DialogContent's, for every other,
+                                  // correct case).
+                                  e.currentTarget.blur();
+                                  handleEdit(pkg);
+                                }}
+                                disabled={!canEdit}
+                              >
+                                <SquarePen className="h-4 w-4" />
+                                <span className="sr-only">Edit</span>
+                              </Button>
+                            </span>
                           </TooltipTrigger>
-                          <TooltipContent>Edit</TooltipContent>
+                          <TooltipContent>
+                            {!canEdit ? 'Cannot edit — has active subscriptions' : 'Edit'}
+                          </TooltipContent>
                         </Tooltip>
                       </TooltipProvider>
 
@@ -345,9 +457,11 @@ export default function PlansPage() {
                       </TooltipProvider>
                     </div>
                   </TableCell>
-                </TableRow>
+                </SortableTableRow>
               );
             })}
+              </SortableContext>
+            </DndContext>
           </DataTable>
         </CardContent>
         {!isLoading && !isError && packagesData && packages.length > 0 ? (

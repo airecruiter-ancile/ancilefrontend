@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 
 import { useAppDispatch } from '@/app/hooks';
+import { EmptyValue } from '@/components/EmptyValue';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -113,10 +114,10 @@ export function ChangeNextBillingDateDialog({
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
           <div className="rounded-md border bg-muted/40 px-3 py-2 text-xs">
             <div className="font-medium">
-              {subscription?.clientName ?? '—'} · {subscription?.planName ?? '—'}
+              {subscription?.clientName ?? <EmptyValue />} · {subscription?.planName ?? <EmptyValue />}
             </div>
             <div className="text-muted-foreground">
-              Current next billing: {subscription?.nextBillingDate ? formatDate(subscription.nextBillingDate) : '—'}
+              Current next billing: {subscription?.nextBillingDate ? formatDate(subscription.nextBillingDate) : <EmptyValue />}
             </div>
           </div>
 

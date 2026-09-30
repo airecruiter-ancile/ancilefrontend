@@ -265,6 +265,9 @@ export interface PackagesListFilters {
   status?: 'active' | 'inactive' | 'all';
   /** Backend Product UUID — filters to packages that bundle this product. */
   productId?: string;
+  /** PackageCategory.packageCategoryId — filters to packages assigned to
+   * this category. */
+  packageCategoryId?: number;
   page?: number;
   pageSize?: number;
 }
@@ -382,6 +385,17 @@ const productsApi = baseApi.injectEndpoints({
           : [{ type: 'Product' as const, id: 'LIST' }],
     }),
 
+    /** Staff drag-reorder of the Products list (ProductsPage.tsx) — every
+     * visible product id, in its new display order. Only meaningful for
+     * the complete, unfiltered catalog (ProductsPage gates the drag handles
+     * on that), since the backend sets each id's sortOrder to its plain
+     * array index — a partial/filtered subset would stomp on the sortOrder
+     * of rows not currently visible. */
+    reorderProducts: build.mutation<void, { ids: string[] }>({
+      query: (body) => ({ url: 'products/reorder', method: 'PATCH', body }),
+      invalidatesTags: [{ type: 'Product', id: 'LIST' }],
+    }),
+
     getProductById: build.query<Product, string>({
       query: (backendId) => `products/${backendId}`,
       transformResponse: (raw: BackendProduct) => toFrontendProduct(raw),
@@ -478,6 +492,7 @@ const productsApi = baseApi.injectEndpoints({
           ...(filters?.search && { search: filters.search }),
           ...(filters?.status && filters.status !== 'all' && { status: filters.status.toUpperCase() }),
           ...(filters?.productId && { productId: filters.productId }),
+          ...(filters?.packageCategoryId !== undefined && { packageCategoryId: filters.packageCategoryId }),
         },
       }),
       transformResponse: (raw: BackendPackageListResponse): PackagesPageResult => ({
@@ -493,6 +508,15 @@ const productsApi = baseApi.injectEndpoints({
               { type: 'Package' as const, id: 'LIST' },
             ]
           : [{ type: 'Package' as const, id: 'LIST' }],
+    }),
+
+    /** Staff drag-reorder of the Packages list (PlansPage.tsx) — every
+     * visible package id, in its new display order. See
+     * ProductsPage.tsx's own reorderProducts for why this is only
+     * meaningful against the complete, unfiltered list. */
+    reorderPackages: build.mutation<void, { ids: string[] }>({
+      query: (body) => ({ url: 'packages/reorder', method: 'PATCH', body }),
+      invalidatesTags: [{ type: 'Package', id: 'LIST' }],
     }),
 
     getPackagesByProducts: build.query<Package[], GetPackagesByProductsArgs>({
@@ -637,6 +661,7 @@ export const {
   useGetProductsQuery,
   useGetProductCategoriesQuery,
   useGetProductsListQuery,
+  useReorderProductsMutation,
   useGetProductByIdQuery,
   useCreateProductMutation,
   useRegenerateProductKeyMutation,
@@ -645,6 +670,7 @@ export const {
   useUpdateProductMutation,
   useGetPackagesDropdownQuery,
   useGetPackagesListQuery,
+  useReorderPackagesMutation,
   useGetPackagesByProductsQuery,
   useCreatePackageMutation,
   useUpdatePackageMutation,

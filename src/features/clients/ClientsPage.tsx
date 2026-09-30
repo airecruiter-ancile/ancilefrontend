@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 
 import { useAppDispatch } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
+import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
 import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
@@ -198,7 +199,7 @@ export default function ClientsPage() {
                 <TableCell className="text-right tabular-nums">{c.userCount}</TableCell>
 
                 {/* Created by */}
-                <TableCell>{c.createdByName ?? '—'}</TableCell>
+                <TableCell>{c.createdByName ?? <EmptyValue />}</TableCell>
 
                 {/* Created on */}
                 <TableCell className="text-sm text-muted-foreground">{formatDate(c.createdAt)}</TableCell>

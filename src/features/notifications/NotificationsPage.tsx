@@ -382,7 +382,7 @@ function NotificationRow({ entry }: { entry: NotificationEntry }) {
         <div className="flex items-start justify-between gap-2">
           <div className="text-sm font-medium">{entry.title}</div>
           <div className="shrink-0 text-xs text-muted-foreground">
-            {formatDate(entry.createdAt, "dd MMM · HH:mm")}
+            {formatDate(entry.createdAt, "MM-dd · HH:mm")}
           </div>
         </div>
         <div className="mt-0.5 text-xs text-muted-foreground">

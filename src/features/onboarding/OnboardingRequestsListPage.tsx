@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 
 import { AppAlert } from '@/components/AppAlert';
 import { DataTable } from '@/components/DataTable';
+import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
 import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
@@ -32,9 +33,8 @@ import { useGetOnboardingRequestsListQuery } from '@/features/clients/api';
 import { useGetOnboardingDraftsQuery } from '@/features/onboarding/api';
 import { WIZARD_STEPS } from '@/features/onboarding/types';
 import { clearStoredWizardDraft, readStoredWizardDraft, type StoredWizardDraft } from '@/features/onboarding/wizardDraftStorage';
-import { useGetProductsQuery } from '@/features/products/api';
 import { formatCurrency, formatDate, formatRelative } from '@/lib/format';
-import type { OnboardingStatus, ProductId, RegistrationSource } from '@/types/domain';
+import type { OnboardingStatus, RegistrationSource } from '@/types/domain';
 
 const WIZARD_STEP_LABEL: Record<string, string> = Object.fromEntries(
   WIZARD_STEPS.map((s) => [s.key, s.label]),
@@ -55,7 +55,10 @@ interface OnboardingListRow {
   name: string;
   contactName?: string;
   contactEmail?: string;
-  productIds: ProductId[];
+  /** Real display names, resolved server-side. Empty for a draft (no real
+   * product enrichment attempted — see the spec addendum this component's
+   * own doc comment references). */
+  productNames: string[];
   paid: boolean;
   amount: number | null;
   onboardingStatus?: OnboardingStatus;
@@ -102,7 +105,6 @@ export default function OnboardingRequestsListPage() {
     isError: draftsError,
     refetch: refetchDrafts,
   } = useGetOnboardingDraftsQuery();
-  const { data: allProducts = [] } = useGetProductsQuery();
 
   // A leftover same-browser wizard session (page reloaded, tab navigated
   // away from, or crashed mid-fill) with no real backend row behind it yet —
@@ -148,21 +150,17 @@ export default function OnboardingRequestsListPage() {
     setPage(1);
   };
 
-  const productNameById = useMemo(
-    () => new Map(allProducts.map((p) => [p.id, p.name])),
-    [allProducts],
-  );
-
   // Funnel (client visibility portal) is always bundled — never separately
   // purchasable (BRD-006) — reflected here rather than as a real productId.
   // "Complete Suite" already covers everything, so it's shown on its own.
-  const formatProducts = (productIds: ProductId[]): string => {
-    if (productIds.length === 0) return '—';
-    if (productIds.length === 1 && productIds[0] === 'complete-suite') {
-      return productNameById.get('complete-suite') ?? 'Complete Suite';
+  // `names` are resolved server-side now (2026-09-30) — real Product.name
+  // values, not a guess back from a bare numeric id via a static frontend map.
+  const formatProducts = (names: string[]): React.ReactNode => {
+    if (names.length === 0) return <EmptyValue />;
+    if (names.length === 1 && names[0] === 'Complete Suite') {
+      return 'Complete Suite';
     }
-    const names = productIds.map((id) => productNameById.get(id) ?? id).join(', ');
-    return `${names} + Funnel`;
+    return `${names.join(', ')} + Funnel`;
   };
 
   // Real committed rows come pre-filtered from the server (search/status are
@@ -174,7 +172,7 @@ export default function OnboardingRequestsListPage() {
       name: c.name,
       contactName: c.contactName,
       contactEmail: c.contactEmail,
-      productIds: c.productIds,
+      productNames: c.productNames ?? [],
       paid: c.paid ?? false,
       amount: c.amount ?? null,
       onboardingStatus: c.onboardingStatus,
@@ -185,7 +183,7 @@ export default function OnboardingRequestsListPage() {
     }));
 
     // No real Client/Company row exists yet for a draft — Product
-    // Selected/Payment are honestly shown as "—" (see the spec addendum for
+    // Selected/Payment are honestly left blank (see the spec addendum for
     // why product enrichment from the draft payload was deliberately not
     // attempted) rather than guessed at. A draft's only status is 'DRAFT'
     // and its only searchable field is its name (no contact captured yet),
@@ -199,7 +197,7 @@ export default function OnboardingRequestsListPage() {
           .map((d) => ({
             id: d.id,
             name: d.name,
-            productIds: [],
+            productNames: [],
             paid: false,
             amount: null,
             onboardingStatus: 'DRAFT' as const,
@@ -336,23 +334,23 @@ export default function OnboardingRequestsListPage() {
               return (
                 <TableRow key={r.id}>
                   <TableCell className="font-medium text-foreground">{r.name}</TableCell>
-                  <TableCell>{formatProducts(r.productIds)}</TableCell>
+                  <TableCell>{formatProducts(r.productNames)}</TableCell>
                   <TableCell>
                     {r.paid ? (
                       <Badge variant="success">Paid {formatCurrency(r.amount ?? 0)}</Badge>
                     ) : r.isDraft ? (
-                      '—'
+                      <EmptyValue />
                     ) : (
                       <Badge variant="warning">Pending</Badge>
                     )}
                   </TableCell>
                   <TableCell>
-                    {r.onboardingStatus ? <OnboardingStatusBadge status={r.onboardingStatus} /> : '—'}
+                    {r.onboardingStatus ? <OnboardingStatusBadge status={r.onboardingStatus} /> : <EmptyValue />}
                   </TableCell>
                   <TableCell>
                     <RegistrationSourceBadge source={r.registrationSource} />
                   </TableCell>
-                  <TableCell>{r.createdByName ?? '—'}</TableCell>
+                  <TableCell>{r.createdByName ?? <EmptyValue />}</TableCell>
                   <TableCell className="text-sm text-muted-foreground">{formatDate(r.createdAt)}</TableCell>
                   <TableCell className="text-right">
                     {continueHref ? (
@@ -360,7 +358,7 @@ export default function OnboardingRequestsListPage() {
                         <Link to={continueHref}>Continue</Link>
                       </Button>
                     ) : (
-                      '—'
+                      <EmptyValue />
                     )}
                   </TableCell>
                 </TableRow>

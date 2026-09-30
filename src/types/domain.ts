@@ -68,7 +68,20 @@ export interface Client {
   onboardingStatus?: OnboardingStatus;
   registrationSource: RegistrationSource;
   customerId?: number;
+  /** The real `Client.id` (backend uuid) — distinct from this domain
+   * object's own `id` above, which is actually the OnboardingRequest's
+   * uuid (`ClientDetailPage.tsx`'s route param has always been that, not
+   * the Client's). Detail-endpoint only — needed wherever an action must
+   * target the Client row itself rather than one specific OnboardingRequest
+   * (e.g. `AddSubscriptionDialog`'s create-subscription call). */
+  realClientId?: string;
   productIds: ProductId[];
+  /** Same order/length as `productIds` — each one's real display name,
+   * resolved server-side. List-endpoint only; used by
+   * OnboardingRequestsListPage's "Product selected" column instead of
+   * re-deriving a name from `productIds` (those are internal frontend
+   * slugs, not display names). */
+  productNames?: string[];
   /** The current subscription's price for its own billing cycle — null when there's no current subscription yet (e.g. still DRAFT). List-endpoint only. */
   amount?: number | null;
   /** True only once the current subscription's status is ACTIVE. List-endpoint only. */
@@ -346,12 +359,16 @@ export interface Subscription {
    * both `ClientDetailPage`'s and `SubscriptionsListPage`'s own endpoints
    * surface it as of 2026-09-29. */
   onboardingRequestId?: number;
-  /** True for the package flagged Main at selection time (at most one per
-   * onboardingRequestId) — derived server-side by comparing this row's own
-   * subscriptionId against its OnboardingRequest's `subscriptionId` FK
-   * (there's no stored `isMain` column). Optional for the same reason as
-   * `onboardingRequestId` above. */
-  isMain?: boolean;
+  /** `packageCategory.isPrimary === true` — real, backend-driven flag
+   * (subscription-plan-upgrade-downgrade.spec.md), replacing an earlier
+   * `isMain` heuristic ("is this the first subscription created under its
+   * OnboardingRequest") that both `SubscriptionsListPage`'s and
+   * `ClientDetailPage`'s own endpoints now populate correctly. Gates the
+   * Edit/Upgrade-Downgrade action to Main packages only — false for an
+   * Add-on or an uncategorized plan. Optional for the same reason
+   * `onboardingRequestId` above is (not every endpoint surfaced it before
+   * this revision, though both now do). */
+  isMainPackage?: boolean;
   cancellation?: {
     reason: CancelReason;
     notes?: string;
@@ -368,6 +385,15 @@ export interface Subscription {
     finalizeAt: string;
     deferralType: 'notice_deferred' | 'charged_with_credit';
   };
+  /** Non-null while a Main-package downgrade is scheduled but hasn't
+   * released yet (subscription-plan-upgrade-downgrade.spec.md) — the new
+   * (lower) plan takes effect automatically on `effectiveAt`, no charge
+   * until then. */
+  pendingPlanChange?: {
+    planName: string;
+    billingCycle: BillingCycle;
+    effectiveAt: string;
+  } | null;
   lifecycle?: SubscriptionLifecycleEntry[];
 }
 

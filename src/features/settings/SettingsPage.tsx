@@ -203,7 +203,7 @@ export default function SettingsPage() {
                 }
               >
                 {s.stripe.lastWebhookStatus} ·{' '}
-                {formatDate(s.stripe.lastWebhookAt, 'dd MMM')}
+                {formatDate(s.stripe.lastWebhookAt, 'MM-dd')}
               </Badge>
             </SettingRow>
             <Button
@@ -278,7 +278,7 @@ export default function SettingsPage() {
                         {i.endpoint}
                       </TableCell>
                       <TableCell className="text-xs">
-                        {formatDate(i.lastSyncAt, 'dd MMM · HH:mm')}
+                        {formatDate(i.lastSyncAt, 'MM-dd · HH:mm')}
                       </TableCell>
                       <TableCell className="text-center">
                         <Badge

@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
+import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
 import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
 import { StaffStatusBadge } from '@/components/StatusBadge';
@@ -256,8 +257,8 @@ export default function StaffPage() {
                 </TableCell>
                 <TableCell className="text-xs text-muted-foreground">
                   {s.lastLoginAt
-                    ? formatDate(s.lastLoginAt, 'dd MMM · HH:mm')
-                    : '—'}
+                    ? formatDate(s.lastLoginAt, 'MM-dd · HH:mm')
+                    : <EmptyValue />}
                 </TableCell>
                 <TableCell className="text-right">
                   <TooltipProvider delayDuration={300}>

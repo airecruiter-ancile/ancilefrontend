@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 
 import { useAppDispatch } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
+import { EmptyValue } from '@/components/EmptyValue';
 import { PageHeader } from '@/components/PageHeader';
 import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
 import { CompanyStatusBadge } from '@/components/StatusBadge';
@@ -130,7 +131,7 @@ export default function CompanyDetailPage() {
           </div>
           <div>
             <span className="text-muted-foreground">Created by: </span>
-            <span className="font-medium">{company.createdByName ?? '—'}</span>
+            <span className="font-medium">{company.createdByName ?? <EmptyValue />}</span>
           </div>
           <div>
             <span className="text-muted-foreground">Created on: </span>
@@ -155,7 +156,7 @@ export default function CompanyDetailPage() {
                 <TableCell className="font-medium">{c.clientName}</TableCell>
                 <TableCell className="font-mono text-xs text-muted-foreground">{c.clientCode}</TableCell>
                 <TableCell className="text-right tabular-nums">{c.userCount}</TableCell>
-                <TableCell>{c.createdByName ?? '—'}</TableCell>
+                <TableCell>{c.createdByName ?? <EmptyValue />}</TableCell>
                 <TableCell className="text-sm text-muted-foreground">{formatDate(c.createdAt)}</TableCell>
                 <TableCell className="text-center">
                   <CompanyStatusBadge status={c.status} />

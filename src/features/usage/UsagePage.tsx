@@ -2,6 +2,7 @@ import { RefreshCcw } from 'lucide-react';
 import { useMemo } from 'react';
 
 import { DataTable } from '@/components/DataTable';
+import { EmptyValue } from '@/components/EmptyValue';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { PageHeader } from '@/components/PageHeader';
 import { StatCard } from '@/components/StatCard';
@@ -114,7 +115,7 @@ export default function UsagePage() {
                   <TableCell className="font-medium">{row.clientName}</TableCell>
                   <TableCell>{row.productName}</TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {row.used ?? '—'}
+                    {row.used ?? <EmptyValue />}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
                     {row.limit === 'unlimited'

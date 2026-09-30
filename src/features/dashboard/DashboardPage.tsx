@@ -223,7 +223,7 @@ export default function DashboardPage() {
                           {entry.note}
                         </div>
                         <div className="mt-0.5 text-xs text-muted-foreground">
-                          {formatDate(entry.timestamp, 'dd MMM · h:mm a')} ·{' '}
+                          {formatDate(entry.timestamp, 'MM-dd · h:mm a')} ·{' '}
                           {entry.actor}
                         </div>
                       </div>

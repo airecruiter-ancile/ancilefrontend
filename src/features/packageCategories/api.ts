@@ -117,6 +117,15 @@ const packageCategoriesApi = baseApi.injectEndpoints({
       query: (id) => ({ url: `package-categories/${id}`, method: 'DELETE' }),
       invalidatesTags: [{ type: 'PackageCategory', id: 'LIST' }],
     }),
+
+    /** Staff drag-reorder of the Package Categories list
+     * (PackageCategoriesPage.tsx) — every visible category id, in its new
+     * display order. See ProductsPage.tsx's own reorderProducts for why
+     * this is only meaningful against the complete, unfiltered list. */
+    reorderPackageCategories: build.mutation<void, { ids: string[] }>({
+      query: (body) => ({ url: 'package-categories/reorder', method: 'PATCH', body }),
+      invalidatesTags: [{ type: 'PackageCategory', id: 'LIST' }],
+    }),
   }),
 });
 
@@ -126,4 +135,5 @@ export const {
   useCreatePackageCategoryMutation,
   useUpdatePackageCategoryMutation,
   useDeletePackageCategoryMutation,
+  useReorderPackageCategoriesMutation,
 } = packageCategoriesApi;

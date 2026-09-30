@@ -1,8 +1,9 @@
-import { FileText, Plus, ShieldMinus, UserCheck, UserMinus } from 'lucide-react';
+import { EllipsisVertical, FileText, Plus, ShieldMinus, UserCheck, UserMinus } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
 import { EmptyState } from '@/components/EmptyState';
+import { EmptyValue } from '@/components/EmptyValue';
 import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
 import {
   ClientStatusBadge,
@@ -24,6 +25,12 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Progress } from '@/components/ui/progress';
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -52,6 +59,7 @@ import {
 } from '@/features/clientUsers/api';
 import { useGetFormTemplatesByProductsQuery } from '@/features/formBuilder/api';
 import { ChangeNextBillingDateDialog } from '@/features/subscriptions/ChangeNextBillingDateDialog';
+import { ChangePlanDialog } from '@/features/subscriptions/ChangePlanDialog';
 import { useAppDispatch } from '@/app/hooks';
 import type { Subscription } from '@/types/domain';
 import { toastPushed } from '@/features/ui/toastSlice';
@@ -98,6 +106,7 @@ export default function ClientDetailPage() {
   const [addUserOpen, setAddUserOpen] = useState(false);
   const [addSubOpen, setAddSubOpen] = useState(false);
   const [billingDateTarget, setBillingDateTarget] = useState<Subscription | null>(null);
+  const [changePlanTarget, setChangePlanTarget] = useState<Subscription | null>(null);
   const [signaturePreview, setSignaturePreview] = useState<{ label: string; src: string } | null>(null);
   // Subscriptions tab's own pagination — client-side, since this whole page
   // comes back as one bundle (useGetClientByIdQuery), not a separate
@@ -207,14 +216,14 @@ export default function ClientDetailPage() {
           <Button variant="outline" size="sm" onClick={() => setSignaturePreview({ label, src })}>
             Preview
           </Button>
-        ) : '—';
+        ) : <EmptyValue />;
         return { label, value: rowValue };
       }
 
       const displayValue = Array.isArray(value)
         ? value.join(', ')
         : value === null || value === undefined || value === ''
-          ? '—'
+          ? <EmptyValue />
           : String(value);
       return { label, value: displayValue };
     });
@@ -237,7 +246,7 @@ export default function ClientDetailPage() {
   // Next billing
   const nextBilling = client.nextBillingDate
     ? formatDate(client.nextBillingDate)
-    : '—';
+    : <EmptyValue />;
 
   // Subscriptions count — total subscriptions on this customer, any status
   // (a freshly self-registered customer's one subscription sits at `pending`
@@ -299,6 +308,7 @@ export default function ClientDetailPage() {
     <AddClientUserDialog defaultClientId={client.id} open={addUserOpen} onOpenChange={setAddUserOpen} />
     <AddSubscriptionDialog
       clientId={client.id}
+      realClientId={client.realClientId ?? ''}
       clientName={client.clientName ?? client.name}
       open={addSubOpen}
       onOpenChange={setAddSubOpen}
@@ -307,6 +317,11 @@ export default function ClientDetailPage() {
       subscription={billingDateTarget}
       open={billingDateTarget !== null}
       onOpenChange={(open) => { if (!open) setBillingDateTarget(null); }}
+    />
+    <ChangePlanDialog
+      subscription={changePlanTarget}
+      open={changePlanTarget !== null}
+      onOpenChange={(open) => { if (!open) setChangePlanTarget(null); }}
     />
     <Dialog open={signaturePreview !== null} onOpenChange={(open) => { if (!open) setSignaturePreview(null); }}>
       <DialogContent className="sm:max-w-md">
@@ -354,7 +369,7 @@ export default function ClientDetailPage() {
         <ClientStatusBadge status={client.status} />
         <RegistrationSourceBadge source={client.registrationSource} />
         <Badge variant="muted">
-          Client Code: {client.clientCode ?? '—'}
+          Client Code: {client.clientCode ?? <EmptyValue />}
         </Badge>
         <Badge variant="muted">
           {client.clientUserCount} Users
@@ -399,14 +414,14 @@ export default function ClientDetailPage() {
               </CardHeader>
               <CardContent>
                 <DefRow label="Company Name" value={client.companyLegalName ?? client.name} />
-                <DefRow label="Company Code" value={client.companyCode ?? '—'} />
+                <DefRow label="Company Code" value={client.companyCode ?? <EmptyValue />} />
                 <DefRow
                   label="Company Status"
                   value={<CompanyStatusBadge status={client.companyStatus ?? 'inactive'} />}
                 />
                 <DefRow label="Primary Contact" value={client.contactName} />
                 <DefRow label="Email" value={client.contactEmail} />
-                <DefRow label="Phone" value={client.contactPhone ?? '—'} />
+                <DefRow label="Phone" value={client.contactPhone ?? <EmptyValue />} />
                 <DefRow label="Onboarded on" value={formatDate(client.createdAt)} />
               </CardContent>
             </Card>
@@ -428,7 +443,7 @@ export default function ClientDetailPage() {
                           ? 'AI Recruitment'
                           : 'Video Interview',
                       )
-                      .join(', ') || '—'
+                      .join(', ') || <EmptyValue />
                   }
                 />
                 <DefRow label="Active Subscriptions" value={activeSubCount.toString()} />
@@ -436,11 +451,11 @@ export default function ClientDetailPage() {
                 <DefRow label="Next Billing" value={nextBilling} />
                 <DefRow
                   label="Stripe Customer ID"
-                  value={<span className="font-mono text-xs">{client.stripeCustomerId ?? '—'}</span>}
+                  value={<span className="font-mono text-xs">{client.stripeCustomerId ?? <EmptyValue />}</span>}
                 />
                 <DefRow
                   label="Total Paid (Lifetime)"
-                  value={client.totalPaidLifetime !== undefined ? formatCurrency(client.totalPaidLifetime) : '—'}
+                  value={client.totalPaidLifetime !== undefined ? formatCurrency(client.totalPaidLifetime) : <EmptyValue />}
                 />
               </CardContent>
             </Card>
@@ -594,56 +609,84 @@ export default function ClientDetailPage() {
                         <TableCell className="font-mono text-xs font-semibold">{`SUB-${sub.subscriptionId}`}</TableCell>
                         <TableCell>
                           {sub.productOrPackage}
-                          {isBundleMember && sub.isMain !== undefined ? (
-                            <Badge variant={sub.isMain ? 'default' : 'muted'} className="ml-2 align-middle">
-                              {sub.isMain ? 'Main' : 'Add-on'}
+                          {sub.isMainPackage !== undefined ? (
+                            <Badge variant={sub.isMainPackage ? 'default' : 'muted'} className="ml-2 align-middle">
+                              {sub.isMainPackage ? 'Main' : 'Add-on'}
                             </Badge>
                           ) : null}
                         </TableCell>
                         <TableCell className="capitalize">{sub.billingCycle}</TableCell>
                         <TableCell className="text-right tabular-nums">{formatCurrency(sub.amount)}/mo</TableCell>
                         <TableCell>
-                          {sub.nextBillingDate ? formatDate(sub.nextBillingDate) : '—'}
+                          {sub.nextBillingDate ? formatDate(sub.nextBillingDate) : <EmptyValue />}
                         </TableCell>
                         <TableCell>
                           <span className="font-mono text-xs">
-                            {sub.stripeSubscriptionId ?? '—'}
+                            {sub.stripeSubscriptionId ?? <EmptyValue />}
                           </span>
                         </TableCell>
                         <TableCell className="text-center">
-                          <SubscriptionStatusBadge status={sub.status} />
+                          <SubscriptionStatusBadge status={sub.status} pendingCancellation={sub.pendingCancellation} />
                         </TableCell>
                         <TableCell>
-                          <div className="flex items-center gap-1.5 justify-end">
-                            {(sub.status === 'active' || sub.status === 'pending') && (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => setBillingDateTarget(sub)}
-                              >
-                                Change Billing Date
-                              </Button>
-                            )}
-                            {sub.status === 'active' && (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => handleStub('Pause subscription')}
-                              >
-                                Pause
-                              </Button>
-                            )}
-                            {sub.status !== 'cancelled' && sub.status !== 'expired' && (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                className="border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700"
-                                onClick={() => handleStub('Cancel subscription')}
-                              >
-                                Cancel
-                              </Button>
-                            )}
-                          </div>
+                          {(() => {
+                            const canChangeBillingDate =
+                              sub.status === 'active' || sub.status === 'pending';
+                            const canChangePlan =
+                              sub.isMainPackage && sub.status === 'active' && !sub.pendingPlanChange;
+                            const canPause = sub.status === 'active';
+                            const canCancel = sub.status !== 'cancelled' && sub.status !== 'expired';
+                            const hasAnyAction =
+                              canChangeBillingDate || canChangePlan || canPause || canCancel;
+
+                            if (!hasAnyAction) {
+                              return <div className="flex justify-end" />;
+                            }
+
+                            return (
+                              <div className="flex justify-end">
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button
+                                      variant="ghost"
+                                      size="icon"
+                                      className="h-8 w-8"
+                                      aria-label="Subscription actions"
+                                    >
+                                      <EllipsisVertical className="h-4 w-4" />
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end">
+                                    {canChangeBillingDate && (
+                                      <DropdownMenuItem onClick={() => setBillingDateTarget(sub)}>
+                                        Change Billing Date
+                                      </DropdownMenuItem>
+                                    )}
+                                    {canChangePlan && (
+                                      <DropdownMenuItem onClick={() => setChangePlanTarget(sub)}>
+                                        Upgrade / Downgrade
+                                      </DropdownMenuItem>
+                                    )}
+                                    {canPause && (
+                                      <DropdownMenuItem
+                                        onClick={() => handleStub('Pause subscription')}
+                                      >
+                                        Pause Subscription
+                                      </DropdownMenuItem>
+                                    )}
+                                    {canCancel && (
+                                      <DropdownMenuItem
+                                        className="text-red-600 focus:bg-red-50 focus:text-red-700"
+                                        onClick={() => handleStub('Cancel subscription')}
+                                      >
+                                        Cancel Subscription
+                                      </DropdownMenuItem>
+                                    )}
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                              </div>
+                            );
+                          })()}
                         </TableCell>
                           </TableRow>
                         </Fragment>
@@ -710,9 +753,9 @@ export default function ClientDetailPage() {
                         </TableCell>
                         <TableCell>{formatDate(user.invitedAt)}</TableCell>
                         <TableCell>
-                          {user.activatedAt ? formatDate(user.activatedAt) : '—'}
+                          {user.activatedAt ? formatDate(user.activatedAt) : <EmptyValue />}
                         </TableCell>
-                        <TableCell>{user.createdByName ?? '—'}</TableCell>
+                        <TableCell>{user.createdByName ?? <EmptyValue />}</TableCell>
                         <TableCell>
                           <TooltipProvider delayDuration={300}>
                             <div className="flex items-center gap-1.5 justify-end">

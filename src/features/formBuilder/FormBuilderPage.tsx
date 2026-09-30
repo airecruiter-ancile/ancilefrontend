@@ -5,6 +5,7 @@ import type { FormTemplate } from '@/types/domain';
 import { useAppDispatch } from '@/app/hooks';
 import { Can } from '@/features/auth/Can';
 import { DataTable } from '@/components/DataTable';
+import { EmptyValue } from '@/components/EmptyValue';
 import { PageHeader } from '@/components/PageHeader';
 import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
 import { TableEmpty, TableError } from '@/components/TableStates';
@@ -255,14 +256,14 @@ export default function FormBuilderPage() {
             <CardTitle>Form statistics</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
-            <Row label="Total forms">{stats?.total ?? '—'}</Row>
-            <Row label="Published">{stats?.published ?? '—'}</Row>
-            <Row label="Draft">{stats?.draft ?? '—'}</Row>
+            <Row label="Total forms">{stats?.total ?? <EmptyValue />}</Row>
+            <Row label="Published">{stats?.published ?? <EmptyValue />}</Row>
+            <Row label="Draft">{stats?.draft ?? <EmptyValue />}</Row>
             <Row label="Total submissions">
-              {stats != null ? stats.totalSubmissions.toLocaleString('en-US') : '—'}
+              {stats != null ? stats.totalSubmissions.toLocaleString('en-US') : <EmptyValue />}
             </Row>
             <Row label="Most used form">
-              {stats?.mostUsedForm?.name ?? '—'}
+              {stats?.mostUsedForm?.name ?? <EmptyValue />}
             </Row>
           </CardContent>
         </Card>

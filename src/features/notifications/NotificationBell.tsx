@@ -98,7 +98,7 @@ export function NotificationBell() {
                       {n.detail}
                     </div>
                     <div className="mt-0.5 text-[11px] text-muted-foreground">
-                      {formatDate(n.createdAt, "dd MMM · HH:mm")}
+                      {formatDate(n.createdAt, "MM-dd · HH:mm")}
                     </div>
                   </div>
                   <Button

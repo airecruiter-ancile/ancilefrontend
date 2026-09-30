@@ -1,6 +1,12 @@
 import { DEFAULT_PAGE_SIZE } from '@/components/PaginationFooter';
 import { baseApi } from '@/lib/api/baseApi';
-import type { BillingCycle, CancelReason, Subscription, SubscriptionStatus } from '@/types/domain';
+import type {
+  BillingCycle,
+  CancelReason,
+  PriceType,
+  Subscription,
+  SubscriptionStatus,
+} from '@/types/domain';
 
 /**
  * Subscription lifecycle endpoints — real backend (`ancilebackend`'s
@@ -107,6 +113,45 @@ interface ChangeNextBillingDateArgs {
   nextBillingDate: string;
 }
 
+/** Mirrors `CreateSubscriptionPayload`'s own PriceType→raw-BillingCycle
+ * mapping (`clients/api.ts`, not exported from there) — deliberately
+ * duplicated rather than imported across features, same small-duplication
+ * precedent as `CYCLE_TO_PRICE_TYPE` on the backend. */
+const PRICE_TYPE_TO_BACKEND_CYCLE: Record<PriceType, BackendBillingCycle> = {
+  WEEKLY: 'WEEKLY_ONLY',
+  MONTHLY: 'MONTHLY_ONLY',
+  YEARLY: 'ANNUAL_ONLY',
+};
+
+interface UpdatePlanArgs {
+  id: string;
+  planId: string;
+  /** Omit to keep the subscription's current billing cycle. */
+  priceType?: PriceType;
+}
+
+/** Read-only preview for a Main-package plan/cycle change — commits
+ * nothing, refetched on every plan/cycle selection change.
+ * `kind: 'upgrade'` (target price >= current) is a real Stripe proration
+ * preview — money moves today. `kind: 'downgrade'` (strictly cheaper) has
+ * nothing to invoice now at all — deferred to `effectiveAt` via a Stripe
+ * Subscription Schedule, no charge/credit until then. */
+export type UpdatePlanPreview =
+  | {
+      kind: 'upgrade';
+      currentAmountCents: number;
+      newAmountCents: number;
+      prorationAmountCents: number;
+      currency: string;
+    }
+  | {
+      kind: 'downgrade';
+      currentAmountCents: number;
+      newAmountCents: number;
+      currency: string;
+      effectiveAt: string;
+    };
+
 interface PaginatedResponse<T> {
   data: T[];
   total: number;
@@ -128,6 +173,7 @@ interface BackendSubscriptionDto {
   productOrPackage: string;
   planName: string;
   packageCategoryName: string | null;
+  isMainPackage: boolean;
   amount: number;
   billingCycle: BackendBillingCycle;
   status: BackendSubscriptionStatus;
@@ -140,6 +186,11 @@ interface BackendSubscriptionDto {
     requestedAt: string;
     finalizeAt: string;
     deferralType: 'NOTICE_DEFERRED' | 'CHARGED_WITH_CREDIT';
+  } | null;
+  pendingPlanChange: {
+    planName: string;
+    billingCycle: BackendBillingCycle;
+    effectiveAt: string;
   } | null;
 }
 
@@ -201,6 +252,7 @@ function toFrontendSubscription(s: BackendSubscriptionDto): Subscription {
     productOrPackage: s.productOrPackage,
     planName: s.planName,
     packageCategoryName: s.packageCategoryName,
+    isMainPackage: s.isMainPackage,
     amount: s.amount,
     billingCycle: BILLING_CYCLE_MAP[s.billingCycle],
     status: STATUS_MAP[s.status] ?? 'pending',
@@ -222,6 +274,11 @@ function toFrontendSubscription(s: BackendSubscriptionDto): Subscription {
         deferralType: DEFERRAL_TYPE_TO_FRONTEND[s.pendingCancellation.deferralType],
       },
     }),
+    pendingPlanChange: s.pendingPlanChange && {
+      planName: s.pendingPlanChange.planName,
+      billingCycle: BILLING_CYCLE_MAP[s.pendingPlanChange.billingCycle],
+      effectiveAt: s.pendingPlanChange.effectiveAt,
+    },
   };
 }
 
@@ -362,6 +419,37 @@ const subscriptionsApi = baseApi.injectEndpoints({
         { type: 'Activity', id: 'LIST' },
       ],
     }),
+
+    // Fetched fresh every time the Change Plan dialog opens or its plan/cycle
+    // selection changes — mirrors getPausePreview's own "never cached"
+    // convention. Commits nothing on Stripe.
+    getUpdatePlanPreview: build.query<UpdatePlanPreview, UpdatePlanArgs>({
+      query: ({ id, planId, priceType }) => ({
+        url: `subscriptions/${id}/update-plan-preview`,
+        params: {
+          planId,
+          ...(priceType !== undefined && { billingCycle: PRICE_TYPE_TO_BACKEND_CYCLE[priceType] }),
+        },
+      }),
+    }),
+
+    updatePlan: build.mutation<Subscription, UpdatePlanArgs>({
+      query: ({ id, planId, priceType }) => ({
+        url: `subscriptions/${id}/update-plan`,
+        method: 'PATCH',
+        body: {
+          planId,
+          ...(priceType !== undefined && { billingCycle: PRICE_TYPE_TO_BACKEND_CYCLE[priceType] }),
+        },
+      }),
+      transformResponse: (raw: BackendSubscriptionDto) => toFrontendSubscription(raw),
+      invalidatesTags: (_r, _e, arg) => [
+        { type: 'Subscription', id: arg.id },
+        { type: 'Subscription', id: 'LIST' },
+        { type: 'Client', id: 'LIST' },
+        { type: 'Activity', id: 'LIST' },
+      ],
+    }),
   }),
 });
 
@@ -375,4 +463,6 @@ export const {
   useResumeSubscriptionMutation,
   useCancelSubscriptionMutation,
   useChangeNextBillingDateMutation,
+  useGetUpdatePlanPreviewQuery,
+  useUpdatePlanMutation,
 } = subscriptionsApi;

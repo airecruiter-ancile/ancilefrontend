@@ -1,12 +1,30 @@
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
 import { FileText, KeyRound, Plus, SquarePen } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { useAppDispatch } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
+import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
+import { SortableTableRow } from '@/components/SortableTableRow';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { PageHeader } from '@/components/PageHeader';
-import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
+import { PaginationFooter } from '@/components/PaginationFooter';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -30,15 +48,28 @@ import {
 } from '@/components/ui/tooltip';
 import { CreateEditProductDialog } from '@/features/products/CreateEditProductDialog';
 import { ProductDetailsDialog } from '@/features/products/ProductDetailsDialog';
-import { useGetProductCategoriesQuery, useGetProductsListQuery } from '@/features/products/api';
+import {
+  useGetProductCategoriesQuery,
+  useGetProductsListQuery,
+  useReorderProductsMutation,
+} from '@/features/products/api';
+import { toastPushed } from '@/features/ui/toastSlice';
 import type { Product } from '@/types/domain';
 
+// Large enough that every realistic catalog (tens of products, not
+// thousands) fits on one page by default — drag-reorder only makes sense
+// across the complete, unfiltered list (see `canReorder` below), so this
+// avoids the cross-page-boundary reordering problem entirely for the
+// common case instead of solving it.
+const REORDERABLE_PAGE_SIZE = 100;
+
 export default function ProductsPage() {
+  const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [pageSize, setPageSize] = useState(REORDERABLE_PAGE_SIZE);
 
   const resetToFirstPage = <T,>(setter: (value: T) => void) => (value: T) => {
     setter(value);
@@ -51,6 +82,7 @@ export default function ProductsPage() {
     isError: productsIsError,
     refetch: productsRefetch,
   } = useGetProductsListQuery({ search, status: statusFilter, page, pageSize });
+  const [reorderProducts] = useReorderProductsMutation();
   const { data: productCategories } = useGetProductCategoriesQuery();
   const categoryNameById = useMemo(
     () => new Map((productCategories ?? []).map((c) => [c.productCategoryId, c.name])),
@@ -74,6 +106,45 @@ export default function ProductsPage() {
   );
 
   const filteredProducts = productsData?.rows ?? [];
+
+  // Local mirror of the server order, reordered instantly on drop so the
+  // row doesn't snap back while the mutation is in flight — resynced
+  // whenever the server data changes underneath it (a fresh fetch, or the
+  // background refetch this same reorder mutation triggers).
+  const [orderedProducts, setOrderedProducts] = useState<Product[]>(filteredProducts);
+  useEffect(() => {
+    setOrderedProducts(filteredProducts);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [productsData]);
+
+  // Reordering only makes sense against the complete, unfiltered catalog —
+  // a search/status-narrowed subset's drag would only reassign sortOrder
+  // to the visible rows (0..k-1), colliding with whatever the hidden rows
+  // already have. Gated off (grip handles disabled) rather than hidden, so
+  // it's discoverable that clearing filters re-enables it.
+  const canReorder = search.trim() === '' && statusFilter === 'all';
+
+  const dndSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  const handleDragEnd = async (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const oldIndex = orderedProducts.findIndex((p) => p.id === active.id);
+    const newIndex = orderedProducts.findIndex((p) => p.id === over.id);
+    if (oldIndex === -1 || newIndex === -1) return;
+
+    const reordered = arrayMove(orderedProducts, oldIndex, newIndex);
+    setOrderedProducts(reordered);
+    try {
+      await reorderProducts({ ids: reordered.map((p) => p.id) }).unwrap();
+    } catch {
+      setOrderedProducts(filteredProducts);
+      dispatch(toastPushed({ variant: 'destructive', message: 'Could not save the new order.' }));
+    }
+  };
 
   const handleAdd = () => {
     setEditProduct(undefined);
@@ -137,11 +208,12 @@ export default function ProductsPage() {
             className="table-fixed"
             header={
               <TableRow>
-                <TableHead className="w-[32%]">Product Name</TableHead>
-                <TableHead className="w-[24%]">Product Code</TableHead>
-                <TableHead className="w-[18%]">Category</TableHead>
-                <TableHead className="w-[15%] text-center">Status</TableHead>
-                <TableHead className="w-[11%] text-center">Actions</TableHead>
+                <TableHead className="w-8" />
+                <TableHead className="w-[30%]">Product Name</TableHead>
+                <TableHead className="w-[22%]">Product Code</TableHead>
+                <TableHead className="w-[17%]">Category</TableHead>
+                <TableHead className="w-[14%] text-center">Status</TableHead>
+                <TableHead className="w-[13%] text-center">Actions</TableHead>
               </TableRow>
             }
             isLoading={productsIsLoading}
@@ -150,8 +222,17 @@ export default function ProductsPage() {
             errorState={<TableError entity="products" onRetry={productsRefetch} />}
             emptyState={<TableEmpty entity="products" filtered={search.trim() !== '' || statusFilter !== 'all'} onRetry={productsRefetch} />}
           >
-            {filteredProducts.map((product) => (
-              <TableRow key={product.id}>
+            <DndContext
+              sensors={dndSensors}
+              collisionDetection={closestCenter}
+              onDragEnd={handleDragEnd}
+            >
+              <SortableContext
+                items={orderedProducts.map((p) => p.id)}
+                strategy={verticalListSortingStrategy}
+              >
+            {orderedProducts.map((product) => (
+              <SortableTableRow key={product.id} id={product.id} disabled={!canReorder}>
                 <TableCell>
                   <div className="flex items-center gap-3">
                     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-muted text-xs font-bold text-muted-foreground">
@@ -180,8 +261,8 @@ export default function ProductsPage() {
                 <TableCell>
                   <div className="text-sm text-muted-foreground">
                     {product.productCategoryId != null
-                      ? (categoryNameById.get(product.productCategoryId) ?? '—')
-                      : '—'}
+                      ? (categoryNameById.get(product.productCategoryId) ?? <EmptyValue />)
+                      : <EmptyValue />}
                   </div>
                 </TableCell>
 
@@ -257,8 +338,10 @@ export default function ProductsPage() {
                     </TooltipProvider>
                   </div>
                 </TableCell>
-              </TableRow>
+              </SortableTableRow>
             ))}
+              </SortableContext>
+            </DndContext>
           </DataTable>
         </CardContent>
         {!productsIsLoading && !productsIsError && productsData && filteredProducts.length > 0 ? (

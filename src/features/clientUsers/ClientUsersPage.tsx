@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { useAppDispatch } from '@/app/hooks';
 import { CompanySearchInput, type CompanyOption } from '@/components/CompanySearchInput';
 import { DataTable } from '@/components/DataTable';
+import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
 import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
@@ -318,7 +319,7 @@ export default function ClientUsersPage() {
                 {/* Client */}
                 <TableCell className="text-[13px]">
                   <div className="flex items-center gap-1.5">
-                    <span className="truncate">{u.assignments[0]?.clientName ?? '—'}</span>
+                    <span className="truncate">{u.assignments[0]?.clientName ?? <EmptyValue />}</span>
                     {u.assignments.length > 1 && (
                       <TooltipProvider delayDuration={200}>
                         <Tooltip>
@@ -353,7 +354,7 @@ export default function ClientUsersPage() {
                 <TableCell>{formatDate(earliestAddedAt(u))}</TableCell>
 
                 {/* Created By */}
-                <TableCell className="text-muted-foreground">{u.createdByName ?? '—'}</TableCell>
+                <TableCell className="text-muted-foreground">{u.createdByName ?? <EmptyValue />}</TableCell>
 
                 {/* Actions — all person-level */}
                 <TableCell className="text-right">

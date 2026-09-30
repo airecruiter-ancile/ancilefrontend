@@ -8,6 +8,8 @@ import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFoot
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { StatCard } from '@/components/StatCard';
 import { SubscriptionStatusBadge } from '@/components/StatusBadge';
+import { Badge } from '@/components/ui/badge';
+import { EmptyValue } from '@/components/EmptyValue';
 import { Card, CardContent } from '@/components/ui/card';
 import {
   Select,
@@ -23,6 +25,7 @@ import {
 } from '@/components/ui/table';
 import { CancelSubscriptionDialog } from '@/features/subscriptions/CancelSubscriptionDialog';
 import { ChangeNextBillingDateDialog } from '@/features/subscriptions/ChangeNextBillingDateDialog';
+import { ChangePlanDialog } from '@/features/subscriptions/ChangePlanDialog';
 import { PauseSubscriptionDialog } from '@/features/subscriptions/PauseSubscriptionDialog';
 import { SubscriptionActionsMenu } from '@/features/subscriptions/SubscriptionActionsMenu';
 import { useGetSubscriptionsQuery, useGetSubscriptionStatsQuery } from '@/features/subscriptions/api';
@@ -65,21 +68,23 @@ export default function SubscriptionsListPage() {
   const [editTarget, setEditTarget] = useState<Subscription | null>(null);
   const [pauseTarget, setPauseTarget] = useState<Subscription | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Subscription | null>(null);
+  const [changePlanTarget, setChangePlanTarget] = useState<Subscription | null>(null);
 
   const rows = useMemo(() => data?.rows ?? [], [data]);
 
   const tableHeader = (
     <TableRow>
-      <TableHead className="w-[9%]">Onboarding req.</TableHead>
-      <TableHead className="w-[13%]">Client</TableHead>
+      <TableHead className="w-[8%]">Subscription</TableHead>
+      <TableHead className="w-[7%]">Onboarding req.</TableHead>
+      <TableHead className="w-[12%]">Client</TableHead>
       <TableHead className="w-[10%]">Plan</TableHead>
-      <TableHead className="w-[10%]">Package category</TableHead>
+      <TableHead className="w-[12%]">Package category</TableHead>
       <TableHead className="w-[7%] text-right">Amount</TableHead>
-      <TableHead className="w-[7%]">Cycle</TableHead>
-      <TableHead className="w-[7%] text-center">Status</TableHead>
-      <TableHead className="w-[9%]">Current billing</TableHead>
-      <TableHead className="w-[9%]">Next billing</TableHead>
-      <TableHead className="w-[19%] text-right">Actions</TableHead>
+      <TableHead className="w-[6%]">Cycle</TableHead>
+      <TableHead className="w-[11%] text-center">Status</TableHead>
+      <TableHead className="w-[8%]">Current billing</TableHead>
+      <TableHead className="w-[8%]">Next billing</TableHead>
+      <TableHead className="w-[11%] text-right">Actions</TableHead>
     </TableRow>
   );
 
@@ -217,7 +222,10 @@ export default function SubscriptionsListPage() {
               {rows.map((s) => (
                 <TableRow key={s.id}>
                   <TableCell className="font-mono text-xs text-muted-foreground">
-                    {s.onboardingRequestId !== undefined ? `REQ-${s.onboardingRequestId}` : '—'}
+                    {`SUB-${s.subscriptionId}`}
+                  </TableCell>
+                  <TableCell className="font-mono text-xs text-muted-foreground">
+                    {s.onboardingRequestId !== undefined ? `REQ-${s.onboardingRequestId}` : <EmptyValue />}
                   </TableCell>
                   <TableCell>
                     <Link
@@ -228,19 +236,30 @@ export default function SubscriptionsListPage() {
                     </Link>
                   </TableCell>
                   <TableCell>{s.planName}</TableCell>
-                  <TableCell>{s.packageCategoryName ?? '—'}</TableCell>
+                  <TableCell>
+                    {s.packageCategoryName ? (
+                      <div className="space-y-1">
+                        <div>{s.packageCategoryName}</div>
+                        <Badge variant={s.isMainPackage ? 'info' : 'muted'} className="text-[10px]">
+                          {s.isMainPackage ? 'Main Package' : 'Add-on Package'}
+                        </Badge>
+                      </div>
+                    ) : (
+                      <EmptyValue />
+                    )}
+                  </TableCell>
                   <TableCell className="text-right tabular-nums">
                     {formatCurrency(s.amount)}
                   </TableCell>
                   <TableCell className="capitalize">{s.billingCycle}</TableCell>
                   <TableCell className="text-center">
-                    <SubscriptionStatusBadge status={s.status} />
+                    <SubscriptionStatusBadge status={s.status} pendingCancellation={s.pendingCancellation} />
                   </TableCell>
                   <TableCell>
-                    {s.currentBillingDate ? formatDate(s.currentBillingDate) : '—'}
+                    {s.currentBillingDate ? formatDate(s.currentBillingDate) : <EmptyValue />}
                   </TableCell>
                   <TableCell>
-                    {s.nextBillingDate ? formatDate(s.nextBillingDate) : '—'}
+                    {s.nextBillingDate ? formatDate(s.nextBillingDate) : <EmptyValue />}
                   </TableCell>
                   <TableCell className="text-right">
                     <SubscriptionActionsMenu
@@ -248,6 +267,7 @@ export default function SubscriptionsListPage() {
                       onEditRequested={setEditTarget}
                       onPauseRequested={setPauseTarget}
                       onCancelRequested={setCancelTarget}
+                      onChangePlanRequested={setChangePlanTarget}
                     />
                   </TableCell>
                 </TableRow>
@@ -286,6 +306,17 @@ export default function SubscriptionsListPage() {
         open={cancelTarget !== null}
         onOpenChange={(open) => {
           if (!open) setCancelTarget(null);
+        }}
+        onChangeBillingDateRequested={(s) => {
+          setCancelTarget(null);
+          setEditTarget(s);
+        }}
+      />
+      <ChangePlanDialog
+        subscription={changePlanTarget}
+        open={changePlanTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setChangePlanTarget(null);
         }}
       />
     </>

@@ -144,9 +144,9 @@ export function CreateEditPackageCategoryDialog({ open, onOpenChange, category }
 
           <div className="flex items-center justify-between rounded-md border p-3">
             <div>
-              <Label htmlFor="pkg-cat-primary">Primary</Label>
+              <Label htmlFor="pkg-cat-primary">Main Package</Label>
               <p className="text-xs text-muted-foreground">
-                Marks this as a primary (vs. secondary/add-on) package category.
+                Marks this as a Main Package category (vs. an Add-on Package category).
               </p>
             </div>
             <Controller

@@ -1,11 +1,5 @@
 import { DEFAULT_PAGE_SIZE } from '@/components/PaginationFooter';
-import { baseApi, withLatency } from '@/lib/api/baseApi';
-import {
-  addSubscription,
-  nextStripeSubscriptionId,
-  nextSubscriptionId,
-  pushActivity,
-} from '@/lib/api/mockDb';
+import { baseApi } from '@/lib/api/baseApi';
 import type {
   ActivityEntry,
   AuditLogEntry,
@@ -17,6 +11,7 @@ import type {
   CompanyStatus,
   Invoice,
   OnboardingStatus,
+  PriceType,
   Product,
   ProductId,
   RegistrationSource,
@@ -96,8 +91,9 @@ interface BackendCustomer {
   subscriptionName?: string | null;
   // Every product the current subscription's package actually bundles (all
   // of a BUNDLED plan's PackageProduct rows, not just the single "primary
-  // product" productId above) — list-endpoint only, same reason as above.
-  productIds?: number[];
+  // product" productId above), each with its real display name resolved
+  // server-side (2026-09-30) — list-endpoint only, same reason as above.
+  products?: { productId: number; name: string }[];
   // Resolved server-side from the raw createdBy staff-user id — list-endpoint
   // only (same reason as clientUserCount/productIds above). Null when the
   // creator can't be resolved (e.g. deactivated/deleted staff account).
@@ -142,15 +138,20 @@ interface BackendSubscription {
   id: string;
   subscriptionId: number;
   onboardingRequestId: number;
-  // The parent OnboardingRequest's own `subscriptionId` FK (its Main
-  // package's subscriptionId) — this row IS the Main package iff its own
-  // `subscriptionId` above equals this. Absent on older/narrower includes.
-  onboardingRequest?: { subscriptionId: number | null };
   productId: number;
   // Every product the subscribed package bundles (BUNDLED plans only —
   // absent/empty for an INDIVIDUAL plan, which has no products beyond its
-  // own productId above).
-  plan?: { packageProducts?: { productId: number }[] };
+  // own productId above). `name`/`pricing`/`packageCategory` added
+  // (subscription-plan-upgrade-downgrade.spec.md) — previously only
+  // `packageProducts` was read here, leaving `planName`/`amount` hardcoded
+  // blank/zero and Main/Add-on undetectable for a standalone (non-bundle)
+  // subscription.
+  plan?: {
+    packageProducts?: { productId: number }[];
+    name?: string;
+    pricing?: { priceType: PriceType; priceValue: number }[];
+    packageCategory?: { name: string; isPrimary: boolean } | null;
+  };
   planId: number;
   billingCycle: 'WEEKLY_ONLY' | 'MONTHLY_ONLY' | 'ANNUAL_ONLY' | 'BOTH';
   billingEmail: string;
@@ -208,6 +209,53 @@ const BILLING_CYCLE_MAP: Record<BackendSubscription['billingCycle'], BillingCycl
   BOTH: 'monthly',
 };
 
+/** `AddSubscriptionDialog`'s own cycle picker works in terms of the chosen
+ * Plan's specific priced tier (`PriceType`), not the coarser 'monthly'/
+ * 'annual' bucket above — this maps that tier directly onto the raw
+ * backend `BillingCycle` enum `POST subscriptions` expects, with no lossy
+ * round-trip through the bucket type. */
+const PRICE_TYPE_TO_BACKEND_CYCLE: Record<PriceType, BackendSubscription['billingCycle']> = {
+  WEEKLY: 'WEEKLY_ONLY',
+  MONTHLY: 'MONTHLY_ONLY',
+  YEARLY: 'ANNUAL_ONLY',
+};
+
+/** Inverse of the above — which of a Plan's own priced tiers backs a given
+ * subscription row's `billingCycle`, so `toFrontendSubscription` below can
+ * resolve a real `amount` from `plan.pricing` instead of hardcoding 0.
+ * Mirrors the backend's own `CYCLE_TO_PRICE_TYPE` (duplicated per-service
+ * there too — same small, deliberate duplication here). */
+const CYCLE_TO_PRICE_TYPE: Record<BackendSubscription['billingCycle'], PriceType> = {
+  WEEKLY_ONLY: 'WEEKLY',
+  MONTHLY_ONLY: 'MONTHLY',
+  ANNUAL_ONLY: 'YEARLY',
+  BOTH: 'MONTHLY',
+};
+
+/** The flat shape `POST subscriptions` (SubscriptionController.create,
+ * subscriptions module) returns — distinct from `BackendSubscription`
+ * above (the nested-under-onboarding-request shape every other
+ * subscription on this page comes from), since this hits a different
+ * controller. `clientId` here is the OnboardingRequest uuid the new
+ * subscription's own fresh bundle got minted with, matching every other
+ * `SubscriptionDto.clientId`'s established meaning (never the real
+ * `Client.id`). */
+interface BackendCreatedSubscriptionDto {
+  id: string;
+  subscriptionId: number;
+  clientId: string;
+  clientName: string;
+  productOrPackage: string;
+  planName: string;
+  amount: number;
+  billingCycle: BackendSubscription['billingCycle'];
+  status: BackendSubscription['status'];
+  currentBillingDate: string | null;
+  nextBillingDate: string | null;
+  stripeSubscriptionId: string | null;
+  pauseReason: string | null;
+}
+
 // Keyed by numeric product_id SERIAL (1/2/3 in seed order).
 const PRODUCT_NAME_MAP: Record<number, string> = {
   1: 'Manual Recruitment',
@@ -231,8 +279,8 @@ function subscriptionProductIds(sub: BackendSubscription): number[] {
 function toFrontendClient(c: BackendCustomer | BackendCustomerDetail, subs: BackendSubscription[] = []): Client {
   const numericIds = subs.length > 0
     ? [...new Set(subs.flatMap(subscriptionProductIds))]
-    : c.productIds && c.productIds.length > 0
-      ? [...new Set(c.productIds)]
+    : c.products && c.products.length > 0
+      ? [...new Set(c.products.map((p) => p.productId))]
       : c.productId !== null ? [c.productId] : [];
   const productIds = [...new Set(numericIds.map((id) => FRONTEND_PRODUCT_ID_MAP[id]).filter(Boolean) as ProductId[])];
   const nextBillingDate = subs.find((s) => s.nextBillingDate)?.nextBillingDate ?? null;
@@ -254,7 +302,9 @@ function toFrontendClient(c: BackendCustomer | BackendCustomerDetail, subs: Back
     status: ONBOARDING_STATUS_TO_CLIENT_STATUS[c.status] ?? 'draft',
     onboardingStatus: c.status,
     registrationSource: c.registrationSource,
+    ...(hasDetail && { realClientId: c.client.id }),
     productIds,
+    ...(c.products && { productNames: c.products.map((p) => p.name) }),
     amount: c.amount ?? null,
     paid: c.paid ?? false,
     mrr: 0,
@@ -275,14 +325,18 @@ function toFrontendClient(c: BackendCustomer | BackendCustomerDetail, subs: Back
 
 function toFrontendSubscription(s: BackendSubscription, clientId: string, clientName: string): Subscription {
   const productName = PRODUCT_NAME_MAP[s.productId] ?? String(s.productId);
+  const priceType = CYCLE_TO_PRICE_TYPE[s.billingCycle];
+  const pricingRow = s.plan?.pricing?.find((p) => p.priceType === priceType);
   return {
     id: s.id,
     subscriptionId: s.subscriptionId,
     clientId,
     clientName,
     productOrPackage: productName,
-    planName: '',
-    amount: 0,
+    planName: s.plan?.name ?? '',
+    packageCategoryName: s.plan?.packageCategory?.name ?? null,
+    isMainPackage: s.plan?.packageCategory?.isPrimary === true,
+    amount: pricingRow?.priceValue ?? 0,
     billingCycle: BILLING_CYCLE_MAP[s.billingCycle],
     status: SUBSCRIPTION_STATUS_MAP[s.status] ?? 'pending',
     currentBillingDate: s.firstBillingDate ? s.firstBillingDate.slice(0, 10) : null,
@@ -290,7 +344,6 @@ function toFrontendSubscription(s: BackendSubscription, clientId: string, client
     stripeSubscriptionId: s.stripeSubscriptionId ?? undefined,
     pauseReason: s.pauseReason ?? undefined,
     onboardingRequestId: s.onboardingRequestId,
-    isMain: s.onboardingRequest ? s.onboardingRequest.subscriptionId === s.subscriptionId : undefined,
   };
 }
 
@@ -406,25 +459,20 @@ export interface AddClientUserPayload {
 }
 
 export interface CreateSubscriptionPayload {
+  /** The OnboardingRequest uuid `ClientDetailPage.tsx` is routed on —
+   * used only for this mutation's own cache-invalidation tag, not sent to
+   * the backend (which keys off `realClientId` below). */
   clientId: string;
-  /** Resolved by the caller from its own already-fetched real client data —
-   * this mutation is still mock (no real create-subscription endpoint yet),
-   * and the mock write only needs it for its own subscription record's
-   * display name, not a lookup. */
+  /** The real `Client.id` — what the new subscription is actually created
+   * against server-side. */
+  realClientId: string;
   clientName: string;
-  productId: ProductId;
-  /** Resolved by the caller from real `/products` data — same reasoning as
-   * `planName` below, no local product catalogue to look this up from. */
-  productName: string;
-  /** The selected Package's real backend UUID (`Package.id`) — not looked up locally; carried through for a future real create-subscription endpoint. */
+  /** The selected Package's real backend UUID (`Package.id`). */
   planId: string;
-  /** Package name + billing cycle, resolved by the caller from real `/packages` data — no local plan catalogue to look this up from any more. */
-  planName: string;
-  amount: number;
-  billingCycle: BillingCycle;
-  startDate: string;
+  /** Which of the Plan's own priced tiers to bill on — translated to the
+   * raw backend `BillingCycle` enum by this mutation's own `query()`. */
+  priceType: PriceType;
   notes?: string;
-  actor: string;
 }
 
 export interface UpdateFormResponsePayload {
@@ -555,43 +603,31 @@ const clientsApi = baseApi.injectEndpoints({
     }),
 
     createSubscription: build.mutation<Subscription, CreateSubscriptionPayload>({
-      queryFn: ({ clientId, clientName, productName, planName, amount, billingCycle, startDate, notes, actor }) => {
-        const startDateObj = new Date(startDate);
-        const nextBilling = new Date(startDateObj);
-        if (billingCycle === 'annual') {
-          nextBilling.setFullYear(nextBilling.getFullYear() + 1);
-        } else {
-          nextBilling.setMonth(nextBilling.getMonth() + 1);
-        }
-        const newSubId = nextSubscriptionId();
-        const newSub: Subscription = {
-          id: newSubId,
-          subscriptionId: Number(newSubId.replace(/\D/g, '')),
-          clientId,
-          clientName,
-          productOrPackage: productName,
-          planName,
-          amount,
-          billingCycle,
-          status: 'active',
-          currentBillingDate: startDateObj.toISOString().split('T')[0],
-          nextBillingDate: nextBilling.toISOString().split('T')[0],
-          stripeSubscriptionId: nextStripeSubscriptionId(),
-          pauseReason: notes,
-          lifecycle: [],
-        };
-        addSubscription(newSub);
-        pushActivity({
-          id: `act-sub-${Date.now()}`,
-          timestamp: new Date().toISOString(),
-          actor,
-          kind: 'subscription.resumed',
-          targetClientId: clientId,
-          targetClientName: clientName,
-          note: `${planName} subscription added to ${clientName}`,
-        });
-        return withLatency(newSub);
-      },
+      query: ({ realClientId, planId, priceType, notes }) => ({
+        url: 'subscriptions',
+        method: 'POST',
+        body: {
+          clientId: realClientId,
+          planId,
+          billingCycle: PRICE_TYPE_TO_BACKEND_CYCLE[priceType],
+          ...(notes && { notes }),
+        },
+      }),
+      transformResponse: (raw: BackendCreatedSubscriptionDto): Subscription => ({
+        id: raw.id,
+        subscriptionId: raw.subscriptionId,
+        clientId: raw.clientId,
+        clientName: raw.clientName,
+        productOrPackage: raw.productOrPackage,
+        planName: raw.planName,
+        amount: raw.amount,
+        billingCycle: BILLING_CYCLE_MAP[raw.billingCycle],
+        status: SUBSCRIPTION_STATUS_MAP[raw.status] ?? 'pending',
+        currentBillingDate: raw.currentBillingDate ? raw.currentBillingDate.slice(0, 10) : null,
+        nextBillingDate: raw.nextBillingDate ? raw.nextBillingDate.slice(0, 10) : null,
+        stripeSubscriptionId: raw.stripeSubscriptionId ?? undefined,
+        pauseReason: raw.pauseReason ?? undefined,
+      }),
       invalidatesTags: (_result, _error, { clientId }) => [
         { type: 'Client', id: clientId },
         { type: 'Subscription', id: 'LIST' },

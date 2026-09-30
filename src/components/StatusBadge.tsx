@@ -47,7 +47,26 @@ export function ClientStatusBadge({ status }: { status: ClientStatus }) {
   return <Badge variant={variant}>{label}</Badge>;
 }
 
-export function SubscriptionStatusBadge({ status }: { status: SubscriptionStatus }) {
+/** A subscription with a cancellation scheduled but not yet finalized
+ * (subscription-cancellation-notice-period.spec.md) can otherwise still be
+ * showing any lifecycle status underneath — commonly `pending` for a row
+ * still awaiting its first charge — which reads as unrelated to the
+ * cancellation in progress. Passing `pendingCancellation` overrides the
+ * badge to surface that instead, since it's the more actionable fact. */
+export function SubscriptionStatusBadge({
+  status,
+  pendingCancellation,
+}: {
+  status: SubscriptionStatus;
+  pendingCancellation?: unknown;
+}) {
+  if (pendingCancellation) {
+    return (
+      <Badge variant="warning" className="whitespace-normal text-center leading-tight">
+        Pending cancellation
+      </Badge>
+    );
+  }
   const { label, variant } = SUBSCRIPTION_STATUS[status];
   return <Badge variant={variant}>{label}</Badge>;
 }

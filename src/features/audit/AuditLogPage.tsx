@@ -3,6 +3,7 @@ import { useState } from 'react';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
+import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
 import { PaginationFooter } from '@/components/PaginationFooter';
@@ -306,7 +307,7 @@ export default function AuditLogPage() {
 function ChangesCell({ entry }: { entry: AuditLogEntry }) {
   const changes = entry.changes ?? [];
   if (changes.length === 0) {
-    return <TableCell className="text-muted-foreground">—</TableCell>;
+    return <TableCell className="text-muted-foreground"><EmptyValue /></TableCell>;
   }
 
   return (
@@ -367,7 +368,7 @@ function AuditTableRow({ entry }: { entry: AuditLogEntry }) {
       </TableCell>
       <ChangesCell entry={entry} />
       <TableCell className="whitespace-nowrap text-muted-foreground">
-        <div className="text-[13px]">{formatDate(entry.occurredAt, 'dd MMM yyyy')}</div>
+        <div className="text-[13px]">{formatDate(entry.occurredAt)}</div>
         <div className="text-[11px]">{formatDate(entry.occurredAt, 'hh:mm a')}</div>
       </TableCell>
     </TableRow>

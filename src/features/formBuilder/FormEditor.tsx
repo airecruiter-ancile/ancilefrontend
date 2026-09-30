@@ -583,7 +583,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
             </Badge>
           </div>
           <p className="text-xs text-muted-foreground">
-            {form.productName} · updated {formatDate(form.updatedAt, 'dd MMM · HH:mm')}
+            {form.productName} · updated {formatDate(form.updatedAt, 'MM-dd · HH:mm')}
           </p>
         </div>
         <div className="flex gap-2">

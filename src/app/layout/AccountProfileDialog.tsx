@@ -1,5 +1,6 @@
 import { format } from 'date-fns';
 
+import { EmptyValue } from '@/components/EmptyValue';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -26,12 +27,12 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
   );
 }
 
-function formatLastLogin(iso?: string): string {
-  if (!iso) return '—';
+function formatLastLogin(iso?: string): React.ReactNode {
+  if (!iso) return <EmptyValue />;
   try {
-    return format(new Date(iso), 'dd MMM yyyy, h:mm a');
+    return format(new Date(iso), 'MM-dd-yyyy, h:mm a');
   } catch {
-    return '—';
+    return <EmptyValue />;
   }
 }
 
@@ -70,10 +71,10 @@ export function AccountProfileDialog({
                 <Badge variant="info" className="normal-case font-semibold tracking-normal text-xs">
                   {session.roles[0]}
                 </Badge>
-              ) : '—'
+              ) : <EmptyValue />
             }
           />
-          <Row label="Department" value="—" />
+          <Row label="Department" value={<EmptyValue />} />
           <Row label="Last Login" value={formatLastLogin(session.lastLoginAt)} />
           <Row label="Authentication" value="Microsoft SSO" />
         </div>

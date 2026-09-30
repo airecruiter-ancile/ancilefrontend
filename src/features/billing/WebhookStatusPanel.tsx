@@ -2,6 +2,7 @@ import { AlertOctagon, CheckCircle2, RefreshCcw, Zap } from 'lucide-react';
 
 import { useAppDispatch } from '@/app/hooks';
 import { EmptyState } from '@/components/EmptyState';
+import { EmptyValue } from '@/components/EmptyValue';
 import { WebhookStatusBadge } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -69,7 +70,7 @@ export function WebhookStatusPanel({ limit = 6 }: WebhookStatusPanelProps) {
               <div>
                 <div className="font-semibold">Webhook delivery failed</div>
                 <div className="mt-0.5 text-xs">
-                  {failedEvent.type} · {failedEvent.relatedClientName ?? '—'} ·
+                  {failedEvent.type} · {failedEvent.relatedClientName ?? <EmptyValue />} ·
                   attempt {failedEvent.attemptCount}
                 </div>
                 {failedEvent.message ? (
@@ -146,7 +147,7 @@ export function WebhookStatusPanel({ limit = 6 }: WebhookStatusPanelProps) {
                         ) : null}
                       </div>
                       <div className="mt-0.5 text-[11px] text-muted-foreground">
-                        {formatDate(evt.receivedAt, 'dd MMM · HH:mm')} · attempt{' '}
+                        {formatDate(evt.receivedAt, 'MM-dd · HH:mm')} · attempt{' '}
                         {evt.attemptCount}
                       </div>
                     </div>

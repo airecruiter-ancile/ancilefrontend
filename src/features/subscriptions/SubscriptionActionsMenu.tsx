@@ -1,8 +1,14 @@
-import { PauseCircle, PlayCircle, RotateCwFadingClock, SquarePen, XCircle } from 'lucide-react';
-import type { MouseEvent } from 'react';
+import { EllipsisVertical, RotateCwFadingClock, TrendingDown } from 'lucide-react';
 
 import { useAppDispatch } from '@/app/hooks';
+import { EmptyValue } from '@/components/EmptyValue';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   Tooltip,
   TooltipContent,
@@ -19,51 +25,56 @@ interface SubscriptionActionsMenuProps {
   onEditRequested: (s: Subscription) => void;
   onPauseRequested: (s: Subscription) => void;
   onCancelRequested: (s: Subscription) => void;
+  onChangePlanRequested: (s: Subscription) => void;
 }
 
 /**
- * Row-level actions for a subscription — visible icon buttons with tooltips,
- * matching the Client Users page's established convention (BRD-009) rather
- * than a hidden dropdown menu. Edit opens `ChangeNextBillingDateDialog` (the
- * same details-modal ClientDetailPage's own "Change Billing Date" button
- * already uses — reused here rather than building a second one). Pause and
- * cancel open the confirmation dialogs (raised via props so the parent owns
- * the dialog state); resume fires directly because BRD-002 does not require
- * a reason to resume.
+ * Row-level actions for a subscription — a single ellipsis trigger opening
+ * a dropdown menu of whichever actions apply to this row's current status
+ * (Change Billing Date, Upgrade / Downgrade, Pause, Resume, Cancel), same
+ * consolidated pattern as ClientDetailPage's own Subscriptions tab.
+ * Pending-cancellation / pending-plan-change are status INFO, not actions —
+ * shown as their own small icon+tooltip next to the ellipsis instead of a
+ * menu item, replacing the action they respectively block (Cancel /
+ * Upgrade-Downgrade).
  */
 export function SubscriptionActionsMenu({
   subscription,
   onEditRequested,
   onPauseRequested,
   onCancelRequested,
+  onChangePlanRequested,
 }: SubscriptionActionsMenuProps) {
   const dispatch = useAppDispatch();
-  const [resumeSubscription, { isLoading: resuming }] =
-    useResumeSubscriptionMutation();
+  const [resumeSubscription, { isLoading: resuming }] = useResumeSubscriptionMutation();
 
   const isTerminal =
     subscription.status === 'cancelled' || subscription.status === 'expired';
   const canPause = subscription.status === 'active';
   const canResume =
     subscription.status === 'paused' || subscription.status === 'suspended';
+  // Distinct from Change Billing Date — Upgrade/Downgrade mutates the
+  // subscription's actual Plan/price, so it only makes sense from the same
+  // ACTIVE + no-pending-cancellation state the backend itself requires
+  // (resolveUpdatePlanTarget). Main-only
+  // (subscription-plan-upgrade-downgrade.spec.md) — hidden entirely for an
+  // Add-on. Also hidden once a downgrade is already scheduled (only one
+  // pending plan change at a time) — the TrendingDown indicator takes its
+  // place.
+  const canChangePlan =
+    subscription.status === 'active' &&
+    subscription.isMainPackage === true &&
+    !subscription.pendingCancellation &&
+    !subscription.pendingPlanChange;
   // A subscription already mid-way through the 10-day-notice deferred
   // cancellation flow (subscription-cancellation-notice-period.spec.md)
-  // can't be re-cancelled — the backend itself rejects it — so the icon is
-  // replaced by a muted note instead of just disappearing, so it's clear
-  // why Cancel isn't offered here.
+  // can't be re-cancelled — the backend itself rejects it — so Cancel is
+  // replaced by the pending-cancellation indicator instead of just
+  // disappearing, so it's clear why it isn't offered here.
   const canCancel = !isTerminal && !subscription.pendingCancellation;
-
-  // Radix Tooltip keeps a trigger's tooltip open as long as it holds focus,
-  // and a mouse click leaves a <button> focused in Chromium — without this,
-  // clicking Edit/Pause/Cancel opens its dialog while the row's tooltip
-  // (bg-primary, z-[300] — intentionally above Dialog's z-[200] so a Select
-  // rendered *inside* a dialog still shows above it) stays open floating
-  // over the dialog, since the tooltip's trigger is now a hovered/focused
-  // row element the dialog visually covers but doesn't blur.
-  const handleActionClick = (e: MouseEvent<HTMLButtonElement>, action: () => void) => {
-    e.currentTarget.blur();
-    action();
-  };
+  const showPendingPlanChangeIndicator =
+    subscription.isMainPackage === true && !!subscription.pendingPlanChange;
+  const showPendingCancellationIndicator = !canCancel && !!subscription.pendingCancellation;
 
   const handleResume = async () => {
     try {
@@ -85,88 +96,76 @@ export function SubscriptionActionsMenu({
   };
 
   if (isTerminal) {
-    return <span className="text-xs text-muted-foreground">—</span>;
+    return <EmptyValue />;
   }
 
   return (
     <div className="flex items-center justify-end gap-1">
-      <TooltipProvider delayDuration={300}>
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              size="icon"
-              variant="ghost"
-              className="h-8 w-8 text-black hover:bg-accent hover:text-black"
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            size="icon"
+            variant="ghost"
+            className="h-8 w-8"
+            aria-label="Subscription actions"
+          >
+            <EllipsisVertical className="h-4 w-4" />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem
+            disabled={!!subscription.pendingCancellation}
+            onClick={() => onEditRequested(subscription)}
+          >
+            Change Billing Date
+          </DropdownMenuItem>
+          {canChangePlan && (
+            <DropdownMenuItem onClick={() => onChangePlanRequested(subscription)}>
+              Upgrade / Downgrade
+            </DropdownMenuItem>
+          )}
+          {canPause && (
+            <DropdownMenuItem
               disabled={!!subscription.pendingCancellation}
-              onClick={(e) => handleActionClick(e, () => onEditRequested(subscription))}
+              onClick={() => onPauseRequested(subscription)}
             >
-              <SquarePen className="h-4 w-4" />
-              <span className="sr-only">Edit subscription</span>
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>
-            {subscription.pendingCancellation ? 'Pending cancellation — editing is disabled' : 'Edit subscription'}
-          </TooltipContent>
-        </Tooltip>
-      </TooltipProvider>
-      {canPause ? (
+              Pause Subscription
+            </DropdownMenuItem>
+          )}
+          {canResume && (
+            <DropdownMenuItem disabled={resuming} onClick={handleResume}>
+              {resuming ? 'Resuming…' : 'Resume Subscription'}
+            </DropdownMenuItem>
+          )}
+          {canCancel && (
+            <DropdownMenuItem
+              className="text-red-600 focus:bg-red-50 focus:text-red-700"
+              onClick={() => onCancelRequested(subscription)}
+            >
+              Cancel Subscription
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+
+      {showPendingPlanChangeIndicator && subscription.pendingPlanChange ? (
         <TooltipProvider delayDuration={300}>
           <Tooltip>
             <TooltipTrigger asChild>
-              <Button
-                size="icon"
-                variant="ghost"
-                className="h-8 w-8 text-amber-600 hover:bg-amber-50 hover:text-amber-700"
-                disabled={!!subscription.pendingCancellation}
-                onClick={(e) => handleActionClick(e, () => onPauseRequested(subscription))}
-              >
-                <PauseCircle className="h-4 w-4" />
-                <span className="sr-only">Pause subscription</span>
-              </Button>
+              <span className="inline-flex h-8 w-8 items-center justify-center text-blue-600">
+                <TrendingDown className="h-4 w-4" />
+                <span className="sr-only">Downgrade scheduled</span>
+              </span>
             </TooltipTrigger>
             <TooltipContent>
-              {subscription.pendingCancellation ? 'Pending cancellation — pausing is disabled' : 'Pause subscription'}
+              Downgrade to {subscription.pendingPlanChange.planName} scheduled — effective{' '}
+              {formatDate(subscription.pendingPlanChange.effectiveAt)}
             </TooltipContent>
           </Tooltip>
         </TooltipProvider>
       ) : null}
-      {canResume ? (
-        <TooltipProvider delayDuration={300}>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                size="icon"
-                variant="ghost"
-                className="h-8 w-8 text-green-600 hover:bg-green-50 hover:text-green-700"
-                disabled={resuming}
-                onClick={(e) => handleActionClick(e, handleResume)}
-              >
-                <PlayCircle className="h-4 w-4" />
-                <span className="sr-only">Resume subscription</span>
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>{resuming ? 'Resuming…' : 'Resume subscription'}</TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
-      ) : null}
-      {canCancel ? (
-        <TooltipProvider delayDuration={300}>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                size="icon"
-                variant="ghost"
-                className="h-8 w-8 text-red-600 hover:bg-red-50 hover:text-red-700"
-                onClick={(e) => handleActionClick(e, () => onCancelRequested(subscription))}
-              >
-                <XCircle className="h-4 w-4" />
-                <span className="sr-only">Cancel subscription</span>
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>Cancel subscription</TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
-      ) : subscription.pendingCancellation ? (
+
+      {showPendingCancellationIndicator && subscription.pendingCancellation ? (
         <TooltipProvider delayDuration={300}>
           <Tooltip>
             <TooltipTrigger asChild>

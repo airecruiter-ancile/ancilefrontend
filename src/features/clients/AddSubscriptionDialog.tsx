@@ -3,7 +3,7 @@ import { useEffect, useMemo } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 
-import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { useAppDispatch } from '@/app/hooks';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -12,7 +12,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -22,50 +21,40 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { selectSession } from '@/features/auth/authSlice';
 import { useCreateSubscriptionMutation } from '@/features/clients/api';
-import { useGetPackagesDropdownQuery, useGetProductsQuery } from '@/features/products/api';
+import { useGetPackageCategoriesDropdownQuery } from '@/features/packageCategories/api';
+import { useGetPackagesDropdownQuery } from '@/features/products/api';
+import { parseApiError } from '@/lib/api/apiError';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatCurrency } from '@/lib/format';
-import type { BillingCycle, PriceType, ProductId } from '@/types/domain';
+import type { PriceType } from '@/types/domain';
 
-const BILLING_CYCLES: { value: BillingCycle; label: string }[] = [
-  { value: 'monthly', label: 'Monthly' },
-  { value: 'annual', label: 'Annual' },
-];
-
-// This dialog only offers monthly/annual (its own BillingCycle type has no
-// 'weekly') — a Package's WEEKLY pricing tier, if any, is simply not offered
-// here, same as PackageStep.tsx skipping cycles a caller doesn't support.
-const PRICE_TYPE_TO_CYCLE: Partial<Record<PriceType, BillingCycle>> = {
-  MONTHLY: 'monthly',
-  YEARLY: 'annual',
+const PRICE_TYPE_LABEL: Record<PriceType, string> = {
+  WEEKLY: '/wk',
+  MONTHLY: '/mo',
+  YEARLY: '/yr',
 };
 
-interface PlanOption {
-  /** Real Package UUID (`/packages`) — Plans are no longer a separate
-   * per-product catalogue; a "plan" here is just a Package priced for the
-   * selected billing cycle. */
-  id: string;
-  name: string;
-  price: number;
-}
-
 const schema = z.object({
-  productId: z.enum(
-    ['manual-recruitment', 'ai-recruitment', 'video-interview'],
-    { required_error: 'Product is required' },
-  ),
   planId: z.string().min(1, 'Plan is required'),
-  billingCycle: z.enum(['monthly', 'annual']),
-  startDate: z.string().min(1, 'Start date is required'),
+  // Optional — `effectivePriceType` below always resolves a real value
+  // whenever one exists, so this field is never actually required to
+  // block submission. See that constant's own comment for why.
+  priceType: z.enum(['WEEKLY', 'MONTHLY', 'YEARLY']).optional(),
   notes: z.string().optional(),
 });
 
 type Values = z.infer<typeof schema>;
 
 interface AddSubscriptionDialogProps {
+  /** OnboardingRequest uuid this Client Detail page is keyed on — used only
+   * for this dialog's own cache-invalidation tag on submit. */
   clientId: string;
+  /** The real `Client.id` — what the new subscription is actually created
+   * against. Distinct from `clientId` above (see this component's own
+   * comment) — the detail page's route param has always been the
+   * OnboardingRequest's uuid, not the Client's. */
+  realClientId: string;
   clientName: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -73,106 +62,103 @@ interface AddSubscriptionDialogProps {
 
 export function AddSubscriptionDialog({
   clientId,
+  realClientId,
   clientName,
   open,
   onOpenChange,
 }: AddSubscriptionDialogProps) {
   const dispatch = useAppDispatch();
-  const session = useAppSelector(selectSession);
-  const { data: allProducts = [] } = useGetProductsQuery();
   const { data: allPackages = [] } = useGetPackagesDropdownQuery();
+  const { data: packageCategories = [] } = useGetPackageCategoriesDropdownQuery();
   const [createSubscription, { isLoading }] = useCreateSubscriptionMutation();
+
+  const categoryById = useMemo(
+    () => new Map(packageCategories.map((c) => [c.packageCategoryId, c])),
+    [packageCategories],
+  );
 
   const {
     register,
     handleSubmit,
     control,
     reset,
-    setValue,
     formState: { errors },
   } = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: {
-      productId: 'ai-recruitment',
-      planId: '',
-      billingCycle: 'monthly',
-      startDate: '',
-      notes: '',
-    },
+    defaultValues: { planId: '', priceType: undefined, notes: '' },
   });
 
-  const selectedProductId = useWatch({ control, name: 'productId' });
-  const selectedBillingCycle = useWatch({ control, name: 'billingCycle' });
+  const selectedPlanId = useWatch({ control, name: 'planId' });
+  const selectedPriceType = useWatch({ control, name: 'priceType' });
+  const selectedPlan = useMemo(
+    () => allPackages.find((p) => p.id === selectedPlanId),
+    [allPackages, selectedPlanId],
+  );
+  // Only the billing cycles this specific Plan actually has an active price
+  // for — mirrors the same "no dead options" reasoning the old Product/Plan
+  // cascade used, just one level flatter now that Plan is picked directly.
+  const availablePriceTypes = useMemo(
+    () => (selectedPlan?.pricing ?? []).filter((p) => p.priceValue > 0),
+    [selectedPlan],
+  );
 
-  // A "plan" is a Package that bundles the selected product, priced for the
-  // selected billing cycle — Packages (not a separate per-product Plan
-  // catalogue) are the real, backend-synced source of pricing.
-  const filteredPlans = useMemo<PlanOption[]>(() => {
-    const product = allProducts.find((p) => p.id === selectedProductId);
-    if (!product) return [];
-    const options: PlanOption[] = [];
-    for (const pkg of allPackages) {
-      if (!pkg.products.some((pp) => pp.productId === product.backendId)) continue;
-      const pricing = pkg.pricing.find(
-        (pr) => PRICE_TYPE_TO_CYCLE[pr.priceType] === selectedBillingCycle && pr.priceValue > 0,
-      );
-      if (pricing) options.push({ id: pkg.id, name: pkg.name, price: pricing.priceValue });
-    }
-    return options;
-  }, [allProducts, allPackages, selectedProductId, selectedBillingCycle]);
-
-  // Reset plan when product changes
-  useEffect(() => {
-    setValue('planId', '');
-  }, [selectedProductId, setValue]);
+  // Whatever the user explicitly picked, if it's still valid for the
+  // CURRENTLY selected plan; otherwise that plan's own first available
+  // tier — computed fresh every render rather than written back into form
+  // state via `setValue`. Confirmed live (ChangePlanDialog, the same
+  // pattern): forcing the cycle field's value programmatically before its
+  // own dropdown has ever been opened gets silently reverted to '' a
+  // render or two later by this Select, which would have made a
+  // schema-required `priceType` impossible to submit in that state.
+  // Deriving the effective value here instead — used for the submit
+  // payload and the displayed label — is correct regardless of what the
+  // Select's own internal value ends up being, and also naturally covers
+  // "plan just changed, old cycle isn't offered anymore."
+  const effectivePriceType: PriceType | undefined =
+    selectedPriceType && availablePriceTypes.some((p) => p.priceType === selectedPriceType)
+      ? selectedPriceType
+      : availablePriceTypes[0]?.priceType;
 
   useEffect(() => {
     if (!open) return;
-    reset({
-      productId: 'ai-recruitment',
-      planId: '',
-      billingCycle: 'monthly',
-      startDate: '',
-      notes: '',
-    });
+    reset({ planId: '', priceType: undefined, notes: '' });
   }, [open, reset]);
 
   const onSubmit = async (values: Values) => {
-    const plan = filteredPlans.find((p) => p.id === values.planId);
-    const product = allProducts.find((p) => p.id === values.productId);
-    if (!plan || !product) return;
+    if (!effectivePriceType) return;
     try {
       await createSubscription({
         clientId,
+        realClientId,
         clientName,
-        productId: values.productId as ProductId,
-        productName: product.name,
-        planId: plan.id,
-        planName: plan.name,
-        amount: plan.price,
-        billingCycle: values.billingCycle as BillingCycle,
-        startDate: values.startDate,
+        planId: values.planId,
+        priceType: effectivePriceType,
         notes: values.notes,
-        actor: session?.displayName ?? 'BM Admin',
       }).unwrap();
-      dispatch(
-        toastPushed({ variant: 'success', message: 'Subscription created successfully.' }),
-      );
+      dispatch(toastPushed({ variant: 'success', message: 'Subscription created successfully.' }));
       onOpenChange(false);
-    } catch {
-      dispatch(
-        toastPushed({ variant: 'destructive', message: 'Could not create subscription.' }),
-      );
+    } catch (err) {
+      const parsed = parseApiError(err, 'Could not create subscription.');
+      dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
     }
   };
 
   const planLabel = (planId: string) => {
-    const plan = filteredPlans.find((p) => p.id === planId);
+    const plan = allPackages.find((p) => p.id === planId);
     if (!plan) return '';
-    const price = selectedBillingCycle === 'annual'
-      ? `${formatCurrency(plan.price)}/yr`
-      : `${formatCurrency(plan.price)}/mo`;
-    return `${plan.name} — ${price}`;
+    const category = plan.packageCategoryId ? categoryById.get(plan.packageCategoryId) : undefined;
+    const categoryLabel = category ? (category.isPrimary ? 'Main' : 'Add-on') : 'Uncategorized';
+    return `${plan.name} (${categoryLabel})`;
+  };
+
+  // Radix only resolves a SelectItem's label once that item has actually
+  // mounted (the dropdown opened at least once) — the cycle here is set
+  // programmatically by handlePlanChange without ever opening this
+  // dropdown, so relying on Radix's own label lookup left it showing the
+  // placeholder despite a genuinely-selected value.
+  const cycleLabel = (priceType: PriceType) => {
+    const p = availablePriceTypes.find((pt) => pt.priceType === priceType);
+    return p ? `${formatCurrency(p.priceValue)}${PRICE_TYPE_LABEL[p.priceType]}` : priceType;
   };
 
   return (
@@ -183,115 +169,75 @@ export function AddSubscriptionDialog({
         </DialogHeader>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 pt-2">
-
-          {/* Row 1: Product + Plan */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="as-product">
-                Product <span className="text-destructive">*</span>
-              </Label>
-              <Controller
-                name="productId"
-                control={control}
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger id="as-product">
-                      <SelectValue placeholder="Select product…" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {allProducts.map((p) => (
-                        <SelectItem key={p.id} value={p.id}>
-                          {p.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-              {errors.productId && (
-                <p className="text-xs text-destructive">{errors.productId.message}</p>
+          <div className="space-y-1.5">
+            <Label htmlFor="as-plan">
+              Plan <span className="text-destructive">*</span>
+            </Label>
+            <Controller
+              name="planId"
+              control={control}
+              render={({ field }) => (
+                <Select value={field.value} onValueChange={field.onChange}>
+                  <SelectTrigger id="as-plan">
+                    <SelectValue placeholder="Select plan…">
+                      {field.value ? planLabel(field.value) : 'Select plan…'}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {allPackages.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {planLabel(p.id)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               )}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="as-plan">
-                Plan <span className="text-destructive">*</span>
-              </Label>
-              <Controller
-                name="planId"
-                control={control}
-                render={({ field }) => (
-                  <Select
-                    value={field.value}
-                    onValueChange={field.onChange}
-                    disabled={filteredPlans.length === 0}
-                  >
-                    <SelectTrigger id="as-plan">
-                      <SelectValue placeholder="Select plan…">
-                        {field.value ? planLabel(field.value) : 'Select plan…'}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {filteredPlans.map((p) => (
-                        <SelectItem key={p.id} value={p.id}>
-                          {p.name} —{' '}
-                          {selectedBillingCycle === 'annual'
-                            ? formatCurrency(p.price) + '/yr'
-                            : formatCurrency(p.price) + '/mo'}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-              {errors.planId && (
-                <p className="text-xs text-destructive">{errors.planId.message}</p>
-              )}
-            </div>
+            />
+            {errors.planId && <p className="text-xs text-destructive">{errors.planId.message}</p>}
           </div>
 
-          {/* Row 2: Billing Cycle + Start Date */}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="as-cycle">
-                Billing Cycle <span className="text-destructive">*</span>
-              </Label>
-              <Controller
-                name="billingCycle"
-                control={control}
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger id="as-cycle">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {BILLING_CYCLES.map((c) => (
-                        <SelectItem key={c.value} value={c.value}>
-                          {c.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="as-start-date">
-                Start Date <span className="text-destructive">*</span>
-              </Label>
-              <Input
-                id="as-start-date"
-                type="date"
-                {...register('startDate')}
-              />
-              {errors.startDate && (
-                <p className="text-xs text-destructive">{errors.startDate.message}</p>
+          <div className="space-y-1.5">
+            <Label htmlFor="as-cycle">
+              Billing Cycle <span className="text-destructive">*</span>
+            </Label>
+            <Controller
+              name="priceType"
+              control={control}
+              render={({ field }) => (
+                <Select
+                  value={effectivePriceType ?? ''}
+                  onValueChange={field.onChange}
+                  disabled={availablePriceTypes.length === 0}
+                >
+                  <SelectTrigger id="as-cycle">
+                    <SelectValue placeholder="Select billing cycle…">
+                      {effectivePriceType ? cycleLabel(effectivePriceType) : 'Select billing cycle…'}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {availablePriceTypes.map((p) => (
+                      <SelectItem key={p.priceType} value={p.priceType}>
+                        {formatCurrency(p.priceValue)}
+                        {PRICE_TYPE_LABEL[p.priceType]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               )}
-            </div>
+            />
+            {errors.priceType && (
+              <p className="text-xs text-destructive">{errors.priceType.message}</p>
+            )}
           </div>
 
-          {/* Notes */}
+          <div className="space-y-1.5">
+            <Label>Payment method</Label>
+            <p className="text-xs text-muted-foreground">
+              Billed automatically to the client's saved default card on file — no further
+              payment step needed. If none is on file, this will show an error on submit.
+            </p>
+          </div>
+
           <div className="space-y-1.5">
             <Label htmlFor="as-notes">Notes</Label>
             <Textarea
@@ -312,7 +258,7 @@ export function AddSubscriptionDialog({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={isLoading}>
+            <Button type="submit" disabled={isLoading || !selectedPlanId || !effectivePriceType}>
               {isLoading ? 'Creating…' : 'Create Subscription'}
             </Button>
           </DialogFooter>
