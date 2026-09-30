@@ -81,7 +81,7 @@ export default function SubscriptionsListPage() {
       <TableHead className="w-[12%]">Package category</TableHead>
       <TableHead className="w-[7%] text-right">Amount</TableHead>
       <TableHead className="w-[6%]">Cycle</TableHead>
-      <TableHead className="w-[11%] text-center">Status</TableHead>
+      <TableHead className="w-[11%] text-center">Subscription Status</TableHead>
       <TableHead className="w-[8%]">Current billing</TableHead>
       <TableHead className="w-[8%]">Next billing</TableHead>
       <TableHead className="w-[11%] text-right">Actions</TableHead>
