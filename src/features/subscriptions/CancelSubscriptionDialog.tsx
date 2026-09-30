@@ -178,7 +178,7 @@ export function CancelSubscriptionDialog({
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
               <div>
                 Client&apos;s next billing date is {formatDate(subscription.nextBillingDate)},
-                which does not cover the required 10-day notice period.
+                which does not satisfy the required 10-day notice period.
               </div>
             </div>
           </div>
@@ -294,7 +294,8 @@ export function CancelSubscriptionDialog({
           {withinNoticeWindow ? (
             <>
               <p className="text-sm font-medium text-foreground">
-                Do you want to cancel the subscription and not charge the client?
+                This is not a 10-day notice period. Do you want to cancel the subscription
+                without charging the client?
               </p>
               <DialogFooter className="sm:justify-between">
                 <Button
