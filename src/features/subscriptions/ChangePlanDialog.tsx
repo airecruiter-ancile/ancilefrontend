@@ -84,13 +84,21 @@ export function ChangePlanDialog({ subscription, open, onOpenChange }: ChangePla
 
   // Restricted to the exact same package-category family as the current
   // Main package — mirrors the backend's own stricter "same categoryId,
-  // not just any Main" guard.
+  // not just any Main" guard. The subscription's own current plan is
+  // excluded too — picking it back as the "new" plan is a no-op the
+  // backend itself already 400s on ("This is already this subscription's
+  // current plan and billing cycle"), so it should never have been
+  // selectable here in the first place. Matched by name (Subscription
+  // carries no planId, only planName).
   const currentCategoryId = subscription?.packageCategoryName
     ? categoryByName.get(subscription.packageCategoryName)?.packageCategoryId
     : undefined;
   const eligiblePlans = useMemo(
-    () => allPackages.filter((p) => p.packageCategoryId === currentCategoryId),
-    [allPackages, currentCategoryId],
+    () =>
+      allPackages.filter(
+        (p) => p.packageCategoryId === currentCategoryId && p.name !== subscription?.planName,
+      ),
+    [allPackages, currentCategoryId, subscription?.planName],
   );
 
   const {
