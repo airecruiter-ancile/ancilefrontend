@@ -71,9 +71,11 @@ export function SubscriptionActionsMenu({
   // Shown (not hidden) for every other Main-package row, even when the
   // backend would reject it right now (status !== active, or a
   // cancellation pending) — staff reported not being able to tell why the
-  // action was simply missing for a PENDING row. Clicking it while blocked
-  // explains why instead of performing the action, rather than disappearing
-  // silently.
+  // action was simply missing for a PENDING row. Visually disabled (matching
+  // Pause/Change Billing Date's own treatment of the same pending-cancellation
+  // state, see `disabled={!!changePlanBlockedReason}` below) whenever blocked,
+  // with the toast on click as a defensive fallback rather than the primary
+  // "explain why" mechanism.
   const showChangePlan = subscription.isMainPackage === true && !subscription.pendingPlanChange;
   const changePlanBlockedReason =
     subscription.status !== 'active'
@@ -137,6 +139,7 @@ export function SubscriptionActionsMenu({
           {showChangePlan && (
             <>
               <DropdownMenuItem
+                disabled={!!changePlanBlockedReason}
                 onClick={() => {
                   if (changePlanBlockedReason) {
                     dispatch(toastPushed({ variant: 'info', message: changePlanBlockedReason }));
@@ -148,6 +151,7 @@ export function SubscriptionActionsMenu({
                 Upgrade Package
               </DropdownMenuItem>
               <DropdownMenuItem
+                disabled={!!changePlanBlockedReason}
                 onClick={() => {
                   if (changePlanBlockedReason) {
                     dispatch(toastPushed({ variant: 'info', message: changePlanBlockedReason }));

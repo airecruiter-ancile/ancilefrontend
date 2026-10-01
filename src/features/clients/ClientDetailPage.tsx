@@ -655,6 +655,7 @@ export default function ClientDetailPage() {
                                     {showChangePlan && (
                                       <>
                                         <DropdownMenuItem
+                                          disabled={!!changePlanBlockedReason}
                                           onClick={() => {
                                             if (changePlanBlockedReason) {
                                               dispatch(
@@ -672,6 +673,7 @@ export default function ClientDetailPage() {
                                           Upgrade Package
                                         </DropdownMenuItem>
                                         <DropdownMenuItem
+                                          disabled={!!changePlanBlockedReason}
                                           onClick={() => {
                                             if (changePlanBlockedReason) {
                                               dispatch(
