@@ -962,3 +962,25 @@ export interface SystemSettings {
   integrations: IntegrationHealth[];
   general: GeneralSettings;
 }
+
+// Backed by a real backend (ancilebackend/src/modules/settings), unlike the
+// rest of SystemSettings above which is still mock-only — see
+// features/settings/api.ts's getDateTimeFormat/updateDateTimeFormat.
+export type DateFormat = 'MM_DD_YYYY' | 'DD_MM_YYYY' | 'YYYY_MM_DD';
+export type TimeFormat = 'H12' | 'H24';
+
+export const DATE_FORMAT_LABEL: Record<DateFormat, string> = {
+  MM_DD_YYYY: 'MM-DD-YYYY (10-05-2026)',
+  DD_MM_YYYY: 'DD-MM-YYYY (05-10-2026)',
+  YYYY_MM_DD: 'YYYY-MM-DD (2026-10-05)',
+};
+
+export const TIME_FORMAT_LABEL: Record<TimeFormat, string> = {
+  H12: '12-hour (2:30 PM)',
+  H24: '24-hour (14:30)',
+};
+
+export interface DateTimeFormatSettings {
+  dateFormat: DateFormat;
+  timeFormat: TimeFormat;
+}

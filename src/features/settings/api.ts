@@ -6,6 +6,7 @@ import {
 } from '@/lib/api/mockDb';
 import type {
   AzureAdTenant,
+  DateTimeFormatSettings,
   GeneralSettings,
   StripeConfig,
   SystemSettings,
@@ -75,6 +76,31 @@ const settingsApi = baseApi.injectEndpoints({
       queryFn: () => withLatency({ ok: true as const }),
       invalidatesTags: [{ type: 'Settings', id: 'DOC' }],
     }),
+
+    // Real backend (ancilebackend/src/modules/settings), unlike every other
+    // endpoint above which is still mock-backed — kept as a separate
+    // endpoint pair rather than folded into getSystemSettings/
+    // updateGeneralSettings so the one real field doesn't get conflated
+    // with the rest of the still-mocked settings doc. The backend's GET
+    // returns the full row (id/dateFormat/timeFormat/createdAt/updatedAt);
+    // transformResponse strips it down to exactly DateTimeFormatSettings so
+    // a later "just resend what the query gave me" PATCH (see
+    // SettingsPage.tsx's handleSaveDateTimeFormat) can never accidentally
+    // smuggle those extra fields into a request body the backend's strict
+    // whitelist DTO rejects.
+    getDateTimeFormat: build.query<DateTimeFormatSettings, void>({
+      query: () => 'settings',
+      transformResponse: (raw: DateTimeFormatSettings & { id: string }): DateTimeFormatSettings => ({
+        dateFormat: raw.dateFormat,
+        timeFormat: raw.timeFormat,
+      }),
+      providesTags: [{ type: 'Settings', id: 'DATETIME' }],
+    }),
+
+    updateDateTimeFormat: build.mutation<DateTimeFormatSettings, Partial<DateTimeFormatSettings>>({
+      query: (body) => ({ url: 'settings', method: 'PATCH', body }),
+      invalidatesTags: [{ type: 'Settings', id: 'DATETIME' }],
+    }),
   }),
 });
 
@@ -84,4 +110,6 @@ export const {
   useUpdateStripeConfigMutation,
   useUpdateGeneralSettingsMutation,
   useTriggerIntegrationSyncMutation,
+  useGetDateTimeFormatQuery,
+  useUpdateDateTimeFormatMutation,
 } = settingsApi;

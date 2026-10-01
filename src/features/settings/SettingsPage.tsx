@@ -8,6 +8,13 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
@@ -19,13 +26,25 @@ import {
 } from '@/components/ui/table';
 import { AddTenantDialog } from '@/features/settings/AddTenantDialog';
 import {
+  useGetDateTimeFormatQuery,
   useGetSystemSettingsQuery,
   useTriggerIntegrationSyncMutation,
+  useUpdateDateTimeFormatMutation,
   useUpdateGeneralSettingsMutation,
 } from '@/features/settings/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatDate } from '@/lib/format';
-import type { GeneralSettings } from '@/types/domain';
+import {
+  DATE_FORMAT_LABEL,
+  TIME_FORMAT_LABEL,
+  type DateFormat,
+  type DateTimeFormatSettings,
+  type GeneralSettings,
+  type TimeFormat,
+} from '@/types/domain';
+
+const DATE_FORMATS: DateFormat[] = ['MM_DD_YYYY', 'DD_MM_YYYY', 'YYYY_MM_DD'];
+const TIME_FORMATS: TimeFormat[] = ['H12', 'H24'];
 
 export default function SettingsPage() {
   const dispatch = useAppDispatch();
@@ -40,6 +59,19 @@ export default function SettingsPage() {
   useEffect(() => {
     if (settingsQ.data && !general) setGeneral(settingsQ.data.general);
   }, [settingsQ.data, general]);
+
+  // Real backend (ancilebackend/src/modules/settings) — separate query/
+  // mutation pair and its own local state from `general` above, since it's
+  // not part of the still-mocked SystemSettings doc. Own Save action rather
+  // than folding into handleSaveGeneral, so a failure here can't be
+  // confused with a failure saving the (unrelated) general settings fields.
+  const dateTimeFormatQ = useGetDateTimeFormatQuery();
+  const [updateDateTimeFormat, { isLoading: isSavingDateTimeFormat }] =
+    useUpdateDateTimeFormatMutation();
+  const [dateTimeFormat, setDateTimeFormat] = useState<DateTimeFormatSettings | null>(null);
+  useEffect(() => {
+    if (dateTimeFormatQ.data && !dateTimeFormat) setDateTimeFormat(dateTimeFormatQ.data);
+  }, [dateTimeFormatQ.data, dateTimeFormat]);
 
   const handleTriggerSync = async () => {
     try {
@@ -75,6 +107,34 @@ export default function SettingsPage() {
         toastPushed({
           variant: 'destructive',
           message: 'Settings could not be saved.',
+        }),
+      );
+    }
+  };
+
+  const handleSaveDateTimeFormat = async () => {
+    if (!dateTimeFormat) return;
+    try {
+      // The backend's ValidationPipe is whitelist:true/forbidNonWhitelisted:true
+      // — UpdateSettingsDto only declares dateFormat/timeFormat, so sending
+      // `dateTimeFormat` as-is (which also carries id/createdAt/updatedAt from
+      // the GET response) is rejected with a 400. Only forward the two real
+      // fields.
+      await updateDateTimeFormat({
+        dateFormat: dateTimeFormat.dateFormat,
+        timeFormat: dateTimeFormat.timeFormat,
+      }).unwrap();
+      dispatch(
+        toastPushed({
+          variant: 'success',
+          message: 'Date/Time format saved — applies across the app immediately.',
+        }),
+      );
+    } catch {
+      dispatch(
+        toastPushed({
+          variant: 'destructive',
+          message: 'Date/Time format could not be saved.',
         }),
       );
     }
@@ -376,6 +436,62 @@ export default function SettingsPage() {
             <Button onClick={handleSaveGeneral} disabled={isSavingGeneral}>
               {isSavingGeneral ? 'Saving…' : 'Save settings'}
             </Button>
+
+            <div className="border-t pt-4">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="date-format">Date format</Label>
+                  <Select
+                    value={dateTimeFormat?.dateFormat}
+                    onValueChange={(value: DateFormat) =>
+                      setDateTimeFormat((d) => (d ? { ...d, dateFormat: value } : d))
+                    }
+                  >
+                    <SelectTrigger id="date-format">
+                      <SelectValue placeholder="Select a date format…" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {DATE_FORMATS.map((f) => (
+                        <SelectItem key={f} value={f}>
+                          {DATE_FORMAT_LABEL[f]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="time-format">Time format</Label>
+                  <Select
+                    value={dateTimeFormat?.timeFormat}
+                    onValueChange={(value: TimeFormat) =>
+                      setDateTimeFormat((d) => (d ? { ...d, timeFormat: value } : d))
+                    }
+                  >
+                    <SelectTrigger id="time-format">
+                      <SelectValue placeholder="Select a time format…" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {TIME_FORMATS.map((f) => (
+                        <SelectItem key={f} value={f}>
+                          {TIME_FORMAT_LABEL[f]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+              <p className="mt-2 text-xs text-muted-foreground">
+                Controls how every date is displayed across the app (e.g. Created
+                on/Updated on columns).
+              </p>
+              <Button
+                className="mt-4"
+                onClick={handleSaveDateTimeFormat}
+                disabled={isSavingDateTimeFormat || !dateTimeFormat}
+              >
+                {isSavingDateTimeFormat ? 'Saving…' : 'Save date/time format'}
+              </Button>
+            </div>
           </CardContent>
         </Card>
       </div>
