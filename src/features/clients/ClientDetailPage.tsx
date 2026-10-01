@@ -1,4 +1,4 @@
-import { EllipsisVertical, FileText, Plus, ShieldMinus, UserCheck, UserMinus } from 'lucide-react';
+import { FileText, Plus, ShieldMinus, UserCheck, UserMinus } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
@@ -25,12 +25,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { Progress } from '@/components/ui/progress';
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -58,8 +52,11 @@ import {
   useRemoveClientUserAssignmentMutation,
 } from '@/features/clientUsers/api';
 import { useGetFormTemplatesByProductsQuery } from '@/features/formBuilder/api';
+import { CancelSubscriptionDialog } from '@/features/subscriptions/CancelSubscriptionDialog';
 import { ChangeNextBillingDateDialog } from '@/features/subscriptions/ChangeNextBillingDateDialog';
 import { ChangePlanDialog, type ChangePlanIntent } from '@/features/subscriptions/ChangePlanDialog';
+import { PauseSubscriptionDialog } from '@/features/subscriptions/PauseSubscriptionDialog';
+import { SubscriptionActionsMenu } from '@/features/subscriptions/SubscriptionActionsMenu';
 import { useAppDispatch } from '@/app/hooks';
 import type { Subscription } from '@/types/domain';
 import { toastPushed } from '@/features/ui/toastSlice';
@@ -108,6 +105,8 @@ export default function ClientDetailPage() {
   const [billingDateTarget, setBillingDateTarget] = useState<Subscription | null>(null);
   const [changePlanTarget, setChangePlanTarget] = useState<Subscription | null>(null);
   const [changePlanIntent, setChangePlanIntent] = useState<ChangePlanIntent>('upgrade');
+  const [pauseTarget, setPauseTarget] = useState<Subscription | null>(null);
+  const [cancelTarget, setCancelTarget] = useState<Subscription | null>(null);
   const [signaturePreview, setSignaturePreview] = useState<{ label: string; src: string } | null>(null);
   // Subscriptions tab's own pagination — client-side, since this whole page
   // comes back as one bundle (useGetClientByIdQuery), not a separate
@@ -164,6 +163,16 @@ export default function ClientDetailPage() {
   }
 
   const { client, subscriptions, usageRows, clientUsers, invoices, formResponseGroups } = data;
+
+  // Primary Subscription Rules: at most one active Main package per Client
+  // (SubscriptionService.create()'s own server-side guard). Same
+  // non-terminal definition as this page's own canCancel below
+  // (everything except cancelled/expired) — passed to AddSubscriptionDialog
+  // so it can hide Main-category plans from the picker before the staff
+  // member ever gets a chance to pick one the backend would reject.
+  const hasActiveMainPackage = subscriptions.some(
+    (sub) => sub.isMainPackage === true && sub.status !== 'cancelled' && sub.status !== 'expired',
+  );
 
   const subscriptionsTotalPages = Math.max(1, Math.ceil(subscriptions.length / subscriptionsPageSize));
   // Clamped rather than reset via an effect — a client whose subscription
@@ -295,6 +304,7 @@ export default function ClientDetailPage() {
       clientId={client.id}
       realClientId={client.realClientId ?? ''}
       clientName={client.clientName ?? client.name}
+      hasActiveMainPackage={hasActiveMainPackage}
       open={addSubOpen}
       onOpenChange={setAddSubOpen}
     />
@@ -308,6 +318,16 @@ export default function ClientDetailPage() {
       intent={changePlanIntent}
       open={changePlanTarget !== null}
       onOpenChange={(open) => { if (!open) setChangePlanTarget(null); }}
+    />
+    <PauseSubscriptionDialog
+      subscription={pauseTarget}
+      open={pauseTarget !== null}
+      onOpenChange={(open) => { if (!open) setPauseTarget(null); }}
+    />
+    <CancelSubscriptionDialog
+      subscription={cancelTarget}
+      open={cancelTarget !== null}
+      onOpenChange={(open) => { if (!open) setCancelTarget(null); }}
     />
     <Dialog open={signaturePreview !== null} onOpenChange={(open) => { if (!open) setSignaturePreview(null); }}>
       <DialogContent className="sm:max-w-md">
@@ -607,111 +627,16 @@ export default function ClientDetailPage() {
                           <SubscriptionStatusBadge status={sub.status} pendingCancellation={sub.pendingCancellation} />
                         </TableCell>
                         <TableCell>
-                          {(() => {
-                            const canChangeBillingDate =
-                              sub.status === 'active' || sub.status === 'pending';
-                            // Shown (not hidden) for every Main-package row
-                            // without a pending change, even when the
-                            // backend would reject it right now — see
-                            // SubscriptionActionsMenu.tsx's own
-                            // showChangePlan/changePlanBlockedReason for the
-                            // full reasoning (staff couldn't tell why the
-                            // action was simply missing for a non-active row).
-                            const showChangePlan = sub.isMainPackage && !sub.pendingPlanChange;
-                            const changePlanBlockedReason =
-                              sub.status !== 'active'
-                                ? `Only available once the subscription is active (currently ${sub.status}).`
-                                : sub.pendingCancellation
-                                  ? 'A cancellation is already scheduled for this subscription.'
-                                  : null;
-                            const canPause = sub.status === 'active';
-                            const canCancel = sub.status !== 'cancelled' && sub.status !== 'expired';
-                            const hasAnyAction =
-                              canChangeBillingDate || showChangePlan || canPause || canCancel;
-
-                            if (!hasAnyAction) {
-                              return <div className="flex justify-end" />;
-                            }
-
-                            return (
-                              <div className="flex justify-end">
-                                <DropdownMenu>
-                                  <DropdownMenuTrigger asChild>
-                                    <Button
-                                      variant="ghost"
-                                      size="icon"
-                                      className="h-8 w-8"
-                                      aria-label="Subscription actions"
-                                    >
-                                      <EllipsisVertical className="h-4 w-4" />
-                                    </Button>
-                                  </DropdownMenuTrigger>
-                                  <DropdownMenuContent align="end">
-                                    {canChangeBillingDate && (
-                                      <DropdownMenuItem onClick={() => setBillingDateTarget(sub)}>
-                                        Change Billing Date
-                                      </DropdownMenuItem>
-                                    )}
-                                    {showChangePlan && (
-                                      <>
-                                        <DropdownMenuItem
-                                          disabled={!!changePlanBlockedReason}
-                                          onClick={() => {
-                                            if (changePlanBlockedReason) {
-                                              dispatch(
-                                                toastPushed({
-                                                  variant: 'info',
-                                                  message: changePlanBlockedReason,
-                                                }),
-                                              );
-                                              return;
-                                            }
-                                            setChangePlanIntent('upgrade');
-                                            setChangePlanTarget(sub);
-                                          }}
-                                        >
-                                          Upgrade Package
-                                        </DropdownMenuItem>
-                                        <DropdownMenuItem
-                                          disabled={!!changePlanBlockedReason}
-                                          onClick={() => {
-                                            if (changePlanBlockedReason) {
-                                              dispatch(
-                                                toastPushed({
-                                                  variant: 'info',
-                                                  message: changePlanBlockedReason,
-                                                }),
-                                              );
-                                              return;
-                                            }
-                                            setChangePlanIntent('downgrade');
-                                            setChangePlanTarget(sub);
-                                          }}
-                                        >
-                                          Downgrade Package
-                                        </DropdownMenuItem>
-                                      </>
-                                    )}
-                                    {canPause && (
-                                      <DropdownMenuItem
-                                        onClick={() => handleStub('Pause subscription')}
-                                      >
-                                        Pause Subscription
-                                      </DropdownMenuItem>
-                                    )}
-                                    {canCancel && (
-                                      <DropdownMenuItem
-                                        className="text-red-600 focus:bg-red-50 focus:text-red-700"
-                                        onClick={() => handleStub('Cancel subscription')}
-                                      >
-                                        Cancel Subscription
-                                      </DropdownMenuItem>
-                                    )}
-                                  </DropdownMenuContent>
-                                </DropdownMenu>
-                              </div>
-                            );
-                          })()}
+                          <SubscriptionActionsMenu
+                            subscription={sub}
+                            onEditRequested={setBillingDateTarget}
+                            onPauseRequested={setPauseTarget}
+                            onCancelRequested={setCancelTarget}
+                            onChangePlanRequested={(target, intent) => {
+                              setChangePlanIntent(intent);
+                              setChangePlanTarget(target);
+                            }}
+                          />
                         </TableCell>
                           </TableRow>
                         </Fragment>

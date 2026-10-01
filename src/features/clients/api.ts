@@ -557,7 +557,16 @@ const clientsApi = baseApi.injectEndpoints({
         return {
           client,
           products: deriveProducts(raw.subscriptions),
-          subscriptions: raw.subscriptions.map((s) => toFrontendSubscription(s, raw.id, companyName)),
+          // The Client's own name, NOT the parent Company's — a Company can
+          // hold several Clients, so these can legitimately differ (see
+          // toFrontendClient's own clientName/name split above). Every
+          // Pause/Cancel dialog and toast opened from this page's
+          // Subscriptions tab renders subscription.clientName directly, so
+          // passing companyName here mislabeled every row with the wrong
+          // name whenever the two differed.
+          subscriptions: raw.subscriptions.map((s) =>
+            toFrontendSubscription(s, raw.id, raw.client.clientName),
+          ),
           clientUsers: raw.client.userAssignments.map((a) =>
             toFrontendClientUser(a, raw.id, raw.client.clientName, companyName),
           ),

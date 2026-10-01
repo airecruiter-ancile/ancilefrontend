@@ -10,6 +10,7 @@ interface OptionCardProps {
   selected: boolean;
   onSelect: () => void;
   rows: { label: string; value: ReactNode }[];
+  disabled?: boolean;
 }
 
 /**
@@ -20,13 +21,24 @@ interface OptionCardProps {
  * design mockup reads identically everywhere, built from existing Tailwind
  * tokens (no new CSS).
  */
-export function OptionCard({ title, description, icon, selected, onSelect, rows }: OptionCardProps) {
+export function OptionCard({
+  title,
+  description,
+  icon,
+  selected,
+  onSelect,
+  rows,
+  disabled,
+}: OptionCardProps) {
   return (
     <button
       type="button"
       onClick={onSelect}
+      disabled={disabled}
+      aria-disabled={disabled}
       className={cn(
-        'flex flex-col gap-2 rounded-lg border p-3 text-left text-xs transition-colors hover:border-primary',
+        'flex flex-col gap-2 rounded-lg border p-3 text-left text-xs transition-colors',
+        disabled ? 'cursor-not-allowed opacity-50' : 'hover:border-primary',
         selected ? 'border-primary bg-primary/5' : 'border-border',
       )}
     >

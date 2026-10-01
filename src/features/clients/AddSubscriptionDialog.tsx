@@ -56,6 +56,14 @@ interface AddSubscriptionDialogProps {
    * OnboardingRequest's uuid, not the Client's. */
   realClientId: string;
   clientName: string;
+  /** True when this Client already holds a non-terminal (pending/active/
+   * paused/suspended) Main-category subscription — Primary Subscription
+   * Rules (one Client, one active Main package at a time;
+   * SubscriptionService.create()'s own server-side guard rejects this with
+   * a 409 regardless). Main-category plans are hidden from the picker below
+   * when true, so staff can't even select one the backend would reject —
+   * Add-on plans stay fully available either way. */
+  hasActiveMainPackage: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
@@ -64,17 +72,34 @@ export function AddSubscriptionDialog({
   clientId,
   realClientId,
   clientName,
+  hasActiveMainPackage,
   open,
   onOpenChange,
 }: AddSubscriptionDialogProps) {
   const dispatch = useAppDispatch();
-  const { data: allPackages = [] } = useGetPackagesDropdownQuery();
+  const { data: allPackagesRaw = [] } = useGetPackagesDropdownQuery();
   const { data: packageCategories = [] } = useGetPackageCategoriesDropdownQuery();
   const [createSubscription, { isLoading }] = useCreateSubscriptionMutation();
 
   const categoryById = useMemo(
     () => new Map(packageCategories.map((c) => [c.packageCategoryId, c])),
     [packageCategories],
+  );
+
+  // Primary Subscription Rules: once the Client already has an active Main
+  // package, Main-category plans are removed from the picker entirely —
+  // mirrors the backend's own create() guard so staff never see (and can't
+  // submit) a choice that's guaranteed to 409. Add-on plans are never
+  // filtered by this rule.
+  const allPackages = useMemo(
+    () =>
+      hasActiveMainPackage
+        ? allPackagesRaw.filter((p) => {
+            const category = p.packageCategoryId ? categoryById.get(p.packageCategoryId) : undefined;
+            return category?.isPrimary !== true;
+          })
+        : allPackagesRaw,
+    [allPackagesRaw, categoryById, hasActiveMainPackage],
   );
 
   const {
@@ -173,6 +198,12 @@ export function AddSubscriptionDialog({
             <Label htmlFor="as-plan">
               Plan <span className="text-destructive">*</span>
             </Label>
+            {hasActiveMainPackage ? (
+              <p className="text-xs text-muted-foreground">
+                This client already has an active Main package — only Add-on plans are
+                available here.
+              </p>
+            ) : null}
             <Controller
               name="planId"
               control={control}
