@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 
 import { useAppDispatch } from '@/app/hooks';
+import { AppAlert } from '@/components/AppAlert';
 import { Button } from '@/components/ui/button';
 import {
   buildDynamicFormSchema,
@@ -301,6 +302,16 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
                 </div>
               ))}
             </div>
+          ) : !isLoading ? (
+            // 2026-09-29 — the winning package (see getWinningPackageSelection
+            // in ExternalRegistrationPage.tsx) has no product with a published
+            // onboarding form — rather than a blank step with nothing to
+            // explain why, say so plainly; Submit & activate below still
+            // works, it just submits nothing.
+            <AppAlert
+              variant="info"
+              description="No form found for this selected package."
+            />
           ) : null}
           </div>
 

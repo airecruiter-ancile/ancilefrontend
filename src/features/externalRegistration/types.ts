@@ -27,6 +27,44 @@ export interface PackageSelection {
   selections: PackageSelectionEntry[];
 }
 
+/**
+ * 2026-09-29 — which single package's bundled products drive the "Other
+ * Info" step's forms: the Main package if one is selected, else (Main is
+ * optional) the first Add-on the registrant selected. `selections` is built
+ * in selection order (`SelectPackageStep.tsx`'s `handleToggle` pure-appends
+ * new Add-ons and never reorders on a cycle swap), so when no Main is
+ * present every entry is an Add-on and `selections[0]` already *is* "the
+ * first Add-on selected" — no separate branch needed. Every other selected
+ * package is still billed/provisioned as normal; it just contributes no
+ * form fields here.
+ *
+ * 2026-09-29 (later same day) — `productsWithForm`, when passed, adds a
+ * fall-through: the top-priority package (Main, else first-selected Add-on)
+ * might itself have no product with a published onboarding form configured
+ * (e.g. Main-less registration where the first Add-on picked has no form but
+ * a later one does) — in that case, skip forward through the same priority
+ * order to the first package that DOES have at least one product with a
+ * form, rather than showing a blank Other Info step for a package that was
+ * never going to render anything. Falls back to the top-priority package
+ * (the no-arg behavior) if none of the selected packages have any form at
+ * all — same empty-state result either way, since none of them have fields
+ * to show.
+ */
+export function getWinningPackageSelection(
+  pkg: PackageSelection | undefined,
+  productsWithForm?: ReadonlySet<string>,
+): PackageSelectionEntry | undefined {
+  const selections = pkg?.selections ?? [];
+  if (selections.length === 0) return undefined;
+  const main = selections.find((s) => s.isMain);
+  const priorityOrdered = main ? [main, ...selections.filter((s) => s !== main)] : selections;
+  if (!productsWithForm) return priorityOrdered[0];
+  return (
+    priorityOrdered.find((s) => s.backendProductIds.some((id) => productsWithForm.has(id))) ??
+    priorityOrdered[0]
+  );
+}
+
 export interface ExternalDraft {
   company?: ExternalCompanyFormInput;
   package?: PackageSelection;
