@@ -4,6 +4,7 @@ import { useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 
 import { useAppDispatch } from '@/app/hooks';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { EmptyValue } from '@/components/EmptyValue';
 import { Button } from '@/components/ui/button';
 import {
@@ -21,12 +22,13 @@ import {
   useGetPausePreviewQuery,
   usePauseSubscriptionMutation,
 } from '@/features/subscriptions/api';
+import { LifecycleRuleList } from '@/features/subscriptions/LifecycleRuleList';
 import {
   pauseSubscriptionSchema,
   type PauseSubscriptionInput,
 } from '@/features/subscriptions/schemas';
 import { toastPushed } from '@/features/ui/toastSlice';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatDate } from '@/lib/format';
 import type { Subscription } from '@/types/domain';
 
 interface PauseSubscriptionDialogProps {
@@ -112,15 +114,13 @@ export function PauseSubscriptionDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-          <div className="flex items-start gap-2">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-            <div>
-              A reason is mandatory per BRD-002 and is written to the audit log
-              alongside the lifecycle change.
-            </div>
-          </div>
-        </div>
+        <Alert variant="warning">
+          <AlertTriangle className="h-4 w-4" />
+          <AlertDescription>
+            A reason is mandatory per BRD-002 and is written to the audit log
+            alongside the lifecycle change.
+          </AlertDescription>
+        </Alert>
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
           <div className="rounded-md border bg-muted/40 px-3 py-2 text-xs">
@@ -133,6 +133,30 @@ export function PauseSubscriptionDialog({
                 : ''}
             </div>
           </div>
+
+          <LifecycleRuleList
+            rows={[
+              {
+                label: 'Current paid access',
+                value: 'Retained',
+              },
+              {
+                label: 'Next renewal',
+                value: 'Blocked',
+              },
+              ...(subscription?.nextBillingDate
+                ? [{ label: 'Access until', value: formatDate(subscription.nextBillingDate) }]
+                : []),
+              {
+                label: 'Status after period ends',
+                value: 'Paused',
+              },
+              {
+                label: 'On resume',
+                value: 'New billing period starts, full price charged',
+              },
+            ]}
+          />
 
           <div className="space-y-1.5">
             <Label htmlFor="pause-reason">Reason for pause</Label>

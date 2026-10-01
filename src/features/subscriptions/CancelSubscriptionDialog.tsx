@@ -1,9 +1,10 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertTriangle, ChevronDown, ChevronRight, Link2 } from 'lucide-react';
+import { AlertTriangle, ChevronDown, ChevronRight, Link2, ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 
 import { useAppDispatch } from '@/app/hooks';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { EmptyValue } from '@/components/EmptyValue';
 import { Button } from '@/components/ui/button';
 import {
@@ -14,6 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -22,19 +24,33 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { useCancelSubscriptionMutation, useGetCancellationImpactQuery } from '@/features/subscriptions/api';
+import { LifecycleRuleList } from '@/features/subscriptions/LifecycleRuleList';
+import { OptionCard } from '@/features/subscriptions/OptionCard';
 import {
   cancelSubscriptionSchema,
   type CancelSubscriptionInput,
 } from '@/features/subscriptions/schemas';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { daysUntilCalendar, formatCurrency, formatDate } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import {
   CANCEL_REASON_LABEL,
   CANCEL_REASONS,
   type Subscription,
 } from '@/types/domain';
+
+type NoticeAction = 'defer' | 'reject' | 'charge_and_credit';
+
+const CHARGE_AND_CREDIT_DAYS = 30;
+
+function addDaysLocal(value: string | Date, days: number): Date {
+  const d = new Date(value);
+  d.setDate(d.getDate() + days);
+  return d;
+}
 
 /** Requirement: cancelling with fewer than this many days' notice before the
  * next charge forces an explicit Yes/No choice instead of cancelling
@@ -47,19 +63,12 @@ interface CancelSubscriptionDialogProps {
   subscription: Subscription | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** Escape hatch out of cancellation — e.g. the client's next billing date
-   * falls inside the notice window purely because it's due soon, and
-   * pushing it out would solve that without cancelling anything. Closes
-   * this dialog and hands the subscription off to the caller's own
-   * ChangeNextBillingDateDialog. */
-  onChangeBillingDateRequested: (s: Subscription) => void;
 }
 
 export function CancelSubscriptionDialog({
   subscription,
   open,
   onOpenChange,
-  onChangeBillingDateRequested,
 }: CancelSubscriptionDialogProps) {
   const dispatch = useAppDispatch();
   const [cancelSubscription, { isLoading }] = useCancelSubscriptionMutation();
@@ -74,6 +83,18 @@ export function CancelSubscriptionDialog({
   // Reason is optional and collapsed by default — expanded on demand via
   // the toggle below, not tied to whether a value has been picked yet.
   const [reasonExpanded, setReasonExpanded] = useState(false);
+  // Which of the three within-notice-window options is highlighted —
+  // defaults to the "Approve" card, mirroring today's destructive-by-default
+  // "Yes" button so nothing about the default outcome changes, only how
+  // it's chosen.
+  const [selectedAction, setSelectedAction] = useState<NoticeAction>('defer');
+  // Only used by 'charge_and_credit' ("Credit and Cancel") — the admin can
+  // move the finalize date later than the default +30 days; the backend
+  // re-validates it's strictly after nextBillingDate regardless. yyyy-MM-dd
+  // for the native date input, reset to the default whenever the card
+  // selection or the underlying subscription changes so a stale edit from a
+  // previous open never silently carries over.
+  const [customFinalizeDate, setCustomFinalizeDate] = useState('');
 
   const form = useForm<CancelSubscriptionInput>({
     resolver: zodResolver(cancelSubscriptionSchema),
@@ -92,6 +113,8 @@ export function CancelSubscriptionDialog({
     if (!open) {
       reset({ reason: undefined, notes: '' });
       setReasonExpanded(false);
+      setSelectedAction('defer');
+      setCustomFinalizeDate('');
     }
   }, [open, reset]);
 
@@ -99,6 +122,30 @@ export function CancelSubscriptionDialog({
     subscription?.nextBillingDate !== undefined &&
     subscription.nextBillingDate !== null &&
     daysUntilCalendar(subscription.nextBillingDate) < NOTICE_PERIOD_DAYS;
+
+  // Default +30-day finalize date (the backend's own CHARGE_AND_CREDIT_DAYS
+  // default) — recomputed fresh whenever "Credit and Cancel" is selected and
+  // no custom date has been typed yet, so the field never opens blank.
+  const defaultFinalizeDate =
+    subscription?.nextBillingDate && withinNoticeWindow
+      ? addDaysLocal(subscription.nextBillingDate, CHARGE_AND_CREDIT_DAYS).toISOString().slice(0, 10)
+      : '';
+  const minFinalizeDate = subscription?.nextBillingDate
+    ? addDaysLocal(subscription.nextBillingDate, 1).toISOString().slice(0, 10)
+    : undefined;
+  useEffect(() => {
+    if (selectedAction === 'charge_and_credit' && !customFinalizeDate && defaultFinalizeDate) {
+      setCustomFinalizeDate(defaultFinalizeDate);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedAction, defaultFinalizeDate]);
+
+  // Blocks Confirm the same way the backend itself would reject the
+  // request — empty, or not strictly after nextBillingDate — so a doomed
+  // submit never reaches the API in the first place.
+  const isCreditAndCancelDateInvalid =
+    selectedAction === 'charge_and_credit' &&
+    (!customFinalizeDate || (minFinalizeDate !== undefined && customFinalizeDate < minFinalizeDate));
 
   const submitCancellation = async (
     values: CancelSubscriptionInput,
@@ -111,6 +158,8 @@ export function CancelSubscriptionDialog({
         reason: values.reason,
         notes: values.notes,
         ...(action !== undefined && { insufficientNoticeAction: action }),
+        ...(action === 'charge_and_credit' &&
+          customFinalizeDate && { finalizeCancellationAt: customFinalizeDate }),
       }).unwrap();
 
       const cascadeSuffix =
@@ -158,22 +207,22 @@ export function CancelSubscriptionDialog({
   // Outside the notice window: the form's own submit cancels immediately,
   // exactly as before this feature existed.
   const onSubmit = (values: CancelSubscriptionInput) => submitCancellation(values);
-  // Within it: Yes/No sit right on the same form (no extra click needed to
-  // reveal them) — each re-runs validation/the zod transform itself rather
-  // than reading raw, untransformed form state via getValues().
-  const handleYes = handleSubmit((values) => submitCancellation(values, 'defer'));
-  const handleNo = handleSubmit((values) => submitCancellation(values, 'charge_and_credit'));
-  const handleKeepActive = handleSubmit((values) => submitCancellation(values, 'reject'));
-
-  const handleChangeBillingDateInstead = () => {
-    if (!subscription) return;
-    onOpenChange(false);
-    onChangeBillingDateRequested(subscription);
-  };
+  // Within it: pick one of the three option cards, then confirm — a single
+  // handler keyed off whichever card is currently selected, replacing the
+  // old three-separate-buttons wiring. Still re-runs validation/the zod
+  // transform via handleSubmit rather than reading raw form state.
+  const handleConfirmWithinNoticeWindow = handleSubmit((values) =>
+    submitCancellation(values, selectedAction),
+  );
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent
+        className={cn(
+          'max-h-[85vh] overflow-y-auto',
+          withinNoticeWindow ? 'sm:max-w-2xl' : 'sm:max-w-md',
+        )}
+      >
         <DialogHeader>
           <DialogTitle>Cancel subscription</DialogTitle>
           <DialogDescription>
@@ -183,44 +232,7 @@ export function CancelSubscriptionDialog({
           </DialogDescription>
         </DialogHeader>
 
-        {withinNoticeWindow && subscription?.nextBillingDate ? (
-          <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-            <div className="flex items-start gap-2">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-              <div>
-                Client&apos;s next billing date is {formatDate(subscription.nextBillingDate)},
-                which does not satisfy the required 10-day notice period.
-              </div>
-            </div>
-          </div>
-        ) : null}
-
-        {affectedAddOns.length > 0 ? (
-          <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-            <div className="flex items-start gap-2">
-              <Link2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-              <div className="space-y-1.5">
-                <p>
-                  Cancelling this Main Package subscription will also cancel all
-                  active Add-on subscriptions for this client after the notice
-                  period.
-                </p>
-                <ul className="space-y-0.5">
-                  {affectedAddOns.map((addOn) => (
-                    <li key={addOn.id} className="flex items-center justify-between gap-2">
-                      <span>{addOn.planName}</span>
-                      <span className="text-amber-700">
-                        {formatCurrency(addOn.amount)} / {addOn.billingCycle}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          </div>
-        ) : null}
-
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
+        <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
           <div className="rounded-md border bg-muted/40 px-3 py-2 text-xs">
             <div className="font-medium">
               {subscription?.clientName ?? <EmptyValue />} · {subscription?.planName ?? <EmptyValue />}
@@ -232,82 +244,250 @@ export function CancelSubscriptionDialog({
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={handleChangeBillingDateInstead}
-            className="text-xs font-medium text-primary hover:underline"
-          >
-            Change billing date instead of cancelling
-          </button>
+          {withinNoticeWindow && subscription?.nextBillingDate ? (
+            <section className="space-y-2">
+              <p className="text-sm font-semibold text-foreground">Cancellation request</p>
+              <Alert variant="warning">
+                <AlertTriangle className="h-4 w-4" />
+                <AlertDescription>
+                  Cancellation was requested with{' '}
+                  {Math.max(daysUntilCalendar(subscription.nextBillingDate), 0)} days&apos; notice
+                  before the next billing date. Your policy requires {NOTICE_PERIOD_DAYS} days&apos;
+                  notice. Administrator action is required.
+                </AlertDescription>
+              </Alert>
 
-          <div className="space-y-1.5">
-            <button
-              type="button"
-              onClick={() => setReasonExpanded((v) => !v)}
-              className="flex items-center gap-1 text-sm font-medium text-foreground hover:text-primary"
-              aria-expanded={reasonExpanded}
-              aria-controls="cancel-reason-notes-fields"
-            >
-              {reasonExpanded ? (
-                <ChevronDown className="h-4 w-4 shrink-0" aria-hidden />
-              ) : (
-                <ChevronRight className="h-4 w-4 shrink-0" aria-hidden />
-              )}
-              Reason &amp; notes (optional)
-            </button>
-            {reasonExpanded ? (
-              <div id="cancel-reason-notes-fields" className="space-y-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor="cancel-reason">Reason</Label>
-                  <Controller
-                    name="reason"
-                    control={control}
-                    render={({ field }) => (
-                      <Select value={field.value} onValueChange={field.onChange}>
-                        <SelectTrigger id="cancel-reason">
-                          <SelectValue placeholder="Select a reason" />
+              <LifecycleRuleList
+                rows={[
+                  { label: 'Cancellation requested', value: formatDate(new Date()) },
+                  { label: 'Next billing date', value: formatDate(subscription.nextBillingDate) },
+                  {
+                    label: 'Notice provided',
+                    value: `${Math.max(daysUntilCalendar(subscription.nextBillingDate), 0)} days`,
+                  },
+                  { label: 'Required notice', value: `${NOTICE_PERIOD_DAYS} days` },
+                ]}
+              />
+            </section>
+          ) : null}
+
+          {affectedAddOns.length > 0 ? (
+            <Alert variant="warning">
+              <Link2 className="h-4 w-4" />
+              <AlertDescription className="space-y-1.5">
+                <p>
+                  Cancelling this Main Package subscription will also cancel all
+                  active Add-on subscriptions for this client after the notice
+                  period.
+                </p>
+                <ul className="space-y-0.5">
+                  {affectedAddOns.map((addOn) => (
+                    <li key={addOn.id} className="flex items-center justify-between gap-2">
+                      <span>{addOn.planName}</span>
+                      <span className="text-amber-700 dark:text-amber-400">
+                        {formatCurrency(addOn.amount)} / {addOn.billingCycle}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </AlertDescription>
+            </Alert>
+          ) : null}
+
+          {withinNoticeWindow && subscription ? <Separator /> : null}
+
+          {withinNoticeWindow && subscription ? (
+            <section className="space-y-2.5">
+              <div>
+                <p className="text-sm font-semibold text-foreground">Administrator decision</p>
+                <p className="text-xs text-muted-foreground">Choose how to handle this request.</p>
+              </div>
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                <OptionCard
+                  title="Approve Cancellation"
+                  description="Prevent the upcoming renewal. Access continues until the end of the already-paid period."
+                  icon={<AlertTriangle className="h-4 w-4" />}
+                  selected={selectedAction === 'defer'}
+                  onSelect={() => setSelectedAction('defer')}
+                  rows={[
+                    { label: 'Next renewal', value: 'Blocked' },
+                    {
+                      label: 'Access until',
+                      value: subscription.nextBillingDate
+                        ? formatDate(subscription.nextBillingDate)
+                        : '—',
+                    },
+                    { label: 'Charge today', value: 'None' },
+                  ]}
+                />
+
+                <OptionCard
+                  title="Keep Subscription Active"
+                  description="Reject the cancellation request. The package continues and renews normally."
+                  icon={<ShieldCheck className="h-4 w-4" />}
+                  selected={selectedAction === 'reject'}
+                  onSelect={() => setSelectedAction('reject')}
+                  rows={[
+                    {
+                      label: 'Next renewal',
+                      value: subscription ? formatCurrency(subscription.amount) : '—',
+                    },
+                    { label: 'Access', value: 'Continues' },
+                  ]}
+                />
+
+                <OptionCard
+                  title="Credit and Cancel"
+                  description="Allow the next renewal to bill, then cancel on a later date with extended access."
+                  icon={<Link2 className="h-4 w-4" />}
+                  selected={selectedAction === 'charge_and_credit'}
+                  onSelect={() => setSelectedAction('charge_and_credit')}
+                  rows={[
+                    {
+                      label: 'Next renewal',
+                      value: subscription ? `${formatCurrency(subscription.amount)} (billed)` : '—',
+                    },
+                    {
+                      label: 'Then cancels',
+                      value: customFinalizeDate
+                        ? formatDate(customFinalizeDate)
+                        : subscription?.nextBillingDate
+                          ? formatDate(
+                              addDaysLocal(subscription.nextBillingDate, CHARGE_AND_CREDIT_DAYS),
+                            )
+                          : '—',
+                    },
+                  ]}
+                />
+              </div>
+
+              {selectedAction === 'charge_and_credit' && subscription.nextBillingDate ? (
+                <div className="space-y-2 rounded-lg border border-primary/30 bg-primary/5 p-3">
+                  <p className="text-xs font-semibold text-foreground">
+                    Credit and Cancel — details
+                  </p>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="cancel-renew-cancel-date">Cancellation date</Label>
+                      <Input
+                        id="cancel-renew-cancel-date"
+                        type="date"
+                        min={minFinalizeDate}
+                        value={customFinalizeDate}
+                        aria-invalid={isCreditAndCancelDateInvalid}
+                        onChange={(e) => setCustomFinalizeDate(e.target.value)}
+                      />
+                      {isCreditAndCancelDateInvalid ? (
+                        <p className="text-xs font-medium text-destructive">
+                          Must be after the next billing date (
+                          {formatDate(subscription.nextBillingDate)}).
+                        </p>
+                      ) : (
+                        <p className="text-xs text-muted-foreground">
+                          Defaults to {CHARGE_AND_CREDIT_DAYS} days after the renewal bills.
+                        </p>
+                      )}
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="cancel-renew-cancel-refund">Refund treatment</Label>
+                      <Select disabled value="not_configured">
+                        <SelectTrigger id="cancel-renew-cancel-refund">
+                          <SelectValue>Not yet configured</SelectValue>
                         </SelectTrigger>
                         <SelectContent>
-                          {CANCEL_REASONS.map((r) => (
-                            <SelectItem key={r} value={r}>
-                              {CANCEL_REASON_LABEL[r]}
-                            </SelectItem>
-                          ))}
+                          <SelectItem value="not_configured">Not yet configured</SelectItem>
                         </SelectContent>
                       </Select>
-                    )}
-                  />
-                  {errors.reason ? (
-                    <p className="text-xs font-medium text-destructive">
-                      {errors.reason.message}
-                    </p>
-                  ) : null}
+                      <p className="text-xs text-muted-foreground">
+                        Business policy for this scenario is still pending confirmation.
+                      </p>
+                    </div>
+                  </div>
                 </div>
+              ) : null}
 
-                <div className="space-y-1.5">
-                  <Label htmlFor="cancel-notes">Additional notes</Label>
-                  <Textarea
-                    id="cancel-notes"
-                    rows={3}
-                    placeholder="Any context for the audit log"
-                    {...register('notes')}
-                  />
-                  {errors.notes ? (
-                    <p className="text-xs font-medium text-destructive">
-                      {errors.notes.message}
-                    </p>
-                  ) : null}
-                </div>
+              <div className="space-y-1.5">
+                <button
+                  type="button"
+                  onClick={() => setReasonExpanded((v) => !v)}
+                  className="flex items-center gap-1 text-xs font-medium text-foreground hover:text-primary"
+                  aria-expanded={reasonExpanded}
+                  aria-controls="cancel-reason-notes-fields"
+                >
+                  {reasonExpanded ? (
+                    <ChevronDown className="h-4 w-4 shrink-0" aria-hidden />
+                  ) : (
+                    <ChevronRight className="h-4 w-4 shrink-0" aria-hidden />
+                  )}
+                  Reason &amp; notes (optional)
+                </button>
+                {reasonExpanded ? (
+                  <div id="cancel-reason-notes-fields" className="space-y-3 pt-1">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="cancel-reason">Reason</Label>
+                      <Controller
+                        name="reason"
+                        control={control}
+                        render={({ field }) => (
+                          <Select value={field.value} onValueChange={field.onChange}>
+                            <SelectTrigger id="cancel-reason">
+                              <SelectValue placeholder="Select a reason" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {CANCEL_REASONS.map((r) => (
+                                <SelectItem key={r} value={r}>
+                                  {CANCEL_REASON_LABEL[r]}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        )}
+                      />
+                      {errors.reason ? (
+                        <p className="text-xs font-medium text-destructive">
+                          {errors.reason.message}
+                        </p>
+                      ) : null}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <Label htmlFor="cancel-notes">Additional notes</Label>
+                      <Textarea
+                        id="cancel-notes"
+                        rows={3}
+                        placeholder="Any context for the audit log"
+                        {...register('notes')}
+                      />
+                      {errors.notes ? (
+                        <p className="text-xs font-medium text-destructive">
+                          {errors.notes.message}
+                        </p>
+                      ) : null}
+                    </div>
+                  </div>
+                ) : null}
               </div>
-            ) : null}
-          </div>
+            </section>
+          ) : null}
 
-          {withinNoticeWindow ? (
+          {withinNoticeWindow && subscription ? <Separator /> : null}
+
+          {withinNoticeWindow && subscription ? (
             <>
-              <p className="text-sm font-medium text-foreground">
-                This is not a 10-day notice period. Do you want to cancel the subscription
-                without charging the client?
-              </p>
+              <div className="space-y-1.5">
+                <p className="text-xs font-semibold text-muted-foreground">Cancellation logic</p>
+                <LifecycleRuleList
+                  rows={[
+                    { label: '≥ 10 days notice', value: 'Cancellation can proceed automatically' },
+                    { label: '< 10 days notice', value: 'Admin approval required' },
+                    { label: 'Approve cancellation', value: 'No upcoming renewal' },
+                    { label: 'Keep active', value: 'Normal renewal continues' },
+                    { label: 'Credit and Cancel', value: 'Renew once, then cancel on selected date' },
+                  ]}
+                />
+              </div>
+
               <DialogFooter className="sm:justify-between">
                 <Button
                   type="button"
@@ -317,22 +497,14 @@ export function CancelSubscriptionDialog({
                 >
                   Cancel
                 </Button>
-                <div className="flex flex-wrap justify-end gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={handleKeepActive}
-                    disabled={isLoading}
-                  >
-                    {isLoading ? 'Working…' : 'Keep Subscription Active'}
-                  </Button>
-                  <Button type="button" variant="outline" onClick={handleNo} disabled={isLoading}>
-                    {isLoading ? 'Working…' : 'No'}
-                  </Button>
-                  <Button type="button" variant="destructive" onClick={handleYes} disabled={isLoading}>
-                    {isLoading ? 'Working…' : 'Yes'}
-                  </Button>
-                </div>
+                <Button
+                  type="button"
+                  variant={selectedAction === 'defer' ? 'destructive' : 'default'}
+                  onClick={handleConfirmWithinNoticeWindow}
+                  disabled={isLoading || isCreditAndCancelDateInvalid}
+                >
+                  {isLoading ? 'Working…' : 'Confirm'}
+                </Button>
               </DialogFooter>
             </>
           ) : (

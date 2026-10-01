@@ -25,7 +25,7 @@ import {
 } from '@/components/ui/table';
 import { CancelSubscriptionDialog } from '@/features/subscriptions/CancelSubscriptionDialog';
 import { ChangeNextBillingDateDialog } from '@/features/subscriptions/ChangeNextBillingDateDialog';
-import { ChangePlanDialog } from '@/features/subscriptions/ChangePlanDialog';
+import { ChangePlanDialog, type ChangePlanIntent } from '@/features/subscriptions/ChangePlanDialog';
 import { PauseSubscriptionDialog } from '@/features/subscriptions/PauseSubscriptionDialog';
 import { SubscriptionActionsMenu } from '@/features/subscriptions/SubscriptionActionsMenu';
 import { useGetSubscriptionsQuery, useGetSubscriptionStatsQuery } from '@/features/subscriptions/api';
@@ -69,6 +69,7 @@ export default function SubscriptionsListPage() {
   const [pauseTarget, setPauseTarget] = useState<Subscription | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Subscription | null>(null);
   const [changePlanTarget, setChangePlanTarget] = useState<Subscription | null>(null);
+  const [changePlanIntent, setChangePlanIntent] = useState<ChangePlanIntent>('upgrade');
 
   const rows = useMemo(() => data?.rows ?? [], [data]);
 
@@ -267,7 +268,10 @@ export default function SubscriptionsListPage() {
                       onEditRequested={setEditTarget}
                       onPauseRequested={setPauseTarget}
                       onCancelRequested={setCancelTarget}
-                      onChangePlanRequested={setChangePlanTarget}
+                      onChangePlanRequested={(target, intent) => {
+                        setChangePlanIntent(intent);
+                        setChangePlanTarget(target);
+                      }}
                     />
                   </TableCell>
                 </TableRow>
@@ -307,13 +311,10 @@ export default function SubscriptionsListPage() {
         onOpenChange={(open) => {
           if (!open) setCancelTarget(null);
         }}
-        onChangeBillingDateRequested={(s) => {
-          setCancelTarget(null);
-          setEditTarget(s);
-        }}
       />
       <ChangePlanDialog
         subscription={changePlanTarget}
+        intent={changePlanIntent}
         open={changePlanTarget !== null}
         onOpenChange={(open) => {
           if (!open) setChangePlanTarget(null);

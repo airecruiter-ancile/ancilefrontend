@@ -1,9 +1,11 @@
 import { zodResolver } from '@hookform/resolvers/zod';
+import { TrendingDown, TrendingUp } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { Controller, useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 
 import { useAppDispatch } from '@/app/hooks';
+import { Alert, AlertDescription } from '@/components/ui/alert';
 import { EmptyValue } from '@/components/EmptyValue';
 import { Button } from '@/components/ui/button';
 import {
@@ -25,6 +27,8 @@ import {
 import { useGetPackageCategoriesDropdownQuery } from '@/features/packageCategories/api';
 import { useGetPackagesDropdownQuery } from '@/features/products/api';
 import { useGetUpdatePlanPreviewQuery, useUpdatePlanMutation } from '@/features/subscriptions/api';
+import { LifecycleRuleList } from '@/features/subscriptions/LifecycleRuleList';
+import { OptionCard } from '@/features/subscriptions/OptionCard';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { parseApiError } from '@/lib/api/apiError';
 import { formatCurrency, formatDate } from '@/lib/format';
@@ -48,10 +52,21 @@ const schema = z.object({
 
 type Values = z.infer<typeof schema>;
 
+export type ChangePlanIntent = 'upgrade' | 'downgrade';
+
 interface ChangePlanDialogProps {
   subscription: Subscription | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Which row menu action opened this dialog — "Upgrade Package" or
+   * "Downgrade Package" (SubscriptionActionsMenu.tsx), now separate entries
+   * rather than one combined "Upgrade / Downgrade" item. Narrows the plan
+   * dropdown to only plans priced accordingly (>= current for upgrade, <
+   * current for downgrade) and adjusts the title/description to match —
+   * the backend still independently decides isUpgrade from the real prices
+   * at submit time (resolveUpdatePlanTarget), so this is a UX narrowing
+   * only, never a new source of truth. */
+  intent: ChangePlanIntent;
 }
 
 /**
@@ -71,7 +86,7 @@ interface ChangePlanDialogProps {
  * dialog shows that instead of the form — only one plan change can be
  * pending at a time.
  */
-export function ChangePlanDialog({ subscription, open, onOpenChange }: ChangePlanDialogProps) {
+export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: ChangePlanDialogProps) {
   const dispatch = useAppDispatch();
   const { data: allPackages = [] } = useGetPackagesDropdownQuery();
   const { data: packageCategories = [] } = useGetPackageCategoriesDropdownQuery();
@@ -93,18 +108,32 @@ export function ChangePlanDialog({ subscription, open, onOpenChange }: ChangePla
   const currentCategoryId = subscription?.packageCategoryName
     ? categoryByName.get(subscription.packageCategoryName)?.packageCategoryId
     : undefined;
+  // A plan's own lowest advertised tier — close enough for narrowing this
+  // dropdown to "plausibly an upgrade" vs "plausibly a downgrade" by intent.
+  // The real isUpgrade/isDowngrade decision (exact cycle, card surcharge)
+  // only ever happens server-side in resolveUpdatePlanTarget — this just
+  // keeps staff from picking a plan that obviously doesn't match the action
+  // they clicked.
+  const lowestTierPrice = (pricing: { priceValue: number }[]): number =>
+    Math.min(...pricing.filter((p) => p.priceValue > 0).map((p) => p.priceValue));
   const eligiblePlans = useMemo(
     () =>
-      allPackages.filter(
-        (p) => p.packageCategoryId === currentCategoryId && p.name !== subscription?.planName,
-      ),
-    [allPackages, currentCategoryId, subscription?.planName],
+      allPackages.filter((p) => {
+        if (p.packageCategoryId !== currentCategoryId || p.name === subscription?.planName) {
+          return false;
+        }
+        if (!subscription || p.pricing.length === 0) return true;
+        const price = lowestTierPrice(p.pricing);
+        return intent === 'upgrade' ? price >= subscription.amount : price < subscription.amount;
+      }),
+    [allPackages, currentCategoryId, subscription, intent],
   );
 
   const {
     handleSubmit,
     control,
     reset,
+    setValue,
     formState: { errors },
   } = useForm<Values>({
     resolver: zodResolver(schema),
@@ -192,13 +221,13 @@ export function ChangePlanDialog({ subscription, open, onOpenChange }: ChangePla
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Change plan</DialogTitle>
+          <DialogTitle>{intent === 'upgrade' ? 'Upgrade package' : 'Downgrade package'}</DialogTitle>
           <DialogDescription>
-            Upgrading bills the client&apos;s saved card immediately for the prorated difference.
-            Downgrading charges nothing today — the lower price takes effect automatically on the
-            next billing date.
+            {intent === 'upgrade'
+              ? "Upgrading bills the client's saved card immediately for the prorated difference. Takes effect right away."
+              : 'Downgrading charges nothing today — the lower price takes effect automatically on the next billing date. The current plan stays active until then.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -215,15 +244,17 @@ export function ChangePlanDialog({ subscription, open, onOpenChange }: ChangePla
 
         {hasPendingPlanChange && subscription?.pendingPlanChange ? (
           <>
-            <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-              A downgrade to{' '}
-              <span className="font-medium">{subscription.pendingPlanChange.planName}</span> is
-              already scheduled, effective{' '}
-              <span className="font-medium">
-                {formatDate(subscription.pendingPlanChange.effectiveAt)}
-              </span>
-              . Only one plan change can be pending at a time.
-            </div>
+            <Alert variant="warning">
+              <AlertDescription>
+                A downgrade to{' '}
+                <span className="font-medium">{subscription.pendingPlanChange.planName}</span> is
+                already scheduled, effective{' '}
+                <span className="font-medium">
+                  {formatDate(subscription.pendingPlanChange.effectiveAt)}
+                </span>
+                . Only one plan change can be pending at a time.
+              </AlertDescription>
+            </Alert>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 Close
@@ -233,29 +264,54 @@ export function ChangePlanDialog({ subscription, open, onOpenChange }: ChangePla
         ) : (
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4 pt-2">
             <div className="space-y-1.5">
-              <Label htmlFor="cp-plan">
-                New plan <span className="text-destructive">*</span>
-              </Label>
-              <Controller
-                name="planId"
-                control={control}
-                render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger id="cp-plan">
-                      <SelectValue placeholder="Select plan…">
-                        {field.value ? planLabel(field.value) : 'Select plan…'}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {eligiblePlans.map((p) => (
-                        <SelectItem key={p.id} value={p.id}>
-                          {p.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
+              <p className="text-sm font-semibold text-foreground">
+                {intent === 'upgrade' ? 'Upgrade to' : 'Downgrade to'}
+              </p>
+
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                {subscription ? (
+                  <OptionCard
+                    title={`Current — ${subscription.planName}`}
+                    description="Current package"
+                    selected={false}
+                    onSelect={() => {}}
+                    rows={[
+                      {
+                        label: 'Price',
+                        value: `${formatCurrency(subscription.amount)}/${subscription.billingCycle}`,
+                      },
+                    ]}
+                  />
+                ) : null}
+
+                {eligiblePlans.map((p) => {
+                  const planPrice = lowestTierPrice(p.pricing);
+                  return (
+                    <OptionCard
+                      key={p.id}
+                      title={p.name}
+                      description={intent === 'upgrade' ? 'Upgrade package' : 'Downgrade package'}
+                      selected={selectedPlanId === p.id}
+                      onSelect={() => setValue('planId', p.id, { shouldValidate: true })}
+                      rows={[
+                        {
+                          label: 'Price',
+                          value: Number.isFinite(planPrice)
+                            ? `${formatCurrency(planPrice)}/mo`
+                            : '—',
+                        },
+                      ]}
+                    />
+                  );
+                })}
+              </div>
+
+              {eligiblePlans.length === 0 ? (
+                <p className="text-xs text-muted-foreground">
+                  No {intent === 'upgrade' ? 'higher-priced' : 'lower-priced'} plans available in
+                  this package category.
+                </p>
+              ) : null}
               {errors.planId && <p className="text-xs text-destructive">{errors.planId.message}</p>}
             </div>
 
@@ -294,20 +350,96 @@ export function ChangePlanDialog({ subscription, open, onOpenChange }: ChangePla
             </div>
 
             {preview ? (
-              <div className="space-y-1 rounded-md border bg-muted/40 px-3 py-2 text-xs">
-                <div>Current price: {formatCurrency(preview.currentAmountCents / 100)}</div>
-                <div>New price: {formatCurrency(preview.newAmountCents / 100)}</div>
-                {preview.kind === 'upgrade' ? (
-                  <div className="font-medium">
-                    Charged today: {formatCurrency(preview.prorationAmountCents / 100)}
-                  </div>
-                ) : (
-                  <div className="font-medium">
-                    Nothing charged today — takes effect {formatDate(preview.effectiveAt)}.
-                  </div>
-                )}
+              <div className="space-y-3">
+                <p className="text-sm font-semibold text-foreground">
+                  {preview.kind === 'upgrade' ? 'Upgrade billing' : 'Downgrade schedule'}
+                </p>
+                <Alert variant={preview.kind === 'upgrade' ? 'success' : 'warning'}>
+                  {preview.kind === 'upgrade' ? (
+                    <TrendingUp className="h-4 w-4" />
+                  ) : (
+                    <TrendingDown className="h-4 w-4" />
+                  )}
+                  <AlertDescription>
+                    <span className="font-medium">
+                      {preview.kind === 'upgrade'
+                        ? 'Upgrade takes effect immediately'
+                        : 'Downgrade will not take effect immediately'}
+                    </span>
+                    <br />
+                    {preview.kind === 'upgrade'
+                      ? 'The customer receives access to the upgraded package immediately. Stripe calculates the prorated billing adjustment for the remaining portion of the current billing period.'
+                      : 'The customer has already paid for the current billing period. Current access will continue until the end of that period.'}
+                  </AlertDescription>
+                </Alert>
+
+                <LifecycleRuleList
+                  rows={
+                    preview.kind === 'upgrade'
+                      ? [
+                          {
+                            label: 'Current package',
+                            value: `${subscription?.planName ?? '—'} — ${formatCurrency(preview.currentAmountCents / 100)}`,
+                          },
+                          {
+                            label: 'New package',
+                            value: `${planLabel(selectedPlanId)} — ${formatCurrency(preview.newAmountCents / 100)}`,
+                          },
+                          { label: 'Upgrade date', value: formatDate(new Date()) },
+                          {
+                            label: 'Prorated adjustment',
+                            value: formatCurrency(preview.prorationAmountCents / 100),
+                          },
+                          {
+                            label: 'Next billing date',
+                            value: subscription?.nextBillingDate
+                              ? formatDate(subscription.nextBillingDate)
+                              : '—',
+                          },
+                          { label: 'Next renewal', value: formatCurrency(preview.newAmountCents / 100) },
+                        ]
+                      : [
+                          {
+                            label: 'Current package',
+                            value: `${subscription?.planName ?? '—'} — ${formatCurrency(preview.currentAmountCents / 100)}`,
+                          },
+                          { label: 'Downgrade requested', value: formatDate(new Date()) },
+                          { label: 'Current package access', value: `Until ${formatDate(preview.effectiveAt)}` },
+                          {
+                            label: 'New package starts',
+                            value: formatDate(preview.effectiveAt),
+                          },
+                          { label: 'Next charge', value: formatCurrency(preview.newAmountCents / 100) },
+                          { label: 'Proration / refund', value: 'None' },
+                        ]
+                  }
+                />
               </div>
             ) : null}
+
+            <div className="space-y-1.5">
+              <p className="text-xs font-semibold text-foreground">
+                {intent === 'upgrade' ? 'Upgrade rules' : 'Downgrade rules'}
+              </p>
+              <LifecycleRuleList
+                rows={
+                  intent === 'upgrade'
+                    ? [
+                        { label: 'Effective date', value: 'Immediately' },
+                        { label: 'Existing paid period', value: 'Prorated' },
+                        { label: 'Billing date', value: 'Does not change' },
+                        { label: 'Stripe subscription', value: 'Existing subscription is modified' },
+                      ]
+                    : [
+                        { label: 'Effective date', value: 'Next billing date' },
+                        { label: 'Current package', value: 'Remains active until period end' },
+                        { label: 'Refund', value: 'None' },
+                        { label: 'Proration', value: 'None' },
+                        { label: 'Billing date', value: 'Remains unchanged' },
+                      ]
+                }
+              />
+            </div>
 
             <DialogFooter>
               <Button

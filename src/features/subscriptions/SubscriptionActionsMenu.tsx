@@ -16,6 +16,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { useResumeSubscriptionMutation } from '@/features/subscriptions/api';
+import type { ChangePlanIntent } from '@/features/subscriptions/ChangePlanDialog';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatDate } from '@/lib/format';
 import type { Subscription } from '@/types/domain';
@@ -25,14 +26,19 @@ interface SubscriptionActionsMenuProps {
   onEditRequested: (s: Subscription) => void;
   onPauseRequested: (s: Subscription) => void;
   onCancelRequested: (s: Subscription) => void;
-  onChangePlanRequested: (s: Subscription) => void;
+  onChangePlanRequested: (s: Subscription, intent: ChangePlanIntent) => void;
 }
 
 /**
  * Row-level actions for a subscription — a single ellipsis trigger opening
  * a dropdown menu of whichever actions apply to this row's current status
- * (Change Billing Date, Upgrade / Downgrade, Pause, Resume, Cancel), same
- * consolidated pattern as ClientDetailPage's own Subscriptions tab.
+ * (Change Billing Date, Upgrade Package, Downgrade Package, Pause, Resume,
+ * Cancel), same consolidated pattern as ClientDetailPage's own Subscriptions
+ * tab. Upgrade and Downgrade are two separate menu items (not one combined
+ * "Upgrade / Downgrade" action) — each opens the same ChangePlanDialog with
+ * a different `intent`, which pre-filters the plan list and adjusts the
+ * dialog's copy; the backend still independently decides which one actually
+ * happened from the real prices at submit time.
  * Pending-cancellation / pending-plan-change are status INFO, not actions —
  * shown as their own small icon+tooltip next to the ellipsis instead of a
  * menu item, replacing the action they respectively block (Cancel /
@@ -129,17 +135,30 @@ export function SubscriptionActionsMenu({
             Change Billing Date
           </DropdownMenuItem>
           {showChangePlan && (
-            <DropdownMenuItem
-              onClick={() => {
-                if (changePlanBlockedReason) {
-                  dispatch(toastPushed({ variant: 'info', message: changePlanBlockedReason }));
-                  return;
-                }
-                onChangePlanRequested(subscription);
-              }}
-            >
-              Upgrade / Downgrade
-            </DropdownMenuItem>
+            <>
+              <DropdownMenuItem
+                onClick={() => {
+                  if (changePlanBlockedReason) {
+                    dispatch(toastPushed({ variant: 'info', message: changePlanBlockedReason }));
+                    return;
+                  }
+                  onChangePlanRequested(subscription, 'upgrade');
+                }}
+              >
+                Upgrade Package
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                onClick={() => {
+                  if (changePlanBlockedReason) {
+                    dispatch(toastPushed({ variant: 'info', message: changePlanBlockedReason }));
+                    return;
+                  }
+                  onChangePlanRequested(subscription, 'downgrade');
+                }}
+              >
+                Downgrade Package
+              </DropdownMenuItem>
+            </>
           )}
           {canPause && (
             <DropdownMenuItem

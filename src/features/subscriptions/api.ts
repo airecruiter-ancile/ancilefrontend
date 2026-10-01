@@ -107,6 +107,10 @@ interface CancelArgs {
   reason?: CancelReason;
   notes?: string;
   insufficientNoticeAction?: InsufficientNoticeAction;
+  /** Only meaningful with insufficientNoticeAction 'charge_and_credit' —
+   * overrides the default +30-day finalize date. ISO date string; must be
+   * after the subscription's nextBillingDate (the backend re-validates). */
+  finalizeCancellationAt?: string;
 }
 
 interface ChangeNextBillingDateArgs {
@@ -389,13 +393,14 @@ const subscriptionsApi = baseApi.injectEndpoints({
     }),
 
     cancelSubscription: build.mutation<Subscription, CancelArgs>({
-      query: ({ id, reason, notes, insufficientNoticeAction }) => ({
+      query: ({ id, reason, notes, insufficientNoticeAction, finalizeCancellationAt }) => ({
         url: `subscriptions/${id}/cancel`,
         method: 'PATCH',
         body: {
           ...(reason !== undefined && { reason: CANCEL_REASON_TO_BACKEND[reason] }),
           ...(notes !== undefined && { notes }),
           ...(insufficientNoticeAction !== undefined && { insufficientNoticeAction }),
+          ...(finalizeCancellationAt !== undefined && { finalizeCancellationAt }),
         },
       }),
       transformResponse: (raw: BackendSubscriptionDto) => toFrontendSubscription(raw),

@@ -59,7 +59,7 @@ import {
 } from '@/features/clientUsers/api';
 import { useGetFormTemplatesByProductsQuery } from '@/features/formBuilder/api';
 import { ChangeNextBillingDateDialog } from '@/features/subscriptions/ChangeNextBillingDateDialog';
-import { ChangePlanDialog } from '@/features/subscriptions/ChangePlanDialog';
+import { ChangePlanDialog, type ChangePlanIntent } from '@/features/subscriptions/ChangePlanDialog';
 import { useAppDispatch } from '@/app/hooks';
 import type { Subscription } from '@/types/domain';
 import { toastPushed } from '@/features/ui/toastSlice';
@@ -107,6 +107,7 @@ export default function ClientDetailPage() {
   const [addSubOpen, setAddSubOpen] = useState(false);
   const [billingDateTarget, setBillingDateTarget] = useState<Subscription | null>(null);
   const [changePlanTarget, setChangePlanTarget] = useState<Subscription | null>(null);
+  const [changePlanIntent, setChangePlanIntent] = useState<ChangePlanIntent>('upgrade');
   const [signaturePreview, setSignaturePreview] = useState<{ label: string; src: string } | null>(null);
   // Subscriptions tab's own pagination — client-side, since this whole page
   // comes back as one bundle (useGetClientByIdQuery), not a separate
@@ -304,6 +305,7 @@ export default function ClientDetailPage() {
     />
     <ChangePlanDialog
       subscription={changePlanTarget}
+      intent={changePlanIntent}
       open={changePlanTarget !== null}
       onOpenChange={(open) => { if (!open) setChangePlanTarget(null); }}
     />
@@ -651,22 +653,42 @@ export default function ClientDetailPage() {
                                       </DropdownMenuItem>
                                     )}
                                     {showChangePlan && (
-                                      <DropdownMenuItem
-                                        onClick={() => {
-                                          if (changePlanBlockedReason) {
-                                            dispatch(
-                                              toastPushed({
-                                                variant: 'info',
-                                                message: changePlanBlockedReason,
-                                              }),
-                                            );
-                                            return;
-                                          }
-                                          setChangePlanTarget(sub);
-                                        }}
-                                      >
-                                        Upgrade / Downgrade
-                                      </DropdownMenuItem>
+                                      <>
+                                        <DropdownMenuItem
+                                          onClick={() => {
+                                            if (changePlanBlockedReason) {
+                                              dispatch(
+                                                toastPushed({
+                                                  variant: 'info',
+                                                  message: changePlanBlockedReason,
+                                                }),
+                                              );
+                                              return;
+                                            }
+                                            setChangePlanIntent('upgrade');
+                                            setChangePlanTarget(sub);
+                                          }}
+                                        >
+                                          Upgrade Package
+                                        </DropdownMenuItem>
+                                        <DropdownMenuItem
+                                          onClick={() => {
+                                            if (changePlanBlockedReason) {
+                                              dispatch(
+                                                toastPushed({
+                                                  variant: 'info',
+                                                  message: changePlanBlockedReason,
+                                                }),
+                                              );
+                                              return;
+                                            }
+                                            setChangePlanIntent('downgrade');
+                                            setChangePlanTarget(sub);
+                                          }}
+                                        >
+                                          Downgrade Package
+                                        </DropdownMenuItem>
+                                      </>
                                     )}
                                     {canPause && (
                                       <DropdownMenuItem
