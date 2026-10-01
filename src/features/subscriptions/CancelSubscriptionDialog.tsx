@@ -100,7 +100,10 @@ export function CancelSubscriptionDialog({
     subscription.nextBillingDate !== null &&
     daysUntilCalendar(subscription.nextBillingDate) < NOTICE_PERIOD_DAYS;
 
-  const submitCancellation = async (values: CancelSubscriptionInput, action?: 'defer' | 'charge_and_credit') => {
+  const submitCancellation = async (
+    values: CancelSubscriptionInput,
+    action?: 'defer' | 'charge_and_credit' | 'reject',
+  ) => {
     if (!subscription) return;
     try {
       const result = await cancelSubscription({
@@ -129,6 +132,13 @@ export function CancelSubscriptionDialog({
             message: `Final cycle will be charged as scheduled; ${subscription.clientName} keeps access through ${formatDate(result.pendingCancellation.finalizeAt)} before the subscription is cancelled.${cascadeSuffix}`,
           }),
         );
+      } else if (action === 'reject') {
+        dispatch(
+          toastPushed({
+            variant: 'success',
+            message: `Cancellation request rejected — ${subscription.clientName}'s subscription stays active with no changes.`,
+          }),
+        );
       }
       // Outright immediate cancel (no action): no local success toast —
       // subscription.cancelled is a real-time notification event; the
@@ -153,6 +163,7 @@ export function CancelSubscriptionDialog({
   // than reading raw, untransformed form state via getValues().
   const handleYes = handleSubmit((values) => submitCancellation(values, 'defer'));
   const handleNo = handleSubmit((values) => submitCancellation(values, 'charge_and_credit'));
+  const handleKeepActive = handleSubmit((values) => submitCancellation(values, 'reject'));
 
   const handleChangeBillingDateInstead = () => {
     if (!subscription) return;
@@ -306,7 +317,15 @@ export function CancelSubscriptionDialog({
                 >
                   Cancel
                 </Button>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={handleKeepActive}
+                    disabled={isLoading}
+                  >
+                    {isLoading ? 'Working…' : 'Keep Subscription Active'}
+                  </Button>
                   <Button type="button" variant="outline" onClick={handleNo} disabled={isLoading}>
                     {isLoading ? 'Working…' : 'No'}
                   </Button>

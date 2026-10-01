@@ -95,10 +95,12 @@ interface ResumeArgs {
 }
 
 /** Required only when the subscription's nextBillingDate is under 10 days
- * away — 'defer' (no charge, finalizes in 10 days) or 'charge_and_credit'
- * (final cycle bills normally, finalizes 30 days after that). The backend
- * re-validates the notice-period check itself regardless of what's sent. */
-export type InsufficientNoticeAction = 'defer' | 'charge_and_credit';
+ * away — 'defer' (no charge, finalizes in 10 days), 'charge_and_credit'
+ * (final cycle bills normally, finalizes 30 days after that), or 'reject'
+ * (cancellation request rejected outright, subscription stays active with
+ * no pending cancellation). The backend re-validates the notice-period
+ * check itself regardless of what's sent. */
+export type InsufficientNoticeAction = 'defer' | 'charge_and_credit' | 'reject';
 
 interface CancelArgs {
   id: string;
