@@ -10,6 +10,8 @@ import { companySchema, packageSchema } from './schemas';
 const validNewCompany = {
   companyMode: 'new' as const,
   name: 'Acme Corp',
+  clientName: 'Acme AO',
+  clientEmail: 'ao@acme.com',
   contactName: 'Jane Doe',
   contactEmail: 'jane@acme.com',
 };
@@ -36,9 +38,18 @@ describe('companySchema — clientEmail vs contactEmail', () => {
     expect(result.success).toBe(true);
   });
 
-  it('accepts no clientEmail at all (optional field)', () => {
-    const result = companySchema.safeParse({ ...validNewCompany });
-    expect(result.success).toBe(true);
+  it('rejects a missing clientEmail (required field, 2026-10-04)', () => {
+    const withoutClientEmail: Record<string, unknown> = { ...validNewCompany };
+    delete withoutClientEmail.clientEmail;
+    const result = companySchema.safeParse(withoutClientEmail);
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects a missing clientName (required field, 2026-10-04)', () => {
+    const withoutClientName: Record<string, unknown> = { ...validNewCompany };
+    delete withoutClientName.clientName;
+    const result = companySchema.safeParse(withoutClientName);
+    expect(result.success).toBe(false);
   });
 });
 

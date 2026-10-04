@@ -1,4 +1,5 @@
 import { Badge, type BadgeProps } from '@/components/ui/badge';
+import { formatDate } from '@/lib/format';
 import type {
   ClientStatus,
   ClientUserStatus,
@@ -58,13 +59,18 @@ export function SubscriptionStatusBadge({
   pendingCancellation,
 }: {
   status: SubscriptionStatus;
-  pendingCancellation?: unknown;
+  pendingCancellation?: { finalizeAt: string };
 }) {
   if (pendingCancellation) {
     return (
-      <Badge variant="warning" className="whitespace-normal text-center leading-tight">
-        Pending cancellation
-      </Badge>
+      <div className="space-y-1">
+        <Badge variant="warning" className="whitespace-normal text-center leading-tight">
+          Scheduled for cancellation
+        </Badge>
+        <div className="text-xs text-red-600">
+          Cancels on {formatDate(pendingCancellation.finalizeAt)}
+        </div>
+      </div>
     );
   }
   const { label, variant } = SUBSCRIPTION_STATUS[status];

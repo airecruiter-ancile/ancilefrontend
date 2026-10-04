@@ -195,7 +195,11 @@ function PriceBreakdown({
   );
 }
 
-function CardForm({
+// Exported for PaymentStep.spec.tsx — CardForm's own useStripe()/
+// useElements() calls make it directly renderable/mockable in isolation,
+// unlike the rest of this file's heavier wizard-step/Elements-provider
+// surface.
+export function CardForm({
   onSubmit,
   onBack,
   stripeCustomerId,

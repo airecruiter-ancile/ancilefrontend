@@ -486,16 +486,16 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
             existing-client commit path only sends its id). Editing them
             wouldn't do anything, so they're read-only rather than
             misleadingly editable. */}
-        <FieldRow label="Client" error={errors.clientName?.message}>
+        <FieldRow label="Billing Contact *" error={errors.clientName?.message}>
           <Input
-            placeholder="Client name"
+            placeholder="John Smith"
             disabled={isSubmitting || existingClientId !== undefined}
             aria-invalid={!!errors.clientName}
             {...register('clientName')}
           />
         </FieldRow>
 
-        <FieldRow label="Client Email Address" error={captionError(errors.clientEmail)}>
+        <FieldRow label="Billing Email Address *" error={captionError(errors.clientEmail)}>
           <Input
             type="email"
             placeholder="client@company.com"

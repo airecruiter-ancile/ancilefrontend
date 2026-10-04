@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { optionalEmailSchema, optionalPhoneSchema } from '@/lib/validation';
+import { optionalPhoneSchema } from '@/lib/validation';
 
 /**
  * Per-step Zod schemas. Each step's form uses its own resolver so the user
@@ -18,8 +18,8 @@ export const companySchema = z
      * from the picked Client, never submitted) — see CompanyStep.tsx. */
     existingClientId: z.string().optional(),
     name: z.string().trim().min(2, 'Company name is required.'),
-    clientName: z.string().trim().optional().transform((v) => v || undefined),
-    clientEmail: optionalEmailSchema,
+    clientName: z.string().trim().min(2, "AO's name is required."),
+    clientEmail: z.string().trim().email("A valid AO's email is required."),
     // Always a name+email pair, whether the person turns out to be brand
     // new or an existing person the backend's find-or-create-by-email
     // upsert reuses — CompanyStep.tsx live-checks the typed email (no

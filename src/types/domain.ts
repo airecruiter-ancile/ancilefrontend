@@ -442,7 +442,8 @@ export interface Invoice {
   clientName: string;
   amount: number;
   currency: 'USD';
-  period: string;
+  periodStart: string;
+  periodEnd: string;
   issuedAt: string;
   status: InvoiceStatus;
   stripePaymentIntentId?: string;

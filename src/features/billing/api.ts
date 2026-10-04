@@ -1,7 +1,6 @@
 import { DEFAULT_PAGE_SIZE } from '@/components/PaginationFooter';
 import { baseApi, withLatency } from '@/lib/api/baseApi';
 import { billingKpis, mutateWebhookEvent, webhookEvents } from '@/lib/api/mockDb';
-import { formatDate } from '@/lib/format';
 import type {
   BillingKpis,
   Invoice,
@@ -130,7 +129,8 @@ function toFrontendInvoice(raw: BackendInvoice): Invoice {
     clientName: raw.clientName,
     amount: raw.amountCents / 100,
     currency: 'USD',
-    period: `${formatDate(raw.periodStart, 'MM-dd')} – ${formatDate(raw.periodEnd)}`,
+    periodStart: raw.periodStart,
+    periodEnd: raw.periodEnd,
     issuedAt: raw.issuedAt,
     status: INVOICE_STATUS_MAP[raw.status] ?? 'open',
     ...(raw.stripePaymentIntentId !== null && { stripePaymentIntentId: raw.stripePaymentIntentId }),

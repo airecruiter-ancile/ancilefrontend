@@ -1,4 +1,4 @@
-import { EllipsisVertical, RotateCwFadingClock, TrendingDown } from 'lucide-react';
+import { EllipsisVertical, TrendingDown } from 'lucide-react';
 
 import { useAppDispatch } from '@/app/hooks';
 import { EmptyValue } from '@/components/EmptyValue';
@@ -39,10 +39,12 @@ interface SubscriptionActionsMenuProps {
  * a different `intent`, which pre-filters the plan list and adjusts the
  * dialog's copy; the backend still independently decides which one actually
  * happened from the real prices at submit time.
- * Pending-cancellation / pending-plan-change are status INFO, not actions —
- * shown as their own small icon+tooltip next to the ellipsis instead of a
- * menu item, replacing the action they respectively block (Cancel /
- * Upgrade-Downgrade).
+ * Pending-cancellation / pending-plan-change are status INFO, not actions,
+ * replacing the action they respectively block (Cancel / Upgrade-Downgrade).
+ * Pending-plan-change still surfaces as its own icon+tooltip next to the
+ * ellipsis; pending-cancellation surfaces as a disabled info row inside the
+ * dropdown itself instead, so the Actions column stays visually uniform
+ * (single ellipsis trigger, no standalone icon) across every row status.
  */
 export function SubscriptionActionsMenu({
   subscription,
@@ -185,6 +187,11 @@ export function SubscriptionActionsMenu({
               Cancel Subscription
             </DropdownMenuItem>
           )}
+          {showPendingCancellationIndicator && subscription.pendingCancellation && (
+            <DropdownMenuItem disabled className="text-muted-foreground">
+              Scheduled for cancellation — finalizes {formatDate(subscription.pendingCancellation.finalizeAt)}
+            </DropdownMenuItem>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
 
@@ -200,22 +207,6 @@ export function SubscriptionActionsMenu({
             <TooltipContent>
               Downgrade to {subscription.pendingPlanChange.planName} scheduled — effective{' '}
               {formatDate(subscription.pendingPlanChange.effectiveAt)}
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
-      ) : null}
-
-      {showPendingCancellationIndicator && subscription.pendingCancellation ? (
-        <TooltipProvider delayDuration={300}>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span className="inline-flex h-8 w-8 items-center justify-center text-black">
-                <RotateCwFadingClock className="h-4 w-4" />
-                <span className="sr-only">Pending cancellation</span>
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>
-              Pending cancellation — finalizes {formatDate(subscription.pendingCancellation.finalizeAt)}
             </TooltipContent>
           </Tooltip>
         </TooltipProvider>

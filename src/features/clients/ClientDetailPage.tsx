@@ -835,7 +835,12 @@ export default function ClientDetailPage() {
                         <TableCell className="font-semibold text-right tabular-nums">
                           {formatCurrency(inv.amount)}
                         </TableCell>
-                        <TableCell>{inv.period}</TableCell>
+                        <TableCell>
+                          <div className="flex flex-col leading-tight">
+                            <span>{formatDate(inv.periodStart)}</span>
+                            <span className="text-muted-foreground">to {formatDate(inv.periodEnd)}</span>
+                          </div>
+                        </TableCell>
                         <TableCell>{formatDate(inv.issuedAt)}</TableCell>
                         <TableCell className="text-center">
                           <InvoiceStatusBadge status={inv.status} />
