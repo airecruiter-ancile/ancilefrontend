@@ -322,8 +322,18 @@ export function RoleEditor({ role }: RoleEditorProps) {
                                     : 'Expand subscription actions'
                                 }
                                 aria-expanded={subscriptionActionsExpanded}
-                                className="h-4 w-4 accent-primary"
-                                checked={subscriptionActionsExpanded}
+                                className="h-4 w-4 accent-primary disabled:cursor-not-allowed"
+                                // Super Admin (readOnly) displays every cell
+                                // as checked (fullMatrix(), see roles/api.ts)
+                                // since it bypasses RBAC entirely rather than
+                                // holding real per-cell grants — this one
+                                // cell isn't a real grant at all (it's the
+                                // expand toggle), so it mirrors that same
+                                // all-checked convention here instead of
+                                // tracking expand state, to stay visually
+                                // consistent with the rest of the row.
+                                checked={readOnly ? true : subscriptionActionsExpanded}
+                                disabled={readOnly}
                                 onChange={() => setSubscriptionActionsExpanded((v) => !v)}
                               />
                             </TableCell>
@@ -343,7 +353,7 @@ export function RoleEditor({ role }: RoleEditorProps) {
                         );
                       })}
                     </TableRow>
-                    {module === 'subscriptions' && subscriptionActionsExpanded ? (
+                    {module === 'subscriptions' && (subscriptionActionsExpanded || readOnly) ? (
                       <TableRow key={`${module}-actions`}>
                         <TableCell className="border-0 p-0" />
                         <TableCell colSpan={ACTIONS.length} className="bg-muted/30 py-3">

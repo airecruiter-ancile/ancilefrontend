@@ -350,7 +350,7 @@ export default function PlansPage() {
                           <Badge
                             key={pp.productId}
                             variant={pp.isRequired ? 'info' : 'secondary'}
-                            className="text-xs font-normal w-fit"
+                            className="w-fit max-w-full whitespace-normal break-words text-xs font-normal"
                           >
                             {productNameByUuid[pp.productId] ?? pp.productId}
                             {pp.isRequired ? ' · Main' : ' · Add-on'}
