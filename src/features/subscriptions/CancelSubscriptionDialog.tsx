@@ -15,7 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
+import { DatePicker } from '@/components/ui/date-picker';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -392,13 +392,12 @@ export function CancelSubscriptionDialog({
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
                       <Label htmlFor="cancel-renew-cancel-date">Cancellation date</Label>
-                      <Input
+                      <DatePicker
                         id="cancel-renew-cancel-date"
-                        type="date"
                         min={minFinalizeDate}
                         value={customFinalizeDate}
                         aria-invalid={isCreditAndCancelDateInvalid}
-                        onChange={(e) => setCustomFinalizeDate(e.target.value)}
+                        onChange={setCustomFinalizeDate}
                       />
                       {isCreditAndCancelDateInvalid ? (
                         <p className="text-xs font-medium text-destructive">
