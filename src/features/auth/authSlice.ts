@@ -1,7 +1,12 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
 
 import type { RootState } from '@/app/store';
-import { PERMISSION_MODULE_KEYS, type PermissionModuleKey, type RoleActionKey } from '@/types/domain';
+import {
+  PERMISSION_MODULE_KEYS,
+  type PermissionModuleKey,
+  type RoleActionKey,
+  type SubscriptionActionKey,
+} from '@/types/domain';
 
 /**
  * BM users (INT SDD constitution: SSO via Microsoft Azure AD / Entra ID only).
@@ -20,7 +25,17 @@ import { PERMISSION_MODULE_KEYS, type PermissionModuleKey, type RoleActionKey } 
 export const PERMISSION_MODULES = PERMISSION_MODULE_KEYS;
 export type PermissionModule = PermissionModuleKey;
 export type PermissionAction = RoleActionKey;
-export type Permission = `${PermissionModule}:${PermissionAction}`;
+// `subscriptions:edit` was replaced (2026-10-05) by 6 granular actions
+// specific to that one module (SubscriptionActionKey, domain.ts) — unioned
+// in here alongside the standard module:action cross-product so
+// `subscriptions:pause` etc. are valid `Permission` values, not just valid
+// at runtime (RoleEditor/SubscriptionActionsMenu already used these strings
+// before this type was updated to match, which TypeScript couldn't catch
+// since `Can permission="..."` call sites got silently widened/rejected
+// rather than flagged — this closes that gap for good).
+export type Permission =
+  | `${PermissionModule}:${PermissionAction}`
+  | `subscriptions:${SubscriptionActionKey}`;
 
 export interface BmSession {
   userId: string;

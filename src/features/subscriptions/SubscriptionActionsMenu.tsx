@@ -133,7 +133,7 @@ export function SubscriptionActionsMenu({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <Can permission="subscriptions:edit">
+          <Can permission="subscriptions:change-billing-date">
             <DropdownMenuItem
               disabled={!!subscription.pendingCancellation}
               onClick={() => onEditRequested(subscription)}
@@ -142,35 +142,39 @@ export function SubscriptionActionsMenu({
             </DropdownMenuItem>
           </Can>
           {showChangePlan && (
-            <Can permission="subscriptions:edit">
-              <DropdownMenuItem
-                disabled={!!changePlanBlockedReason}
-                onClick={() => {
-                  if (changePlanBlockedReason) {
-                    dispatch(toastPushed({ variant: 'info', message: changePlanBlockedReason }));
-                    return;
-                  }
-                  onChangePlanRequested(subscription, 'upgrade');
-                }}
-              >
-                Upgrade Package
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                disabled={!!changePlanBlockedReason}
-                onClick={() => {
-                  if (changePlanBlockedReason) {
-                    dispatch(toastPushed({ variant: 'info', message: changePlanBlockedReason }));
-                    return;
-                  }
-                  onChangePlanRequested(subscription, 'downgrade');
-                }}
-              >
-                Downgrade Package
-              </DropdownMenuItem>
-            </Can>
+            <>
+              <Can permission="subscriptions:upgrade">
+                <DropdownMenuItem
+                  disabled={!!changePlanBlockedReason}
+                  onClick={() => {
+                    if (changePlanBlockedReason) {
+                      dispatch(toastPushed({ variant: 'info', message: changePlanBlockedReason }));
+                      return;
+                    }
+                    onChangePlanRequested(subscription, 'upgrade');
+                  }}
+                >
+                  Upgrade Package
+                </DropdownMenuItem>
+              </Can>
+              <Can permission="subscriptions:downgrade">
+                <DropdownMenuItem
+                  disabled={!!changePlanBlockedReason}
+                  onClick={() => {
+                    if (changePlanBlockedReason) {
+                      dispatch(toastPushed({ variant: 'info', message: changePlanBlockedReason }));
+                      return;
+                    }
+                    onChangePlanRequested(subscription, 'downgrade');
+                  }}
+                >
+                  Downgrade Package
+                </DropdownMenuItem>
+              </Can>
+            </>
           )}
           {canPause && (
-            <Can permission="subscriptions:edit">
+            <Can permission="subscriptions:pause">
               <DropdownMenuItem
                 disabled={!!subscription.pendingCancellation}
                 onClick={() => onPauseRequested(subscription)}
@@ -180,14 +184,14 @@ export function SubscriptionActionsMenu({
             </Can>
           )}
           {canResume && (
-            <Can permission="subscriptions:edit">
+            <Can permission="subscriptions:resume">
               <DropdownMenuItem disabled={resuming} onClick={handleResume}>
                 {resuming ? 'Resuming…' : 'Resume Subscription'}
               </DropdownMenuItem>
             </Can>
           )}
           {canCancel && (
-            <Can permission="subscriptions:edit">
+            <Can permission="subscriptions:cancel">
               <DropdownMenuItem
                 className="text-red-600 focus:bg-red-50 focus:text-red-700"
                 onClick={() => onCancelRequested(subscription)}

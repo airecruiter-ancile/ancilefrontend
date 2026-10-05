@@ -1,12 +1,15 @@
-// Spec: new action-level gating on the Subscriptions row-actions menu —
-// Change Billing Date / Upgrade / Downgrade / Pause / Resume / Cancel all
-// require `subscriptions:edit` (the backend's SubscriptionController already
-// enforces the same permission on each of these endpoints — this test covers
-// the matching frontend-side hide, mirroring rbac-admin.spec.md's Form
-// Builder action-gating precedent, AC36). Super Admin gets `subscriptions:edit`
-// automatically via the server's full-permission-set grant (rbac-admin.AC2);
-// nothing Super-Admin-specific is needed here beyond the session actually
-// holding (or not holding) the permission string.
+// Spec: action-level gating on the Subscriptions row-actions menu —
+// Change Billing Date / Upgrade / Downgrade / Pause / Resume / Cancel each
+// require their own granular `subscriptions:*` permission (2026-10-05,
+// replacing the single bundled `subscriptions:edit` — see
+// permissions.constants.ts's SubscriptionAction and seed-rbac.ts). The
+// backend's SubscriptionController enforces the same permissions on each of
+// these endpoints — this test covers the matching frontend-side hide,
+// mirroring rbac-admin.spec.md's Form Builder action-gating precedent,
+// AC36. Super Admin gets every permission automatically via the server's
+// full-permission-set grant (rbac-admin.AC2); nothing Super-Admin-specific
+// is needed here beyond the session actually holding (or not holding) the
+// permission string.
 
 import { configureStore } from '@reduxjs/toolkit';
 import { fireEvent, render, screen } from '@testing-library/react';
@@ -22,6 +25,15 @@ import { SubscriptionActionsMenu } from './SubscriptionActionsMenu';
 vi.mock('@/features/subscriptions/api', () => ({
   useResumeSubscriptionMutation: () => [vi.fn(), { isLoading: false }],
 }));
+
+const ALL_SUBSCRIPTION_ACTION_PERMISSIONS: Permission[] = [
+  'subscriptions:change-billing-date',
+  'subscriptions:upgrade',
+  'subscriptions:downgrade',
+  'subscriptions:pause',
+  'subscriptions:resume',
+  'subscriptions:cancel',
+];
 
 function makeSubscription(overrides: Partial<Subscription> = {}): Subscription {
   return {
@@ -98,9 +110,9 @@ function openMenu() {
 // fast enough in isolation.
 const DROPDOWN_TEST_TIMEOUT_MS = 30000;
 
-describe('SubscriptionActionsMenu — gated by subscriptions:edit', () => {
+describe('SubscriptionActionsMenu — gated by granular subscriptions:* permissions', () => {
   it(
-    'without subscriptions:edit, opening the menu shows none of the mutating actions',
+    'with no subscriptions:* action permission, opening the menu shows none of the mutating actions',
     () => {
       renderMenu(['subscriptions:view']);
 
@@ -117,9 +129,9 @@ describe('SubscriptionActionsMenu — gated by subscriptions:edit', () => {
   );
 
   it(
-    'with subscriptions:edit, opening the menu shows every applicable mutating action',
+    'with every granular action permission, opening the menu shows every applicable mutating action',
     () => {
-      renderMenu(['subscriptions:view', 'subscriptions:edit']);
+      renderMenu(['subscriptions:view', ...ALL_SUBSCRIPTION_ACTION_PERMISSIONS]);
 
       openMenu();
 
@@ -133,7 +145,7 @@ describe('SubscriptionActionsMenu — gated by subscriptions:edit', () => {
   );
 
   it(
-    'without subscriptions:edit, a paused subscription shows no Resume action either',
+    'without subscriptions:resume, a paused subscription shows no Resume action',
     () => {
       renderMenu(['subscriptions:view'], makeSubscription({ status: 'paused' }));
 
@@ -146,13 +158,32 @@ describe('SubscriptionActionsMenu — gated by subscriptions:edit', () => {
   );
 
   it(
-    'with subscriptions:edit, a paused subscription shows Resume',
+    'with subscriptions:resume, a paused subscription shows Resume',
     () => {
-      renderMenu(['subscriptions:view', 'subscriptions:edit'], makeSubscription({ status: 'paused' }));
+      renderMenu(
+        ['subscriptions:view', 'subscriptions:resume'],
+        makeSubscription({ status: 'paused' }),
+      );
 
       openMenu();
 
       expect(screen.getByText('Resume Subscription')).toBeInTheDocument();
+    },
+    DROPDOWN_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'each action permission gates only its own menu item — holding just subscriptions:pause shows Pause and nothing else',
+    () => {
+      renderMenu(['subscriptions:view', 'subscriptions:pause']);
+
+      openMenu();
+
+      expect(screen.getByText('Pause Subscription')).toBeInTheDocument();
+      expect(screen.queryByText('Change Billing Date')).not.toBeInTheDocument();
+      expect(screen.queryByText('Upgrade Package')).not.toBeInTheDocument();
+      expect(screen.queryByText('Downgrade Package')).not.toBeInTheDocument();
+      expect(screen.queryByText('Cancel Subscription')).not.toBeInTheDocument();
     },
     DROPDOWN_TEST_TIMEOUT_MS,
   );
