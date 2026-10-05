@@ -1,4 +1,4 @@
-import { Archive, Plus, Rss, SquarePen } from 'lucide-react';
+import { Archive, Copy, EllipsisVertical, Plus, Rss, Settings2, SquarePen } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { FormTemplate } from '@/types/domain';
 
@@ -18,14 +18,16 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { EditFormSettingsDialog } from '@/features/formBuilder/EditFormSettingsDialog';
 import { FormEditor } from '@/features/formBuilder/FormEditor';
 import { NewFormDialog } from '@/features/formBuilder/NewFormDialog';
 import {
+  useDuplicateFormTemplateMutation,
   useGetFormTemplatesQuery,
   useGetFormTemplateStatsQuery,
   useSetFormStatusMutation,
@@ -45,8 +47,13 @@ export default function FormBuilderPage() {
   const formsQ = useGetFormTemplatesQuery({ page, pageSize });
   const { isError, refetch } = formsQ;
   const [setStatus] = useSetFormStatusMutation();
+  const [duplicateForm, { isLoading: isDuplicating }] = useDuplicateFormTemplateMutation();
   const [newFormOpen, setNewFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  // Separate from editingId — this opens EditFormSettingsDialog (name/
+  // product) without leaving the list page/opening the field canvas, same
+  // split as the in-editor pencil icon next to the title.
+  const [settingsTargetId, setSettingsTargetId] = useState<string | null>(null);
   const [preFilledFormId, setPreFilledFormId] = useState<string | null>(null);
   // Snapshot of a just-created form with fields: [] — bypasses RTK cache until
   // the user adds their first field, so backend-seeded fields never appear.
@@ -57,6 +64,11 @@ export default function FormBuilderPage() {
   const editingForm = useMemo(
     () => forms.find((f) => f.id === editingId) ?? null,
     [forms, editingId],
+  );
+
+  const settingsTargetForm = useMemo(
+    () => forms.find((f) => f.id === settingsTargetId) ?? null,
+    [forms, settingsTargetId],
   );
 
   // Use the snapshot for newly created/active forms; fall back to live RTK data.
@@ -105,6 +117,29 @@ export default function FormBuilderPage() {
     }
   };
 
+  const handleDuplicate = async (formId: string) => {
+    try {
+      const copy = await duplicateForm(formId).unwrap();
+      dispatch(
+        toastPushed({ variant: 'success', message: `Duplicated as "${copy.name}".` }),
+      );
+      // Open the new copy straight away, same as clicking Edit on it —
+      // it's already a real saved DRAFT (the backend deep-copies it in one
+      // transaction), so there's no "unsaved snapshot" step to go through
+      // the way a from-scratch Add Form does.
+      setEditingId(copy.id);
+      setPreFilledFormId(null);
+      setNewFormSnapshot(null);
+    } catch {
+      dispatch(
+        toastPushed({
+          variant: 'destructive',
+          message: 'Could not duplicate form.',
+        }),
+      );
+    }
+  };
+
   return (
     <>
       <PageHeader
@@ -139,7 +174,7 @@ export default function FormBuilderPage() {
                   <TableHead className="w-[10%]">Version</TableHead>
                   <TableHead className="w-[10%] text-right">Fields</TableHead>
                   <TableHead className="w-[14%] text-center">Status</TableHead>
-                  <TableHead className="w-[11%] pl-6 text-right">Actions</TableHead>
+                  <TableHead className="w-[11%] text-right">Actions</TableHead>
                 </TableRow>
               }
               isLoading={formsQ.isLoading}
@@ -169,71 +204,80 @@ export default function FormBuilderPage() {
                   <TableCell className="text-center">
                     <FormTemplateStatusBadge status={f.status} />
                   </TableCell>
-                  <TableCell className="pl-6 text-right">
-                    <TooltipProvider delayDuration={300}>
-                      <div className="flex items-center justify-end gap-1">
+                  <TableCell className="text-right">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8"
+                          aria-label="Form actions"
+                        >
+                          <EllipsisVertical className="h-4 w-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
                         {/* Not <Can>-gated on purpose — opening the editor is a
                             view action (forms:view already gates the whole page);
                             the editor's own Add/Save/Publish/Delete buttons are
                             what actually require forms:add/edit/delete. */}
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              className="h-8 w-8"
-                              onClick={() => {
-                                setEditingId(f.id);
-                                setPreFilledFormId(null);
-                                setNewFormSnapshot(null);
-                              }}
-                            >
-                              <SquarePen className="h-5 w-5" />
-                              <span className="sr-only">Edit</span>
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>Edit</TooltipContent>
-                        </Tooltip>
+                        <DropdownMenuItem
+                          onClick={() => {
+                            setEditingId(f.id);
+                            setPreFilledFormId(null);
+                            setNewFormSnapshot(null);
+                          }}
+                        >
+                          <SquarePen className="mr-2 h-4 w-4" />
+                          Edit fields
+                        </DropdownMenuItem>
+                        {/* Separate from "Edit fields" above — this edits the
+                            form's own name/product, not what's inside it.
+                            Same split as the in-editor pencil icon next to
+                            the title (EditFormSettingsDialog). */}
+                        <Can permission="forms:edit">
+                          <DropdownMenuItem onClick={() => setSettingsTargetId(f.id)}>
+                            <Settings2 className="mr-2 h-4 w-4" />
+                            Edit settings
+                          </DropdownMenuItem>
+                        </Can>
+                        {/* Duplicating is a create action (forms:add), and
+                            deliberately available regardless of status —
+                            an archived form is a perfectly good source to
+                            start a fresh draft from, so it sits outside the
+                            `f.status !== 'archived'` guard below. */}
+                        <Can permission="forms:add">
+                          <DropdownMenuItem
+                            disabled={isDuplicating}
+                            onClick={() => handleDuplicate(f.id)}
+                          >
+                            <Copy className="mr-2 h-4 w-4" />
+                            Duplicate
+                          </DropdownMenuItem>
+                        </Can>
                         {f.status !== 'archived' && (
                           <>
                             {f.status === 'draft' && (
                               <Can permission="forms:edit">
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <Button
-                                      size="icon"
-                                      variant="ghost"
-                                      className="h-8 w-8"
-                                      onClick={() => handlePublish(f.id)}
-                                    >
-                                      <Rss className="h-5 w-5" />
-                                      <span className="sr-only">Publish</span>
-                                    </Button>
-                                  </TooltipTrigger>
-                                  <TooltipContent>Publish</TooltipContent>
-                                </Tooltip>
+                                <DropdownMenuItem onClick={() => handlePublish(f.id)}>
+                                  <Rss className="mr-2 h-4 w-4" />
+                                  Publish
+                                </DropdownMenuItem>
                               </Can>
                             )}
                             <Can permission="forms:delete">
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <Button
-                                    size="icon"
-                                    variant="ghost"
-                                    className="h-8 w-8 text-destructive hover:text-destructive"
-                                    onClick={() => handleArchive(f.id)}
-                                  >
-                                    <Archive className="h-5 w-5" />
-                                    <span className="sr-only">Archive</span>
-                                  </Button>
-                                </TooltipTrigger>
-                                <TooltipContent>Archive</TooltipContent>
-                              </Tooltip>
+                              <DropdownMenuItem
+                                className="text-destructive focus:bg-destructive/10 focus:text-destructive"
+                                onClick={() => handleArchive(f.id)}
+                              >
+                                <Archive className="mr-2 h-4 w-4" />
+                                Archive
+                              </DropdownMenuItem>
                             </Can>
                           </>
                         )}
-                      </div>
-                    </TooltipProvider>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </TableCell>
                 </TableRow>
               ))}
@@ -287,6 +331,14 @@ export default function FormBuilderPage() {
           setEditingId(form.id);
           setPreFilledFormId(null);
           setNewFormSnapshot({ ...form, fields: [] });
+        }}
+      />
+
+      <EditFormSettingsDialog
+        form={settingsTargetForm}
+        open={settingsTargetId !== null}
+        onOpenChange={(open) => {
+          if (!open) setSettingsTargetId(null);
         }}
       />
     </>

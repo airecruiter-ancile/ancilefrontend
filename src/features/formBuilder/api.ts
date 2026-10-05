@@ -226,6 +226,12 @@ interface CreateFormArgs {
   productId: string; // backend product UUID (Product.backendId)
 }
 
+interface UpdateFormSettingsArgs {
+  formId: string;
+  name?: string;
+  productId?: string; // backend product UUID (Product.backendId)
+}
+
 interface AddFieldArgs {
   formId: string;
   type: FormFieldType;
@@ -323,6 +329,43 @@ const formBuilderApi = baseApi.injectEndpoints({
       }),
       transformResponse: (raw: BackendFormTemplate) => toFrontendTemplate(raw),
       invalidatesTags: [{ type: 'FormTemplate', id: 'LIST' }],
+    }),
+
+    // Deep-copies a template (and every field, with conditional-visibility
+    // links remapped onto the copies) server-side in one transaction — see
+    // FormTemplateService.duplicate (backend). Always lands as a DRAFT named
+    // "Copy of {name}"; the backend derives the name itself, so this takes
+    // no body beyond the source id.
+    duplicateFormTemplate: build.mutation<FormTemplate, string>({
+      query: (formId) => ({
+        url: `form-templates/${formId}/duplicate`,
+        method: 'POST',
+      }),
+      transformResponse: (raw: BackendFormTemplate) => toFrontendTemplate(raw),
+      invalidatesTags: [{ type: 'FormTemplate', id: 'LIST' }],
+    }),
+
+    // Renames a template and/or reassigns it to a different product —
+    // deliberately separate from updateFormAppearance/addField/updateField
+    // (those edit what's inside the form; this edits the form's own name/
+    // product). Reassigning product clears every field's dataRequirementId/
+    // requirementCode server-side (FormTemplateService.updateSettings) since
+    // those links are only meaningful against the product they were
+    // originally seeded from.
+    updateFormSettings: build.mutation<FormTemplate, UpdateFormSettingsArgs>({
+      query: ({ formId, name, productId }) => ({
+        url: `form-templates/${formId}/settings`,
+        method: 'PATCH',
+        body: {
+          ...(name !== undefined && { name }),
+          ...(productId !== undefined && { productId }),
+        },
+      }),
+      transformResponse: (raw: BackendFormTemplate) => toFrontendTemplate(raw),
+      invalidatesTags: (_r, _e, arg) => [
+        { type: 'FormTemplate', id: arg.formId },
+        { type: 'FormTemplate', id: 'LIST' },
+      ],
     }),
 
     addField: build.mutation<FormTemplate, AddFieldArgs>({
@@ -500,6 +543,8 @@ export const {
   useGetFormTemplateStatsQuery,
   useGetFormTemplateQuery,
   useCreateFormTemplateMutation,
+  useDuplicateFormTemplateMutation,
+  useUpdateFormSettingsMutation,
   useAddFieldMutation,
   useUpdateFieldMutation,
   useDeleteFieldMutation,

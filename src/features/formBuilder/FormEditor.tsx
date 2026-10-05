@@ -30,6 +30,7 @@ import {
   Pilcrow,
   Plus,
   Signature,
+  SquarePen,
   Trash2,
   Underline,
   X,
@@ -75,6 +76,7 @@ import {
   useSetFormStatusMutation,
   useUpdateFieldMutation,
 } from '@/features/formBuilder/api';
+import { EditFormSettingsDialog } from '@/features/formBuilder/EditFormSettingsDialog';
 import { FormAppearanceDialog } from '@/features/formBuilder/FormAppearanceDialog';
 import { FormPageProgressBar } from '@/features/formBuilder/FormPageProgressBar';
 import { groupFieldsIntoRows, packFieldOptions } from '@/features/formBuilder/formLayout';
@@ -161,6 +163,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
 
   const [previewOpen, setPreviewOpen] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [selectedFieldId, setSelectedFieldId] = useState<string | null>(null);
   // Local draft — synced from server only when the selected field changes.
   // Saved explicitly via the Save button to avoid a PATCH on every keystroke.
@@ -581,6 +584,25 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
             <Badge variant={FORM_TEMPLATE_STATUS[form.status].variant}>
               {FORM_TEMPLATE_STATUS[form.status].label} · {form.version}
             </Badge>
+            {/* Separate from the field canvas below — this edits the
+                form's own name/product, not what's inside it. */}
+            <Can permission="forms:edit">
+              <TooltipProvider delayDuration={300}>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button
+                      type="button"
+                      aria-label="Edit form name and product"
+                      className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                      onClick={() => setSettingsOpen(true)}
+                    >
+                      <SquarePen className="h-3.5 w-3.5" />
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent>Edit name / product</TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            </Can>
           </div>
           <p className="text-xs text-muted-foreground">
             {form.productName} · updated {formatDate(form.updatedAt, 'MM-dd · HH:mm')}
@@ -1324,6 +1346,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
       </Dialog>
 
       <FormAppearanceDialog form={form} open={appearanceOpen} onOpenChange={setAppearanceOpen} />
+      <EditFormSettingsDialog form={form} open={settingsOpen} onOpenChange={setSettingsOpen} />
     </div>
   );
 }
