@@ -15,6 +15,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { Can } from '@/features/auth/Can';
 import { useResumeSubscriptionMutation } from '@/features/subscriptions/api';
 import type { ChangePlanIntent } from '@/features/subscriptions/ChangePlanDialog';
 import { toastPushed } from '@/features/ui/toastSlice';
@@ -132,14 +133,16 @@ export function SubscriptionActionsMenu({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem
-            disabled={!!subscription.pendingCancellation}
-            onClick={() => onEditRequested(subscription)}
-          >
-            Change Billing Date
-          </DropdownMenuItem>
+          <Can permission="subscriptions:edit">
+            <DropdownMenuItem
+              disabled={!!subscription.pendingCancellation}
+              onClick={() => onEditRequested(subscription)}
+            >
+              Change Billing Date
+            </DropdownMenuItem>
+          </Can>
           {showChangePlan && (
-            <>
+            <Can permission="subscriptions:edit">
               <DropdownMenuItem
                 disabled={!!changePlanBlockedReason}
                 onClick={() => {
@@ -164,28 +167,34 @@ export function SubscriptionActionsMenu({
               >
                 Downgrade Package
               </DropdownMenuItem>
-            </>
+            </Can>
           )}
           {canPause && (
-            <DropdownMenuItem
-              disabled={!!subscription.pendingCancellation}
-              onClick={() => onPauseRequested(subscription)}
-            >
-              Pause Subscription
-            </DropdownMenuItem>
+            <Can permission="subscriptions:edit">
+              <DropdownMenuItem
+                disabled={!!subscription.pendingCancellation}
+                onClick={() => onPauseRequested(subscription)}
+              >
+                Pause Subscription
+              </DropdownMenuItem>
+            </Can>
           )}
           {canResume && (
-            <DropdownMenuItem disabled={resuming} onClick={handleResume}>
-              {resuming ? 'Resuming…' : 'Resume Subscription'}
-            </DropdownMenuItem>
+            <Can permission="subscriptions:edit">
+              <DropdownMenuItem disabled={resuming} onClick={handleResume}>
+                {resuming ? 'Resuming…' : 'Resume Subscription'}
+              </DropdownMenuItem>
+            </Can>
           )}
           {canCancel && (
-            <DropdownMenuItem
-              className="text-red-600 focus:bg-red-50 focus:text-red-700"
-              onClick={() => onCancelRequested(subscription)}
-            >
-              Cancel Subscription
-            </DropdownMenuItem>
+            <Can permission="subscriptions:edit">
+              <DropdownMenuItem
+                className="text-red-600 focus:bg-red-50 focus:text-red-700"
+                onClick={() => onCancelRequested(subscription)}
+              >
+                Cancel Subscription
+              </DropdownMenuItem>
+            </Can>
           )}
           {showPendingCancellationIndicator && subscription.pendingCancellation && (
             <DropdownMenuItem disabled className="text-muted-foreground">
