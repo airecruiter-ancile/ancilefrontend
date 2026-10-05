@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useGetPackageCategoriesDropdownQuery } from '@/features/packageCategories/api';
 import { useGetPackagesDropdownQuery } from '@/features/products/api';
+import { useGetHasActiveMainPackageQuery } from '@/features/subscriptions/api';
 import { formatCurrency } from '@/lib/format';
 import { useResetScrollOnResize } from '@/lib/useResetScrollOnResize';
 import { cn } from '@/lib/utils';
@@ -39,6 +40,13 @@ interface PackageStepProps {
    * framing lives here, not on Company (nothing to name a subscription
    * after until a package is actually picked). */
   existingClientName?: string;
+  /** The same existing client's real Client UUID — used to check whether
+   * they already have an active Main package (Primary Subscription Rules:
+   * one Client, one Main package at a time), so Main packages can be hidden
+   * from the picker here the same way AddSubscriptionDialog.tsx already
+   * does on the Client detail page, instead of only discovering the 409 at
+   * submit time. */
+  existingClientId?: string;
   onSubmit: (values: PackageSection) => void;
   /** Persists the current selection without advancing — same shape as `onSubmit`. */
   onSaveDraft: (values: PackageSection) => void;
@@ -242,6 +250,7 @@ export function PackageStep({
   initial,
   isSubmitting = false,
   existingClientName,
+  existingClientId,
   onSubmit,
   onSaveDraft,
   onBack,
@@ -250,6 +259,14 @@ export function PackageStep({
   const scrollRef = useRef<HTMLDivElement>(null);
   useResetScrollOnResize(scrollRef);
   const { data: packageCategories = [] } = useGetPackageCategoriesDropdownQuery();
+  // Primary Subscription Rules: a Client may hold at most one active Main
+  // package at a time — same guard SubscriptionService.create() enforces
+  // server-side (409 otherwise). Skipped entirely for a brand-new client
+  // (nothing to conflict with yet).
+  const { data: hasActiveMainPackage = false } = useGetHasActiveMainPackageQuery(
+    existingClientId ?? '',
+    { skip: !existingClientId },
+  );
 
   // Only packages with at least one priced cycle are selectable — one with
   // none has nothing an admin could actually choose to bill.
@@ -291,13 +308,20 @@ export function PackageStep({
     return map;
   }, [packageCategories]);
 
+  // Hidden entirely (not just disabled) once the existing client already has
+  // one — mirrors AddSubscriptionDialog.tsx's own hasActiveMainPackage
+  // filter exactly, so staff can't even select a Main package here the
+  // backend is guaranteed to reject with a 409 on submit.
   const mainPackages = useMemo(
     () =>
-      availablePackages.filter(
-        ({ pkg }) =>
-          pkg.packageCategoryId != null && isPrimaryByCategoryId.get(pkg.packageCategoryId) === true,
-      ),
-    [availablePackages, isPrimaryByCategoryId],
+      hasActiveMainPackage
+        ? []
+        : availablePackages.filter(
+            ({ pkg }) =>
+              pkg.packageCategoryId != null &&
+              isPrimaryByCategoryId.get(pkg.packageCategoryId) === true,
+          ),
+    [availablePackages, isPrimaryByCategoryId, hasActiveMainPackage],
   );
   const addonPackages = useMemo(
     () =>
@@ -436,14 +460,21 @@ export function PackageStep({
           control={control}
           render={({ field }) => (
             <div className="space-y-6">
-              <PackageSectionGroup
-                title="Main Packages"
-                entries={mainPackages}
-                isMainSection
-                selections={field.value ?? []}
-                selectedMainPkgId={selectedMainPkgId}
-                onToggle={handleToggle}
-              />
+              {hasActiveMainPackage ? (
+                <AppAlert
+                  variant="info"
+                  description="This client already has an active Main package — only Add-on packages are available here."
+                />
+              ) : (
+                <PackageSectionGroup
+                  title="Main Packages"
+                  entries={mainPackages}
+                  isMainSection
+                  selections={field.value ?? []}
+                  selectedMainPkgId={selectedMainPkgId}
+                  onToggle={handleToggle}
+                />
+              )}
               <PackageSectionGroup
                 title="Add-on Packages"
                 entries={addonPackages}

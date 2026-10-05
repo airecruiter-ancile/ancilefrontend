@@ -89,46 +89,71 @@ function openMenu() {
   fireEvent.click(trigger);
 }
 
+// Opening a real Radix DropdownMenu in jsdom (via the fireEvent sequence
+// above) reliably takes 10-30s+ under this environment's pointer-event
+// polyfill (src/test/setup.ts) — not a hang, just genuinely slow compared
+// to Vitest's 5000ms default. Every test in this file gets a longer
+// per-test timeout so the suite doesn't flake under load (e.g. running
+// alongside the rest of the full test suite) even though it's reliably
+// fast enough in isolation.
+const DROPDOWN_TEST_TIMEOUT_MS = 30000;
+
 describe('SubscriptionActionsMenu — gated by subscriptions:edit', () => {
-  it('without subscriptions:edit, opening the menu shows none of the mutating actions', () => {
-    renderMenu(['subscriptions:view']);
+  it(
+    'without subscriptions:edit, opening the menu shows none of the mutating actions',
+    () => {
+      renderMenu(['subscriptions:view']);
 
-    openMenu();
+      openMenu();
 
-    expect(screen.getByRole('menu')).toBeInTheDocument();
-    expect(screen.queryByText('Change Billing Date')).not.toBeInTheDocument();
-    expect(screen.queryByText('Upgrade Package')).not.toBeInTheDocument();
-    expect(screen.queryByText('Downgrade Package')).not.toBeInTheDocument();
-    expect(screen.queryByText('Pause Subscription')).not.toBeInTheDocument();
-    expect(screen.queryByText('Cancel Subscription')).not.toBeInTheDocument();
-  });
+      expect(screen.getByRole('menu')).toBeInTheDocument();
+      expect(screen.queryByText('Change Billing Date')).not.toBeInTheDocument();
+      expect(screen.queryByText('Upgrade Package')).not.toBeInTheDocument();
+      expect(screen.queryByText('Downgrade Package')).not.toBeInTheDocument();
+      expect(screen.queryByText('Pause Subscription')).not.toBeInTheDocument();
+      expect(screen.queryByText('Cancel Subscription')).not.toBeInTheDocument();
+    },
+    DROPDOWN_TEST_TIMEOUT_MS,
+  );
 
-  it('with subscriptions:edit, opening the menu shows every applicable mutating action', () => {
-    renderMenu(['subscriptions:view', 'subscriptions:edit']);
+  it(
+    'with subscriptions:edit, opening the menu shows every applicable mutating action',
+    () => {
+      renderMenu(['subscriptions:view', 'subscriptions:edit']);
 
-    openMenu();
+      openMenu();
 
-    expect(screen.getByText('Change Billing Date')).toBeInTheDocument();
-    expect(screen.getByText('Upgrade Package')).toBeInTheDocument();
-    expect(screen.getByText('Downgrade Package')).toBeInTheDocument();
-    expect(screen.getByText('Pause Subscription')).toBeInTheDocument();
-    expect(screen.getByText('Cancel Subscription')).toBeInTheDocument();
-  });
+      expect(screen.getByText('Change Billing Date')).toBeInTheDocument();
+      expect(screen.getByText('Upgrade Package')).toBeInTheDocument();
+      expect(screen.getByText('Downgrade Package')).toBeInTheDocument();
+      expect(screen.getByText('Pause Subscription')).toBeInTheDocument();
+      expect(screen.getByText('Cancel Subscription')).toBeInTheDocument();
+    },
+    DROPDOWN_TEST_TIMEOUT_MS,
+  );
 
-  it('without subscriptions:edit, a paused subscription shows no Resume action either', () => {
-    renderMenu(['subscriptions:view'], makeSubscription({ status: 'paused' }));
+  it(
+    'without subscriptions:edit, a paused subscription shows no Resume action either',
+    () => {
+      renderMenu(['subscriptions:view'], makeSubscription({ status: 'paused' }));
 
-    openMenu();
+      openMenu();
 
-    expect(screen.getByRole('menu')).toBeInTheDocument();
-    expect(screen.queryByText('Resume Subscription')).not.toBeInTheDocument();
-  });
+      expect(screen.getByRole('menu')).toBeInTheDocument();
+      expect(screen.queryByText('Resume Subscription')).not.toBeInTheDocument();
+    },
+    DROPDOWN_TEST_TIMEOUT_MS,
+  );
 
-  it('with subscriptions:edit, a paused subscription shows Resume', () => {
-    renderMenu(['subscriptions:view', 'subscriptions:edit'], makeSubscription({ status: 'paused' }));
+  it(
+    'with subscriptions:edit, a paused subscription shows Resume',
+    () => {
+      renderMenu(['subscriptions:view', 'subscriptions:edit'], makeSubscription({ status: 'paused' }));
 
-    openMenu();
+      openMenu();
 
-    expect(screen.getByText('Resume Subscription')).toBeInTheDocument();
-  });
+      expect(screen.getByText('Resume Subscription')).toBeInTheDocument();
+    },
+    DROPDOWN_TEST_TIMEOUT_MS,
+  );
 });

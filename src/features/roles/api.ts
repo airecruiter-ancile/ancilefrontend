@@ -2,11 +2,13 @@ import { DEFAULT_PAGE_SIZE } from '@/components/PaginationFooter';
 import { baseApi } from '@/lib/api/baseApi';
 import {
   PERMISSION_MODULE_KEYS,
+  SUBSCRIPTION_ACTION_KEYS,
   type PermissionModuleKey,
   type Role,
   type RoleActionKey,
   type RolePermissionMatrix,
   type RoleType,
+  type SubscriptionActionKey,
 } from '@/types/domain';
 
 /**
@@ -82,13 +84,28 @@ export interface RoleDropdownItem {
 export function resolvePermissionIds(
   matrix: RolePermissionMatrix,
   catalog: readonly BackendPermission[],
+  subscriptionActions?: Record<SubscriptionActionKey, boolean>,
 ): string[] {
   const idFor = new Map(catalog.map((p) => [`${p.resource}:${p.action}`, p.id]));
   const permissionIds: string[] = [];
   for (const module of PERMISSION_MODULE_KEYS) {
     for (const action of ['view', 'add', 'edit', 'delete'] as const) {
+      // `subscriptions:edit` no longer exists server-side (replaced by the 6
+      // granular SUBSCRIPTION_ACTION_KEYS below) — skip it here even if a
+      // stale/unmigrated matrix still has it checked, rather than resolving
+      // to nothing silently; the subscriptionActions block covers its
+      // replacements.
+      if (module === 'subscriptions' && action === 'edit') continue;
       if (matrix[module][action]) {
         const permId = idFor.get(`${module}:${action}`);
+        if (permId) permissionIds.push(permId);
+      }
+    }
+  }
+  if (subscriptionActions) {
+    for (const action of SUBSCRIPTION_ACTION_KEYS) {
+      if (subscriptionActions[action]) {
+        const permId = idFor.get(`subscriptions:${action}`);
         if (permId) permissionIds.push(permId);
       }
     }
@@ -122,6 +139,22 @@ function emptyMatrix(): RolePermissionMatrix {
   return out;
 }
 
+function emptySubscriptionActions(): Record<SubscriptionActionKey, boolean> {
+  const out = {} as Record<SubscriptionActionKey, boolean>;
+  for (const action of SUBSCRIPTION_ACTION_KEYS) {
+    out[action] = false;
+  }
+  return out;
+}
+
+function fullSubscriptionActions(): Record<SubscriptionActionKey, boolean> {
+  const out = {} as Record<SubscriptionActionKey, boolean>;
+  for (const action of SUBSCRIPTION_ACTION_KEYS) {
+    out[action] = true;
+  }
+  return out;
+}
+
 /**
  * Super Admin stores zero real `RolePermission` rows by design — it bypasses
  * RBAC entirely at runtime via the backend's `isSuperAdmin` flag
@@ -142,7 +175,10 @@ function fullMatrix(): RolePermissionMatrix {
 }
 
 // Builds a full matrix from a role's granted (resource, action) pairs —
-// anything not granted defaults to false (rbac-admin.AC28).
+// anything not granted defaults to false (rbac-admin.AC28). `subscriptions`
+// module grants under the 6 granular action names are NOT written here
+// (they're not valid RoleActionKey values) — see toFrontendSubscriptionActions
+// for their own, parallel extraction.
 export function toFrontendMatrix(rolePermissions: BackendRolePermission[]): RolePermissionMatrix {
   const matrix = emptyMatrix();
   for (const { permission } of rolePermissions) {
@@ -155,7 +191,27 @@ export function toFrontendMatrix(rolePermissions: BackendRolePermission[]): Role
   return matrix;
 }
 
-export function toFrontendRole(r: BackendRole, matrix: RolePermissionMatrix): Role {
+/** Mirrors toFrontendMatrix, scoped to the 6 subscriptions-only granular
+ * actions that replaced the single `subscriptions:edit` cell. */
+export function toFrontendSubscriptionActions(
+  rolePermissions: BackendRolePermission[],
+): Record<SubscriptionActionKey, boolean> {
+  const actions = emptySubscriptionActions();
+  for (const { permission } of rolePermissions) {
+    if (permission.resource !== 'subscriptions') continue;
+    const action = permission.action as SubscriptionActionKey;
+    if (action in actions) {
+      actions[action] = true;
+    }
+  }
+  return actions;
+}
+
+export function toFrontendRole(
+  r: BackendRole,
+  matrix: RolePermissionMatrix,
+  subscriptionActions: Record<SubscriptionActionKey, boolean>,
+): Role {
   return {
     id: r.id,
     name: r.roleName,
@@ -167,6 +223,7 @@ export function toFrontendRole(r: BackendRole, matrix: RolePermissionMatrix): Ro
     // (rbac-admin.AC29).
     status: 'active',
     permissions: matrix,
+    subscriptionActions,
   };
 }
 
@@ -191,6 +248,7 @@ interface UpdateRoleArgs {
   name?: string;
   description?: string;
   permissions?: RolePermissionMatrix;
+  subscriptionActions?: Record<SubscriptionActionKey, boolean>;
   actor: string;
 }
 
@@ -209,7 +267,7 @@ const rolesApi = baseApi.injectEndpoints({
       // matrix; RoleEditor loads the real one for whichever role is selected.
       query: (filters) => ({ url: 'roles', params: { limit: filters?.pageSize ?? DEFAULT_PAGE_SIZE, page: filters?.page ?? 1 } }),
       transformResponse: (raw: BackendPageResult<BackendRole>): RolesPageResult => ({
-        rows: raw.data.map((r) => toFrontendRole(r, emptyMatrix())),
+        rows: raw.data.map((r) => toFrontendRole(r, emptyMatrix(), emptySubscriptionActions())),
         page: raw.page,
         totalPages: raw.totalPages,
         total: raw.total,
@@ -240,6 +298,9 @@ const rolesApi = baseApi.injectEndpoints({
         toFrontendRole(
           raw,
           roleType(raw.roleCode) === 'system' ? fullMatrix() : toFrontendMatrix(raw.rolePermissions),
+          roleType(raw.roleCode) === 'system'
+            ? fullSubscriptionActions()
+            : toFrontendSubscriptionActions(raw.rolePermissions),
         ),
       providesTags: (_r, _e, id) => [{ type: 'Role', id }],
     }),
@@ -250,17 +311,25 @@ const rolesApi = baseApi.injectEndpoints({
         method: 'POST',
         body: { roleCode: toRoleCode(name), roleName: name, description },
       }),
-      transformResponse: (raw: BackendRole) => toFrontendRole(raw, emptyMatrix()),
+      transformResponse: (raw: BackendRole) =>
+        toFrontendRole(raw, emptyMatrix(), emptySubscriptionActions()),
       invalidatesTags: [{ type: 'Role', id: 'LIST' }],
     }),
 
     // Bulk-replace semantics for permissions (matches the backend's PUT
     // .../permissions contract) — up to 3 sequential calls: rename/describe,
-    // resolve the matrix's checked cells to real permission UUIDs (fetched
-    // from the shared catalog) and replace the grant set, then re-fetch the
-    // role so the response reflects everything just written.
+    // resolve the matrix's checked cells (plus subscriptionActions', the 6
+    // subscriptions-only granular actions rendered as their own section —
+    // see RoleEditor.tsx) to real permission UUIDs (fetched from the shared
+    // catalog) and replace the grant set, then re-fetch the role so the
+    // response reflects everything just written.
     updateRole: build.mutation<Role, UpdateRoleArgs>({
-      queryFn: async ({ id, name, description, permissions }, _api, _extra, fetchWithBQ) => {
+      queryFn: async (
+        { id, name, description, permissions, subscriptionActions },
+        _api,
+        _extra,
+        fetchWithBQ,
+      ) => {
         if (name !== undefined || description !== undefined) {
           const patchResult = await fetchWithBQ({
             url: `roles/${id}`,
@@ -271,18 +340,28 @@ const rolesApi = baseApi.injectEndpoints({
         }
 
         if (permissions !== undefined) {
-          // The full RBAC catalog (13 resources × 4 actions = 52 rows today)
-          // must come back in one call — a truncated result here means every
-          // resource past the cutoff silently can't be looked up below, so
-          // any of its checked cells get dropped from the PUT payload (and
-          // then cleared by the backend's replace-semantics DELETE,
-          // regardless of what was actually checked in the UI). Real
-          // unpaginated backend route (`GET permissions/dropdown`,
-          // 2026-09-22), not this API's own shared `limit` hard `@Max(100)`.
+          // The full RBAC catalog must come back in one call — a truncated
+          // result here means every resource past the cutoff silently can't
+          // be looked up below, so any of its checked cells get dropped
+          // from the PUT payload (and then cleared by the backend's
+          // replace-semantics DELETE, regardless of what was actually
+          // checked in the UI). Real unpaginated backend route (`GET
+          // permissions/dropdown`, 2026-09-22), not this API's own shared
+          // `limit` hard `@Max(100)`.
+          //
+          // `subscriptionActions` always accompanies `permissions` in
+          // practice (RoleEditor.tsx's one save button writes both
+          // together) — PUT .../permissions is a full replace, so omitting
+          // subscriptionActions here while permissions is present would
+          // silently wipe any granted subscriptions:* granular actions.
           const catalogResult = await fetchWithBQ('permissions/dropdown');
           if (catalogResult.error) return { error: catalogResult.error };
           const catalog = catalogResult.data as BackendPermission[];
-          const permissionIds = resolvePermissionIds(permissions, catalog);
+          const permissionIds = resolvePermissionIds(
+            permissions,
+            catalog,
+            subscriptionActions ?? emptySubscriptionActions(),
+          );
 
           const putResult = await fetchWithBQ({
             url: `roles/${id}/permissions`,
@@ -295,7 +374,13 @@ const rolesApi = baseApi.injectEndpoints({
         const finalResult = await fetchWithBQ(`roles/${id}`);
         if (finalResult.error) return { error: finalResult.error };
         const raw = finalResult.data as BackendRoleWithPermissions;
-        return { data: toFrontendRole(raw, toFrontendMatrix(raw.rolePermissions)) };
+        return {
+          data: toFrontendRole(
+            raw,
+            toFrontendMatrix(raw.rolePermissions),
+            toFrontendSubscriptionActions(raw.rolePermissions),
+          ),
+        };
       },
       invalidatesTags: (_r, _e, arg) => [
         { type: 'Role', id: arg.id },

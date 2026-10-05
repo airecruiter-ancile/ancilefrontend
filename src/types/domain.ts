@@ -781,6 +781,44 @@ export type RolePermissionMatrix = Record<
   Record<RoleActionKey, boolean>
 >;
 
+/**
+ * Subscriptions-only granular actions (2026-10-05), replacing the single
+ * bundled `subscriptions:edit` cell in the main matrix above for these 6
+ * real mutating operations — a role can be granted e.g. Pause without also
+ * getting Cancel. `view`/`add`/`delete` on `subscriptions` stay in
+ * `RolePermissionMatrix` above unchanged; only `edit`'s replacement lives
+ * here. Kept as its own field (not folded into `RolePermissionMatrix`,
+ * which is a uniform 4-column grid shared by all 13 modules) because
+ * `subscriptions` is the only module with action-level granularity beyond
+ * the standard 4 — see RoleEditor.tsx's own doc comment on why this renders
+ * as a separate section rather than extra matrix columns.
+ */
+export type SubscriptionActionKey =
+  | 'change-billing-date'
+  | 'upgrade'
+  | 'downgrade'
+  | 'pause'
+  | 'resume'
+  | 'cancel';
+
+export const SUBSCRIPTION_ACTION_KEYS: readonly SubscriptionActionKey[] = [
+  'change-billing-date',
+  'upgrade',
+  'downgrade',
+  'pause',
+  'resume',
+  'cancel',
+];
+
+export const SUBSCRIPTION_ACTION_LABEL: Record<SubscriptionActionKey, string> = {
+  'change-billing-date': 'Change Billing Date',
+  upgrade: 'Upgrade Package',
+  downgrade: 'Downgrade Package',
+  pause: 'Pause Subscription',
+  resume: 'Resume Subscription',
+  cancel: 'Cancel Subscription',
+};
+
 export interface Role {
   id: string;
   name: string;
@@ -789,6 +827,7 @@ export interface Role {
   userCount: number;
   status: 'active' | 'inactive';
   permissions: RolePermissionMatrix;
+  subscriptionActions: Record<SubscriptionActionKey, boolean>;
 }
 
 // ------------------------------------------------------------ Form Builder

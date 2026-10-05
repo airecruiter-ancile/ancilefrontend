@@ -8,7 +8,14 @@ import { describe, expect, it } from 'vitest';
 
 import { PERMISSION_MODULE_KEYS, type RolePermissionMatrix } from '@/types/domain';
 
-import { resolvePermissionIds, roleType, toFrontendMatrix, toFrontendRole, type BackendPermission } from './api';
+import {
+  resolvePermissionIds,
+  roleType,
+  toFrontendMatrix,
+  toFrontendRole,
+  toFrontendSubscriptionActions,
+  type BackendPermission,
+} from './api';
 
 function emptyMatrix(): RolePermissionMatrix {
   const out = {} as RolePermissionMatrix;
@@ -47,7 +54,7 @@ describe('resolvePermissionIds (2026-09-08 — caught a live "PUT /permissions s
     expect(ids).toHaveLength(2);
   });
 
-  it('checking every cell resolves exactly one id per cell (52 for the real-shaped catalog)', () => {
+  it('checking every cell resolves exactly one id per cell, except subscriptions:edit (51 for the real-shaped catalog — subscriptions:edit no longer exists server-side, replaced by the 6 granular subscriptionActions)', () => {
     const catalog = fullCatalog();
     const matrix = {} as RolePermissionMatrix;
     for (const module of PERMISSION_MODULE_KEYS) {
@@ -56,7 +63,7 @@ describe('resolvePermissionIds (2026-09-08 — caught a live "PUT /permissions s
 
     const ids = resolvePermissionIds(matrix, catalog);
 
-    expect(ids).toHaveLength(PERMISSION_MODULE_KEYS.length * 4);
+    expect(ids).toHaveLength(PERMISSION_MODULE_KEYS.length * 4 - 1);
     expect(new Set(ids).size).toBe(ids.length); // no duplicates
   });
 
@@ -118,11 +125,70 @@ describe('toFrontendMatrix (rbac-admin.AC28)', () => {
   });
 });
 
+describe('toFrontendSubscriptionActions (2026-10-05 — subscriptions:edit replaced by 6 granular actions)', () => {
+  it('sets true only for granted subscriptions:<action> pairs, false everywhere else', () => {
+    const actions = toFrontendSubscriptionActions([
+      { permission: { id: 'p1', resource: 'subscriptions', action: 'pause' } },
+      { permission: { id: 'p2', resource: 'subscriptions', action: 'cancel' } },
+      // Unrelated resource — must not leak into the result.
+      { permission: { id: 'p3', resource: 'billing', action: 'edit' } },
+    ]);
+
+    expect(actions).toEqual({
+      'change-billing-date': false,
+      upgrade: false,
+      downgrade: false,
+      pause: true,
+      resume: false,
+      cancel: true,
+    });
+  });
+
+  it('all-false for no grants', () => {
+    expect(toFrontendSubscriptionActions([])).toEqual({
+      'change-billing-date': false,
+      upgrade: false,
+      downgrade: false,
+      pause: false,
+      resume: false,
+      cancel: false,
+    });
+  });
+});
+
+describe('resolvePermissionIds — subscriptionActions parameter', () => {
+  it('resolves checked subscription actions to their catalog ids, alongside the main matrix', () => {
+    const catalog = [
+      ...fullCatalog(),
+      { id: 'sub-pause', resource: 'subscriptions', action: 'pause' },
+      { id: 'sub-cancel', resource: 'subscriptions', action: 'cancel' },
+      { id: 'sub-upgrade', resource: 'subscriptions', action: 'upgrade' },
+    ];
+    const ids = resolvePermissionIds(emptyMatrix(), catalog, {
+      'change-billing-date': false,
+      upgrade: true,
+      downgrade: false,
+      pause: true,
+      resume: false,
+      cancel: true,
+    });
+
+    expect(ids).toEqual(expect.arrayContaining(['sub-pause', 'sub-cancel', 'sub-upgrade']));
+    expect(ids).toHaveLength(3);
+  });
+
+  it('omitting subscriptionActions entirely resolves none of them', () => {
+    const catalog = [...fullCatalog(), { id: 'sub-pause', resource: 'subscriptions', action: 'pause' }];
+    expect(resolvePermissionIds(emptyMatrix(), catalog)).toHaveLength(0);
+  });
+});
+
 describe('toFrontendRole (rbac-admin.AC29)', () => {
   it('maps a backend role + matrix into the frontend Role shape', () => {
     const role = toFrontendRole(
       { id: 'role-1', roleCode: 'SALES', roleName: 'Sales', description: 'Client onboarding', userCount: 12 },
       toFrontendMatrix([]),
+      toFrontendSubscriptionActions([]),
     );
 
     expect(role).toMatchObject({
@@ -139,6 +205,7 @@ describe('toFrontendRole (rbac-admin.AC29)', () => {
     const role = toFrontendRole(
       { id: 'role-2', roleCode: 'CUSTOM_ONE', roleName: 'Custom One', description: null },
       toFrontendMatrix([]),
+      toFrontendSubscriptionActions([]),
     );
 
     expect(role.userCount).toBe(0);

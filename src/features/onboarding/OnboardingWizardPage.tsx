@@ -957,6 +957,7 @@ export default function OnboardingWizardPage() {
             initial={draft.package}
             isSubmitting={isCreatingCustomer}
             existingClientName={draft.company?.existingClientId ? draft.company.clientName : undefined}
+            existingClientId={draft.company?.existingClientId}
             onSubmit={(values) => {
               setDraft((d) => ({ ...d, package: values }));
               goNext('package');

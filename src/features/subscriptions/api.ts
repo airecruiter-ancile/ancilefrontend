@@ -344,6 +344,15 @@ const subscriptionsApi = baseApi.injectEndpoints({
       providesTags: [{ type: 'Subscription' as const, id: 'LIST' }],
     }),
 
+    // Mirrors the backend's own create() guard (one Client, one active Main
+    // package at a time) — used by the onboarding wizard's Package step to
+    // hide/disable Main packages up front for an "existing client" pick,
+    // same role AddSubscriptionDialog.tsx's own hasActiveMainPackage already
+    // plays on the Client detail page's "add a subscription" flow.
+    getHasActiveMainPackage: build.query<boolean, string>({
+      query: (clientId) => `subscriptions/by-client/${clientId}/active-main-package`,
+    }),
+
     // Fetched fresh every time the Pause dialog opens — the suggested amount
     // decays every second it sits open, so it's deliberately not cached.
     getPausePreview: build.query<PausePreview, string>({
@@ -464,6 +473,7 @@ export const {
   useGetSubscriptionsQuery,
   useGetSubscriptionStatsQuery,
   useGetSubscriptionsForCountingQuery,
+  useGetHasActiveMainPackageQuery,
   useGetPausePreviewQuery,
   useGetCancellationImpactQuery,
   usePauseSubscriptionMutation,
