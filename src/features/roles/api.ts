@@ -69,6 +69,12 @@ export interface RoleDropdownItem {
   name: string;
 }
 
+export interface BackendPermissionModule {
+  id: string;
+  resource: string;
+  sortOrder: number;
+}
+
 /**
  * Resolves a checked `RolePermissionMatrix` cell-by-cell against the real
  * permission catalog into the flat `permissionIds[]` the backend's PUT
@@ -225,6 +231,29 @@ export function toFrontendRole(
     permissions: matrix,
     subscriptionActions,
   };
+}
+
+/**
+ * The Role editor matrix's module row order (rbac-admin drag-to-reorder,
+ * 2026-10-06) — persisted server-side via `PermissionModule.sortOrder`.
+ * Falls back to `PERMISSION_MODULE_KEYS`'s own built-in order for any
+ * resource missing from the backend list (a fresh deploy before the first
+ * reorder, or a resource added to the taxonomy after the last reorder) so
+ * every module still renders exactly once, in a stable order, even with an
+ * incomplete or empty `modules` list.
+ */
+export function resolveModuleOrder(
+  modules: readonly BackendPermissionModule[],
+): PermissionModuleKey[] {
+  const known = new Set(modules.map((m) => m.resource));
+  const ordered = [...modules]
+    .sort((a, b) => a.sortOrder - b.sortOrder)
+    .map((m) => m.resource)
+    .filter((resource): resource is PermissionModuleKey =>
+      PERMISSION_MODULE_KEYS.includes(resource as PermissionModuleKey),
+    );
+  const missing = PERMISSION_MODULE_KEYS.filter((key) => !known.has(key));
+  return [...ordered, ...missing];
 }
 
 function toRoleCode(name: string): string {
@@ -393,6 +422,16 @@ const rolesApi = baseApi.injectEndpoints({
       transformResponse: () => ({ ok: true as const }),
       invalidatesTags: [{ type: 'Role', id: 'LIST' }],
     }),
+
+    getPermissionModules: build.query<BackendPermissionModule[], void>({
+      query: () => 'permissions/modules',
+      providesTags: [{ type: 'PermissionModule', id: 'LIST' }],
+    }),
+
+    reorderPermissionModules: build.mutation<void, { resources: string[] }>({
+      query: (body) => ({ url: 'permissions/modules/reorder', method: 'PATCH', body }),
+      invalidatesTags: [{ type: 'PermissionModule', id: 'LIST' }],
+    }),
   }),
 });
 
@@ -403,4 +442,6 @@ export const {
   useCreateRoleMutation,
   useUpdateRoleMutation,
   useDeleteRoleMutation,
+  useGetPermissionModulesQuery,
+  useReorderPermissionModulesMutation,
 } = rolesApi;

@@ -1,4 +1,4 @@
-import { FileDown, Repeat } from 'lucide-react';
+import { EllipsisVertical, FileDown, Repeat } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -8,11 +8,11 @@ import { InvoiceStatusBadge } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   Table,
   TableBody,
@@ -190,75 +190,41 @@ export function InvoicesTable({
                 <InvoiceStatusBadge status={inv.status} />
               </TableCell>
               <TableCell className="text-center">
-                <TooltipProvider delayDuration={300}>
-                  <div className="flex items-center justify-center gap-1">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className="h-8 w-8"
+                      aria-label={`Invoice ${inv.id} actions`}
+                    >
+                      <EllipsisVertical className="h-4 w-4" />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
                     {inv.status === 'failed' ? (
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            size="icon"
-                            variant="outline"
-                            className="h-8 w-8"
-                            onClick={() => handleRetry(inv)}
-                            disabled={retrying}
-                          >
-                            <Repeat className="h-5 w-5" />
-                            <span className="sr-only">Retry payment</span>
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>Retry payment</TooltipContent>
-                      </Tooltip>
+                      <DropdownMenuItem disabled={retrying} onClick={() => handleRetry(inv)}>
+                        <Repeat className="mr-2 h-4 w-4" />
+                        Retry payment
+                      </DropdownMenuItem>
+                    ) : null}
+                    {inv.status === 'paid' || inv.status === 'refunded' ? (
+                      <DropdownMenuItem onClick={() => handleDownload(inv)}>
+                        <FileDown className="mr-2 h-4 w-4" />
+                        Download PDF
+                      </DropdownMenuItem>
                     ) : null}
                     {inv.status === 'paid' ? (
-                      <>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              className="h-8 w-8"
-                              onClick={() => handleDownload(inv)}
-                            >
-                              <FileDown className="h-5 w-5" />
-                              <span className="sr-only">Download PDF</span>
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>Download PDF</TooltipContent>
-                        </Tooltip>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              className="h-8 w-8 text-destructive hover:text-destructive"
-                              onClick={() => setRefundTarget(inv)}
-                            >
-                              <BanknoteArrowDown className="h-5 w-5" />
-                              <span className="sr-only">Refund</span>
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>Refund</TooltipContent>
-                        </Tooltip>
-                      </>
+                      <DropdownMenuItem
+                        className="text-destructive focus:bg-destructive/10 focus:text-destructive"
+                        onClick={() => setRefundTarget(inv)}
+                      >
+                        <BanknoteArrowDown className="mr-2 h-4 w-4" />
+                        Refund
+                      </DropdownMenuItem>
                     ) : null}
-                    {inv.status === 'refunded' ? (
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-8 w-8"
-                            onClick={() => handleDownload(inv)}
-                          >
-                            <FileDown className="h-5 w-5" />
-                            <span className="sr-only">Download PDF</span>
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>Download PDF</TooltipContent>
-                      </Tooltip>
-                    ) : null}
-                  </div>
-                </TooltipProvider>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </TableCell>
             </TableRow>
           ))}

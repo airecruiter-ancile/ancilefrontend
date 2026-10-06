@@ -120,7 +120,7 @@ export const router = createBrowserRouter(
         {
           path: 'clients',
           element: (
-            <RequirePermission permission="customer:view">
+            <RequirePermission permission="companies:view">
               <ClientsListPage />
             </RequirePermission>
           ),
@@ -128,7 +128,7 @@ export const router = createBrowserRouter(
         {
           path: 'client-contacts',
           element: (
-            <RequirePermission permission="customer:view">
+            <RequirePermission permission="clients:view">
               <ClientsPage />
             </RequirePermission>
           ),
@@ -136,7 +136,7 @@ export const router = createBrowserRouter(
         {
           path: 'clients/:clientId',
           element: (
-            <RequirePermission permission="customer:view">
+            <RequirePermission permission="clients:view">
               <ClientDetailPage />
             </RequirePermission>
           ),
@@ -149,7 +149,7 @@ export const router = createBrowserRouter(
           // claims for individual Client detail.
           path: 'companies/:companyId',
           element: (
-            <RequirePermission permission="customer:view">
+            <RequirePermission permission="companies:view">
               <CompanyDetailPage />
             </RequirePermission>
           ),
@@ -180,10 +180,14 @@ export const router = createBrowserRouter(
         },
         {
           // The wizard/creation form — reached via the "New Onboarding Request"
-          // button on the list below, not directly from the sidebar.
+          // button on the list below, not directly from the sidebar. Gated on
+          // companies:add (not onboarding-requests:add) since the wizard's
+          // primary output is a new Company record, even though it also
+          // writes Client and Onboarding Request rows in the same flow
+          // (rbac-admin, 2026-10-06 per-tab permission split).
           path: 'onboarding',
           element: (
-            <RequirePermission permission="customer:add">
+            <RequirePermission permission="companies:add">
               <OnboardingWizardPage />
             </RequirePermission>
           ),
@@ -193,7 +197,7 @@ export const router = createBrowserRouter(
           // actually links to; a view permission since it's read-only.
           path: 'onboarding-requests',
           element: (
-            <RequirePermission permission="customer:view">
+            <RequirePermission permission="onboarding-requests:view">
               <OnboardingRequestsListPage />
             </RequirePermission>
           ),
@@ -233,7 +237,7 @@ export const router = createBrowserRouter(
         {
           path: 'packages',
           element: (
-            <RequirePermission permission="products:view">
+            <RequirePermission permission="packages:view">
               <PlansPage />
             </RequirePermission>
           ),
@@ -241,7 +245,7 @@ export const router = createBrowserRouter(
         {
           path: 'package-categories',
           element: (
-            <RequirePermission permission="products:view">
+            <RequirePermission permission="package-categories:view">
               <PackageCategoriesPage />
             </RequirePermission>
           ),
@@ -265,7 +269,7 @@ export const router = createBrowserRouter(
         {
           path: 'roles',
           element: (
-            <RequirePermission permission="staff:view">
+            <RequirePermission permission="roles:view">
               <RolesPage />
             </RequirePermission>
           ),

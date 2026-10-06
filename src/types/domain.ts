@@ -734,24 +734,36 @@ export interface StaffUser {
 export type RoleType = 'system' | 'standard' | 'custom';
 
 // Matches the backend's PermissionResource enum values exactly (rbac-admin.spec.md
-// B2 taxonomy collapse) — the frontend module key and the backend resource
-// string are now identical, so a matrix cell round-trips to a real
-// `resource:action` permission with no translation table needed. Several
-// prior frontend-only modules collapse onto one shared resource here (e.g.
-// registration_requests/onboarding_wizard -> customer; internal_staff/
-// roles_permissions -> staff) — a deliberate, coarser trade-off, not a bug.
+// B2 taxonomy collapse, further split 2026-10-06 "per-tab permission split")
+// — the frontend module key and the backend resource string are identical,
+// so a matrix cell round-trips to a real `resource:action` permission with
+// no translation table needed. One resource per sidebar tab: the former
+// single `customer` module (which gated Companies, Clients, AND Onboarding
+// Requests behind one checkbox) is now `companies`/`clients`/
+// `onboarding-requests`; the former single `products` module (Products,
+// Package Categories, Packages) is now `products`/`package-categories`/
+// `packages`; the former single `staff` module (Internal Staff, Roles &
+// Permissions) is now `staff`/`roles`. `tenant` removed the same day — a
+// leftover placeholder resource with no sidebar tab or endpoint ever gated
+// on it. Order here mirrors Sidebar.tsx's own group order (Clients /
+// Commercial / Operations / Administration) so the Role editor's default
+// row order reads the same as the nav.
 export const PERMISSION_MODULE_KEYS = [
-  'customer',
-  'tenant',
-  'subscriptions',
-  'products',
-  'billing',
+  'companies',
+  'clients',
   'users',
-  'staff',
-  'forms',
+  'onboarding-requests',
+  'products',
+  'package-categories',
+  'packages',
+  'subscriptions',
+  'billing',
   'usage',
-  'audit-log',
   'notifications',
+  'forms',
+  'staff',
+  'roles',
+  'audit-log',
   'reports',
   'settings',
 ] as const;
@@ -759,13 +771,17 @@ export const PERMISSION_MODULE_KEYS = [
 export type PermissionModuleKey = (typeof PERMISSION_MODULE_KEYS)[number];
 
 export const PERMISSION_MODULE_LABEL: Record<PermissionModuleKey, string> = {
-  customer: 'Customer Management',
-  tenant: 'Tenant Management',
+  companies: 'Companies',
+  clients: 'Clients',
+  'onboarding-requests': 'Onboarding Requests',
   subscriptions: 'Subscriptions',
-  products: 'Products & Plans',
+  products: 'Products',
+  'package-categories': 'Package Categories',
+  packages: 'Packages',
   billing: 'Billing & Stripe',
   users: 'Client Users',
-  staff: 'Internal Staff & Roles',
+  staff: 'Internal Staff',
+  roles: 'Roles & Permissions',
   forms: 'Form Builder',
   usage: 'Usage & Entitlements',
   'audit-log': 'Audit Log',

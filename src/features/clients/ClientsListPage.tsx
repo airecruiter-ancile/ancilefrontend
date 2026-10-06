@@ -1,4 +1,4 @@
-import { Eye, Pencil, ShieldCheck, ShieldMinus } from 'lucide-react';
+import { Eye, EllipsisVertical, Pencil, ShieldCheck, ShieldMinus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -19,6 +19,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -32,12 +38,6 @@ import {
   TableHead,
   TableRow,
 } from '@/components/ui/table';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
 import {
   useGetCompaniesQuery,
   useRenameCompanyMutation,
@@ -208,65 +208,46 @@ export default function ClientsListPage() {
 
                 {/* Actions */}
                 <TableCell className="text-right">
-                  <div className="flex items-center justify-end gap-1">
-                    <TooltipProvider delayDuration={300}>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button asChild size="icon" variant="ghost" className="h-8 w-8">
-                            <Link to={`/companies/${c.id}`} aria-label={`View ${c.companyName}`}>
-                              <Eye className="h-4 w-4" aria-hidden />
-                            </Link>
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>View</TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
-
-                    <TooltipProvider delayDuration={300}>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-8 w-8"
-                            onClick={() => openEdit(c)}
-                          >
-                            <Pencil className="h-4 w-4" aria-hidden />
-                            <span className="sr-only">Edit {c.companyName}</span>
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>Edit name</TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
-
-                    <TooltipProvider delayDuration={300}>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className={
-                              c.status === 'active'
-                                ? 'h-8 w-8 text-red-600 hover:bg-red-50 hover:text-red-700'
-                                : 'h-8 w-8 text-green-600 hover:bg-green-50 hover:text-green-700'
-                            }
-                            disabled={isUpdatingStatus}
-                            onClick={() => handleToggleStatus(c)}
-                          >
-                            {c.status === 'active' ? (
-                              <ShieldMinus className="h-4 w-4" aria-hidden />
-                            ) : (
-                              <ShieldCheck className="h-4 w-4" aria-hidden />
-                            )}
-                            <span className="sr-only">
-                              {c.status === 'active' ? 'Deactivate' : 'Activate'}
-                            </span>
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>{c.status === 'active' ? 'Deactivate' : 'Activate'}</TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
-                  </div>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8"
+                        aria-label={`${c.companyName} actions`}
+                      >
+                        <EllipsisVertical className="h-4 w-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem asChild>
+                        <Link to={`/companies/${c.id}`}>
+                          <Eye className="mr-2 h-4 w-4" />
+                          View
+                        </Link>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => openEdit(c)}>
+                        <Pencil className="mr-2 h-4 w-4" />
+                        Edit name
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        className={
+                          c.status === 'active'
+                            ? 'text-red-600 focus:bg-red-50 focus:text-red-700'
+                            : 'text-green-600 focus:bg-green-50 focus:text-green-700'
+                        }
+                        disabled={isUpdatingStatus}
+                        onClick={() => handleToggleStatus(c)}
+                      >
+                        {c.status === 'active' ? (
+                          <ShieldMinus className="mr-2 h-4 w-4" />
+                        ) : (
+                          <ShieldCheck className="mr-2 h-4 w-4" />
+                        )}
+                        {c.status === 'active' ? 'Deactivate' : 'Activate'}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </TableCell>
               </TableRow>
             ))}

@@ -43,15 +43,27 @@ function renderSidebar(permissions: Permission[]) {
 
 describe('Sidebar — gated by real permissions (rbac-admin.B4)', () => {
   it('shows only Dashboard (always visible) plus items the permission set grants', () => {
-    renderSidebar(['customer:view']);
+    renderSidebar(['companies:view']);
 
     expect(screen.getByRole('link', { name: /dashboard/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /customers/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /companies/i })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: /internal staff/i })).not.toBeInTheDocument();
   });
 
+  // The old single `customer:view` gated Companies/Clients/Onboarding
+  // Requests together; split 2026-10-06 into one permission per tab
+  // (companies/clients/onboarding-requests) — holding only companies:view
+  // must no longer also reveal the other two.
+  it('each split-out permission gates only its own tab — companies:view alone does not reveal Clients or Onboarding Requests', () => {
+    renderSidebar(['companies:view']);
+
+    expect(screen.getByRole('link', { name: /companies/i })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /^clients$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /onboarding requests/i })).not.toBeInTheDocument();
+  });
+
   it('hides an entire group heading when every item in it is filtered out', () => {
-    renderSidebar(['customer:view']);
+    renderSidebar(['companies:view']);
 
     // "Administration" heading's items (Staff/Roles/Audit Log/Settings) all
     // require permissions this session doesn't have — the heading itself
@@ -61,16 +73,21 @@ describe('Sidebar — gated by real permissions (rbac-admin.B4)', () => {
 
   it('shows every nav item for a Super-Admin-shaped full permission set', () => {
     const all = [
-      'customer:view',
-      'customer:add',
+      'companies:view',
+      'companies:add',
+      'clients:view',
+      'onboarding-requests:view',
       'users:view',
       'products:view',
+      'package-categories:view',
+      'packages:view',
       'subscriptions:view',
       'billing:view',
       'usage:view',
       'notifications:view',
       'forms:view',
       'staff:view',
+      'roles:view',
       'audit-log:view',
       'settings:view',
     ] as Permission[];

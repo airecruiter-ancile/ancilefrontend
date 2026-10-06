@@ -13,7 +13,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
-import { Plus, SquarePen, Trash2 } from 'lucide-react';
+import { EllipsisVertical, Plus, SquarePen, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 import { DataTable } from '@/components/DataTable';
@@ -34,6 +34,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -47,12 +53,6 @@ import {
   TableHead,
   TableRow,
 } from '@/components/ui/table';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
 import { useGetPackageCategoriesDropdownQuery } from '@/features/packageCategories/api';
 import {
   useGetPackagesListQuery,
@@ -392,70 +392,36 @@ export default function PlansPage() {
                     {formatDate(pkg.createdAt)}
                   </TableCell>
                   <TableCell className="text-center">
-                    <div className="flex items-center justify-center gap-1">
-                      <TooltipProvider delayDuration={300}>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <span>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="h-8 w-8"
-                                onClick={(e) => {
-                                  // Blur first so the hover-triggered tooltip
-                                  // closes immediately. Without this, the
-                                  // button never gets a pointerleave/blur
-                                  // event once the dialog's overlay covers
-                                  // it, so the tooltip stays stuck "open" and
-                                  // renders on top of the dialog itself
-                                  // (TooltipContent's z-index is intentionally
-                                  // above DialogContent's, for every other,
-                                  // correct case).
-                                  e.currentTarget.blur();
-                                  handleEdit(pkg);
-                                }}
-                                disabled={!canEdit}
-                              >
-                                <SquarePen className="h-4 w-4" />
-                                <span className="sr-only">Edit</span>
-                              </Button>
-                            </span>
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            {!canEdit ? 'Cannot edit — has active subscriptions' : 'Edit'}
-                          </TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
-
-                      <TooltipProvider delayDuration={300}>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <span>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="h-8 w-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
-                                onClick={(e) => {
-                                  e.currentTarget.blur();
-                                  setConfirmDelete(pkg);
-                                }}
-                                disabled={!canDelete || pkg.status === 'archived'}
-                              >
-                                <Trash2 className="h-4 w-4" />
-                                <span className="sr-only">Delete</span>
-                              </Button>
-                            </span>
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            {!canDelete
-                              ? 'Cannot delete — has active subscriptions'
-                              : pkg.status === 'archived'
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8"
+                          aria-label={`${pkg.name} actions`}
+                        >
+                          <EllipsisVertical className="h-4 w-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem disabled={!canEdit} onClick={() => handleEdit(pkg)}>
+                          <SquarePen className="mr-2 h-4 w-4" />
+                          {!canEdit ? 'Cannot edit — has active subscriptions' : 'Edit'}
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          className="text-destructive focus:bg-destructive/10 focus:text-destructive"
+                          disabled={!canDelete || pkg.status === 'archived'}
+                          onClick={() => setConfirmDelete(pkg)}
+                        >
+                          <Trash2 className="mr-2 h-4 w-4" />
+                          {!canDelete
+                            ? 'Cannot delete — has active subscriptions'
+                            : pkg.status === 'archived'
                               ? 'Already archived'
                               : 'Delete'}
-                          </TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
-                    </div>
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </TableCell>
                 </SortableTableRow>
               );

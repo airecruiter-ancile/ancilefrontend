@@ -1,4 +1,13 @@
-import { ChevronDown, Pencil, Plus, ShieldCheck, ShieldMinus, Star, X } from 'lucide-react';
+import {
+  ChevronDown,
+  EllipsisVertical,
+  Pencil,
+  Plus,
+  ShieldCheck,
+  ShieldMinus,
+  Star,
+  X,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { useAppDispatch } from '@/app/hooks';
@@ -16,6 +25,7 @@ import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
@@ -358,61 +368,43 @@ export default function ClientUsersPage() {
 
                 {/* Actions — all person-level */}
                 <TableCell className="text-right">
-                  <div className="flex items-center justify-end gap-1">
-                    <TooltipProvider delayDuration={300}>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-8 w-8"
-                            onClick={() => setEditingPerson(u)}
-                          >
-                            <Pencil className="h-4 w-4" />
-                            <span className="sr-only">Edit</span>
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>Edit</TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
-                    {personStatus(u) === 'inactive' ? (
-                      <TooltipProvider delayDuration={300}>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              className="h-8 w-8 text-green-600 hover:bg-green-50 hover:text-green-700"
-                              disabled={reactivating}
-                              onClick={() => handleReactivate(u)}
-                            >
-                              <ShieldCheck className="h-4 w-4" />
-                              <span className="sr-only">Reactivate</span>
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>Reactivate on all clients</TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
-                    ) : (
-                      <TooltipProvider delayDuration={300}>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              className="h-8 w-8 text-red-600 hover:bg-red-50 hover:text-red-700"
-                              disabled={deactivating}
-                              onClick={() => handleDeactivate(u)}
-                            >
-                              <ShieldMinus className="h-4 w-4" />
-                              <span className="sr-only">Deactivate</span>
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>Deactivate on all clients</TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
-                    )}
-                  </div>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8"
+                        aria-label={`${u.fullName} actions`}
+                      >
+                        <EllipsisVertical className="h-4 w-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={() => setEditingPerson(u)}>
+                        <Pencil className="mr-2 h-4 w-4" />
+                        Edit
+                      </DropdownMenuItem>
+                      {personStatus(u) === 'inactive' ? (
+                        <DropdownMenuItem
+                          className="text-green-600 focus:bg-green-50 focus:text-green-700"
+                          disabled={reactivating}
+                          onClick={() => handleReactivate(u)}
+                        >
+                          <ShieldCheck className="mr-2 h-4 w-4" />
+                          Reactivate on all clients
+                        </DropdownMenuItem>
+                      ) : (
+                        <DropdownMenuItem
+                          className="text-red-600 focus:bg-red-50 focus:text-red-700"
+                          disabled={deactivating}
+                          onClick={() => handleDeactivate(u)}
+                        >
+                          <ShieldMinus className="mr-2 h-4 w-4" />
+                          Deactivate
+                        </DropdownMenuItem>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </TableCell>
               </TableRow>
             ))}

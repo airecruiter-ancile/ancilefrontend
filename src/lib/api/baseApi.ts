@@ -86,6 +86,7 @@ export const baseApi = createApi({
     'ClientUser',
     'BmUser',
     'Role',
+    'PermissionModule',
     'AuditLog',
     'Notification',
     'Dashboard',

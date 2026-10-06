@@ -13,7 +13,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
-import { FileText, KeyRound, Plus, SquarePen } from 'lucide-react';
+import { EllipsisVertical, FileText, KeyRound, Plus, SquarePen } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -29,6 +29,12 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -40,12 +46,6 @@ import {
   TableHead,
   TableRow,
 } from '@/components/ui/table';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
 import { CreateEditProductDialog } from '@/features/products/CreateEditProductDialog';
 import { ProductDetailsDialog } from '@/features/products/ProductDetailsDialog';
 import {
@@ -91,19 +91,6 @@ export default function ProductsPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editProduct, setEditProduct] = useState<Product | undefined>(undefined);
   const [detailProduct, setDetailProduct] = useState<Product | null>(null);
-  // Radix Tooltip only closes on the pointer actually leaving the trigger's
-  // rect — clicking a button that then opens a Dialog on top doesn't move
-  // the pointer, so the tooltip stays open and (correctly, so it can render
-  // above a Select/Dropdown nested inside a Dialog) sits at a higher
-  // z-index than the Dialog overlay, poking through above it. Controlling
-  // these and forcing them closed on click fixes that specific case.
-  // Keyed by product id (not a single shared boolean) — one boolean shared
-  // across every row's Tooltip would open ALL rows' tooltips together the
-  // moment any one of them opens, since they'd all read the same state.
-  const [editTooltipProductId, setEditTooltipProductId] = useState<string | null>(null);
-  const [credentialsTooltipProductId, setCredentialsTooltipProductId] = useState<string | null>(
-    null,
-  );
 
   const filteredProducts = productsData?.rows ?? [];
 
@@ -273,70 +260,32 @@ export default function ProductsPage() {
                 </TableCell>
 
                 <TableCell className="text-center">
-                  <div className="flex items-center justify-center gap-1">
-                    <TooltipProvider delayDuration={300}>
-                      <Tooltip
-                        open={editTooltipProductId === product.id}
-                        onOpenChange={(o) => setEditTooltipProductId(o ? product.id : null)}
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8"
+                        aria-label={`${product.name} actions`}
                       >
-                        <TooltipTrigger asChild>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-8 w-8"
-                            onClick={() => {
-                              setEditTooltipProductId(null);
-                              handleEdit(product);
-                            }}
-                          >
-                            <SquarePen className="h-4 w-4" />
-                            <span className="sr-only">Edit</span>
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>Edit product</TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
-
-                    <TooltipProvider delayDuration={300}>
-                      <Tooltip
-                        open={credentialsTooltipProductId === product.id}
-                        onOpenChange={(o) => setCredentialsTooltipProductId(o ? product.id : null)}
-                      >
-                        <TooltipTrigger asChild>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-8 w-8"
-                            onClick={() => {
-                              setCredentialsTooltipProductId(null);
-                              setDetailProduct(product);
-                            }}
-                          >
-                            <KeyRound className="h-4 w-4" />
-                            <span className="sr-only">Credentials</span>
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>View credentials</TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
-
-                    <TooltipProvider delayDuration={300}>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-8 w-8"
-                            onClick={() => navigate('/form-builder')}
-                          >
-                            <FileText className="h-4 w-4" />
-                            <span className="sr-only">Forms</span>
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>Manage forms</TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
-                  </div>
+                        <EllipsisVertical className="h-4 w-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={() => handleEdit(product)}>
+                        <SquarePen className="mr-2 h-4 w-4" />
+                        Edit
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => setDetailProduct(product)}>
+                        <KeyRound className="mr-2 h-4 w-4" />
+                        View credentials
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => navigate('/form-builder')}>
+                        <FileText className="mr-2 h-4 w-4" />
+                        Manage forms
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </TableCell>
               </SortableTableRow>
             ))}

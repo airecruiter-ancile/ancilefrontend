@@ -69,18 +69,18 @@ const navGroups: NavGroup[] = [
   {
     heading: 'Clients',
     items: [
-      { to: '/clients', label: 'Companies', icon: Building2, permission: 'customer:view', end: true },
-      { to: '/client-contacts', label: 'Clients', icon: Contact, permission: 'customer:view' },
+      { to: '/clients', label: 'Companies', icon: Building2, permission: 'companies:view', end: true },
+      { to: '/client-contacts', label: 'Clients', icon: Contact, permission: 'clients:view' },
       { to: '/client-users', label: 'Client Users', icon: Users, permission: 'users:view' },
-      { to: '/onboarding-requests', label: 'Onboarding Requests', icon: ClipboardCheck, permission: 'customer:view' },
+      { to: '/onboarding-requests', label: 'Onboarding Requests', icon: ClipboardCheck, permission: 'onboarding-requests:view' },
     ],
   },
   {
     heading: 'Commercial',
     items: [
       { to: '/products', label: 'Products', icon: PackageIcon, permission: 'products:view' },
-      { to: '/package-categories', label: 'Package Categories', icon: Tags, permission: 'products:view' },
-      { to: '/packages', label: 'Packages', icon: DollarSign, permission: 'products:view' },
+      { to: '/package-categories', label: 'Package Categories', icon: Tags, permission: 'package-categories:view' },
+      { to: '/packages', label: 'Packages', icon: DollarSign, permission: 'packages:view' },
       { to: '/subscriptions', label: 'Subscriptions', icon: RefreshCcw, permission: 'subscriptions:view' },
       { to: '/billing', label: 'Billing & Stripe', icon: CreditCard, permission: 'billing:view' },
     ],
@@ -97,7 +97,7 @@ const navGroups: NavGroup[] = [
     heading: 'Administration',
     items: [
       { to: '/staff', label: 'Internal Staff', icon: UsersRound, permission: 'staff:view' },
-      { to: '/roles', label: 'Roles & Permissions', icon: Shield, permission: 'staff:view' },
+      { to: '/roles', label: 'Roles & Permissions', icon: Shield, permission: 'roles:view' },
       { to: '/audit', label: 'Audit Log', icon: FileStack, permission: 'audit-log:view' },
       { to: '/settings', label: 'Settings', icon: SettingsIcon, permission: 'settings:view' },
     ],

@@ -1,4 +1,22 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  arrayMove,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import { GripVertical } from 'lucide-react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { Button } from '@/components/ui/button';
@@ -14,13 +32,21 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { selectSession } from '@/features/auth/authSlice';
-import { useGetRoleByIdQuery, useUpdateRoleMutation } from '@/features/roles/api';
+import {
+  resolveModuleOrder,
+  useGetPermissionModulesQuery,
+  useGetRoleByIdQuery,
+  useReorderPermissionModulesMutation,
+  useUpdateRoleMutation,
+} from '@/features/roles/api';
 import { toastPushed } from '@/features/ui/toastSlice';
+import { cn } from '@/lib/utils';
 import {
   PERMISSION_MODULE_KEYS,
   PERMISSION_MODULE_LABEL,
   SUBSCRIPTION_ACTION_KEYS,
   SUBSCRIPTION_ACTION_LABEL,
+  type PermissionModuleKey,
   type Role,
   type RoleActionKey,
   type RolePermissionMatrix,
@@ -63,6 +89,77 @@ function subscriptionActionsEqual(
   return SUBSCRIPTION_ACTION_KEYS.every((action) => a[action] === b[action]);
 }
 
+/**
+ * One draggable module row in the permission matrix — same grip-handle
+ * convention as `SortableTableRow` (Products/Packages/Package Categories),
+ * but inlined here rather than reused directly: this row's drag handle
+ * lives inside the existing Module-name cell (next to the "select all"
+ * header's own checkbox column) instead of a brand-new leading column, and
+ * the row this wraps is only the main view/add/edit/delete row — the
+ * Subscriptions module's expandable actions sub-row renders as a sibling
+ * `<TableRow>` right after it (see RoleEditor's table body), not part of
+ * this draggable unit, so it just visually follows its parent module as
+ * `moduleOrder` reorders without needing to be dragged as one DOM node.
+ */
+function SortableModuleRow({
+  id,
+  label,
+  disabled,
+  children,
+  onRowClick,
+}: {
+  id: string;
+  label: string;
+  disabled: boolean;
+  children: ReactNode;
+  /** Clicking anywhere on the row (outside the drag handle/checkbox cells,
+   * which stop propagation themselves) fires this — used by the
+   * Subscriptions row to expand/collapse its action sub-panel without
+   * requiring a precise click on its small "edit" checkbox. */
+  onRowClick?: () => void;
+}) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id,
+    disabled,
+  });
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+  };
+
+  return (
+    <TableRow
+      ref={setNodeRef}
+      style={style}
+      className={cn(isDragging && 'relative z-10 bg-muted/60', onRowClick && 'cursor-pointer')}
+      onClick={onRowClick}
+    >
+      <TableCell>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            aria-label={disabled ? 'Reordering unavailable' : 'Drag to reorder'}
+            disabled={disabled}
+            {...attributes}
+            {...listeners}
+            onClick={(e) => e.stopPropagation()}
+            className={cn(
+              'flex h-6 w-6 shrink-0 touch-none items-center justify-center text-muted-foreground',
+              disabled
+                ? 'cursor-not-allowed opacity-40'
+                : 'cursor-grab hover:text-foreground active:cursor-grabbing',
+            )}
+          >
+            <GripVertical className="h-4 w-4" aria-hidden />
+          </button>
+          {label}
+        </div>
+      </TableCell>
+      {children}
+    </TableRow>
+  );
+}
+
 interface RoleEditorProps {
   role: Role;
 }
@@ -74,6 +171,46 @@ export function RoleEditor({ role }: RoleEditorProps) {
   // The roles LIST doesn't carry permission grants (rbac-admin.spec.md AC28) —
   // fetch the real matrix for whichever role is selected.
   const detailQ = useGetRoleByIdQuery(role.id);
+
+  // Module row drag-to-reorder (rbac-admin, 2026-10-06) — persisted
+  // server-side (`PermissionModule.sortOrder`) so the order is the same for
+  // every role/staff member, not a per-viewer preference. Shared across
+  // every role being edited, hence its own query rather than something
+  // folded into `detailQ`.
+  const modulesQ = useGetPermissionModulesQuery();
+  const [reorderPermissionModules] = useReorderPermissionModulesMutation();
+  const serverModuleOrder = useMemo(
+    () => resolveModuleOrder(modulesQ.data ?? []),
+    [modulesQ.data],
+  );
+  const [moduleOrder, setModuleOrder] = useState<PermissionModuleKey[]>(serverModuleOrder);
+  useEffect(() => {
+    setModuleOrder(serverModuleOrder);
+  }, [serverModuleOrder]);
+
+  const dndSensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+
+  const handleModuleDragEnd = async (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const oldIndex = moduleOrder.indexOf(active.id as PermissionModuleKey);
+    const newIndex = moduleOrder.indexOf(over.id as PermissionModuleKey);
+    if (oldIndex === -1 || newIndex === -1) return;
+
+    const reordered = arrayMove(moduleOrder, oldIndex, newIndex);
+    setModuleOrder(reordered);
+    try {
+      await reorderPermissionModules({ resources: reordered }).unwrap();
+    } catch {
+      setModuleOrder(serverModuleOrder);
+      dispatch(
+        toastPushed({ variant: 'destructive', message: 'Could not save the new module order.' }),
+      );
+    }
+  };
 
   const [name, setName] = useState(role.name);
   const [description, setDescription] = useState(role.description);
@@ -88,11 +225,13 @@ export function RoleEditor({ role }: RoleEditorProps) {
   // render wait) is what actually blocks a second concurrent save.
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
-  // Collapsed by default — the Subscriptions row's "edit" cell (now a
-  // chevron, not a checkbox) toggles this, same spot a direct edit checkbox
-  // used to live, so the 6 granular actions read as "what edit expands
-  // into" rather than an unrelated section bolted onto the bottom of the
-  // page.
+  // Collapsed by default — clicking anywhere on the Subscriptions row (or
+  // just its "edit"-column checkbox) toggles this, purely a display
+  // concern. Works identically for Super Admin as for any other role: even
+  // though Super Admin's 6 action checkboxes underneath are always
+  // checked+disabled (it bypasses RBAC entirely, see fullMatrix() in
+  // roles/api.ts), the panel itself still collapses/expands on click rather
+  // than being permanently forced open.
   const [subscriptionActionsExpanded, setSubscriptionActionsExpanded] = useState(false);
 
   const readOnly = role.type === 'system';
@@ -299,10 +438,30 @@ export function RoleEditor({ role }: RoleEditorProps) {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {PERMISSION_MODULE_KEYS.map((module) => (
+                <DndContext
+                  sensors={dndSensors}
+                  collisionDetection={closestCenter}
+                  onDragEnd={handleModuleDragEnd}
+                >
+                  <SortableContext items={moduleOrder} strategy={verticalListSortingStrategy}>
+                {moduleOrder.map((module) => (
                   <Fragment key={module}>
-                    <TableRow>
-                      <TableCell>{PERMISSION_MODULE_LABEL[module]}</TableCell>
+                    <SortableModuleRow
+                      id={module}
+                      disabled={readOnly}
+                      label={PERMISSION_MODULE_LABEL[module]}
+                      // Clicking anywhere on the Subscriptions row expands/
+                      // collapses its action sub-panel — not just its small
+                      // "edit"-column checkbox, which was easy to miss. Every
+                      // per-action cell below stops its own click from
+                      // bubbling here so checking view/add/delete doesn't
+                      // also toggle the panel.
+                      onRowClick={
+                        module === 'subscriptions'
+                          ? () => setSubscriptionActionsExpanded((v) => !v)
+                          : undefined
+                      }
+                    >
                       {ACTIONS.map((action) => {
                         // `subscriptions:edit` no longer exists server-side
                         // (2026-10-05) — replaced by the 6 granular actions
@@ -313,7 +472,11 @@ export function RoleEditor({ role }: RoleEditorProps) {
                         // control — checked means "expanded", not "granted".
                         if (module === 'subscriptions' && action === 'edit') {
                           return (
-                            <TableCell key={action} className="text-center">
+                            <TableCell
+                              key={action}
+                              className="text-center"
+                              onClick={(e) => e.stopPropagation()}
+                            >
                               <input
                                 type="checkbox"
                                 aria-label={
@@ -340,7 +503,11 @@ export function RoleEditor({ role }: RoleEditorProps) {
                           );
                         }
                         return (
-                          <TableCell key={action} className="text-center">
+                          <TableCell
+                            key={action}
+                            className="text-center"
+                            onClick={module === 'subscriptions' ? (e) => e.stopPropagation() : undefined}
+                          >
                             <input
                               type="checkbox"
                               aria-label={`${PERMISSION_MODULE_LABEL[module]} · ${action}`}
@@ -352,8 +519,8 @@ export function RoleEditor({ role }: RoleEditorProps) {
                           </TableCell>
                         );
                       })}
-                    </TableRow>
-                    {module === 'subscriptions' && (subscriptionActionsExpanded || readOnly) ? (
+                    </SortableModuleRow>
+                    {module === 'subscriptions' && subscriptionActionsExpanded ? (
                       <TableRow key={`${module}-actions`}>
                         <TableCell className="border-0 p-0" />
                         <TableCell colSpan={ACTIONS.length} className="bg-muted/30 py-3">
@@ -389,6 +556,8 @@ export function RoleEditor({ role }: RoleEditorProps) {
                     ) : null}
                   </Fragment>
                 ))}
+                  </SortableContext>
+                </DndContext>
               </TableBody>
             </Table>
           </div>

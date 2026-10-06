@@ -63,7 +63,7 @@ describe('getSession — reads the real roles array (bugfix, not Part B)', () =>
         status: 'ACTIVE',
         roles: [{ roleCode: 'SUPER_ADMIN', roleName: 'Super Admin' }],
         lastLoginAt: '2026-09-02T09:51:14.314Z',
-        permissions: ['customer:view', 'staff:delete'],
+        permissions: ['companies:view', 'staff:delete'],
         isSuperAdmin: true,
       },
     });
@@ -71,7 +71,7 @@ describe('getSession — reads the real roles array (bugfix, not Part B)', () =>
     const session = await getSession();
 
     expect(session?.roles).toEqual(['Super Admin']);
-    expect(session?.permissions).toEqual(['customer:view', 'staff:delete']);
+    expect(session?.permissions).toEqual(['companies:view', 'staff:delete']);
   });
 
   it('passes through a non-Super-Admin role\'s real (non-empty) permission set', async () => {
@@ -83,7 +83,7 @@ describe('getSession — reads the real roles array (bugfix, not Part B)', () =>
         status: 'ACTIVE',
         roles: [{ roleCode: 'SALES', roleName: 'Sales' }],
         lastLoginAt: null,
-        permissions: ['customer:view', 'products:view'],
+        permissions: ['companies:view', 'products:view'],
         isSuperAdmin: false,
       },
     });
@@ -91,6 +91,6 @@ describe('getSession — reads the real roles array (bugfix, not Part B)', () =>
     const session = await getSession();
 
     expect(session?.roles).toEqual(['Sales']);
-    expect(session?.permissions).toEqual(['customer:view', 'products:view']);
+    expect(session?.permissions).toEqual(['companies:view', 'products:view']);
   });
 });

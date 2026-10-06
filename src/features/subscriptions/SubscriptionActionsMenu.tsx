@@ -1,4 +1,12 @@
-import { EllipsisVertical, TrendingDown } from 'lucide-react';
+import {
+  Ban,
+  CalendarClock,
+  EllipsisVertical,
+  Pause,
+  Play,
+  TrendingDown,
+  TrendingUp,
+} from 'lucide-react';
 
 import { useAppDispatch } from '@/app/hooks';
 import { EmptyValue } from '@/components/EmptyValue';
@@ -138,6 +146,7 @@ export function SubscriptionActionsMenu({
               disabled={!!subscription.pendingCancellation}
               onClick={() => onEditRequested(subscription)}
             >
+              <CalendarClock className="mr-2 h-4 w-4" />
               Change Billing Date
             </DropdownMenuItem>
           </Can>
@@ -154,6 +163,7 @@ export function SubscriptionActionsMenu({
                     onChangePlanRequested(subscription, 'upgrade');
                   }}
                 >
+                  <TrendingUp className="mr-2 h-4 w-4" />
                   Upgrade Package
                 </DropdownMenuItem>
               </Can>
@@ -168,6 +178,7 @@ export function SubscriptionActionsMenu({
                     onChangePlanRequested(subscription, 'downgrade');
                   }}
                 >
+                  <TrendingDown className="mr-2 h-4 w-4" />
                   Downgrade Package
                 </DropdownMenuItem>
               </Can>
@@ -179,6 +190,7 @@ export function SubscriptionActionsMenu({
                 disabled={!!subscription.pendingCancellation}
                 onClick={() => onPauseRequested(subscription)}
               >
+                <Pause className="mr-2 h-4 w-4" />
                 Pause Subscription
               </DropdownMenuItem>
             </Can>
@@ -186,6 +198,7 @@ export function SubscriptionActionsMenu({
           {canResume && (
             <Can permission="subscriptions:resume">
               <DropdownMenuItem disabled={resuming} onClick={handleResume}>
+                <Play className="mr-2 h-4 w-4" />
                 {resuming ? 'Resuming…' : 'Resume Subscription'}
               </DropdownMenuItem>
             </Can>
@@ -196,6 +209,7 @@ export function SubscriptionActionsMenu({
                 className="text-red-600 focus:bg-red-50 focus:text-red-700"
                 onClick={() => onCancelRequested(subscription)}
               >
+                <Ban className="mr-2 h-4 w-4" />
                 Cancel Subscription
               </DropdownMenuItem>
             </Can>

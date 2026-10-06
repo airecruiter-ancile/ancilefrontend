@@ -1,4 +1,4 @@
-import { Eye, Plus, SquarePen, Trash2 } from 'lucide-react';
+import { Eye, EllipsisVertical, Plus, SquarePen, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
@@ -10,17 +10,17 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
   TableCell,
   TableHead,
   TableRow,
 } from '@/components/ui/table';
 import { selectSession } from '@/features/auth/authSlice';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
 import { CreateRoleDialog } from '@/features/roles/CreateRoleDialog';
 import { RoleEditor } from '@/features/roles/RoleEditor';
 import {
@@ -180,45 +180,37 @@ export default function RolesPage() {
                     </Badge>
                   </TableCell>
                   <TableCell className="text-right">
-                    <TooltipProvider delayDuration={300}>
-                      <div className="flex justify-end gap-1">
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              className="h-8 w-8"
-                              onClick={() => setSelectedRoleId(r.id)}
-                              aria-label={r.type === 'system' ? 'View role' : 'Edit role'}
-                            >
-                              {r.type === 'system'
-                                ? <Eye className="h-4 w-4" aria-hidden />
-                                : <SquarePen className="h-4 w-4" aria-hidden />}
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>
-                            {r.type === 'system' ? 'View' : 'Edit'}
-                          </TooltipContent>
-                        </Tooltip>
-
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          size="icon"
+                          variant="ghost"
+                          className="h-8 w-8"
+                          aria-label="Role actions"
+                        >
+                          <EllipsisVertical className="h-4 w-4" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => setSelectedRoleId(r.id)}>
+                          {r.type === 'system' ? (
+                            <Eye className="mr-2 h-4 w-4" />
+                          ) : (
+                            <SquarePen className="mr-2 h-4 w-4" />
+                          )}
+                          {r.type === 'system' ? 'View' : 'Edit'}
+                        </DropdownMenuItem>
                         {r.type !== 'system' ? (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                size="icon"
-                                variant="ghost"
-                                className="h-8 w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
-                                onClick={() => handleDelete(r)}
-                                aria-label="Delete role"
-                              >
-                                <Trash2 className="h-4 w-4" aria-hidden />
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent>Delete</TooltipContent>
-                          </Tooltip>
+                          <DropdownMenuItem
+                            className="text-destructive focus:bg-destructive/10 focus:text-destructive"
+                            onClick={() => handleDelete(r)}
+                          >
+                            <Trash2 className="mr-2 h-4 w-4" />
+                            Delete
+                          </DropdownMenuItem>
                         ) : null}
-                      </div>
-                    </TooltipProvider>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </TableCell>
                 </TableRow>
               ))}

@@ -9,12 +9,14 @@ import { describe, expect, it } from 'vitest';
 import { PERMISSION_MODULE_KEYS, type RolePermissionMatrix } from '@/types/domain';
 
 import {
+  resolveModuleOrder,
   resolvePermissionIds,
   roleType,
   toFrontendMatrix,
   toFrontendRole,
   toFrontendSubscriptionActions,
   type BackendPermission,
+  type BackendPermissionModule,
 } from './api';
 
 function emptyMatrix(): RolePermissionMatrix {
@@ -121,7 +123,7 @@ describe('toFrontendMatrix (rbac-admin.AC28)', () => {
     ]);
 
     expect(matrix.staff).toEqual({ view: true, add: false, edit: true, delete: false });
-    expect(matrix.customer).toEqual({ view: false, add: false, edit: false, delete: false });
+    expect(matrix.companies).toEqual({ view: false, add: false, edit: false, delete: false });
   });
 });
 
@@ -210,5 +212,55 @@ describe('toFrontendRole (rbac-admin.AC29)', () => {
 
     expect(role.userCount).toBe(0);
     expect(role.description).toBe('');
+  });
+});
+
+describe('resolveModuleOrder (rbac-admin drag-to-reorder, 2026-10-06)', () => {
+  function module(resource: string, sortOrder: number): BackendPermissionModule {
+    return { id: `mod-${resource}`, resource, sortOrder };
+  }
+
+  it('orders every known module by sortOrder', () => {
+    const order = resolveModuleOrder([
+      module('subscriptions', 1),
+      module('companies', 0),
+      module('billing', 2),
+    ]);
+
+    expect(order.slice(0, 3)).toEqual(['companies', 'subscriptions', 'billing']);
+  });
+
+  it('falls back to PERMISSION_MODULE_KEYS order for every module missing from the backend list — covers a fresh deploy before the first reorder', () => {
+    const order = resolveModuleOrder([]);
+
+    expect(order).toEqual(PERMISSION_MODULE_KEYS);
+  });
+
+  it('appends any module missing from a partial backend list after the ones it did return, in their own stable order', () => {
+    const order = resolveModuleOrder([module('products', 0), module('billing', 1)]);
+
+    expect(order[0]).toBe('products');
+    expect(order[1]).toBe('billing');
+    // Every other module, in PERMISSION_MODULE_KEYS's own order, follows.
+    const expectedTail = PERMISSION_MODULE_KEYS.filter(
+      (key) => key !== 'products' && key !== 'billing',
+    );
+    expect(order.slice(2)).toEqual(expectedTail);
+    expect(order).toHaveLength(PERMISSION_MODULE_KEYS.length);
+  });
+
+  it('ignores a backend row for a resource no longer in the frontend taxonomy — covers "customer", the real resource this split retired', () => {
+    const order = resolveModuleOrder([
+      { id: 'mod-stale', resource: 'retired-module', sortOrder: 0 },
+      // 'customer' was split into companies/clients/onboarding-requests
+      // (2026-10-06, per-tab permission split) — a backend row still
+      // carrying the old resource string (pre-migration data) must be
+      // dropped, not surfaced as a 19th/phantom module.
+      { id: 'mod-customer', resource: 'customer', sortOrder: 1 },
+    ]);
+
+    expect(order).not.toContain('retired-module');
+    expect(order).not.toContain('customer');
+    expect(order).toHaveLength(PERMISSION_MODULE_KEYS.length);
   });
 });

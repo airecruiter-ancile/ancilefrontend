@@ -1,4 +1,4 @@
-import { ClipboardCheck, Eye, ShieldCheck, ShieldMinus, SquarePen } from 'lucide-react';
+import { ClipboardCheck, Eye, EllipsisVertical, ShieldCheck, ShieldMinus, SquarePen } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -12,6 +12,12 @@ import { TableEmpty, TableError } from '@/components/TableStates';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -23,12 +29,6 @@ import {
   TableHead,
   TableRow,
 } from '@/components/ui/table';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
 import { EditClientDialog } from '@/features/clients/EditClientDialog';
 import {
   useGetCompaniesDropdownQuery,
@@ -208,77 +208,48 @@ export default function ClientsPage() {
                     link above, for a client that has an onboarding request
                     on file. Edit is always available. */}
                 <TableCell className="text-right">
-                  <div className="flex items-center justify-end gap-1">
-                    {c.onboardingRequestId && (
-                      <TooltipProvider delayDuration={300}>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <Button
-                              asChild
-                              size="icon"
-                              variant="ghost"
-                              className="h-8 w-8"
-                            >
-                              <Link
-                                to={`/clients/${c.onboardingRequestId}`}
-                                aria-label={`View ${c.clientName}`}
-                              >
-                                <Eye className="h-4 w-4" aria-hidden />
-                              </Link>
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>View</TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
-                    )}
-
-                    <TooltipProvider delayDuration={300}>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className="h-8 w-8"
-                            onClick={() => setEditingClient(c)}
-                            aria-label={`Edit ${c.clientName}`}
-                          >
-                            <SquarePen className="h-4 w-4" aria-hidden />
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>Edit</TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
-
-                    <TooltipProvider delayDuration={300}>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <Button
-                            size="icon"
-                            variant="ghost"
-                            className={
-                              c.status === 'active'
-                                ? 'h-8 w-8 text-red-600 hover:bg-red-50 hover:text-red-700'
-                                : 'h-8 w-8 text-green-600 hover:bg-green-50 hover:text-green-700'
-                            }
-                            disabled={isUpdatingClientStatus}
-                            onClick={() => handleToggleClientStatus(c)}
-                          >
-                            {c.status === 'active' ? (
-                              <ShieldMinus className="h-4 w-4" aria-hidden />
-                            ) : (
-                              <ShieldCheck className="h-4 w-4" aria-hidden />
-                            )}
-                            <span className="sr-only">
-                              {c.status === 'active' ? 'Deactivate' : 'Activate'}
-                            </span>
-                          </Button>
-                        </TooltipTrigger>
-                        <TooltipContent>
-                          {c.status === 'active' ? 'Deactivate' : 'Activate'}
-                        </TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
-                  </div>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8"
+                        aria-label={`${c.clientName} actions`}
+                      >
+                        <EllipsisVertical className="h-4 w-4" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      {c.onboardingRequestId && (
+                        <DropdownMenuItem asChild>
+                          <Link to={`/clients/${c.onboardingRequestId}`}>
+                            <Eye className="mr-2 h-4 w-4" />
+                            View
+                          </Link>
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuItem onClick={() => setEditingClient(c)}>
+                        <SquarePen className="mr-2 h-4 w-4" />
+                        Edit
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        className={
+                          c.status === 'active'
+                            ? 'text-red-600 focus:bg-red-50 focus:text-red-700'
+                            : 'text-green-600 focus:bg-green-50 focus:text-green-700'
+                        }
+                        disabled={isUpdatingClientStatus}
+                        onClick={() => handleToggleClientStatus(c)}
+                      >
+                        {c.status === 'active' ? (
+                          <ShieldMinus className="mr-2 h-4 w-4" />
+                        ) : (
+                          <ShieldCheck className="mr-2 h-4 w-4" />
+                        )}
+                        {c.status === 'active' ? 'Deactivate' : 'Activate'}
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </TableCell>
               </TableRow>
             ))}
