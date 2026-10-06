@@ -15,13 +15,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import {
-  useGetPausePreviewQuery,
-  usePauseSubscriptionMutation,
-} from '@/features/subscriptions/api';
+import { usePauseSubscriptionMutation } from '@/features/subscriptions/api';
 import { LifecycleRuleList } from '@/features/subscriptions/LifecycleRuleList';
 import {
   pauseSubscriptionSchema,
@@ -44,52 +40,30 @@ export function PauseSubscriptionDialog({
 }: PauseSubscriptionDialogProps) {
   const dispatch = useAppDispatch();
   const [pauseSubscription, { isLoading }] = usePauseSubscriptionMutation();
-  // Fetched fresh each time the dialog opens — `skip` while closed so it
-  // never fires for a subscription that isn't actually being paused yet.
-  const previewQ = useGetPausePreviewQuery(subscription?.id ?? '', {
-    skip: !open || !subscription,
-  });
-  const preview = previewQ.data;
 
   const form = useForm<PauseSubscriptionInput>({
     resolver: zodResolver(pauseSubscriptionSchema),
-    defaultValues: { reason: '', refundAmount: 0 },
+    defaultValues: { reason: '' },
   });
 
   const {
     register,
     handleSubmit,
     reset,
-    setValue,
     formState: { errors },
   } = form;
 
   useEffect(() => {
     if (!open) {
-      reset({ reason: '', refundAmount: 0 });
+      reset({ reason: '' });
     }
   }, [open, reset]);
-
-  // Once the preview resolves, default the field to the suggested credit —
-  // matches RefundInvoiceDialog's own "default from the data, let staff
-  // edit" pattern. `setValue` (not `reset`) so this never clobbers a reason
-  // staff already started typing while the preview was still loading.
-  useEffect(() => {
-    if (open && preview?.eligible) {
-      setValue('refundAmount', preview.suggestedAmountCents / 100);
-    }
-  }, [open, preview, setValue]);
 
   const onSubmit = async (values: PauseSubscriptionInput) => {
     if (!subscription) return;
     try {
-      await pauseSubscription({
-        id: subscription.id,
-        reason: values.reason,
-        refundAmountCents:
-          values.refundAmount !== undefined ? Math.round(values.refundAmount * 100) : undefined,
-      }).unwrap();
-      // No local success toast — subscription.paused is a real-time
+      await pauseSubscription({ id: subscription.id, reason: values.reason }).unwrap();
+      // No local success toast — subscription.pause_scheduled is a real-time
       // notification event; the global toast from useNotificationSocket
       // already confirms this without a second one stacking on top.
       onOpenChange(false);
@@ -109,8 +83,9 @@ export function PauseSubscriptionDialog({
         <DialogHeader>
           <DialogTitle>Pause subscription</DialogTitle>
           <DialogDescription>
-            Pausing this subscription immediately suspends the linked ATS and
-            Funnel services. Billing is halted until you resume it.
+            Pausing takes effect at the end of the current billing period —
+            access and billing continue normally until then. The subscription
+            moves to Paused automatically once the period ends.
           </DialogDescription>
         </DialogHeader>
 
@@ -138,22 +113,21 @@ export function PauseSubscriptionDialog({
             rows={[
               {
                 label: 'Current paid access',
-                value: 'Retained',
+                value: 'Retained through period end',
               },
               {
-                label: 'Next renewal',
-                value: 'Blocked',
+                label: 'Pause takes effect',
+                value: subscription?.nextBillingDate
+                  ? formatDate(subscription.nextBillingDate)
+                  : 'End of current period',
               },
-              ...(subscription?.nextBillingDate
-                ? [{ label: 'Access until', value: formatDate(subscription.nextBillingDate) }]
-                : []),
               {
-                label: 'Status after period ends',
-                value: 'Paused',
+                label: 'Status until then',
+                value: 'Active',
               },
               {
                 label: 'On resume',
-                value: 'New billing period starts, full price charged',
+                value: 'New billing period starts, full price charged immediately',
               },
             ]}
           />
@@ -177,32 +151,6 @@ export function PauseSubscriptionDialog({
               </p>
             ) : null}
           </div>
-
-          {preview?.eligible ? (
-            <div className="space-y-1.5">
-              <Label htmlFor="pause-refund-amount">
-                Credit to client for unused time (optional)
-              </Label>
-              <Input
-                id="pause-refund-amount"
-                type="number"
-                step="0.01"
-                min="0"
-                max={preview.maxAmountCents / 100}
-                {...register('refundAmount')}
-              />
-              <p className="text-xs text-muted-foreground">
-                Suggested: {formatCurrency(preview.suggestedAmountCents / 100)} for the remaining
-                time in the current billing period. Issued as an immediate Stripe refund — clear
-                to 0 to pause with no credit.
-              </p>
-              {errors.refundAmount ? (
-                <p className="text-xs font-medium text-destructive">
-                  {errors.refundAmount.message}
-                </p>
-              ) : null}
-            </div>
-          ) : null}
 
           <DialogFooter>
             <Button

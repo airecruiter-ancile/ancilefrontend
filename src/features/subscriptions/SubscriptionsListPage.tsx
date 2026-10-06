@@ -27,6 +27,7 @@ import { CancelSubscriptionDialog } from '@/features/subscriptions/CancelSubscri
 import { ChangeNextBillingDateDialog } from '@/features/subscriptions/ChangeNextBillingDateDialog';
 import { ChangePlanDialog, type ChangePlanIntent } from '@/features/subscriptions/ChangePlanDialog';
 import { PauseSubscriptionDialog } from '@/features/subscriptions/PauseSubscriptionDialog';
+import { ResumeSubscriptionDialog } from '@/features/subscriptions/ResumeSubscriptionDialog';
 import { SubscriptionActionsMenu } from '@/features/subscriptions/SubscriptionActionsMenu';
 import { useGetSubscriptionsQuery, useGetSubscriptionStatsQuery } from '@/features/subscriptions/api';
 import { useGetPackageCategoriesDropdownQuery } from '@/features/packageCategories/api';
@@ -67,6 +68,7 @@ export default function SubscriptionsListPage() {
 
   const [editTarget, setEditTarget] = useState<Subscription | null>(null);
   const [pauseTarget, setPauseTarget] = useState<Subscription | null>(null);
+  const [resumeTarget, setResumeTarget] = useState<Subscription | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Subscription | null>(null);
   const [changePlanTarget, setChangePlanTarget] = useState<Subscription | null>(null);
   const [changePlanIntent, setChangePlanIntent] = useState<ChangePlanIntent>('upgrade');
@@ -267,6 +269,7 @@ export default function SubscriptionsListPage() {
                       subscription={s}
                       onEditRequested={setEditTarget}
                       onPauseRequested={setPauseTarget}
+                      onResumeRequested={setResumeTarget}
                       onCancelRequested={setCancelTarget}
                       onChangePlanRequested={(target, intent) => {
                         setChangePlanIntent(intent);
@@ -303,6 +306,13 @@ export default function SubscriptionsListPage() {
         open={pauseTarget !== null}
         onOpenChange={(open) => {
           if (!open) setPauseTarget(null);
+        }}
+      />
+      <ResumeSubscriptionDialog
+        subscription={resumeTarget}
+        open={resumeTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setResumeTarget(null);
         }}
       />
       <CancelSubscriptionDialog

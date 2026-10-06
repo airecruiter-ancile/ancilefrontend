@@ -385,6 +385,10 @@ export interface Subscription {
     finalizeAt: string;
     deferralType: 'notice_deferred' | 'charged_with_credit';
   };
+  /** Non-null while a pause is scheduled but hasn't finalized yet (BRD
+   * pause/resume deferred revision) — set once Pause is requested, cleared
+   * once the daily reconciliation job actually pauses it. */
+  pendingPause?: { requestedAt: string; finalizeAt: string };
   /** Non-null while a Main-package downgrade is scheduled but hasn't
    * released yet (subscription-plan-upgrade-downgrade.spec.md) — the new
    * (lower) plan takes effect automatically on `effectiveAt`, no charge

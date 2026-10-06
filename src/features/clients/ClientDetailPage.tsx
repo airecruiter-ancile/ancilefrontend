@@ -56,6 +56,7 @@ import { CancelSubscriptionDialog } from '@/features/subscriptions/CancelSubscri
 import { ChangeNextBillingDateDialog } from '@/features/subscriptions/ChangeNextBillingDateDialog';
 import { ChangePlanDialog, type ChangePlanIntent } from '@/features/subscriptions/ChangePlanDialog';
 import { PauseSubscriptionDialog } from '@/features/subscriptions/PauseSubscriptionDialog';
+import { ResumeSubscriptionDialog } from '@/features/subscriptions/ResumeSubscriptionDialog';
 import { SubscriptionActionsMenu } from '@/features/subscriptions/SubscriptionActionsMenu';
 import { useAppDispatch } from '@/app/hooks';
 import type { Subscription } from '@/types/domain';
@@ -106,6 +107,7 @@ export default function ClientDetailPage() {
   const [changePlanTarget, setChangePlanTarget] = useState<Subscription | null>(null);
   const [changePlanIntent, setChangePlanIntent] = useState<ChangePlanIntent>('upgrade');
   const [pauseTarget, setPauseTarget] = useState<Subscription | null>(null);
+  const [resumeTarget, setResumeTarget] = useState<Subscription | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Subscription | null>(null);
   const [signaturePreview, setSignaturePreview] = useState<{ label: string; src: string } | null>(null);
   // Subscriptions tab's own pagination — client-side, since this whole page
@@ -323,6 +325,11 @@ export default function ClientDetailPage() {
       subscription={pauseTarget}
       open={pauseTarget !== null}
       onOpenChange={(open) => { if (!open) setPauseTarget(null); }}
+    />
+    <ResumeSubscriptionDialog
+      subscription={resumeTarget}
+      open={resumeTarget !== null}
+      onOpenChange={(open) => { if (!open) setResumeTarget(null); }}
     />
     <CancelSubscriptionDialog
       subscription={cancelTarget}
@@ -631,6 +638,7 @@ export default function ClientDetailPage() {
                             subscription={sub}
                             onEditRequested={setBillingDateTarget}
                             onPauseRequested={setPauseTarget}
+                            onResumeRequested={setResumeTarget}
                             onCancelRequested={setCancelTarget}
                             onChangePlanRequested={(target, intent) => {
                               setChangePlanIntent(intent);

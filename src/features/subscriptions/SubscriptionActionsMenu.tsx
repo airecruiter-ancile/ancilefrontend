@@ -24,7 +24,7 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { Can } from '@/features/auth/Can';
-import { useResumeSubscriptionMutation } from '@/features/subscriptions/api';
+import { useRevertScheduledDowngradeMutation } from '@/features/subscriptions/api';
 import type { ChangePlanIntent } from '@/features/subscriptions/ChangePlanDialog';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatDate } from '@/lib/format';
@@ -34,6 +34,7 @@ interface SubscriptionActionsMenuProps {
   subscription: Subscription;
   onEditRequested: (s: Subscription) => void;
   onPauseRequested: (s: Subscription) => void;
+  onResumeRequested: (s: Subscription) => void;
   onCancelRequested: (s: Subscription) => void;
   onChangePlanRequested: (s: Subscription, intent: ChangePlanIntent) => void;
 }
@@ -59,15 +60,19 @@ export function SubscriptionActionsMenu({
   subscription,
   onEditRequested,
   onPauseRequested,
+  onResumeRequested,
   onCancelRequested,
   onChangePlanRequested,
 }: SubscriptionActionsMenuProps) {
   const dispatch = useAppDispatch();
-  const [resumeSubscription, { isLoading: resuming }] = useResumeSubscriptionMutation();
-
+  const [revertScheduledDowngrade, { isLoading: revertingDowngrade }] =
+    useRevertScheduledDowngradeMutation();
   const isTerminal =
     subscription.status === 'cancelled' || subscription.status === 'expired';
-  const canPause = subscription.status === 'active';
+  // A pause already pending (BRD pause/resume revision — deferred to period
+  // end, see pendingPause) blocks scheduling a second one — same guard
+  // shape as pendingCancellation below.
+  const canPause = subscription.status === 'active' && !subscription.pendingPause;
   const canResume =
     subscription.status === 'paused' || subscription.status === 'suspended';
   // Distinct from Change Billing Date — Upgrade/Downgrade mutates the
@@ -103,21 +108,31 @@ export function SubscriptionActionsMenu({
   const showPendingPlanChangeIndicator =
     subscription.isMainPackage === true && !!subscription.pendingPlanChange;
   const showPendingCancellationIndicator = !canCancel && !!subscription.pendingCancellation;
+  // BRD pause/resume revision — pause is deferred to period end, so an
+  // ACTIVE subscription can be "pending pause" while still showing Active
+  // everywhere else. Surfaced the same disabled-info-row way the
+  // cancellation indicator above is, so staff can see one is scheduled
+  // without it looking like the row is simply missing the action.
+  const showPendingPauseIndicator =
+    subscription.status === 'active' && !!subscription.pendingPause;
 
-  const handleResume = async () => {
+  // BRD §7.2 — cancel an already-scheduled downgrade before its effective
+  // date; current plan/price continue unchanged (backend releases the
+  // Stripe Schedule and clears pendingPlanChange*).
+  const handleRevertDowngrade = async () => {
     try {
-      await resumeSubscription({ id: subscription.id }).unwrap();
+      await revertScheduledDowngrade({ id: subscription.id }).unwrap();
       dispatch(
         toastPushed({
           variant: 'success',
-          message: `${subscription.clientName} · ${subscription.planName} resumed. Services re-enabled.`,
+          message: `${subscription.clientName} · scheduled downgrade cancelled. Current plan continues.`,
         }),
       );
     } catch {
       dispatch(
         toastPushed({
           variant: 'destructive',
-          message: 'Could not resume the subscription. Please try again.',
+          message: 'Could not cancel the scheduled downgrade. Please try again.',
         }),
       );
     }
@@ -197,9 +212,9 @@ export function SubscriptionActionsMenu({
           )}
           {canResume && (
             <Can permission="subscriptions:resume">
-              <DropdownMenuItem disabled={resuming} onClick={handleResume}>
+              <DropdownMenuItem onClick={() => onResumeRequested(subscription)}>
                 <Play className="mr-2 h-4 w-4" />
-                {resuming ? 'Resuming…' : 'Resume Subscription'}
+                Resume Subscription
               </DropdownMenuItem>
             </Can>
           )}
@@ -218,6 +233,19 @@ export function SubscriptionActionsMenu({
             <DropdownMenuItem disabled className="text-muted-foreground">
               Scheduled for cancellation — finalizes {formatDate(subscription.pendingCancellation.finalizeAt)}
             </DropdownMenuItem>
+          )}
+          {showPendingPauseIndicator && subscription.pendingPause && (
+            <DropdownMenuItem disabled className="text-muted-foreground">
+              Scheduled for pause — pauses {formatDate(subscription.pendingPause.finalizeAt)}
+            </DropdownMenuItem>
+          )}
+          {showPendingPlanChangeIndicator && subscription.pendingPlanChange && (
+            <Can permission="subscriptions:downgrade">
+              <DropdownMenuItem disabled={revertingDowngrade} onClick={handleRevertDowngrade}>
+                <TrendingUp className="mr-2 h-4 w-4" />
+                {revertingDowngrade ? 'Cancelling…' : 'Cancel Scheduled Downgrade'}
+              </DropdownMenuItem>
+            </Can>
           )}
         </DropdownMenuContent>
       </DropdownMenu>

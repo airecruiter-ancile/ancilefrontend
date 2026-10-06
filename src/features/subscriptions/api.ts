@@ -65,15 +65,6 @@ export type SubscriptionStatsFilters = Pick<SubscriptionListFilters, 'search' | 
 interface PauseArgs {
   id: string;
   reason: string;
-  /** Prorated client credit (cents) for unused time in the current billing period — omitted means "pause with no credit." */
-  refundAmountCents?: number;
-}
-
-export interface PausePreview {
-  eligible: boolean;
-  invoiceId: string | null;
-  suggestedAmountCents: number;
-  maxAmountCents: number;
 }
 
 /** subscription-cascading-cancellation.spec.md — which active Add-ons
@@ -193,6 +184,7 @@ interface BackendSubscriptionDto {
     finalizeAt: string;
     deferralType: 'NOTICE_DEFERRED' | 'CHARGED_WITH_CREDIT';
   } | null;
+  pendingPause: { requestedAt: string; finalizeAt: string } | null;
   pendingPlanChange: {
     planName: string;
     billingCycle: BackendBillingCycle;
@@ -280,6 +272,12 @@ function toFrontendSubscription(s: BackendSubscriptionDto): Subscription {
         deferralType: DEFERRAL_TYPE_TO_FRONTEND[s.pendingCancellation.deferralType],
       },
     }),
+    ...(s.pendingPause && {
+      pendingPause: {
+        requestedAt: s.pendingPause.requestedAt,
+        finalizeAt: s.pendingPause.finalizeAt,
+      },
+    }),
     pendingPlanChange: s.pendingPlanChange && {
       planName: s.pendingPlanChange.planName,
       billingCycle: BILLING_CYCLE_MAP[s.pendingPlanChange.billingCycle],
@@ -353,12 +351,6 @@ const subscriptionsApi = baseApi.injectEndpoints({
       query: (clientId) => `subscriptions/by-client/${clientId}/active-main-package`,
     }),
 
-    // Fetched fresh every time the Pause dialog opens — the suggested amount
-    // decays every second it sits open, so it's deliberately not cached.
-    getPausePreview: build.query<PausePreview, string>({
-      query: (id) => `subscriptions/${id}/pause-preview`,
-    }),
-
     // Fetched every time the Cancel dialog opens (subscription-cascading-
     // cancellation.spec.md) — which active Add-on subscriptions cancelling
     // this one would cascade to. Empty/isMainPackage:false for an Add-on.
@@ -376,10 +368,10 @@ const subscriptionsApi = baseApi.injectEndpoints({
     }),
 
     pauseSubscription: build.mutation<Subscription, PauseArgs>({
-      query: ({ id, reason, refundAmountCents }) => ({
+      query: ({ id, reason }) => ({
         url: `subscriptions/${id}/pause`,
         method: 'PATCH',
-        body: { reason, ...(refundAmountCents !== undefined && refundAmountCents > 0 && { refundAmountCents }) },
+        body: { reason },
       }),
       transformResponse: (raw: BackendSubscriptionDto) => toFrontendSubscription(raw),
       invalidatesTags: (_r, _e, arg) => [
@@ -466,6 +458,21 @@ const subscriptionsApi = baseApi.injectEndpoints({
         { type: 'Activity', id: 'LIST' },
       ],
     }),
+
+    // BRD §7.2 — cancels an already-scheduled downgrade before it takes
+    // effect: releases the Stripe Subscription Schedule and clears
+    // pendingPlanChange*, leaving the subscription's current plan/price
+    // untouched. Backend: subscription.service.ts's revertScheduledDowngrade().
+    revertScheduledDowngrade: build.mutation<Subscription, { id: string }>({
+      query: ({ id }) => ({ url: `subscriptions/${id}/revert-downgrade`, method: 'PATCH' }),
+      transformResponse: (raw: BackendSubscriptionDto) => toFrontendSubscription(raw),
+      invalidatesTags: (_r, _e, arg) => [
+        { type: 'Subscription', id: arg.id },
+        { type: 'Subscription', id: 'LIST' },
+        { type: 'Client', id: 'LIST' },
+        { type: 'Activity', id: 'LIST' },
+      ],
+    }),
   }),
 });
 
@@ -474,7 +481,6 @@ export const {
   useGetSubscriptionStatsQuery,
   useGetSubscriptionsForCountingQuery,
   useGetHasActiveMainPackageQuery,
-  useGetPausePreviewQuery,
   useGetCancellationImpactQuery,
   usePauseSubscriptionMutation,
   useResumeSubscriptionMutation,
@@ -482,4 +488,5 @@ export const {
   useChangeNextBillingDateMutation,
   useGetUpdatePlanPreviewQuery,
   useUpdatePlanMutation,
+  useRevertScheduledDowngradeMutation,
 } = subscriptionsApi;

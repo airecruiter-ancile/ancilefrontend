@@ -22,10 +22,6 @@ import type { Subscription } from '@/types/domain';
 
 import { SubscriptionActionsMenu } from './SubscriptionActionsMenu';
 
-vi.mock('@/features/subscriptions/api', () => ({
-  useResumeSubscriptionMutation: () => [vi.fn(), { isLoading: false }],
-}));
-
 const ALL_SUBSCRIPTION_ACTION_PERMISSIONS: Permission[] = [
   'subscriptions:change-billing-date',
   'subscriptions:upgrade',
@@ -73,6 +69,7 @@ function renderMenu(permissions: Permission[], subscription: Subscription = make
         subscription={subscription}
         onEditRequested={vi.fn()}
         onPauseRequested={vi.fn()}
+        onResumeRequested={vi.fn()}
         onCancelRequested={vi.fn()}
         onChangePlanRequested={vi.fn()}
       />
@@ -184,6 +181,49 @@ describe('SubscriptionActionsMenu — gated by granular subscriptions:* permissi
       expect(screen.queryByText('Upgrade Package')).not.toBeInTheDocument();
       expect(screen.queryByText('Downgrade Package')).not.toBeInTheDocument();
       expect(screen.queryByText('Cancel Subscription')).not.toBeInTheDocument();
+    },
+    DROPDOWN_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'BRD §7.2 — without subscriptions:downgrade, a subscription with a scheduled downgrade shows no cancel action',
+    () => {
+      renderMenu(
+        ['subscriptions:view'],
+        makeSubscription({
+          pendingPlanChange: {
+            planName: 'Basic Plan',
+            billingCycle: 'MONTHLY_ONLY' as Subscription['billingCycle'],
+            effectiveAt: '2026-11-04',
+          },
+        }),
+      );
+
+      openMenu();
+
+      expect(screen.getByRole('menu')).toBeInTheDocument();
+      expect(screen.queryByText('Cancel Scheduled Downgrade')).not.toBeInTheDocument();
+    },
+    DROPDOWN_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'BRD §7.2 — with subscriptions:downgrade, a subscription with a scheduled downgrade shows a cancel action',
+    () => {
+      renderMenu(
+        ['subscriptions:view', 'subscriptions:downgrade'],
+        makeSubscription({
+          pendingPlanChange: {
+            planName: 'Basic Plan',
+            billingCycle: 'MONTHLY_ONLY' as Subscription['billingCycle'],
+            effectiveAt: '2026-11-04',
+          },
+        }),
+      );
+
+      openMenu();
+
+      expect(screen.getByText('Cancel Scheduled Downgrade')).toBeInTheDocument();
     },
     DROPDOWN_TEST_TIMEOUT_MS,
   );
