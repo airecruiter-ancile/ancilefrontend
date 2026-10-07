@@ -187,6 +187,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
     defaultOption: string | null;
     minValue: string;
     maxValue: string;
+    minLength: string;
     maxLength: string;
   }>({
     type: 'text',
@@ -208,6 +209,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
     defaultOption: null,
     minValue: '',
     maxValue: '',
+    minLength: '',
     maxLength: '',
   });
   // Optimistic requirement selection: set immediately on dropdown pick so the
@@ -263,6 +265,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
         defaultOption: f?.defaultOption ?? null,
         minValue: f?.minValue != null ? String(f.minValue) : '',
         maxValue: f?.maxValue != null ? String(f.maxValue) : '',
+        minLength: f?.minLength != null ? String(f.minLength) : '',
         maxLength: f?.maxLength != null ? String(f.maxLength) : '',
       });
       setPendingReqId(undefined);
@@ -405,6 +408,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
       defaultOption: null,
       minValue: '',
       maxValue: '',
+      minLength: '',
       maxLength: '',
     });
   };
@@ -458,7 +462,14 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
     const parsedMaxValue = draft.maxValue.trim() === '' ? null : Number(draft.maxValue);
     const minValue = parsedMinValue !== null && !Number.isNaN(parsedMinValue) ? parsedMinValue : null;
     const maxValue = parsedMaxValue !== null && !Number.isNaN(parsedMaxValue) ? parsedMaxValue : null;
-    // Long text fields only — same blank-or-garbage-becomes-null handling.
+    // Text input / Long text fields — same blank-or-garbage-becomes-null
+    // handling. minLength only applies to Text input; maxLength applies to
+    // both.
+    const parsedMinLength = draft.minLength.trim() === '' ? null : Number(draft.minLength);
+    const minLength =
+      parsedMinLength !== null && Number.isInteger(parsedMinLength) && parsedMinLength > 0
+        ? parsedMinLength
+        : null;
     const parsedMaxLength = draft.maxLength.trim() === '' ? null : Number(draft.maxLength);
     const maxLength =
       parsedMaxLength !== null && Number.isInteger(parsedMaxLength) && parsedMaxLength > 0
@@ -493,6 +504,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
           ...(pendingReq && { dataRequirementId: pendingReq.dataRequirementId, requirementCode: pendingReq.code }),
           ...(minValue !== null && { minValue }),
           ...(maxValue !== null && { maxValue }),
+          ...(minLength !== null && { minLength }),
           ...(maxLength !== null && { maxLength }),
         }).unwrap();
         setIsAddingNew(false);
@@ -524,6 +536,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
         defaultOption: validDefaultOption,
         minValue,
         maxValue,
+        minLength,
         maxLength,
       });
     }
@@ -1023,7 +1036,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                     <Input
                       id="fld-min-value"
                       type="number"
-                      placeholder="No minimum"
+                      placeholder="0"
                       value={draft.minValue}
                       onChange={(e) => setDraft((d) => ({ ...d, minValue: e.target.value }))}
                     />
@@ -1033,7 +1046,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                     <Input
                       id="fld-max-value"
                       type="number"
-                      placeholder="No maximum"
+                      placeholder="0"
                       value={draft.maxValue}
                       onChange={(e) => setDraft((d) => ({ ...d, maxValue: e.target.value }))}
                     />
@@ -1042,16 +1055,31 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
               )}
 
               {visibleControls.textLength && (
-                <div className="space-y-1.5">
-                  <Label htmlFor="fld-max-length">Max characters</Label>
-                  <Input
-                    id="fld-max-length"
-                    type="number"
-                    min={1}
-                    placeholder="No limit"
-                    value={draft.maxLength}
-                    onChange={(e) => setDraft((d) => ({ ...d, maxLength: e.target.value }))}
-                  />
+                <div className={draft.type === 'text' ? 'grid grid-cols-2 gap-2' : 'space-y-1.5'}>
+                  {draft.type === 'text' && (
+                    <div className="space-y-1.5">
+                      <Label htmlFor="fld-min-length">Min characters</Label>
+                      <Input
+                        id="fld-min-length"
+                        type="number"
+                        min={1}
+                        placeholder="0"
+                        value={draft.minLength}
+                        onChange={(e) => setDraft((d) => ({ ...d, minLength: e.target.value }))}
+                      />
+                    </div>
+                  )}
+                  <div className="space-y-1.5">
+                    <Label htmlFor="fld-max-length">Max characters</Label>
+                    <Input
+                      id="fld-max-length"
+                      type="number"
+                      min={1}
+                      placeholder="0"
+                      value={draft.maxLength}
+                      onChange={(e) => setDraft((d) => ({ ...d, maxLength: e.target.value }))}
+                    />
+                  </div>
                 </div>
               )}
 
@@ -1476,7 +1504,8 @@ export interface PropertiesPanelVisibility {
   textStyle: boolean;
   /** Min/Max value bounds — Number fields only. */
   numberRange: boolean;
-  /** Max character count — Long text (textarea) fields only. */
+  /** Character-length limits — Text input (min + max) and Long text
+   * (max only) fields. */
   textLength: boolean;
 }
 
@@ -1515,7 +1544,7 @@ export function getVisibleFieldControls(type: FormFieldType): PropertiesPanelVis
       pageBreak: false,
       textStyle: false,
       numberRange: type === 'number',
-      textLength: type === 'textarea',
+      textLength: type === 'textarea' || type === 'text',
     };
   }
   return {

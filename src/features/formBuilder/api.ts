@@ -69,6 +69,7 @@ interface BackendFormField {
   defaultOption?: string | null;
   minValue?: number | null;
   maxValue?: number | null;
+  minLength?: number | null;
   maxLength?: number | null;
 }
 
@@ -145,6 +146,7 @@ export function toFrontendField(f: BackendFormField): FormField {
     defaultOption: f.defaultOption ?? undefined,
     minValue: f.minValue ?? undefined,
     maxValue: f.maxValue ?? undefined,
+    minLength: f.minLength ?? undefined,
     maxLength: f.maxLength ?? undefined,
   };
 }
@@ -262,6 +264,7 @@ interface AddFieldArgs {
   defaultOption?: string;
   minValue?: number;
   maxValue?: number;
+  minLength?: number;
   maxLength?: number;
 }
 
@@ -402,6 +405,7 @@ const formBuilderApi = baseApi.injectEndpoints({
         defaultOption,
         minValue,
         maxValue,
+        minLength,
         maxLength,
       }) => ({
         url: `form-templates/${formId}/fields`,
@@ -429,6 +433,7 @@ const formBuilderApi = baseApi.injectEndpoints({
           ...(defaultOption !== undefined && { defaultOption }),
           ...(minValue !== undefined && { minValue }),
           ...(maxValue !== undefined && { maxValue }),
+          ...(minLength !== undefined && { minLength }),
           ...(maxLength !== undefined && { maxLength }),
         },
       }),

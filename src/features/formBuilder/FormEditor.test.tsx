@@ -31,7 +31,7 @@ describe('getVisibleFieldControls (form-builder.T09, AC2_REV1)', () => {
       pageBreak: false,
       textStyle: false,
       numberRange: false,
-      textLength: false,
+      textLength: true,
     });
   });
 
@@ -41,9 +41,10 @@ describe('getVisibleFieldControls (form-builder.T09, AC2_REV1)', () => {
     expect(getVisibleFieldControls('email').numberRange).toBe(false);
   });
 
-  it('shows the Max characters control for Long text fields only', () => {
+  it('shows the character-length control for Text input and Long text fields only', () => {
+    expect(getVisibleFieldControls('text').textLength).toBe(true);
     expect(getVisibleFieldControls('textarea').textLength).toBe(true);
-    expect(getVisibleFieldControls('text').textLength).toBe(false);
+    expect(getVisibleFieldControls('email').textLength).toBe(false);
     expect(getVisibleFieldControls('number').textLength).toBe(false);
   });
 

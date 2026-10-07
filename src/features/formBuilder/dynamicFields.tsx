@@ -134,12 +134,19 @@ function textFieldValidator(f: FormField): z.ZodTypeAny {
         ? `${label} must be at least ${f.minValue}.`
         : `${label} must be at most ${f.maxValue}.`;
 
-  // Long text only — admin-configured character ceiling. A `.refine()`
-  // (not `base.max()`) so this composes with the other checks above, all of
-  // which are already `.refine()`s — zod's `ZodString.max()` isn't callable
-  // once `.refine()` has already wrapped the schema in a `ZodEffects`.
+  // Text input and Long text only — admin-configured character bounds.
+  // minLength is Text-input-only (Long text's own live counter already
+  // covers "too short" implicitly via Required); maxLength applies to both.
+  // `.refine()` (not `base.min()`/`base.max()`) so these compose with the
+  // other checks above, all of which are already `.refine()`s — zod's
+  // `ZodString.min()`/`.max()` aren't callable once `.refine()` has already
+  // wrapped the schema in a `ZodEffects`.
+  const isLengthBounded = f.type === 'text' || f.type === 'textarea';
+  const minLengthCheck = (v: string): boolean =>
+    v === '' || f.type !== 'text' || f.minLength == null || v.length >= f.minLength;
+  const minLengthMessage = `${label} must be at least ${f.minLength} characters.`;
   const maxLengthCheck = (v: string): boolean =>
-    f.type !== 'textarea' || f.maxLength == null || v.length <= f.maxLength;
+    !isLengthBounded || f.maxLength == null || v.length <= f.maxLength;
   const maxLengthMessage = `${label} must be ${f.maxLength} characters or fewer.`;
 
   if (f.required && !f.dependsOnFieldId) {
@@ -147,12 +154,14 @@ function textFieldValidator(f: FormField): z.ZodTypeAny {
       .min(1, `${label} is required`)
       .refine(formatCheck, formatMessage)
       .refine(rangeCheck, rangeMessage)
+      .refine(minLengthCheck, minLengthMessage)
       .refine(maxLengthCheck, maxLengthMessage);
   }
   return base
     .optional()
     .refine((v) => formatCheck(v ?? ''), formatMessage)
     .refine((v) => rangeCheck(v ?? ''), rangeMessage)
+    .refine((v) => minLengthCheck(v ?? ''), minLengthMessage)
     .refine((v) => maxLengthCheck(v ?? ''), maxLengthMessage);
 }
 

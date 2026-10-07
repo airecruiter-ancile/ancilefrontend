@@ -957,8 +957,11 @@ export interface FormField {
    * unbounded, matching every field before this feature. */
   minValue?: number | null;
   maxValue?: number | null;
-  /** Max character count — Long text (textarea) fields only. Unset means
-   * unbounded, matching every field before this feature. */
+  /** Character-length bounds — Long text (textarea; maxLength only) and
+   * Text input (both minLength/maxLength) fields. Independent of each
+   * other. Unset means unbounded, matching every field before this
+   * feature. */
+  minLength?: number | null;
   maxLength?: number | null;
 }
 
