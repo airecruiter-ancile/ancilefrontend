@@ -1,4 +1,4 @@
-import { ArrowLeft } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -272,8 +272,11 @@ export default function ExternalRegistrationPage() {
         // before it — but GuestPaymentStep is a live Stripe Elements card
         // form, not a plain field set, so there's nothing sensible to show
         // "read-only" (and re-rendering it risks a second charge attempt).
-        // A static notice plus Back is enough — the client already has the
-        // real confirmation from when they first paid.
+        // No Back here (2026-10-07 — previously offered one): payment is a
+        // one-way gate, same as 'forms' below has never had a Back of its
+        // own — once customerId exists there is nothing left to go back TO
+        // (Company/Package/Billing/Payment are all sealed, see
+        // disabledSteps above), only forward to the one remaining step.
         body = customerId ? (
           <div className="space-y-5">
             <div>
@@ -284,9 +287,9 @@ export default function ExternalRegistrationPage() {
               </p>
             </div>
             <div className="flex justify-start pt-2">
-              <Button type="button" variant="outline" onClick={() => goBack('payment')}>
-                <ArrowLeft className="mr-2 h-4 w-4" />
-                Back
+              <Button type="button" onClick={() => goToStep('forms')}>
+                Continue
+                <ArrowRight className="ml-2 h-4 w-4" />
               </Button>
             </div>
           </div>
@@ -410,11 +413,18 @@ export default function ExternalRegistrationPage() {
           steps={EXTERNAL_STEPS}
           currentStep={currentStep}
           completedSteps={completedSteps}
-          // Free to navigate to any earlier, already-visited step even after
-          // payment — Company/Package/Billing/Payment each render
-          // locked/view-only once `customerId` is set (their own `readOnly`
-          // props), so this is a look-back, not a way to re-edit what's
-          // already been paid for.
+          // Once payment has succeeded (customerId set), every step up to
+          // and including Payment is sealed — not just rendered read-only,
+          // but unreachable from the sidebar at all. Previously these steps
+          // only went read-only while staying clickable, which let a client
+          // click back into Company/Package/Billing/Payment (and the
+          // Payment-completed screen's own Back button did the same) after
+          // money had already moved — there's nothing left to look back AT
+          // once the only remaining step is the one-way-forward 'forms'
+          // step, so the old "look-back, not a way to re-edit" reasoning no
+          // longer holds once payment is the terminal state for every prior
+          // step.
+          disabledSteps={customerId ? EXTERNAL_STEPS.slice(0, -1).map((s) => s.key) : undefined}
           onStepClick={(key) => goToStep(key as ExternalStepKey)}
           hideStepList={isComplete}
         >

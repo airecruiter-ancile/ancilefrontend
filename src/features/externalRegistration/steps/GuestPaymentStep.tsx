@@ -109,16 +109,33 @@ export function GuestPaymentStep({ company, pkg, onSubmit, onBack }: GuestPaymen
   const bootstrapStarted = useRef(false);
 
   useEffect(() => {
+    // `bootstrapStarted` alone already guarantees the real, billable Stripe
+    // calls below never fire twice — that's the actual duplicate-charge
+    // fix. A `cancelled` flag checked *between* awaits is the wrong tool on
+    // top of it: React 18 StrictMode's dev-only mount→cleanup→remount runs
+    // this effect's cleanup once synchronously, which used to flip
+    // `cancelled` true while the guest-customer call was still in flight —
+    // by the time it resolved, the `if (cancelled) return` below aborted
+    // the chain right there, before guestCreateIntent/guestCreateSetupIntent
+    // were ever called. The guard ref survives that synthetic remount (it's
+    // the same component instance), so the real (second) mount's effect saw
+    // `bootstrapStarted.current` already true and skipped starting a fresh
+    // attempt — the net effect, confirmed live, was this step hanging on
+    // its loading spinner forever in dev, with neither network call ever
+    // leaving the browser and no error surfaced anywhere. Letting the one
+    // real bootstrap run to completion regardless of a later cleanup (and
+    // simply not calling React state setters from an unmounted component is
+    // harmless — React only warns about that pre-18) fixes it; the
+    // mutations themselves staying singular is what `bootstrapStarted` is
+    // already responsible for.
     if (bootstrapStarted.current) return;
     bootstrapStarted.current = true;
-    let cancelled = false;
     (async () => {
       try {
         const cust = await guestCreateCustomer({
           name: company.clientName ?? company.name ?? company.contactName,
           email: company.clientEmail ?? company.contactEmail,
         }).unwrap();
-        if (cancelled) return;
         setStripeCustomerId(cust.stripeCustomerId);
 
         const [pi, si] = await Promise.all([
@@ -131,7 +148,6 @@ export function GuestPaymentStep({ company, pkg, onSubmit, onBack }: GuestPaymen
           }).unwrap(),
           guestCreateSetupIntent({ stripeCustomerId: cust.stripeCustomerId }).unwrap(),
         ]);
-        if (cancelled) return;
         setPaymentClientSecret(pi.clientSecret);
         setPriceBreakdown({
           baseCents: pi.baseCents,
@@ -143,9 +159,6 @@ export function GuestPaymentStep({ company, pkg, onSubmit, onBack }: GuestPaymen
         // surfaced below via customerError/intentError/setupIntentError
       }
     })();
-    return () => {
-      cancelled = true;
-    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- bootstraps once per mount off the draft snapshot passed in
   }, []);
 

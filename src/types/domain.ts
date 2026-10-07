@@ -952,6 +952,14 @@ export interface FormField {
    * (radio-group) fields only. Unset means nothing pre-selected, matching
    * every field before this feature. */
   defaultOption?: string | null;
+  /** Inclusive bounds a submitted value must fall within — Number fields
+   * only. Independent of each other (either can be set alone). Unset means
+   * unbounded, matching every field before this feature. */
+  minValue?: number | null;
+  maxValue?: number | null;
+  /** Max character count — Long text (textarea) fields only. Unset means
+   * unbounded, matching every field before this feature. */
+  maxLength?: number | null;
 }
 
 export type FormTemplateStatus = 'published' | 'draft' | 'archived';

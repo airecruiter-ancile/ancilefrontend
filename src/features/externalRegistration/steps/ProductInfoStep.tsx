@@ -96,6 +96,13 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
   const { register, control, handleSubmit, reset, trigger, formState: { errors } } = useForm({
     resolver: zodResolver(schema),
     defaultValues,
+    // Real-time validation — mirrors ProductFormStep.tsx's identical change
+    // (see its own comment): shows a field's own error as soon as the
+    // registrant leaves it, instead of staying silently invalid until
+    // Next/Submit is attempted. Next/Submit were already correctly gated
+    // either way (handleNextPage's trigger() call below, Submit's
+    // disabled={!isFormValid}) — only the error text's own timing changes.
+    mode: 'onBlur',
   });
   const isFormValid = useIsFormValid(control, schema);
 

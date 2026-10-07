@@ -25,6 +25,10 @@ interface ClientOpsShellProps {
   currentStep?: string;
   completedSteps?: readonly string[];
   onStepClick?: (step: string) => void;
+  /** Steps that are visited/"done" but must not be clickable right now —
+   * e.g. every step up to and including Payment, once payment has actually
+   * succeeded. Passed straight through to ClientOpsStepList. */
+  disabledSteps?: readonly string[];
   /** True once registration is complete — mirrors ExternalRegistrationPage's
    * `isComplete ? null : <stepper>` guard: no step list/sidebar copy once
    * there's nothing left to navigate. */
@@ -74,6 +78,7 @@ export function ClientOpsShell({
   currentStep = '',
   completedSteps = [],
   onStepClick = () => {},
+  disabledSteps,
   hideStepList,
   children,
 }: ClientOpsShellProps) {
@@ -113,6 +118,7 @@ export function ClientOpsShell({
                   currentStep={currentStep}
                   completedSteps={completedSteps}
                   onStepClick={onStepClick}
+                  disabledSteps={disabledSteps}
                 />
 
                 <div className="hidden lg:block">

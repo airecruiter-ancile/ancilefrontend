@@ -25,8 +25,26 @@ describe('getVisibleFieldControls (form-builder.T09, AC2_REV1)', () => {
       placeholder: true,
       helpText: true,
       required: true,
+      options: false,
+      conditional: true,
       dataRequirement: true,
+      pageBreak: false,
+      textStyle: false,
+      numberRange: false,
+      textLength: false,
     });
+  });
+
+  it('shows the Min/Max value range control for Number fields only', () => {
+    expect(getVisibleFieldControls('number').numberRange).toBe(true);
+    expect(getVisibleFieldControls('text').numberRange).toBe(false);
+    expect(getVisibleFieldControls('email').numberRange).toBe(false);
+  });
+
+  it('shows the Max characters control for Long text fields only', () => {
+    expect(getVisibleFieldControls('textarea').textLength).toBe(true);
+    expect(getVisibleFieldControls('text').textLength).toBe(false);
+    expect(getVisibleFieldControls('number').textLength).toBe(false);
   });
 
   it.each(['heading', 'subheading'] as const)(
@@ -38,7 +56,13 @@ describe('getVisibleFieldControls (form-builder.T09, AC2_REV1)', () => {
         placeholder: false,
         helpText: false,
         required: false,
+        options: false,
+        conditional: type === 'subheading',
         dataRequirement: false,
+        pageBreak: true,
+        textStyle: true,
+        numberRange: false,
+        textLength: false,
       });
     },
   );
@@ -50,7 +74,13 @@ describe('getVisibleFieldControls (form-builder.T09, AC2_REV1)', () => {
       placeholder: false,
       helpText: false,
       required: false,
+      options: false,
+      conditional: false,
       dataRequirement: false,
+      pageBreak: false,
+      textStyle: false,
+      numberRange: false,
+      textLength: false,
     });
   });
 });

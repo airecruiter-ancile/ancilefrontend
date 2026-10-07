@@ -179,6 +179,15 @@ export function ProductFormStep({
   const { register, control, handleSubmit, reset, trigger, formState: { errors } } = useForm({
     resolver: zodResolver(schema),
     defaultValues,
+    // Real-time validation: without this, RHF's default 'onSubmit' mode
+    // never shows a field's own red error text until handleSubmit (or an
+    // explicit trigger() — see handleNextPage below) actually runs, so an
+    // invalid value sat silently wrong until Next/Submit was clicked. Next/
+    // Submit were ALREADY correctly gated either way (handleNextPage's own
+    // trigger() call, Submit's disabled={!isFormValid}) — this only changes
+    // when the inline error message itself becomes visible, to as soon as
+    // the person leaves the field, not after they've tried to move on.
+    mode: 'onBlur',
   });
   const isFormValid = useIsFormValid(control, schema);
 

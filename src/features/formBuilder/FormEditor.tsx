@@ -185,6 +185,9 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
     fontItalic: boolean;
     fontUnderline: boolean;
     defaultOption: string | null;
+    minValue: string;
+    maxValue: string;
+    maxLength: string;
   }>({
     type: 'text',
     label: '',
@@ -203,6 +206,9 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
     fontItalic: false,
     fontUnderline: false,
     defaultOption: null,
+    minValue: '',
+    maxValue: '',
+    maxLength: '',
   });
   // Optimistic requirement selection: set immediately on dropdown pick so the
   // badge appears before the async PATCH completes. undefined = use server value.
@@ -255,6 +261,9 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
         fontItalic: f?.fontItalic ?? false,
         fontUnderline: f?.fontUnderline ?? false,
         defaultOption: f?.defaultOption ?? null,
+        minValue: f?.minValue != null ? String(f.minValue) : '',
+        maxValue: f?.maxValue != null ? String(f.maxValue) : '',
+        maxLength: f?.maxLength != null ? String(f.maxLength) : '',
       });
       setPendingReqId(undefined);
     }
@@ -394,10 +403,29 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
       fontItalic: false,
       fontUnderline: false,
       defaultOption: null,
+      minValue: '',
+      maxValue: '',
+      maxLength: '',
     });
   };
 
-  // Sidebar type button: change type of pending/selected field, or start a new one.
+  // Sidebar type button: changes the type of the pending new field or the
+  // currently-selected existing field (both just update `draft.type` —
+  // nothing is persisted until "Update Field"/"Save field" is clicked), or
+  // starts a new field when nothing is selected. Re-typing an existing
+  // field is intentionally allowed — the "Field type" box in Field
+  // properties is read-only only because it's driven by this palette, not
+  // because changing it later is disallowed.
+  //
+  // The canvas card for the selected field must reflect this pending pick
+  // immediately (see SortableFieldCard's own `pendingType` prop), not just
+  // the properties panel — confirmed live: when only the panel updated, the
+  // canvas badge kept showing the field's old, still-saved type while the
+  // panel already showed the new one, so the two visibly disagreed right up
+  // until Update Field was clicked (and clicking it DID silently persist
+  // the new type, despite the panel's own input looking locked) — a field
+  // labelled "Number" ended up saved as type 'email' this way with no
+  // indication anything had changed.
   const handleTypeSelect = (type: FormFieldType) => {
     if (isAddingNew || selectedField) {
       setDraft((d) => ({ ...d, type }));
@@ -423,6 +451,19 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
     // retyped since it was picked) is dropped rather than saved stale.
     const validDefaultOption =
       draft.defaultOption && cleanedOptions.includes(draft.defaultOption) ? draft.defaultOption : null;
+    // Number fields only — both sides independent, either can be left blank.
+    // A non-numeric or empty string parses to NaN, which becomes `null`
+    // (unbounded on that side) rather than silently saving garbage.
+    const parsedMinValue = draft.minValue.trim() === '' ? null : Number(draft.minValue);
+    const parsedMaxValue = draft.maxValue.trim() === '' ? null : Number(draft.maxValue);
+    const minValue = parsedMinValue !== null && !Number.isNaN(parsedMinValue) ? parsedMinValue : null;
+    const maxValue = parsedMaxValue !== null && !Number.isNaN(parsedMaxValue) ? parsedMaxValue : null;
+    // Long text fields only — same blank-or-garbage-becomes-null handling.
+    const parsedMaxLength = draft.maxLength.trim() === '' ? null : Number(draft.maxLength);
+    const maxLength =
+      parsedMaxLength !== null && Number.isInteger(parsedMaxLength) && parsedMaxLength > 0
+        ? parsedMaxLength
+        : null;
 
     if (isAddingNew) {
       try {
@@ -450,6 +491,9 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
             dependsOnValue: draft.dependsOnValue as string,
           }),
           ...(pendingReq && { dataRequirementId: pendingReq.dataRequirementId, requirementCode: pendingReq.code }),
+          ...(minValue !== null && { minValue }),
+          ...(maxValue !== null && { maxValue }),
+          ...(maxLength !== null && { maxLength }),
         }).unwrap();
         setIsAddingNew(false);
         const newField = updated.fields[updated.fields.length - 1];
@@ -478,6 +522,9 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
         fontItalic: draft.fontItalic,
         fontUnderline: draft.fontUnderline,
         defaultOption: validDefaultOption,
+        minValue,
+        maxValue,
+        maxLength,
       });
     }
   };
@@ -723,6 +770,21 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                             key={field.id}
                             field={field}
                             active={field.id === selectedFieldId && !isAddingNew}
+                            // The card for the field currently being edited
+                            // shows its pending (unsaved) type the instant a
+                            // different palette entry is clicked, not just
+                            // the real saved `field.type` — otherwise this
+                            // card and the Field Properties panel beside it
+                            // visibly disagree about the field's type for as
+                            // long as the edit is in progress (see
+                            // handleTypeSelect's own comment for the bug
+                            // this caused: a type change that looked
+                            // unsaved/reversible was actually already
+                            // committed the moment "Update Field" was
+                            // clicked).
+                            pendingType={
+                              field.id === selectedFieldId && !isAddingNew ? draft.type : undefined
+                            }
                             conditionLabel={
                               field.dependsOnFieldId
                                 ? form.fields.find((f) => f.id === field.dependsOnFieldId)?.label
@@ -950,6 +1012,45 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                     id="fld-required"
                     checked={draft.required}
                     onCheckedChange={(next) => setDraft((d) => ({ ...d, required: next }))}
+                  />
+                </div>
+              )}
+
+              {visibleControls.numberRange && (
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="fld-min-value">Min value</Label>
+                    <Input
+                      id="fld-min-value"
+                      type="number"
+                      placeholder="No minimum"
+                      value={draft.minValue}
+                      onChange={(e) => setDraft((d) => ({ ...d, minValue: e.target.value }))}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="fld-max-value">Max value</Label>
+                    <Input
+                      id="fld-max-value"
+                      type="number"
+                      placeholder="No maximum"
+                      value={draft.maxValue}
+                      onChange={(e) => setDraft((d) => ({ ...d, maxValue: e.target.value }))}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {visibleControls.textLength && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="fld-max-length">Max characters</Label>
+                  <Input
+                    id="fld-max-length"
+                    type="number"
+                    min={1}
+                    placeholder="No limit"
+                    value={draft.maxLength}
+                    onChange={(e) => setDraft((d) => ({ ...d, maxLength: e.target.value }))}
                   />
                 </div>
               )}
@@ -1373,6 +1474,10 @@ export interface PropertiesPanelVisibility {
   pageBreak: boolean;
   /** Position/Size/Font + Bold/Italic/Underline — Heading/Sub heading only. */
   textStyle: boolean;
+  /** Min/Max value bounds — Number fields only. */
+  numberRange: boolean;
+  /** Max character count — Long text (textarea) fields only. */
+  textLength: boolean;
 }
 
 const OPTION_FIELD_TYPES: ReadonlySet<FormFieldType> = new Set([
@@ -1409,6 +1514,8 @@ export function getVisibleFieldControls(type: FormFieldType): PropertiesPanelVis
       dataRequirement: true,
       pageBreak: false,
       textStyle: false,
+      numberRange: type === 'number',
+      textLength: type === 'textarea',
     };
   }
   return {
@@ -1426,6 +1533,8 @@ export function getVisibleFieldControls(type: FormFieldType): PropertiesPanelVis
     dataRequirement: false,
     pageBreak: type === 'heading' || type === 'subheading',
     textStyle: type === 'heading' || type === 'subheading',
+    numberRange: false,
+    textLength: false,
   };
 }
 
@@ -1492,12 +1601,22 @@ function FieldWidthSelect({
 function SortableFieldCard({
   field,
   active,
+  pendingType,
   conditionLabel,
   onSelect,
   onWidthChange,
 }: {
   field: FormField;
   active: boolean;
+  /** This field's in-progress, not-yet-saved type pick (from Field
+   * properties' own palette) — set only while this exact card is the one
+   * selected and its draft type differs from `field.type`. Shown instead of
+   * the real saved type, with its own "· unsaved" marker, so this card and
+   * the properties panel beside it never show two different types for the
+   * same field at the same time (confirmed live as a real bug: they used to
+   * silently disagree right up until "Update Field" was clicked, at which
+   * point the type changed for real anyway). */
+  pendingType?: FormFieldType;
   /** The trigger field's label, when `field.dependsOnFieldId` is set — shown
    * as a small caption so an admin can see at a glance which fields are
    * conditionally gated, without simulating the live show/hide here. */
@@ -1505,6 +1624,7 @@ function SortableFieldCard({
   onSelect: () => void;
   onWidthChange: (colSpan: number) => void;
 }) {
+  const isTypePending = pendingType !== undefined && pendingType !== field.type;
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: field.id,
   });
@@ -1534,8 +1654,13 @@ function SortableFieldCard({
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <button type="button" onClick={onSelect} className="min-w-0 flex-1 text-left">
-            <div className="text-[10px] uppercase tracking-wide text-muted-foreground">
-              {field.type}
+            <div
+              className={`text-[10px] uppercase tracking-wide ${
+                isTypePending ? 'font-semibold text-amber-700' : 'text-muted-foreground'
+              }`}
+            >
+              {isTypePending ? pendingType : field.type}
+              {isTypePending && ' · unsaved'}
             </div>
             <div className="truncate text-sm font-medium">{field.label}</div>
           </button>

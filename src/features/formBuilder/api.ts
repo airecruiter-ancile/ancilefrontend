@@ -67,6 +67,9 @@ interface BackendFormField {
   fontItalic?: boolean;
   fontUnderline?: boolean;
   defaultOption?: string | null;
+  minValue?: number | null;
+  maxValue?: number | null;
+  maxLength?: number | null;
 }
 
 interface BackendFormTemplate {
@@ -140,6 +143,9 @@ export function toFrontendField(f: BackendFormField): FormField {
     fontItalic: f.fontItalic ?? false,
     fontUnderline: f.fontUnderline ?? false,
     defaultOption: f.defaultOption ?? undefined,
+    minValue: f.minValue ?? undefined,
+    maxValue: f.maxValue ?? undefined,
+    maxLength: f.maxLength ?? undefined,
   };
 }
 
@@ -254,6 +260,9 @@ interface AddFieldArgs {
   fontItalic?: boolean;
   fontUnderline?: boolean;
   defaultOption?: string;
+  minValue?: number;
+  maxValue?: number;
+  maxLength?: number;
 }
 
 interface UpdateFieldArgs {
@@ -391,6 +400,9 @@ const formBuilderApi = baseApi.injectEndpoints({
         fontItalic,
         fontUnderline,
         defaultOption,
+        minValue,
+        maxValue,
+        maxLength,
       }) => ({
         url: `form-templates/${formId}/fields`,
         method: 'POST',
@@ -415,6 +427,9 @@ const formBuilderApi = baseApi.injectEndpoints({
           ...(fontItalic !== undefined && { fontItalic }),
           ...(fontUnderline !== undefined && { fontUnderline }),
           ...(defaultOption !== undefined && { defaultOption }),
+          ...(minValue !== undefined && { minValue }),
+          ...(maxValue !== undefined && { maxValue }),
+          ...(maxLength !== undefined && { maxLength }),
         },
       }),
       transformResponse: (raw: BackendFormTemplate) => toFrontendTemplate(raw),

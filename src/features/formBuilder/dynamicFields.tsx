@@ -99,8 +99,13 @@ function textFieldValidator(f: FormField): z.ZodTypeAny {
         return !Number.isNaN(Number(v));
       case 'date':
         return !Number.isNaN(Date.parse(v));
-      case 'phone':
-        return v.replace(/\D/g, '').length >= 7;
+      // US format only — 10 digits (area code + 7 digits), or 11 with a
+      // leading country code '1' (e.g. "+1 (555) 318-9204"). Previously just
+      // ">= 7 digits", which accepted obviously-truncated numbers.
+      case 'phone': {
+        const digits = v.replace(/\D/g, '');
+        return digits.length === 10 || (digits.length === 11 && digits.startsWith('1'));
+      }
       default:
         return true;
     }
@@ -109,13 +114,46 @@ function textFieldValidator(f: FormField): z.ZodTypeAny {
     f.type === 'email' ? `Enter a valid email for ${label}.` :
     f.type === 'number' ? `Enter a valid number for ${label}.` :
     f.type === 'date' ? `Enter a valid date for ${label}.` :
-    f.type === 'phone' ? `Enter a valid phone number for ${label}.` :
+    f.type === 'phone' ? `Enter a valid 10-digit US phone number for ${label}.` :
     `Invalid value for ${label}.`;
 
+  // Number fields only — checked after formatCheck already confirmed the
+  // value parses as a number at all, so Number(v) here is never NaN for a
+  // non-empty value. Both bounds independent (either/both may be unset).
+  const rangeCheck = (v: string): boolean => {
+    if (v === '' || f.type !== 'number') return true;
+    const n = Number(v);
+    if (f.minValue != null && n < f.minValue) return false;
+    if (f.maxValue != null && n > f.maxValue) return false;
+    return true;
+  };
+  const rangeMessage =
+    f.minValue != null && f.maxValue != null
+      ? `${label} must be between ${f.minValue} and ${f.maxValue}.`
+      : f.minValue != null
+        ? `${label} must be at least ${f.minValue}.`
+        : `${label} must be at most ${f.maxValue}.`;
+
+  // Long text only — admin-configured character ceiling. A `.refine()`
+  // (not `base.max()`) so this composes with the other checks above, all of
+  // which are already `.refine()`s — zod's `ZodString.max()` isn't callable
+  // once `.refine()` has already wrapped the schema in a `ZodEffects`.
+  const maxLengthCheck = (v: string): boolean =>
+    f.type !== 'textarea' || f.maxLength == null || v.length <= f.maxLength;
+  const maxLengthMessage = `${label} must be ${f.maxLength} characters or fewer.`;
+
   if (f.required && !f.dependsOnFieldId) {
-    return base.min(1, `${label} is required`).refine(formatCheck, formatMessage);
+    return base
+      .min(1, `${label} is required`)
+      .refine(formatCheck, formatMessage)
+      .refine(rangeCheck, rangeMessage)
+      .refine(maxLengthCheck, maxLengthMessage);
   }
-  return base.optional().refine((v) => formatCheck(v ?? ''), formatMessage);
+  return base
+    .optional()
+    .refine((v) => formatCheck(v ?? ''), formatMessage)
+    .refine((v) => rangeCheck(v ?? ''), rangeMessage)
+    .refine((v) => maxLengthCheck(v ?? ''), maxLengthMessage);
 }
 
 export function buildDynamicFormSchema(fields: FormField[]): z.ZodTypeAny {
@@ -315,7 +353,32 @@ export function DynamicField({
       </Label>
 
       {field.type === 'textarea' ? (
-        <Textarea id={id} rows={3} placeholder={field.placeholder ?? undefined} {...register(field.id)} />
+        // Controller (not plain register) only so the live character count
+        // below has a value to render against on every keystroke — RHF's
+        // uncontrolled `register` path doesn't re-render this component as
+        // the user types.
+        <Controller
+          name={field.id}
+          control={control}
+          render={({ field: cf }) => (
+            <>
+              <Textarea
+                id={id}
+                rows={3}
+                placeholder={field.placeholder ?? undefined}
+                maxLength={field.maxLength ?? undefined}
+                value={(cf.value as string | undefined) ?? ''}
+                onChange={cf.onChange}
+                onBlur={cf.onBlur}
+              />
+              {field.maxLength != null && (
+                <p className="text-right text-xs text-muted-foreground">
+                  {((cf.value as string | undefined) ?? '').length}/{field.maxLength}
+                </p>
+              )}
+            </>
+          )}
+        />
       ) : field.type === 'dropdown' ? (
         <Controller
           name={field.id}
@@ -391,7 +454,47 @@ export function DynamicField({
           )}
         />
       ) : (
-        <Input id={id} type={inputType} placeholder={field.placeholder ?? undefined} {...register(field.id)} />
+        <Input
+          id={id}
+          type={inputType}
+          placeholder={field.placeholder ?? undefined}
+          {...(field.type === 'number' ? { min: field.minValue ?? undefined, max: field.maxValue ?? undefined } : null)}
+          // Belt-and-suspenders for Number fields only: native
+          // type="number" already filters most keystrokes in every evergreen
+          // browser, but it doesn't stop a paste — this also rejects pasted
+          // non-numeric text, closing the gap that let a field like "dasdasd"
+          // end up typed into what should have been a numbers-only input
+          // (confirmed live, though that specific case was actually a field
+          // mistakenly saved with type 'email' — this guard is for when the
+          // type genuinely is 'number').
+          onKeyDown={
+            field.type === 'number'
+              ? (e) => {
+                  if (
+                    ['Backspace', 'Delete', 'Tab', 'Escape', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key) ||
+                    e.ctrlKey ||
+                    e.metaKey
+                  ) {
+                    return;
+                  }
+                  if (!/^[0-9.\-eE+]$/.test(e.key)) {
+                    e.preventDefault();
+                  }
+                }
+              : undefined
+          }
+          onPaste={
+            field.type === 'number'
+              ? (e) => {
+                  const text = e.clipboardData.getData('text');
+                  if (Number.isNaN(Number(text))) {
+                    e.preventDefault();
+                  }
+                }
+              : undefined
+          }
+          {...register(field.id)}
+        />
       )}
 
       {field.helpText && !(field.type === 'checkbox' && !isCheckboxRadioGroup(field)) ? (
