@@ -161,8 +161,14 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
     () => allPackages.find((p) => p.id === selectedPlanId),
     [allPackages, selectedPlanId],
   );
+  // Upgrade/Downgrade billing cycles are Weekly/Monthly only — even for a
+  // plan whose Payment Plan also offers Yearly (e.g. onboarding checkout),
+  // a YEARLY tier must never appear in this dialog's own Billing Cycle
+  // dropdown, since in-life plan changes on an existing subscription are
+  // never yearly here.
   const availablePriceTypes = useMemo(
-    () => (selectedPlan?.pricing ?? []).filter((p) => p.priceValue > 0),
+    () =>
+      (selectedPlan?.pricing ?? []).filter((p) => p.priceValue > 0 && p.priceType !== 'YEARLY'),
     [selectedPlan],
   );
 
