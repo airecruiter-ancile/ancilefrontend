@@ -129,6 +129,7 @@ const REGISTRATION_SOURCE: Record<
 > = {
   INTERNAL: { label: 'Internal', variant: 'purple' },
   EXTERNAL: { label: 'Self-Registered', variant: 'info' },
+  REMOTE_ONBOARDING: { label: 'Remote Onboarding', variant: 'warning' },
 };
 
 export function RegistrationSourceBadge({ source }: { source: RegistrationSource }) {

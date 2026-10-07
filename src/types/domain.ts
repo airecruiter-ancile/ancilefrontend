@@ -22,9 +22,12 @@ export type OnboardingStatus =
   | 'ACTIVE';
 
 /** How the customer record was created — a BM staff member walking them
- * through the internal onboarding wizard, or the prospective client filling
- * out the public self-registration form themselves. */
-export type RegistrationSource = 'INTERNAL' | 'EXTERNAL';
+ * through the internal onboarding wizard, the prospective client filling
+ * out the public self-registration form themselves, or a partner/vendor
+ * system calling external-admin/onboarding directly with an already-paid
+ * Stripe subscription (REMOTE_ONBOARDING) — distinct from EXTERNAL since no
+ * one filled out the public self-registration form for this one. */
+export type RegistrationSource = 'INTERNAL' | 'EXTERNAL' | 'REMOTE_ONBOARDING';
 
 export type Industry =
   | 'Logistics'

@@ -46,10 +46,15 @@ interface ProductInfoStepProps {
 }
 
 /**
- * Mirrors the internal onboarding wizard's ProductFormStep.tsx exactly,
- * including calling the same `mergeFieldsAcrossProducts` (see fieldDedup.ts)
- * — cross-product merging is currently disabled there, so each selected
- * product's fields render separately here too, one set per product.
+ * One package can bundle several products, but only ONE product's form is
+ * ever shown here — the first product (in `backendProductIds`/package
+ * order) that has a published onboarding form, with the rest skipped
+ * entirely. Previously this rendered every bundled product's fields
+ * stacked together (via `mergeFieldsAcrossProducts` — see fieldDedup.ts);
+ * that function itself still supports multi-product merging and is left
+ * unchanged, but is now only ever given the single winning product's
+ * result, never the full list. If no bundled product has a form, the
+ * existing "No form found" empty state below covers it unchanged.
  */
 export function ProductInfoStep({ backendProductIds, company, billing, onSubmit, onBack }: ProductInfoStepProps) {
   const dispatch = useAppDispatch();
@@ -58,11 +63,16 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
   const scrollRef = useRef<HTMLDivElement>(null);
   useResetScrollOnResize(scrollRef);
 
-  // Mirrors ProductFormStep.tsx — the first selected product with a
-  // template governs this combined step's presentation.
-  const winningTemplate = results.find((r) => r.template)?.template ?? null;
+  // The first product (in package order — `results` is built from
+  // `backendProductIds` in that same order, see api.ts) that has a
+  // published form wins outright; every other bundled product is ignored,
+  // not merged in. `winningResult` is undefined only when no product in
+  // the package has a form at all.
+  const winningResult = results.find((r) => r.template);
+  const winningTemplate = winningResult?.template ?? null;
+  const winningResults = useMemo(() => (winningResult ? [winningResult] : []), [winningResult]);
 
-  const groups = useMemo(() => mergeFieldsAcrossProducts(results), [results]);
+  const groups = useMemo(() => mergeFieldsAcrossProducts(winningResults), [winningResults]);
   const renderFields = useMemo(() => groups.map((g) => ({ ...g.field, id: g.key })), [groups]);
 
   const schema = useMemo(() => buildDynamicFormSchema(renderFields), [renderFields]);
@@ -128,7 +138,7 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
 
   const handleFormSubmit = handleSubmit(async (values) => {
     const responsesByProduct = new Map<string, Record<string, unknown>>(
-      results.map((r) => [r.productId, {}]),
+      winningResults.map((r) => [r.productId, {}]),
     );
     for (const g of groups) {
       if (getFieldKind(g.field.type) === 'display') {
@@ -141,7 +151,10 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
         responsesByProduct.get(member.productId)![member.field.id] = value;
       }
     }
-    const formResponses = results.map((r) => ({
+    // Only the single winning product ever gets a response row — every
+    // other bundled product in the package never had a form shown, so
+    // there's nothing to submit for it.
+    const formResponses = winningResults.map((r) => ({
       productId: r.productId,
       responses: responsesByProduct.get(r.productId)!,
     }));
@@ -260,12 +273,19 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
           )}
 
           <div ref={scrollRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto sm:space-y-5">
-          {results.filter((r) => r.error).map((r) => (
-            <div key={r.productId} className="flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-destructive">
+          {/* Only surfaced when every bundled product's form-template fetch
+              failed outright (so we can't tell whether any of them actually
+              has a form) — a product that fetched fine but simply has no
+              form is the normal, silent "fall through to the next product"
+              case, not an error. A product that errored but wasn't going to
+              win anyway (a later one already has a real form) is correctly
+              never shown here at all. */}
+          {!winningResult && results.length > 0 && results.every((r) => r.error) ? (
+            <div className="flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-destructive">
               <AlertCircle className="h-4 w-4 shrink-0" />
-              Failed to load the form template for one of the selected products. It will be submitted with no answers.
+              Failed to load the onboarding form for this package. It will be submitted with no answers.
             </div>
-          ))}
+          ) : null}
 
           {renderFields.length > 0 ? (
             <div
