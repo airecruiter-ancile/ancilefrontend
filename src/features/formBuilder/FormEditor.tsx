@@ -378,7 +378,18 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
       draft.fontBold !== (selectedField.fontBold ?? false) ||
       draft.fontItalic !== (selectedField.fontItalic ?? false) ||
       draft.fontUnderline !== (selectedField.fontUnderline ?? false) ||
-      draft.defaultOption !== (selectedField.defaultOption ?? null)
+      draft.defaultOption !== (selectedField.defaultOption ?? null) ||
+      // minValue/maxValue/minLength/maxLength are string-backed in `draft`
+      // (so an in-progress, not-yet-valid-number keystroke like "-" or ""
+      // can be typed at all) but numeric on `selectedField` — compared as
+      // strings both sides so a round-tripped "4444" vs 4444 don't read as
+      // different just from type. Confirmed live: these four were missing
+      // from this check entirely, so editing Min/Max value (or Min/Max
+      // characters) never enabled "Update Field" no matter what was typed.
+      draft.minValue !== (selectedField.minValue != null ? String(selectedField.minValue) : '') ||
+      draft.maxValue !== (selectedField.maxValue != null ? String(selectedField.maxValue) : '') ||
+      draft.minLength !== (selectedField.minLength != null ? String(selectedField.minLength) : '') ||
+      draft.maxLength !== (selectedField.maxLength != null ? String(selectedField.maxLength) : '')
     );
   }, [draft, selectedField]);
 
