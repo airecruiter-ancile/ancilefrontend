@@ -127,6 +127,21 @@ interface UpdatePlanArgs {
   priceType?: PriceType;
 }
 
+/** Preview-only args — `intent` is never sent to the backend (the real
+ * upgrade/downgrade decision is always resolved server-side from the real
+ * prices, see UpdatePlanPreview's own doc comment below), but it IS part
+ * of this query's RTK Query cache key. Without it, reopening the dialog
+ * with the same subscription/plan/cycle but a different intent (Upgrade
+ * then Downgrade, or vice versa) served the PREVIOUS intent's cached
+ * response — confirmed live: closing an Upgrade preview and immediately
+ * opening Downgrade on the same subscription rendered the stale Upgrade
+ * breakdown ("Upgrade takes effect immediately", the old prorated amount)
+ * under the Downgrade dialog's own header. Including `intent` here forces
+ * RTK Query to treat the two as genuinely separate cache entries. */
+interface UpdatePlanPreviewArgs extends UpdatePlanArgs {
+  intent: 'upgrade' | 'downgrade';
+}
+
 /** Read-only preview for a Main-package plan/cycle change — commits
  * nothing, refetched on every plan/cycle selection change.
  * `kind: 'upgrade'` (target price >= current) is a real Stripe proration
@@ -140,6 +155,19 @@ export type UpdatePlanPreview =
       newAmountCents: number;
       prorationAmountCents: number;
       currency: string;
+      /** currentAmountCents/newAmountCents each already include a 3%
+       * card-processing surcharge — these four fields split each one back
+       * into its package price vs. the surcharge, so the dialog can show
+       * staff/the client why the total is higher than the advertised
+       * package price, same as the onboarding payment step already does.
+       * Optional: older/not-yet-redeployed backends don't return them —
+       * ChangePlanDialog derives the split locally from the total in that
+       * case (see deriveSurchargeSplit in that file) rather than render
+       * `$NaN`. */
+      currentBaseCents?: number;
+      currentSurchargeCents?: number;
+      newBaseCents?: number;
+      newSurchargeCents?: number;
     }
   | {
       kind: 'downgrade';
@@ -147,6 +175,10 @@ export type UpdatePlanPreview =
       newAmountCents: number;
       currency: string;
       effectiveAt: string;
+      currentBaseCents?: number;
+      currentSurchargeCents?: number;
+      newBaseCents?: number;
+      newSurchargeCents?: number;
     };
 
 interface PaginatedResponse<T> {
@@ -431,7 +463,10 @@ const subscriptionsApi = baseApi.injectEndpoints({
     // Fetched fresh every time the Change Plan dialog opens or its plan/cycle
     // selection changes — mirrors getPausePreview's own "never cached"
     // convention. Commits nothing on Stripe.
-    getUpdatePlanPreview: build.query<UpdatePlanPreview, UpdatePlanArgs>({
+    getUpdatePlanPreview: build.query<UpdatePlanPreview, UpdatePlanPreviewArgs>({
+      // `intent` is deliberately excluded from the request itself — it only
+      // exists to widen this query's cache key (see UpdatePlanPreviewArgs's
+      // own doc comment).
       query: ({ id, planId, priceType }) => ({
         url: `subscriptions/${id}/update-plan-preview`,
         params: {

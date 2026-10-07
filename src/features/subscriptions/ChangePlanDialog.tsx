@@ -40,6 +40,21 @@ const PRICE_TYPE_LABEL: Record<PriceType, string> = {
   YEARLY: '/yr',
 };
 
+// Mirrors the backend's own CARD_SURCHARGE_RATE (card-surcharge.ts) — kept
+// as a literal here rather than imported since nothing currently exposes a
+// shared constant across the two apps.
+const CARD_SURCHARGE_RATE = 0.03;
+
+/** currentBaseCents/currentSurchargeCents/newBaseCents/newSurchargeCents
+ * are optional on UpdatePlanPreview — an un-redeployed backend omits them
+ * entirely, which used to render as `$NaN` in the breakdown panel below.
+ * When they're missing, back-derive the same split from the known total
+ * and the fixed 3% rate instead of showing nothing meaningful. */
+function deriveSurchargeSplit(totalCents: number): { baseCents: number; surchargeCents: number } {
+  const baseCents = Math.round(totalCents / (1 + CARD_SURCHARGE_RATE));
+  return { baseCents, surchargeCents: totalCents - baseCents };
+}
+
 const schema = z.object({
   planId: z.string().min(1, 'Plan is required'),
   // Optional — `effectivePriceType` below always resolves a real value
@@ -152,22 +167,31 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
   );
 
   // Whatever the user explicitly picked, if it's still valid for the
-  // CURRENTLY selected plan; otherwise that plan's own first available
-  // tier — computed fresh every render rather than written back into form
-  // state via `setValue`. Confirmed live: forcing the cycle field's value
-  // programmatically (before its own dropdown has ever been opened) gets
-  // silently reverted to '' a render or two later by this Select — a real,
-  // observed 400 on GET .../update-plan-preview from the stale cycle
-  // reaching the query, and (worse) a schema-valid submit becoming
-  // impossible once required. Deriving the effective value here instead —
-  // used for the query, the submit payload, and the displayed label — is
-  // correct regardless of what the Select's own internal value ends up
-  // being, and also naturally covers "plan just changed, old cycle isn't
-  // offered anymore" the same way.
+  // CURRENTLY selected plan; otherwise the plan's own configured
+  // chargeCycle (Packages page "Charge Cycle" field) when that cycle is
+  // actually offered, else just the first available tier — computed fresh
+  // every render rather than written back into form state via `setValue`.
+  // Confirmed live: forcing the cycle field's value programmatically
+  // (before its own dropdown has ever been opened) gets silently reverted
+  // to '' a render or two later by this Select — a real, observed 400 on
+  // GET .../update-plan-preview from the stale cycle reaching the query,
+  // and (worse) a schema-valid submit becoming impossible once required.
+  // Deriving the effective value here instead — used for the query, the
+  // submit payload, and the displayed label — is correct regardless of
+  // what the Select's own internal value ends up being, and also
+  // naturally covers "plan just changed, old cycle isn't offered anymore"
+  // the same way. chargeCycle itself is purely a default/preselection
+  // hint — Payment Plan's own pricing tiers remain the sole source of
+  // truth for which cycles are selectable at all.
+  const defaultPriceType: PriceType | undefined = availablePriceTypes.some(
+    (p) => p.priceType === selectedPlan?.chargeCycle,
+  )
+    ? selectedPlan?.chargeCycle
+    : availablePriceTypes[0]?.priceType;
   const effectivePriceType: PriceType | undefined =
     selectedPriceType && availablePriceTypes.some((p) => p.priceType === selectedPriceType)
       ? selectedPriceType
-      : availablePriceTypes[0]?.priceType;
+      : defaultPriceType;
 
   const hasPendingPlanChange = !!subscription?.pendingPlanChange;
 
@@ -177,10 +201,15 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
   }, [open, reset]);
 
   const previewQ = useGetUpdatePlanPreviewQuery(
-    { id: subscription?.id ?? '', planId: selectedPlanId, priceType: effectivePriceType },
+    { id: subscription?.id ?? '', planId: selectedPlanId, priceType: effectivePriceType, intent },
     { skip: !open || !subscription || !selectedPlanId || !effectivePriceType || hasPendingPlanChange },
   );
-  const preview = previewQ.data;
+  // Defensive guard against stale-cache races (RTK Query cache keys are now
+  // intent-scoped above, but this still protects against the one render
+  // frame between opening with a new intent and the new query resolving):
+  // never render a response whose own `kind` doesn't match the dialog's
+  // current intent, even transiently.
+  const preview = previewQ.data?.kind === intent ? previewQ.data : undefined;
 
   const planLabel = (planId: string) => allPackages.find((p) => p.id === planId)?.name ?? '';
 
@@ -414,6 +443,57 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
                         ]
                   }
                 />
+
+                {/* Every amount above already has a 3% card-processing
+                    surcharge folded in (same surcharge PaymentStep.tsx's own
+                    onboarding checkout discloses) — shown as its own
+                    labeled breakdown here instead of silently, so it's clear
+                    why e.g. a $6,000 package reads as $6,180. The backend
+                    may not yet return the *BaseCents/*SurchargeCents split
+                    (older/not-redeployed servers) — fall back to deriving it
+                    from the known total + fixed rate rather than show
+                    `$NaN`. */}
+                {(() => {
+                  const current =
+                    preview.currentBaseCents !== undefined && preview.currentSurchargeCents !== undefined
+                      ? { baseCents: preview.currentBaseCents, surchargeCents: preview.currentSurchargeCents }
+                      : deriveSurchargeSplit(preview.currentAmountCents);
+                  const next =
+                    preview.newBaseCents !== undefined && preview.newSurchargeCents !== undefined
+                      ? { baseCents: preview.newBaseCents, surchargeCents: preview.newSurchargeCents }
+                      : deriveSurchargeSplit(preview.newAmountCents);
+                  return (
+                <div className="rounded-md border bg-muted/40 px-3 py-2 text-xs">
+                  <p className="mb-1.5 font-semibold text-foreground">Price breakdown (incl. 3% card fee)</p>
+                  <div className="space-y-1">
+                    <div className="flex justify-between text-muted-foreground">
+                      <span>Current package price</span>
+                      <span className="tabular-nums">{formatCurrency(current.baseCents / 100)}</span>
+                    </div>
+                    <div className="flex justify-between text-muted-foreground">
+                      <span>Current card processing fee (3%)</span>
+                      <span className="tabular-nums">{formatCurrency(current.surchargeCents / 100)}</span>
+                    </div>
+                    <div className="flex justify-between border-t pt-1 font-medium text-foreground">
+                      <span>Current total</span>
+                      <span className="tabular-nums">{formatCurrency(preview.currentAmountCents / 100)}</span>
+                    </div>
+                    <div className="mt-2 flex justify-between text-muted-foreground">
+                      <span>New package price</span>
+                      <span className="tabular-nums">{formatCurrency(next.baseCents / 100)}</span>
+                    </div>
+                    <div className="flex justify-between text-muted-foreground">
+                      <span>New card processing fee (3%)</span>
+                      <span className="tabular-nums">{formatCurrency(next.surchargeCents / 100)}</span>
+                    </div>
+                    <div className="flex justify-between border-t pt-1 font-medium text-foreground">
+                      <span>New total</span>
+                      <span className="tabular-nums">{formatCurrency(preview.newAmountCents / 100)}</span>
+                    </div>
+                  </div>
+                </div>
+                  );
+                })()}
               </div>
             ) : null}
 

@@ -69,6 +69,8 @@ interface BackendInvoice {
   clientId: string;
   clientName: string;
   amountCents: number;
+  setupFeeCents: number | null;
+  surchargeCents: number | null;
   currency: string;
   periodStart: string;
   periodEnd: string;
@@ -128,6 +130,8 @@ function toFrontendInvoice(raw: BackendInvoice): Invoice {
     clientId: raw.clientId,
     clientName: raw.clientName,
     amount: raw.amountCents / 100,
+    ...(raw.setupFeeCents !== null && { setupFee: raw.setupFeeCents / 100 }),
+    ...(raw.surchargeCents !== null && { surcharge: raw.surchargeCents / 100 }),
     currency: 'USD',
     periodStart: raw.periodStart,
     periodEnd: raw.periodEnd,

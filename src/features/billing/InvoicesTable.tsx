@@ -1,4 +1,4 @@
-import { EllipsisVertical, FileDown, Repeat } from 'lucide-react';
+import { EllipsisVertical, FileDown, Info, Repeat } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -21,6 +21,12 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from '@/components/ui/tooltip';
 import { selectAccessToken } from '@/features/auth/authSlice';
 import { downloadInvoicePdf, useRetryFailedPaymentMutation } from '@/features/billing/api';
 import { RefundInvoiceDialog } from '@/features/billing/RefundInvoiceDialog';
@@ -49,6 +55,54 @@ function BanknoteArrowDown({ className }: { className?: string }) {
       <path d="M18 14v4" />
       <path d="M16 16l2 2 2-2" />
     </svg>
+  );
+}
+
+/**
+ * A cycle-1 invoice's own `amount` is package price + a one-time setup fee
+ * + a 3% card-processing surcharge, combined — this breakdown was
+ * previously only ever shown live on the checkout screen itself
+ * (ChangePlanDialog's sibling PaymentStep components), then discarded once
+ * checkout completed, with no way to see it again afterward. `setupFee`/
+ * `surcharge` are only ever set on a first-cycle row (see Invoice's own
+ * doc comment) — every later renewal invoice has neither, so this icon
+ * only renders when there's actually a breakdown behind the total.
+ */
+function AmountBreakdownTooltip({ invoice }: { invoice: Invoice }) {
+  if (invoice.setupFee === undefined && invoice.surcharge === undefined) {
+    return null;
+  }
+  const packagePrice = invoice.amount - (invoice.setupFee ?? 0) - (invoice.surcharge ?? 0);
+  return (
+    <TooltipProvider delayDuration={300}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Info className="ml-1 inline h-3 w-3 shrink-0 cursor-help align-text-top text-muted-foreground" />
+        </TooltipTrigger>
+        <TooltipContent className="space-y-1">
+          <div className="flex justify-between gap-4 text-xs">
+            <span>Package price</span>
+            <span className="tabular-nums">{formatCurrency(packagePrice)}</span>
+          </div>
+          {invoice.setupFee !== undefined ? (
+            <div className="flex justify-between gap-4 text-xs">
+              <span>Setup fee</span>
+              <span className="tabular-nums">{formatCurrency(invoice.setupFee)}</span>
+            </div>
+          ) : null}
+          {invoice.surcharge !== undefined ? (
+            <div className="flex justify-between gap-4 text-xs">
+              <span>Card processing fee (3%)</span>
+              <span className="tabular-nums">{formatCurrency(invoice.surcharge)}</span>
+            </div>
+          ) : null}
+          <div className="flex justify-between gap-4 border-t border-border pt-1 text-xs font-semibold">
+            <span>Total</span>
+            <span className="tabular-nums">{formatCurrency(invoice.amount)}</span>
+          </div>
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
   );
 }
 
@@ -173,6 +227,7 @@ export function InvoicesTable({
               ) : null}
               <TableCell className="text-right tabular-nums pr-6">
                 {formatCurrency(inv.amount)}
+                <AmountBreakdownTooltip invoice={inv} />
                 {inv.refund ? (
                   <div className="text-[10px] font-medium uppercase tracking-wider text-violet-700">
                     −{formatCurrency(inv.refund.amount)} refunded

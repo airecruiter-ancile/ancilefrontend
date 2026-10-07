@@ -1,7 +1,7 @@
 import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
 import { loadStripe } from '@stripe/stripe-js';
 import { AlertCircle, ArrowLeft, Loader2, ShieldCheck } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { formatCurrency } from '@/lib/format';
@@ -93,8 +93,24 @@ export function GuestPaymentStep({ company, pkg, onSubmit, onBack }: GuestPaymen
     setupFeeCents: number;
     surchargeCents: number;
   } | null>(null);
+  // Guards against this effect's body (guest-Customer + PaymentIntent +
+  // SetupIntent creation) ever running twice for one mount — React 18
+  // StrictMode's dev-only double-invoke, or any other remount of this step
+  // (e.g. the registrant navigating back then forward again before the
+  // first bootstrap resolves), would otherwise mint a second real,
+  // separately-billable Stripe PaymentIntent for the exact same checkout
+  // attempt (confirmed live in Stripe's own dashboard: 3 PaymentIntents for
+  // one registration, 2 stuck Incomplete). Mirrors the internal onboarding
+  // wizard's own PaymentStep.tsx `bootstrapStarted` ref exactly — this
+  // component was missing the equivalent guard. The pre-existing `cancelled`
+  // flag below only ever suppressed the resulting setState calls, never the
+  // network calls themselves, so it did nothing to prevent the duplicate
+  // Stripe objects.
+  const bootstrapStarted = useRef(false);
 
   useEffect(() => {
+    if (bootstrapStarted.current) return;
+    bootstrapStarted.current = true;
     let cancelled = false;
     (async () => {
       try {

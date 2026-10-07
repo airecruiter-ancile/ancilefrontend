@@ -448,6 +448,13 @@ export interface Invoice {
   clientId: string;
   clientName: string;
   amount: number;
+  /** The one-time package setup fee already included in `amount` — only set
+   * on a cycle-1 (first-charge) invoice; undefined on every later renewal. */
+  setupFee?: number;
+  /** The 3% card-processing surcharge already included in `amount` — only
+   * set on a card-charged cycle-1 invoice; undefined otherwise (ACH/invoice
+   * cycles never carry one, and neither does a later renewal). */
+  surcharge?: number;
   currency: 'USD';
   periodStart: string;
   periodEnd: string;
