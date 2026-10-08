@@ -340,7 +340,19 @@ export function CardForm({
 
   return (
     <div className="space-y-4">
-      <PaymentElement options={{ layout: 'tabs', wallets: { link: 'never', applePay: 'never', googlePay: 'never' } }} />
+      <PaymentElement
+        options={{ layout: 'tabs', wallets: { link: 'never', applePay: 'never', googlePay: 'never' } }}
+        // Stripe's own "card number is incomplete" message is set once, on a
+        // failed submit attempt — it never clears itself as the user keeps
+        // typing, so someone who clicked Pay too early and then finished
+        // entering a valid card still saw the stale error sitting there.
+        // Clearing on every keystroke/change lets it disappear the moment
+        // the field becomes valid again, same as Stripe's own hosted
+        // Checkout does.
+        onChange={() => {
+          if (error) setError(null);
+        }}
+      />
 
       {error && (
         <div className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">

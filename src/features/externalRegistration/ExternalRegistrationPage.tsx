@@ -1,18 +1,11 @@
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { useAppDispatch } from '@/app/hooks';
 import { ToastRegion } from '@/components/ToastRegion';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { FormThankYouScreen } from '@/features/formBuilder/FormThankYouScreen';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
@@ -161,11 +154,32 @@ export default function ExternalRegistrationPage() {
   // genuinely blank.
   const hasHydratedDraftRef = useRef(false);
   const [pendingResumeDraft, setPendingResumeDraft] = useState<StoredExternalDraft | null>(null);
+  // Flips exactly once, the moment a resume is confirmed — used as a `key`
+  // on each step below to force a fresh mount, since react-hook-form only
+  // reads `initial`/`defaultValues` once at mount: without this, a resume
+  // landing on an already-mounted step (e.g. Company, mounted blank before
+  // the dialog's answer comes in) would update `draft` state but the form's
+  // own fields would silently stay empty.
+  const [resumeApplied, setResumeApplied] = useState(false);
   useEffect(() => {
     if (hasHydratedDraftRef.current) return;
     hasHydratedDraftRef.current = true;
     const stored = readExternalDraft();
-    if (!stored) return;
+    // Only worth asking about if the visitor actually typed something —
+    // `draft.company` only ever gets set from CompanyDetailsStep's own
+    // onSubmit (see the Company step below), whose zod schema already
+    // requires non-empty clientName/clientEmail/contactName/contactEmail,
+    // so any stored company here is never blank placeholder state. Still
+    // guarded explicitly (trim-checked, not just truthy) as a safety net —
+    // a prompt offering to "continue" an empty draft is just confusing.
+    const hasContent = !!(
+      stored?.draft.company &&
+      (stored.draft.company.name?.trim() ||
+        stored.draft.company.clientName?.trim() ||
+        stored.draft.company.contactName?.trim() ||
+        stored.draft.company.contactEmail?.trim())
+    );
+    if (!hasContent) return;
     setPendingResumeDraft(stored);
   }, []);
 
@@ -176,6 +190,7 @@ export default function ExternalRegistrationPage() {
     setFurthestStepIndex((prev) =>
       Math.max(prev, EXTERNAL_STEPS.findIndex((s) => s.key === pendingResumeDraft.currentStep)),
     );
+    setResumeApplied(true);
     setPendingResumeDraft(null);
   }, [pendingResumeDraft]);
 
@@ -247,6 +262,13 @@ export default function ExternalRegistrationPage() {
         // 'payment' case below, which is what creates this for real).
         body = (
           <CompanyDetailsStep
+            // react-hook-form only reads `initial` once, at mount, as its
+            // `defaultValues` — resumePendingDraft() (above) sets `draft`
+            // AFTER this step has already mounted with no data, so without
+            // a key forcing a fresh mount the resumed values would silently
+            // never reach the form. `resumeApplied` flips exactly once, the
+            // moment a confirmed resume lands.
+            key={resumeApplied ? 'resumed' : 'fresh'}
             initial={draft.company}
             readOnly={!!customerId}
             onSubmit={async (values) => {
@@ -265,6 +287,7 @@ export default function ExternalRegistrationPage() {
       case 'package':
         body = (
           <SelectPackageStep
+            key={resumeApplied ? 'resumed' : 'fresh'}
             initial={draft.package}
             readOnly={!!customerId}
             onSubmit={(selection) => {
@@ -281,6 +304,7 @@ export default function ExternalRegistrationPage() {
         // submitPlan call until Payment succeeds.
         body = draft.package ? (
           <BillingDetailsStep
+            key={resumeApplied ? 'resumed' : 'fresh'}
             initial={draft.billing}
             defaultBillingEmail={draft.company?.clientEmail || draft.company?.contactEmail}
             pkg={draft.package}
@@ -485,28 +509,47 @@ export default function ExternalRegistrationPage() {
           explicit choice, so a previous (possibly unrelated) visitor's
           name/email/phone on this same browser never silently pre-fills a
           new visitor's form. See the mount effect above for the full
-          incident this fixes. */}
-      <Dialog open={!!pendingResumeDraft} onOpenChange={(open) => { if (!open) discardPendingDraft(); }}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Continue your previous registration?</DialogTitle>
-            <DialogDescription>
-              {pendingResumeDraft?.draft.company?.clientName
-                ? `We found an unfinished registration for "${pendingResumeDraft.draft.company.clientName}" saved on this browser.`
-                : 'We found an unfinished registration saved on this browser.'}{' '}
-              Continue where you left off, or start fresh.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={discardPendingDraft}>
+          incident this fixes. A non-blocking corner card, not a Dialog —
+          Dialog always renders a full-screen dimming overlay with no way to
+          opt out, which made a simple yes/no question feel like it was
+          blocking the whole page. Positioned/animated the same way
+          ToastRegion's own pills are (fixed top-right, slide-in-from-right)
+          for visual consistency, but kept open until the visitor actually
+          answers rather than auto-dismissing like a toast. */}
+      {pendingResumeDraft && (
+        <div
+          className="fixed right-4 z-[400] w-full max-w-sm animate-in rounded-lg border border-slate-200 bg-white p-4 shadow-lg fade-in slide-in-from-right-8 duration-300"
+          style={{ top: 'calc(var(--topbar-height, 0px) + 1rem)' }}
+          role="alertdialog"
+          aria-label="Continue your previous registration?"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <p className="text-sm font-semibold text-slate-900">Continue your previous registration?</p>
+            <button
+              type="button"
+              onClick={discardPendingDraft}
+              aria-label="Dismiss"
+              className="shrink-0 rounded p-0.5 text-slate-400 transition-colors hover:bg-black/5 hover:text-slate-600"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+          <p className="mt-1 text-sm text-slate-600">
+            {pendingResumeDraft.draft.company?.clientName
+              ? `We found an unfinished registration for "${pendingResumeDraft.draft.company.clientName}" saved on this browser.`
+              : 'We found an unfinished registration saved on this browser.'}{' '}
+            Continue where you left off, or start fresh.
+          </p>
+          <div className="mt-3 flex justify-end gap-2">
+            <Button type="button" size="sm" variant="outline" onClick={discardPendingDraft}>
               Start fresh
             </Button>
-            <Button type="button" onClick={resumePendingDraft}>
+            <Button type="button" size="sm" onClick={resumePendingDraft}>
               Continue
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </div>
+        </div>
+      )}
 
       <ToastRegion />
     </>
