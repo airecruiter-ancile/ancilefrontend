@@ -1,4 +1,4 @@
-import { Bell, SquarePen } from "lucide-react";
+import { Bell, Plus, SquarePen } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -32,16 +32,20 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { EditTriggerRolesDialog } from "@/features/notifications/EditTriggerRolesDialog";
+import { AddTriggerDialog, type NewTriggerInput } from "@/features/notifications/AddTriggerDialog";
+import { EditTriggerDialog, type EditTriggerInput } from "@/features/notifications/EditTriggerDialog";
 import {
+  useCreateNotificationTriggerMutation,
   useGetNotificationTriggersQuery,
   useGetNotificationsQuery,
   useUpdateNotificationTriggerChannelMutation,
+  useUpdateNotificationTriggerDescriptionMutation,
   useUpdateNotificationTriggerEnabledMutation,
   useUpdateNotificationTriggerRolesMutation,
 } from "@/features/notifications/api";
 import { CATEGORY_ICON, SEVERITY } from "@/features/notifications/notificationVisuals";
 import { toastPushed } from "@/features/ui/toastSlice";
+import { isDuplicateConflict, parseApiError } from "@/lib/api/apiError";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { NotificationEntry, NotificationTrigger } from "@/types/domain";
@@ -83,9 +87,15 @@ export default function NotificationsPage() {
   const [updateChannel] = useUpdateNotificationTriggerChannelMutation();
   const [updateRoles, { isLoading: isSavingRoles }] =
     useUpdateNotificationTriggerRolesMutation();
+  const [updateDescription, { isLoading: isSavingDescription }] =
+    useUpdateNotificationTriggerDescriptionMutation();
+  const [createTrigger, { isLoading: isCreatingTrigger }] =
+    useCreateNotificationTriggerMutation();
+  const isSavingEdit = isSavingRoles || isSavingDescription;
   const [editTarget, setEditTarget] = useState<NotificationTrigger | null>(
     null,
   );
+  const [addingTrigger, setAddingTrigger] = useState(false);
 
   const notifications = notifQ.data?.rows ?? [];
   const triggers = triggersQ.data ?? [];
@@ -136,22 +146,58 @@ export default function NotificationsPage() {
     }
   };
 
-  const handleSaveRoles = async (roleIds: string[]) => {
+  // Combined edit dialog — only fires a mutation per field that actually
+  // changed from what the dialog opened with (editTarget), not all three
+  // unconditionally, so e.g. just renaming the description doesn't also
+  // issue a no-op channel/roles PATCH.
+  const handleSaveEdit = async (input: EditTriggerInput) => {
     if (!editTarget) return;
     try {
-      await updateRoles({ id: editTarget.id, roleIds }).unwrap();
+      const calls: Promise<unknown>[] = [];
+      if (input.description !== editTarget.description) {
+        calls.push(updateDescription({ id: editTarget.id, description: input.description }).unwrap());
+      }
+      if (input.channel !== editTarget.channel) {
+        calls.push(updateChannel({ id: editTarget.id, channel: input.channel }).unwrap());
+      }
+      const sameRoles =
+        input.roleIds.length === editTarget.roleIds.length &&
+        input.roleIds.every((id) => editTarget.roleIds.includes(id));
+      if (!sameRoles) {
+        calls.push(updateRoles({ id: editTarget.id, roleIds: input.roleIds }).unwrap());
+      }
+      await Promise.all(calls);
       dispatch(
         toastPushed({
           variant: "success",
-          message: `${editTarget.description} · target roles updated`,
+          message: `${input.description} · trigger updated`,
         }),
       );
       setEditTarget(null);
-    } catch {
+    } catch (err) {
+      const parsed = parseApiError(err, "Could not update trigger.");
+      dispatch(toastPushed({ variant: "destructive", message: parsed.message }));
+    }
+  };
+
+  const handleCreateTrigger = async (input: NewTriggerInput) => {
+    try {
+      await createTrigger(input).unwrap();
+      dispatch(
+        toastPushed({
+          variant: "success",
+          message: `${input.description} · trigger created`,
+        }),
+      );
+      setAddingTrigger(false);
+    } catch (err) {
+      const parsed = parseApiError(err, "Could not create trigger.");
       dispatch(
         toastPushed({
           variant: "destructive",
-          message: "Could not update target roles.",
+          message: isDuplicateConflict(parsed)
+            ? `A trigger with event key "${input.eventKey}" already exists.`
+            : parsed.message,
         }),
       );
     }
@@ -207,8 +253,12 @@ export default function NotificationsPage() {
         </Card>
 
         <Card className="flex min-h-0 flex-col">
-          <CardHeader className="shrink-0">
+          <CardHeader className="shrink-0 flex-row items-center justify-between space-y-0">
             <CardTitle>Notification triggers</CardTitle>
+            <Button size="sm" onClick={() => setAddingTrigger(true)}>
+              <Plus className="mr-1.5 h-4 w-4" />
+              Add trigger
+            </Button>
           </CardHeader>
           <CardContent className="flex min-h-0 flex-1 flex-col p-0">
             <p className="shrink-0 px-5 pb-3 text-xs text-muted-foreground">
@@ -348,17 +398,24 @@ export default function NotificationsPage() {
       </div>
 
       {editTarget && (
-        <EditTriggerRolesDialog
+        <EditTriggerDialog
           key={editTarget.id}
           trigger={editTarget}
           open={!!editTarget}
           onOpenChange={(open) => {
             if (!open) setEditTarget(null);
           }}
-          onSave={handleSaveRoles}
-          saving={isSavingRoles}
+          onSave={handleSaveEdit}
+          saving={isSavingEdit}
         />
       )}
+
+      <AddTriggerDialog
+        open={addingTrigger}
+        onOpenChange={setAddingTrigger}
+        onSave={handleCreateTrigger}
+        saving={isCreatingTrigger}
+      />
     </div>
   );
 }

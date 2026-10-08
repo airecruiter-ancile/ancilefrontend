@@ -5,7 +5,14 @@ import { useNavigate } from 'react-router-dom';
 import { useAppDispatch } from '@/app/hooks';
 import { ToastRegion } from '@/components/ToastRegion';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent } from '@/components/ui/dialog';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import { FormThankYouScreen } from '@/features/formBuilder/FormThankYouScreen';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
@@ -20,7 +27,12 @@ import {
 } from './api';
 import './clientOpsTheme.css';
 import { ClientOpsShell } from './ClientOpsShell';
-import { clearExternalDraft, readExternalDraft, writeExternalDraft } from './externalDraftStorage';
+import {
+  clearExternalDraft,
+  readExternalDraft,
+  writeExternalDraft,
+  type StoredExternalDraft,
+} from './externalDraftStorage';
 import { BillingCycleToBackend } from './schemas';
 import { CompanyDetailsStep } from './steps/CompanyDetailsStep';
 import { CompleteStep } from './steps/CompleteStep';
@@ -135,37 +147,57 @@ export default function ExternalRegistrationPage() {
     accentColor?: string | null;
   } | null>(null);
 
-  // Pre-payment autosave (2026-09-21) — restores a same-browser snapshot on
-  // mount (crash/tab-close/lost-connection recovery) since nothing here has
-  // a backend row to resume from until payment succeeds below. Runs once;
-  // any snapshot found is stale-capped inside readExternalDraft itself.
-  // Silent — no toast: this page has no topbar for ToastRegion's positioning
-  // to anchor against, so it overlapped the stepper instead of sitting
-  // clear of it.
+  // Pre-payment autosave (2026-09-21) — a same-browser snapshot that can
+  // restore progress after a crash/tab-close/lost-connection, since nothing
+  // here has a backend row to resume from until payment succeeds below.
+  // Runs once; any snapshot found is stale-capped inside readExternalDraft
+  // itself. 2026-10-08 — no longer applied silently: a snapshot left behind
+  // by an ABANDONED attempt (closed before payment, never cleared) was
+  // found resurrecting a previous, unrelated visitor's name/email/phone —
+  // same browser, different person — silently pre-filling the new visitor's
+  // Company and Other Info steps with someone else's data. Staged here
+  // instead and only applied if the visitor explicitly confirms via the
+  // dialog below; declining (or a snapshot not existing at all) starts
+  // genuinely blank.
   const hasHydratedDraftRef = useRef(false);
+  const [pendingResumeDraft, setPendingResumeDraft] = useState<StoredExternalDraft | null>(null);
   useEffect(() => {
     if (hasHydratedDraftRef.current) return;
     hasHydratedDraftRef.current = true;
     const stored = readExternalDraft();
     if (!stored) return;
-    setDraft(stored.draft);
-    setCurrentStep(stored.currentStep);
+    setPendingResumeDraft(stored);
+  }, []);
+
+  const resumePendingDraft = useCallback(() => {
+    if (!pendingResumeDraft) return;
+    setDraft(pendingResumeDraft.draft);
+    setCurrentStep(pendingResumeDraft.currentStep);
     setFurthestStepIndex((prev) =>
-      Math.max(prev, EXTERNAL_STEPS.findIndex((s) => s.key === stored.currentStep)),
+      Math.max(prev, EXTERNAL_STEPS.findIndex((s) => s.key === pendingResumeDraft.currentStep)),
     );
+    setPendingResumeDraft(null);
+  }, [pendingResumeDraft]);
+
+  const discardPendingDraft = useCallback(() => {
+    clearExternalDraft();
+    setPendingResumeDraft(null);
   }, []);
 
   // Debounced mirror of every draft/step change — stops once a real backend
   // row exists (customerId set at payment success below, which also clears
   // the snapshot directly) since from that point on there's server-side
-  // state to fall back to instead.
+  // state to fall back to instead. Also held off while a resume prompt is
+  // still awaiting an answer — this page's still-blank initial state would
+  // otherwise overwrite the very snapshot the prompt is asking about before
+  // the visitor ever responds.
   useEffect(() => {
-    if (isComplete || customerId) return;
+    if (isComplete || customerId || pendingResumeDraft) return;
     const timeout = window.setTimeout(() => {
       writeExternalDraft(draft, currentStep);
     }, 500);
     return () => window.clearTimeout(timeout);
-  }, [draft, currentStep, isComplete, customerId]);
+  }, [draft, currentStep, isComplete, customerId, pendingResumeDraft]);
 
   const goToStep = useCallback((step: ExternalStepKey) => {
     setCurrentStep(step);
@@ -446,6 +478,33 @@ export default function ExternalRegistrationPage() {
               onContinue={() => setThankYouOverlay(null)}
             />
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* 2026-10-08 — gates applying a found pre-payment snapshot behind an
+          explicit choice, so a previous (possibly unrelated) visitor's
+          name/email/phone on this same browser never silently pre-fills a
+          new visitor's form. See the mount effect above for the full
+          incident this fixes. */}
+      <Dialog open={!!pendingResumeDraft} onOpenChange={(open) => { if (!open) discardPendingDraft(); }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Continue your previous registration?</DialogTitle>
+            <DialogDescription>
+              {pendingResumeDraft?.draft.company?.clientName
+                ? `We found an unfinished registration for "${pendingResumeDraft.draft.company.clientName}" saved on this browser.`
+                : 'We found an unfinished registration saved on this browser.'}{' '}
+              Continue where you left off, or start fresh.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={discardPendingDraft}>
+              Start fresh
+            </Button>
+            <Button type="button" onClick={resumePendingDraft}>
+              Continue
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

@@ -38,6 +38,18 @@ interface UpdateTriggerRolesArgs {
   roleIds: string[];
 }
 
+interface UpdateTriggerDescriptionArgs {
+  id: string;
+  description: string;
+}
+
+interface CreateTriggerArgs {
+  eventKey: string;
+  description: string;
+  channel?: NotificationTrigger['channel'];
+  roleIds?: string[];
+}
+
 // ---- Backend response shapes ------------------------------------------------
 
 interface BackendNotificationTriggerRole {
@@ -227,6 +239,19 @@ export const notificationsApi = baseApi.injectEndpoints({
       ],
     }),
 
+    updateNotificationTriggerDescription: build.mutation<NotificationTrigger, UpdateTriggerDescriptionArgs>({
+      query: ({ id, description }) => ({
+        url: `notification-triggers/${id}`,
+        method: 'PATCH',
+        body: { description },
+      }),
+      transformResponse: (raw: BackendNotificationTrigger) => toFrontendTrigger(raw),
+      invalidatesTags: (_r, _e, arg) => [
+        { type: 'Notification', id: arg.id },
+        { type: 'Notification', id: 'TRIGGERS_LIST' },
+      ],
+    }),
+
     updateNotificationTriggerChannel: build.mutation<NotificationTrigger, UpdateTriggerChannelArgs>({
       query: ({ id, channel }) => ({
         url: `notification-triggers/${id}`,
@@ -270,6 +295,26 @@ export const notificationsApi = baseApi.injectEndpoints({
         { type: 'Notification', id: 'TRIGGERS_LIST' },
       ],
     }),
+
+    // Only registers eventKey as configurable (channel/enabled/target
+    // roles) — doesn't make any code fire that event. See
+    // CreateNotificationTriggerDto's own doc comment on the backend: the
+    // row stays inert until a developer separately wires a matching
+    // notificationLog.record({ eventKey }) call elsewhere.
+    createNotificationTrigger: build.mutation<NotificationTrigger, CreateTriggerArgs>({
+      query: ({ eventKey, description, channel, roleIds }) => ({
+        url: 'notification-triggers',
+        method: 'POST',
+        body: {
+          eventKey,
+          description,
+          ...(channel !== undefined && { channel: CHANNEL_MAP_REVERSE[channel] }),
+          ...(roleIds !== undefined && { roleIds }),
+        },
+      }),
+      transformResponse: (raw: BackendNotificationTrigger) => toFrontendTrigger(raw),
+      invalidatesTags: [{ type: 'Notification', id: 'TRIGGERS_LIST' }],
+    }),
   }),
 });
 
@@ -282,4 +327,6 @@ export const {
   useMarkNotificationReadMutation,
   useMarkAllNotificationsReadMutation,
   useUpdateNotificationTriggerRolesMutation,
+  useUpdateNotificationTriggerDescriptionMutation,
+  useCreateNotificationTriggerMutation,
 } = notificationsApi;

@@ -311,9 +311,9 @@ const rolesApi = baseApi.injectEndpoints({
     }),
 
     /** Minimal, unpaginated role list for picker UIs (StaffFormDialog's
-     * "Assigned roles" checklist, EditTriggerRolesDialog's role checklist) —
-     * deliberately separate from `getRoles` (the Roles Admin page's paginated
-     * query), same reasoning as getCompaniesDropdown. */
+     * "Assigned roles" checklist, AddTriggerDialog/EditTriggerDialog's target-roles
+     * multi-select) — deliberately separate from `getRoles` (the Roles Admin
+     * page's paginated query), same reasoning as getCompaniesDropdown. */
     getRolesDropdown: build.query<RoleDropdownItem[], void>({
       query: () => ({ url: 'roles', params: { limit: 10 } }),
       transformResponse: (raw: BackendPageResult<BackendRole>) =>
