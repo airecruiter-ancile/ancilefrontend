@@ -43,7 +43,18 @@ interface UpdateTriggerDescriptionArgs {
   description: string;
 }
 
-interface CreateTriggerArgs {
+export interface TriggerContentArgs {
+  inAppTitleTemplate?: string;
+  inAppDetailTemplate?: string;
+  emailSubjectTemplate?: string;
+  emailBodyTemplate?: string;
+}
+
+interface UpdateTriggerContentArgs extends TriggerContentArgs {
+  id: string;
+}
+
+interface CreateTriggerArgs extends TriggerContentArgs {
   eventKey: string;
   description: string;
   channel?: NotificationTrigger['channel'];
@@ -65,6 +76,10 @@ interface BackendNotificationTrigger {
   channel: BackendNotificationChannel;
   enabled: boolean;
   targetRoles: BackendNotificationTriggerRole[];
+  inAppTitleTemplate?: string | null;
+  inAppDetailTemplate?: string | null;
+  emailSubjectTemplate?: string | null;
+  emailBodyTemplate?: string | null;
 }
 
 const CHANNEL_MAP: Record<BackendNotificationChannel, NotificationTrigger['channel']> = {
@@ -183,6 +198,10 @@ function toFrontendTrigger(raw: BackendNotificationTrigger): NotificationTrigger
     roleNames: raw.targetRoles.map((t) => t.role.roleName),
     channel: CHANNEL_MAP[raw.channel],
     enabled: raw.enabled,
+    inAppTitleTemplate: raw.inAppTitleTemplate ?? null,
+    inAppDetailTemplate: raw.inAppDetailTemplate ?? null,
+    emailSubjectTemplate: raw.emailSubjectTemplate ?? null,
+    emailBodyTemplate: raw.emailBodyTemplate ?? null,
   };
 }
 
@@ -265,6 +284,23 @@ export const notificationsApi = baseApi.injectEndpoints({
       ],
     }),
 
+    // Editable content templates (2026-10-08) — {{variable}} placeholders,
+    // substituted server-side at fire time. A trigger with no templates
+    // configured keeps using the hardcoded title/detail the triggering code
+    // builds itself, so this is purely opt-in.
+    updateNotificationTriggerContent: build.mutation<NotificationTrigger, UpdateTriggerContentArgs>({
+      query: ({ id, ...content }) => ({
+        url: `notification-triggers/${id}`,
+        method: 'PATCH',
+        body: content,
+      }),
+      transformResponse: (raw: BackendNotificationTrigger) => toFrontendTrigger(raw),
+      invalidatesTags: (_r, _e, arg) => [
+        { type: 'Notification', id: arg.id },
+        { type: 'Notification', id: 'TRIGGERS_LIST' },
+      ],
+    }),
+
     markNotificationRead: build.mutation<NotificationSummary, string>({
       query: (id) => ({ url: `notification-log/${id}/read`, method: 'PATCH' }),
       transformResponse: toFrontendSummary,
@@ -296,13 +332,24 @@ export const notificationsApi = baseApi.injectEndpoints({
       ],
     }),
 
-    // Only registers eventKey as configurable (channel/enabled/target
-    // roles) — doesn't make any code fire that event. See
-    // CreateNotificationTriggerDto's own doc comment on the backend: the
-    // row stays inert until a developer separately wires a matching
+    // Registers eventKey as configurable (channel/enabled/target
+    // roles/content templates). For an eventKey some call site already
+    // uses, this trigger starts firing for real (in-app and/or email) as
+    // soon as it's created — see CreateNotificationTriggerDto's own doc
+    // comment on the backend. A brand-new, not-yet-wired eventKey stays
+    // dormant until a developer separately adds a matching
     // notificationLog.record({ eventKey }) call elsewhere.
     createNotificationTrigger: build.mutation<NotificationTrigger, CreateTriggerArgs>({
-      query: ({ eventKey, description, channel, roleIds }) => ({
+      query: ({
+        eventKey,
+        description,
+        channel,
+        roleIds,
+        inAppTitleTemplate,
+        inAppDetailTemplate,
+        emailSubjectTemplate,
+        emailBodyTemplate,
+      }) => ({
         url: 'notification-triggers',
         method: 'POST',
         body: {
@@ -310,6 +357,10 @@ export const notificationsApi = baseApi.injectEndpoints({
           description,
           ...(channel !== undefined && { channel: CHANNEL_MAP_REVERSE[channel] }),
           ...(roleIds !== undefined && { roleIds }),
+          ...(inAppTitleTemplate !== undefined && { inAppTitleTemplate }),
+          ...(inAppDetailTemplate !== undefined && { inAppDetailTemplate }),
+          ...(emailSubjectTemplate !== undefined && { emailSubjectTemplate }),
+          ...(emailBodyTemplate !== undefined && { emailBodyTemplate }),
         },
       }),
       transformResponse: (raw: BackendNotificationTrigger) => toFrontendTrigger(raw),
@@ -324,6 +375,7 @@ export const {
   useGetNotificationSummaryQuery,
   useUpdateNotificationTriggerEnabledMutation,
   useUpdateNotificationTriggerChannelMutation,
+  useUpdateNotificationTriggerContentMutation,
   useMarkNotificationReadMutation,
   useMarkAllNotificationsReadMutation,
   useUpdateNotificationTriggerRolesMutation,

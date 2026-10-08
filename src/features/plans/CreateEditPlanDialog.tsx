@@ -777,6 +777,31 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
                   </Field>
                 )}
               </div>
+              {mode === 'edit' && pkg && (pkg.stripeProductId || pkg.pricing.some((p) => p.stripePriceId)) && (
+                <div className="mt-3 space-y-1.5 rounded-md border bg-muted/40 px-3 py-2">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                    Synced to Stripe
+                  </p>
+                  {pkg.stripeProductId && (
+                    <div className="flex items-center gap-1.5 text-xs">
+                      <Badge variant="secondary">Product</Badge>
+                      <span className="font-mono text-muted-foreground">{pkg.stripeProductId}</span>
+                    </div>
+                  )}
+                  {pkg.pricing.map((p) => (
+                    <div key={p.priceType} className="flex flex-wrap items-center gap-1.5 text-xs">
+                      <Badge variant="secondary">{p.priceType}</Badge>
+                      {p.stripePriceId && <span className="font-mono text-muted-foreground">{p.stripePriceId}</span>}
+                      {p.stripeSurchargePriceId && (
+                        <>
+                          <span className="text-muted-foreground">+3% fee:</span>
+                          <span className="font-mono text-muted-foreground">{p.stripeSurchargePriceId}</span>
+                        </>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
               <div className="mt-3 grid grid-cols-3 gap-4">
                 <Field
                   label="Setup Fee (USD, optional)"

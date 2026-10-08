@@ -265,6 +265,11 @@ export type LimitRange = 'weekly' | 'monthly' | 'yearly';
 export interface PackagePricing {
   priceType: PriceType;
   priceValue: number;
+  /** Synced Stripe Price id for this tier (read-only, server-derived). */
+  stripePriceId?: string | null;
+  /** Synced Stripe Price id for the 3%-card-surcharge-adjusted amount —
+   * catalog visibility only, not what checkout actually charges against. */
+  stripeSurchargePriceId?: string | null;
 }
 
 export interface Package {
@@ -289,6 +294,8 @@ export interface Package {
   /** ancile_package_category.package_category_id — the category's numeric
    * surrogate id, not its UUID. Null/undefined = uncategorized. */
   packageCategoryId?: number | null;
+  /** Synced Stripe Product id for this package (read-only, server-derived). */
+  stripeProductId?: string | null;
   createdAt: string;
 }
 
@@ -595,6 +602,19 @@ export interface NotificationTrigger {
   roleNames: string[];
   channel: NotificationChannel;
   enabled: boolean;
+  /** In-app bell/feed title template. {{variable}} placeholders are
+   * substituted at fire time. Null/undefined falls back to the hardcoded
+   * title the triggering code builds itself. */
+  inAppTitleTemplate?: string | null;
+  /** In-app bell/feed detail template — same substitution/fallback rule
+   * as inAppTitleTemplate. */
+  inAppDetailTemplate?: string | null;
+  /** Email subject template, used when channel is Email or Both. Falls
+   * back to the in-app title when not configured. */
+  emailSubjectTemplate?: string | null;
+  /** Email body template, used when channel is Email or Both. Falls back
+   * to the in-app detail when not configured. */
+  emailBodyTemplate?: string | null;
 }
 
 // ------------------------------------------------------------ Audit Log

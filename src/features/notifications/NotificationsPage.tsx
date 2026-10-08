@@ -39,6 +39,7 @@ import {
   useGetNotificationTriggersQuery,
   useGetNotificationsQuery,
   useUpdateNotificationTriggerChannelMutation,
+  useUpdateNotificationTriggerContentMutation,
   useUpdateNotificationTriggerDescriptionMutation,
   useUpdateNotificationTriggerEnabledMutation,
   useUpdateNotificationTriggerRolesMutation,
@@ -89,9 +90,11 @@ export default function NotificationsPage() {
     useUpdateNotificationTriggerRolesMutation();
   const [updateDescription, { isLoading: isSavingDescription }] =
     useUpdateNotificationTriggerDescriptionMutation();
+  const [updateContent, { isLoading: isSavingContent }] =
+    useUpdateNotificationTriggerContentMutation();
   const [createTrigger, { isLoading: isCreatingTrigger }] =
     useCreateNotificationTriggerMutation();
-  const isSavingEdit = isSavingRoles || isSavingDescription;
+  const isSavingEdit = isSavingRoles || isSavingDescription || isSavingContent;
   const [editTarget, setEditTarget] = useState<NotificationTrigger | null>(
     null,
   );
@@ -165,6 +168,22 @@ export default function NotificationsPage() {
         input.roleIds.every((id) => editTarget.roleIds.includes(id));
       if (!sameRoles) {
         calls.push(updateRoles({ id: editTarget.id, roleIds: input.roleIds }).unwrap());
+      }
+      const contentChanged =
+        input.inAppTitleTemplate !== (editTarget.inAppTitleTemplate ?? "") ||
+        input.inAppDetailTemplate !== (editTarget.inAppDetailTemplate ?? "") ||
+        input.emailSubjectTemplate !== (editTarget.emailSubjectTemplate ?? "") ||
+        input.emailBodyTemplate !== (editTarget.emailBodyTemplate ?? "");
+      if (contentChanged) {
+        calls.push(
+          updateContent({
+            id: editTarget.id,
+            inAppTitleTemplate: input.inAppTitleTemplate,
+            inAppDetailTemplate: input.inAppDetailTemplate,
+            emailSubjectTemplate: input.emailSubjectTemplate,
+            emailBodyTemplate: input.emailBodyTemplate,
+          }).unwrap(),
+        );
       }
       await Promise.all(calls);
       dispatch(

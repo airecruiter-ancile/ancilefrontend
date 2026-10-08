@@ -73,7 +73,12 @@ export interface BackendPackage {
   code: string;
   description: string | null;
   products: BackendPackageProduct[];
-  pricing: { priceType: PriceType; priceValue: number }[];
+  pricing: {
+    priceType: PriceType;
+    priceValue: number;
+    stripePriceId?: string | null;
+    stripeSurchargePriceId?: string | null;
+  }[];
   chargeCycle: 'WEEKLY' | 'MONTHLY' | 'YEARLY';
   setupFee: number | null;
   status: 'ACTIVE' | 'INACTIVE' | 'ARCHIVED';
@@ -84,6 +89,7 @@ export interface BackendPackage {
   limitRange: string | null;
   overagePolicy: string | null;
   packageCategoryId?: number | null;
+  stripeProductId?: string | null;
   createdAt: string;
 }
 
@@ -168,6 +174,8 @@ export function toFrontendPackage(p: BackendPackage): Package {
   const pricing: PackagePricing[] = (p.pricing ?? []).map((pr) => ({
     priceType: pr.priceType,
     priceValue: Number(pr.priceValue),
+    stripePriceId: pr.stripePriceId ?? null,
+    stripeSurchargePriceId: pr.stripeSurchargePriceId ?? null,
   }));
   return {
     id: p.id,
@@ -186,6 +194,7 @@ export function toFrontendPackage(p: BackendPackage): Package {
     limitRange: (p.limitRange?.toLowerCase() as LimitRange) ?? null,
     overagePolicy: p.overagePolicy,
     packageCategoryId: p.packageCategoryId ?? null,
+    stripeProductId: p.stripeProductId ?? null,
     createdAt: p.createdAt,
   };
 }

@@ -19,8 +19,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
 import { useGetRolesDropdownQuery } from '@/features/roles/api';
 import type { NotificationTrigger } from '@/types/domain';
+
+import { EVENT_VARIABLES } from './eventVariables';
 
 const EVENT_KEY_PATTERN = /^[a-z0-9]+(\.[a-z0-9_]+)+$/;
 
@@ -35,6 +38,10 @@ export interface NewTriggerInput {
   description: string;
   channel: NotificationTrigger['channel'];
   roleIds: string[];
+  inAppTitleTemplate?: string;
+  inAppDetailTemplate?: string;
+  emailSubjectTemplate?: string;
+  emailBodyTemplate?: string;
 }
 
 interface AddTriggerDialogProps {
@@ -45,15 +52,15 @@ interface AddTriggerDialogProps {
 }
 
 /**
- * Creates a new trigger ROW only — channel/enabled/target-role config for an
- * eventKey. It can never make the system actually send that notification:
- * every other trigger's eventKey is a literal string hardcoded at one
- * `notificationLog.record({ eventKey })` call site somewhere in business
- * logic (e.g. subscription.service.ts). A key typed here has no such call
- * site yet, so the row stays inert — visible and configurable, but never
- * firing — until a developer wires a matching record() call using this same
- * key. The banner below says this plainly so creating one here isn't
- * mistaken for turning on a new kind of notification by itself.
+ * Creates a new trigger ROW — channel/enabled/target-role/content config
+ * for an eventKey. For an eventKey some call site in business logic already
+ * uses (e.g. "subscription.resumed" in subscription.service.ts), this
+ * starts firing for real — in-app and/or email, per the configured channel
+ * — the moment it's created. A brand-new, not-yet-wired eventKey (no
+ * matching `notificationLog.record({ eventKey })` call anywhere) stays
+ * dormant until a developer separately adds one. The banner below says this
+ * plainly so creating a trigger for an unfamiliar key isn't mistaken for
+ * something that's guaranteed to do nothing.
  */
 export function AddTriggerDialog({ open, onOpenChange, onSave, saving }: AddTriggerDialogProps) {
   const rolesQ = useGetRolesDropdownQuery();
@@ -61,6 +68,10 @@ export function AddTriggerDialog({ open, onOpenChange, onSave, saving }: AddTrig
   const [description, setDescription] = useState('');
   const [channel, setChannel] = useState<NotificationTrigger['channel']>('email');
   const [roleIds, setRoleIds] = useState<string[]>([]);
+  const [inAppTitleTemplate, setInAppTitleTemplate] = useState('');
+  const [inAppDetailTemplate, setInAppDetailTemplate] = useState('');
+  const [emailSubjectTemplate, setEmailSubjectTemplate] = useState('');
+  const [emailBodyTemplate, setEmailBodyTemplate] = useState('');
 
   const roleOptions = (rolesQ.data ?? []).map((r) => ({ id: r.id, label: r.name }));
 
@@ -68,12 +79,17 @@ export function AddTriggerDialog({ open, onOpenChange, onSave, saving }: AddTrig
   const trimmedDescription = description.trim();
   const isEventKeyValid = EVENT_KEY_PATTERN.test(trimmedKey);
   const canSave = isEventKeyValid && trimmedDescription.length > 0 && !saving;
+  const availableVariables = EVENT_VARIABLES[trimmedKey] ?? [];
 
   const reset = () => {
     setEventKey('');
     setDescription('');
     setChannel('email');
     setRoleIds([]);
+    setInAppTitleTemplate('');
+    setInAppDetailTemplate('');
+    setEmailSubjectTemplate('');
+    setEmailBodyTemplate('');
   };
 
   return (
@@ -94,9 +110,9 @@ export function AddTriggerDialog({ open, onOpenChange, onSave, saving }: AddTrig
         </DialogHeader>
 
         <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-          This only creates a configurable row. The event itself only fires once a developer wires
-          a matching call in the code using the same event key below — until then this trigger
-          stays inert (no notification will ever be sent for it).
+          If the event key below already matches one wired into the code, this trigger starts
+          firing for real as soon as you save — in-app and/or email, per the channel chosen below.
+          A brand-new key with no matching code yet stays dormant until a developer adds one.
         </div>
 
         <div className="space-y-3">
@@ -152,6 +168,64 @@ export function AddTriggerDialog({ open, onOpenChange, onSave, saving }: AddTrig
               placeholder="No roles selected"
             />
           </div>
+
+          <div className="space-y-2 border-t pt-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Content (optional)
+              </span>
+              {availableVariables.length > 0 && (
+                <span className="text-right text-[11px] text-muted-foreground">
+                  Available: {availableVariables.map((v) => `{{${v}}}`).join(', ')}
+                </span>
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="trg-inapp-title">In-app title template</Label>
+              <Input
+                id="trg-inapp-title"
+                placeholder="e.g. {{clientName}} upgraded to {{planName}}"
+                value={inAppTitleTemplate}
+                onChange={(e) => setInAppTitleTemplate(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="trg-inapp-detail">In-app detail template</Label>
+              <Textarea
+                id="trg-inapp-detail"
+                rows={2}
+                placeholder="e.g. {{clientName}} · {{planName}}"
+                value={inAppDetailTemplate}
+                onChange={(e) => setInAppDetailTemplate(e.target.value)}
+              />
+            </div>
+            {(channel === 'email' || channel === 'both') && (
+              <>
+                <div className="space-y-1.5">
+                  <Label htmlFor="trg-email-subject">Email subject template</Label>
+                  <Input
+                    id="trg-email-subject"
+                    placeholder="e.g. Action needed: {{clientName}}"
+                    value={emailSubjectTemplate}
+                    onChange={(e) => setEmailSubjectTemplate(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="trg-email-body">Email body template</Label>
+                  <Textarea
+                    id="trg-email-body"
+                    rows={3}
+                    placeholder="e.g. {{clientName}}'s subscription to {{planName}} was updated."
+                    value={emailBodyTemplate}
+                    onChange={(e) => setEmailBodyTemplate(e.target.value)}
+                  />
+                </div>
+              </>
+            )}
+            <p className="text-xs text-muted-foreground">
+              Leave blank to use the system&apos;s own default wording for this event.
+            </p>
+          </div>
         </div>
 
         <DialogFooter>
@@ -161,7 +235,18 @@ export function AddTriggerDialog({ open, onOpenChange, onSave, saving }: AddTrig
           <Button
             type="button"
             disabled={!canSave}
-            onClick={() => onSave({ eventKey: trimmedKey, description: trimmedDescription, channel, roleIds })}
+            onClick={() =>
+              onSave({
+                eventKey: trimmedKey,
+                description: trimmedDescription,
+                channel,
+                roleIds,
+                ...(inAppTitleTemplate.trim() && { inAppTitleTemplate: inAppTitleTemplate.trim() }),
+                ...(inAppDetailTemplate.trim() && { inAppDetailTemplate: inAppDetailTemplate.trim() }),
+                ...(emailSubjectTemplate.trim() && { emailSubjectTemplate: emailSubjectTemplate.trim() }),
+                ...(emailBodyTemplate.trim() && { emailBodyTemplate: emailBodyTemplate.trim() }),
+              })
+            }
           >
             {saving ? 'Creating…' : 'Create trigger'}
           </Button>

@@ -19,8 +19,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Textarea } from '@/components/ui/textarea';
 import { useGetRolesDropdownQuery } from '@/features/roles/api';
 import type { NotificationTrigger } from '@/types/domain';
+
+import { EVENT_VARIABLES } from './eventVariables';
 
 const CHANNEL_LABEL: Record<NotificationTrigger['channel'], string> = {
   email: 'Email',
@@ -32,6 +35,10 @@ export interface EditTriggerInput {
   description: string;
   channel: NotificationTrigger['channel'];
   roleIds: string[];
+  inAppTitleTemplate: string;
+  inAppDetailTemplate: string;
+  emailSubjectTemplate: string;
+  emailBodyTemplate: string;
 }
 
 interface EditTriggerDialogProps {
@@ -58,11 +65,16 @@ export function EditTriggerDialog({ trigger, open, onOpenChange, onSave, saving 
   const [description, setDescription] = useState(trigger.description);
   const [channel, setChannel] = useState<NotificationTrigger['channel']>(trigger.channel);
   const [roleIds, setRoleIds] = useState<string[]>(trigger.roleIds);
+  const [inAppTitleTemplate, setInAppTitleTemplate] = useState(trigger.inAppTitleTemplate ?? '');
+  const [inAppDetailTemplate, setInAppDetailTemplate] = useState(trigger.inAppDetailTemplate ?? '');
+  const [emailSubjectTemplate, setEmailSubjectTemplate] = useState(trigger.emailSubjectTemplate ?? '');
+  const [emailBodyTemplate, setEmailBodyTemplate] = useState(trigger.emailBodyTemplate ?? '');
 
   const roleOptions = (rolesQ.data ?? []).map((r) => ({ id: r.id, label: r.name }));
 
   const trimmedDescription = description.trim();
   const canSave = trimmedDescription.length > 0 && !saving;
+  const availableVariables = EVENT_VARIABLES[trigger.event] ?? [];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -115,6 +127,64 @@ export function EditTriggerDialog({ trigger, open, onOpenChange, onSave, saving 
               placeholder="No roles selected"
             />
           </div>
+
+          <div className="space-y-2 border-t pt-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                Content (optional)
+              </span>
+              {availableVariables.length > 0 && (
+                <span className="text-right text-[11px] text-muted-foreground">
+                  Available: {availableVariables.map((v) => `{{${v}}}`).join(', ')}
+                </span>
+              )}
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="trg-inapp-title-edit">In-app title template</Label>
+              <Input
+                id="trg-inapp-title-edit"
+                placeholder="e.g. {{clientName}} upgraded to {{planName}}"
+                value={inAppTitleTemplate}
+                onChange={(e) => setInAppTitleTemplate(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="trg-inapp-detail-edit">In-app detail template</Label>
+              <Textarea
+                id="trg-inapp-detail-edit"
+                rows={2}
+                placeholder="e.g. {{clientName}} · {{planName}}"
+                value={inAppDetailTemplate}
+                onChange={(e) => setInAppDetailTemplate(e.target.value)}
+              />
+            </div>
+            {(channel === 'email' || channel === 'both') && (
+              <>
+                <div className="space-y-1.5">
+                  <Label htmlFor="trg-email-subject-edit">Email subject template</Label>
+                  <Input
+                    id="trg-email-subject-edit"
+                    placeholder="e.g. Action needed: {{clientName}}"
+                    value={emailSubjectTemplate}
+                    onChange={(e) => setEmailSubjectTemplate(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="trg-email-body-edit">Email body template</Label>
+                  <Textarea
+                    id="trg-email-body-edit"
+                    rows={3}
+                    placeholder="e.g. {{clientName}}'s subscription to {{planName}} was updated."
+                    value={emailBodyTemplate}
+                    onChange={(e) => setEmailBodyTemplate(e.target.value)}
+                  />
+                </div>
+              </>
+            )}
+            <p className="text-xs text-muted-foreground">
+              Leave blank to use the system&apos;s own default wording for this event.
+            </p>
+          </div>
         </div>
 
         <DialogFooter>
@@ -124,7 +194,17 @@ export function EditTriggerDialog({ trigger, open, onOpenChange, onSave, saving 
           <Button
             type="button"
             disabled={!canSave}
-            onClick={() => onSave({ description: trimmedDescription, channel, roleIds })}
+            onClick={() =>
+              onSave({
+                description: trimmedDescription,
+                channel,
+                roleIds,
+                inAppTitleTemplate: inAppTitleTemplate.trim(),
+                inAppDetailTemplate: inAppDetailTemplate.trim(),
+                emailSubjectTemplate: emailSubjectTemplate.trim(),
+                emailBodyTemplate: emailBodyTemplate.trim(),
+              })
+            }
           >
             {saving ? 'Saving…' : 'Save changes'}
           </Button>
