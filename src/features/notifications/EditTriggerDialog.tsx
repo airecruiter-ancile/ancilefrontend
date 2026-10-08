@@ -78,15 +78,15 @@ export function EditTriggerDialog({ trigger, open, onOpenChange, onSave, saving 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
+      <DialogContent className="flex h-[90vh] flex-col overflow-hidden sm:max-w-md">
+        <DialogHeader className="shrink-0">
           <DialogTitle>Edit notification trigger</DialogTitle>
           <DialogDescription>
             Update the description, delivery channel, and target roles for this event.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-3">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto py-1 pr-1">
           <div className="space-y-1.5">
             <Label htmlFor="trg-event-key-edit">Event key</Label>
             <Input id="trg-event-key-edit" value={trigger.event} disabled readOnly />
@@ -187,7 +187,7 @@ export function EditTriggerDialog({ trigger, open, onOpenChange, onSave, saving 
           </div>
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="shrink-0 border-t pt-4">
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>

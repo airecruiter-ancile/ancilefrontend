@@ -100,8 +100,8 @@ export function AddTriggerDialog({ open, onOpenChange, onSave, saving }: AddTrig
         onOpenChange(next);
       }}
     >
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
+      <DialogContent className="flex h-[90vh] flex-col overflow-hidden sm:max-w-md">
+        <DialogHeader className="shrink-0">
           <DialogTitle>Add notification trigger</DialogTitle>
           <DialogDescription>
             Register a new event as configurable — delivery channel, enabled state, and target
@@ -109,126 +109,128 @@ export function AddTriggerDialog({ open, onOpenChange, onSave, saving }: AddTrig
           </DialogDescription>
         </DialogHeader>
 
-        <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-          If the event key below already matches one wired into the code, this trigger starts
-          firing for real as soon as you save — in-app and/or email, per the channel chosen below.
-          A brand-new key with no matching code yet stays dormant until a developer adds one.
-        </div>
-
-        <div className="space-y-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="trg-event-key">Event key</Label>
-            <Input
-              id="trg-event-key"
-              placeholder="e.g. invoice.overdue"
-              value={eventKey}
-              onChange={(e) => setEventKey(e.target.value)}
-            />
-            {eventKey.length > 0 && !isEventKeyValid ? (
-              <p className="text-xs font-medium text-destructive">
-                Lowercase, dot-separated (e.g. "invoice.overdue").
-              </p>
-            ) : (
-              <p className="text-xs text-muted-foreground">
-                Must exactly match the key a developer uses in code.
-              </p>
-            )}
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto py-1 pr-1">
+          <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            If the event key below already matches one wired into the code, this trigger starts
+            firing for real as soon as you save — in-app and/or email, per the channel chosen below.
+            A brand-new key with no matching code yet stays dormant until a developer adds one.
           </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="trg-description">Description</Label>
-            <Input
-              id="trg-description"
-              placeholder="e.g. Invoice overdue"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="trg-channel">Delivery channel</Label>
-            <Select value={channel} onValueChange={(next: NotificationTrigger['channel']) => setChannel(next)}>
-              <SelectTrigger id="trg-channel">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="email">{CHANNEL_LABEL.email}</SelectItem>
-                <SelectItem value="inapp">{CHANNEL_LABEL.inapp}</SelectItem>
-                <SelectItem value="both">{CHANNEL_LABEL.both}</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-1">
-            <span className="text-xs text-muted-foreground">Target roles</span>
-            <MultiSelect
-              options={roleOptions}
-              selected={roleIds}
-              onChange={setRoleIds}
-              placeholder="No roles selected"
-            />
-          </div>
-
-          <div className="space-y-2 border-t pt-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Content (optional)
-              </span>
-              {availableVariables.length > 0 && (
-                <span className="text-right text-[11px] text-muted-foreground">
-                  Available: {availableVariables.map((v) => `{{${v}}}`).join(', ')}
-                </span>
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="trg-event-key">Event key</Label>
+              <Input
+                id="trg-event-key"
+                placeholder="e.g. invoice.overdue"
+                value={eventKey}
+                onChange={(e) => setEventKey(e.target.value)}
+              />
+              {eventKey.length > 0 && !isEventKeyValid ? (
+                <p className="text-xs font-medium text-destructive">
+                  Lowercase, dot-separated (e.g. "invoice.overdue").
+                </p>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Must exactly match the key a developer uses in code.
+                </p>
               )}
             </div>
+
             <div className="space-y-1.5">
-              <Label htmlFor="trg-inapp-title">In-app title template</Label>
+              <Label htmlFor="trg-description">Description</Label>
               <Input
-                id="trg-inapp-title"
-                placeholder="e.g. {{clientName}} upgraded to {{planName}}"
-                value={inAppTitleTemplate}
-                onChange={(e) => setInAppTitleTemplate(e.target.value)}
+                id="trg-description"
+                placeholder="e.g. Invoice overdue"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
               />
             </div>
+
             <div className="space-y-1.5">
-              <Label htmlFor="trg-inapp-detail">In-app detail template</Label>
-              <Textarea
-                id="trg-inapp-detail"
-                rows={2}
-                placeholder="e.g. {{clientName}} · {{planName}}"
-                value={inAppDetailTemplate}
-                onChange={(e) => setInAppDetailTemplate(e.target.value)}
+              <Label htmlFor="trg-channel">Delivery channel</Label>
+              <Select value={channel} onValueChange={(next: NotificationTrigger['channel']) => setChannel(next)}>
+                <SelectTrigger id="trg-channel">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="email">{CHANNEL_LABEL.email}</SelectItem>
+                  <SelectItem value="inapp">{CHANNEL_LABEL.inapp}</SelectItem>
+                  <SelectItem value="both">{CHANNEL_LABEL.both}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-1">
+              <span className="text-xs text-muted-foreground">Target roles</span>
+              <MultiSelect
+                options={roleOptions}
+                selected={roleIds}
+                onChange={setRoleIds}
+                placeholder="No roles selected"
               />
             </div>
-            {(channel === 'email' || channel === 'both') && (
-              <>
-                <div className="space-y-1.5">
-                  <Label htmlFor="trg-email-subject">Email subject template</Label>
-                  <Input
-                    id="trg-email-subject"
-                    placeholder="e.g. Action needed: {{clientName}}"
-                    value={emailSubjectTemplate}
-                    onChange={(e) => setEmailSubjectTemplate(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="trg-email-body">Email body template</Label>
-                  <Textarea
-                    id="trg-email-body"
-                    rows={3}
-                    placeholder="e.g. {{clientName}}'s subscription to {{planName}} was updated."
-                    value={emailBodyTemplate}
-                    onChange={(e) => setEmailBodyTemplate(e.target.value)}
-                  />
-                </div>
-              </>
-            )}
-            <p className="text-xs text-muted-foreground">
-              Leave blank to use the system&apos;s own default wording for this event.
-            </p>
+
+            <div className="space-y-2 border-t pt-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+                  Content (optional)
+                </span>
+                {availableVariables.length > 0 && (
+                  <span className="text-right text-[11px] text-muted-foreground">
+                    Available: {availableVariables.map((v) => `{{${v}}}`).join(', ')}
+                  </span>
+                )}
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="trg-inapp-title">In-app title template</Label>
+                <Input
+                  id="trg-inapp-title"
+                  placeholder="e.g. {{clientName}} upgraded to {{planName}}"
+                  value={inAppTitleTemplate}
+                  onChange={(e) => setInAppTitleTemplate(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="trg-inapp-detail">In-app detail template</Label>
+                <Textarea
+                  id="trg-inapp-detail"
+                  rows={2}
+                  placeholder="e.g. {{clientName}} · {{planName}}"
+                  value={inAppDetailTemplate}
+                  onChange={(e) => setInAppDetailTemplate(e.target.value)}
+                />
+              </div>
+              {(channel === 'email' || channel === 'both') && (
+                <>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="trg-email-subject">Email subject template</Label>
+                    <Input
+                      id="trg-email-subject"
+                      placeholder="e.g. Action needed: {{clientName}}"
+                      value={emailSubjectTemplate}
+                      onChange={(e) => setEmailSubjectTemplate(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="trg-email-body">Email body template</Label>
+                    <Textarea
+                      id="trg-email-body"
+                      rows={3}
+                      placeholder="e.g. {{clientName}}'s subscription to {{planName}} was updated."
+                      value={emailBodyTemplate}
+                      onChange={(e) => setEmailBodyTemplate(e.target.value)}
+                    />
+                  </div>
+                </>
+              )}
+              <p className="text-xs text-muted-foreground">
+                Leave blank to use the system&apos;s own default wording for this event.
+              </p>
+            </div>
           </div>
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="shrink-0 border-t pt-4">
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
