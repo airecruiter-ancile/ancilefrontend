@@ -139,25 +139,29 @@ export function EditTriggerDialog({ trigger, open, onOpenChange, onSave, saving 
                 </span>
               )}
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="trg-inapp-title-edit">In-app title template</Label>
-              <Input
-                id="trg-inapp-title-edit"
-                placeholder="e.g. {{clientName}} upgraded to {{planName}}"
-                value={inAppTitleTemplate}
-                onChange={(e) => setInAppTitleTemplate(e.target.value)}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="trg-inapp-detail-edit">In-app detail template</Label>
-              <Textarea
-                id="trg-inapp-detail-edit"
-                rows={2}
-                placeholder="e.g. {{clientName}} · {{planName}}"
-                value={inAppDetailTemplate}
-                onChange={(e) => setInAppDetailTemplate(e.target.value)}
-              />
-            </div>
+            {(channel === 'inapp' || channel === 'both') && (
+              <>
+                <div className="space-y-1.5">
+                  <Label htmlFor="trg-inapp-title-edit">In-app title template</Label>
+                  <Input
+                    id="trg-inapp-title-edit"
+                    placeholder="e.g. {{clientName}} upgraded to {{planName}}"
+                    value={inAppTitleTemplate}
+                    onChange={(e) => setInAppTitleTemplate(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="trg-inapp-detail-edit">In-app detail template</Label>
+                  <Textarea
+                    id="trg-inapp-detail-edit"
+                    rows={2}
+                    placeholder="e.g. {{clientName}} · {{planName}}"
+                    value={inAppDetailTemplate}
+                    onChange={(e) => setInAppDetailTemplate(e.target.value)}
+                  />
+                </div>
+              </>
+            )}
             {(channel === 'email' || channel === 'both') && (
               <>
                 <div className="space-y-1.5">
