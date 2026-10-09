@@ -2,13 +2,18 @@ import { ClipboardCheck } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
+import { useAppDispatch } from '@/app/hooks';
 import { AppAlert } from '@/components/AppAlert';
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
 import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
-import { OnboardingStatusBadge, RegistrationSourceBadge } from '@/components/StatusBadge';
+import {
+  OnboardingStatusBadge,
+  RegistrationSourceBadge,
+  SubscriptionConflictBadge,
+} from '@/components/StatusBadge';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -30,9 +35,12 @@ import {
 } from '@/components/ui/select';
 import { TableCell, TableHead, TableRow } from '@/components/ui/table';
 import { useGetOnboardingRequestsListQuery } from '@/features/clients/api';
-import { useGetOnboardingDraftsQuery } from '@/features/onboarding/api';
+import { useActivateOnboardingCustomerMutation, useGetOnboardingDraftsQuery } from '@/features/onboarding/api';
+import { ResolveSubscriptionConflictDialog } from '@/features/onboarding/ResolveSubscriptionConflictDialog';
 import { WIZARD_STEPS } from '@/features/onboarding/types';
 import { clearStoredWizardDraft, readStoredWizardDraft, type StoredWizardDraft } from '@/features/onboarding/wizardDraftStorage';
+import { toastPushed } from '@/features/ui/toastSlice';
+import { parseApiError } from '@/lib/api/apiError';
 import { formatCurrency, formatDate, formatRelative } from '@/lib/format';
 import type { OnboardingStatus, RegistrationSource } from '@/types/domain';
 
@@ -67,6 +75,11 @@ interface OnboardingListRow {
   createdAt: string;
   isDraft: boolean;
   draftId?: string;
+  /** Set by external-admin onboarding when the mapped client already had
+   * an active Main package — see SubscriptionConflictBadge's own doc
+   * comment. Orthogonal to onboardingStatus. */
+  pendingSubscriptionConflict: boolean;
+  conflictReason: string | null;
 }
 
 const STATUS_OPTIONS: { value: OnboardingStatus | 'all'; label: string }[] = [
@@ -88,6 +101,7 @@ const STATUS_OPTIONS: { value: OnboardingStatus | 'all'; label: string }[] = [
  */
 export default function OnboardingRequestsListPage() {
   const navigate = useNavigate();
+  const dispatch = useAppDispatch();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<OnboardingStatus | 'all'>('all');
   const [page, setPage] = useState(1);
@@ -105,6 +119,35 @@ export default function OnboardingRequestsListPage() {
     isError: draftsError,
     refetch: refetchDrafts,
   } = useGetOnboardingDraftsQuery();
+
+  // Recovery action for a request stuck PENDING_ACTIVATION after a client
+  // was already charged but the wizard's own activation step failed (e.g.
+  // no saved payment method yet) — see OnboardingWizardPage.handleActivate's
+  // own doc comment. POST /onboarding/:id/activate re-checks its own
+  // preconditions fresh every call and is safe to retry; a successful retry
+  // invalidates the 'Client' list tag this page's own query provides,
+  // refetching the row to ACTIVE in place automatically.
+  const [activateCustomer, { isLoading: isRetryingActivation }] =
+    useActivateOnboardingCustomerMutation();
+
+  const handleRetryActivation = async (id: string, name: string) => {
+    try {
+      await activateCustomer({ customerId: id }).unwrap();
+      dispatch(toastPushed({ variant: 'success', message: `${name} activated.` }));
+    } catch (err) {
+      const parsed = parseApiError(err, 'Could not activate. The issue may still need fixing (e.g. a saved payment method).');
+      dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
+    }
+  };
+
+  // "Resolve Conflict" action for a row external-admin onboarding deferred
+  // (see SubscriptionConflictBadge's own doc comment) — opens
+  // ResolveSubscriptionConflictDialog for the clicked row.
+  const [conflictRow, setConflictRow] = useState<{
+    id: string;
+    name: string;
+    reason: string | null;
+  } | null>(null);
 
   // A leftover same-browser wizard session (page reloaded, tab navigated
   // away from, or crashed mid-fill) with no real backend row behind it yet —
@@ -180,6 +223,8 @@ export default function OnboardingRequestsListPage() {
       createdByName: c.createdByName,
       createdAt: c.createdAt,
       isDraft: false,
+      pendingSubscriptionConflict: c.pendingSubscriptionConflict ?? false,
+      conflictReason: c.conflictReason ?? null,
     }));
 
     // No real Client/Company row exists yet for a draft — Product
@@ -206,6 +251,8 @@ export default function OnboardingRequestsListPage() {
             createdAt: d.createdAt,
             isDraft: true,
             draftId: d.id,
+            pendingSubscriptionConflict: false,
+            conflictReason: null,
           }))
       : [];
 
@@ -345,7 +392,10 @@ export default function OnboardingRequestsListPage() {
                     )}
                   </TableCell>
                   <TableCell>
-                    {r.onboardingStatus ? <OnboardingStatusBadge status={r.onboardingStatus} /> : <EmptyValue />}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {r.onboardingStatus ? <OnboardingStatusBadge status={r.onboardingStatus} /> : <EmptyValue />}
+                      {r.pendingSubscriptionConflict ? <SubscriptionConflictBadge /> : null}
+                    </div>
                   </TableCell>
                   <TableCell>
                     <RegistrationSourceBadge source={r.registrationSource} />
@@ -353,13 +403,37 @@ export default function OnboardingRequestsListPage() {
                   <TableCell>{r.createdByName ?? <EmptyValue />}</TableCell>
                   <TableCell className="text-sm text-muted-foreground">{formatDate(r.createdAt)}</TableCell>
                   <TableCell className="text-right">
-                    {continueHref ? (
-                      <Button asChild size="sm" variant="outline">
-                        <Link to={continueHref}>Continue</Link>
-                      </Button>
-                    ) : (
-                      <EmptyValue />
-                    )}
+                    <div className="flex items-center justify-end gap-2">
+                      {r.onboardingStatus === 'PENDING_ACTIVATION' ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={isRetryingActivation}
+                          onClick={() => handleRetryActivation(r.id, r.name)}
+                        >
+                          Retry Activation
+                        </Button>
+                      ) : null}
+                      {r.pendingSubscriptionConflict ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => setConflictRow({ id: r.id, name: r.name, reason: r.conflictReason })}
+                        >
+                          Resolve Conflict
+                        </Button>
+                      ) : null}
+                      {continueHref ? (
+                        <Button asChild size="sm" variant="outline">
+                          <Link to={continueHref}>Continue</Link>
+                        </Button>
+                      ) : null}
+                      {r.onboardingStatus !== 'PENDING_ACTIVATION' &&
+                      !r.pendingSubscriptionConflict &&
+                      !continueHref ? (
+                        <EmptyValue />
+                      ) : null}
+                    </div>
                   </TableCell>
                 </TableRow>
               );
@@ -401,6 +475,14 @@ export default function OnboardingRequestsListPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <ResolveSubscriptionConflictDialog
+        open={conflictRow !== null}
+        onOpenChange={(open) => !open && setConflictRow(null)}
+        customerId={conflictRow?.id ?? ''}
+        customerName={conflictRow?.name ?? ''}
+        conflictReason={conflictRow?.reason ?? null}
+      />
     </>
   );
 }

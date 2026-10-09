@@ -583,7 +583,7 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="flex h-[90vh] flex-col overflow-hidden sm:max-w-[720px]">
+      <DialogContent className="flex h-[90vh] flex-col overflow-hidden sm:max-w-[840px]">
         <DialogHeader className="shrink-0">
           <DialogTitle>
             {mode === 'create' ? 'Create Package' : 'Edit Package'}
@@ -791,11 +791,16 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
                   {pkg.pricing.map((p) => (
                     <div key={p.priceType} className="flex flex-wrap items-center gap-1.5 text-xs">
                       <Badge variant="secondary">{p.priceType}</Badge>
-                      {p.stripePriceId && <span className="font-mono text-muted-foreground">{p.stripePriceId}</span>}
-                      {p.stripeSurchargePriceId && (
+                      {p.stripePriceId && (
                         <>
-                          <span className="text-muted-foreground">+3% fee:</span>
-                          <span className="font-mono text-muted-foreground">{p.stripeSurchargePriceId}</span>
+                          <span className="text-muted-foreground">ACH:</span>
+                          <span className="font-mono text-muted-foreground">{p.stripePriceId}</span>
+                        </>
+                      )}
+                      {p.stripeCardPriceId && (
+                        <>
+                          <span className="text-muted-foreground">Card (+3%):</span>
+                          <span className="font-mono text-muted-foreground">{p.stripeCardPriceId}</span>
                         </>
                       )}
                     </div>

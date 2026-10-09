@@ -77,7 +77,7 @@ export function AddTenantDialog({ open, onOpenChange }: AddTenantDialogProps) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Register Azure AD tenant</DialogTitle>
           <DialogDescription>

@@ -96,7 +96,7 @@ export function RefundInvoiceDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Issue refund</DialogTitle>
           <DialogDescription>

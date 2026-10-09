@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { useAppDispatch } from '@/app/hooks';
+import { AppAlert } from '@/components/AppAlert';
 import { PageHeader } from '@/components/PageHeader';
 import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
@@ -466,13 +467,30 @@ export default function OnboardingWizardPage() {
     [goToStep],
   );
 
-  const handleActivate = useCallback(async () => {
+  // Set whenever activation fails after the client was already charged (the
+  // "Smith Butcher" bug) — a toast alone is too easy to miss mid-click-
+  // through, so the wizard also shows a persistent, blocking banner and
+  // MUST NOT advance to the success screen until this clears. Cleared on
+  // every new activation attempt.
+  const [activationError, setActivationError] = useState<string | null>(null);
+
+  /** Returns true on success, false on failure — callers MUST check this
+   * (not just await the promise) before treating activation as done, since
+   * a failed activation must never be followed by the thank-you overlay or
+   * SuccessStep. The underlying POST /onboarding/:id/activate is safe to
+   * retry: OnboardingService.activate() re-checks its own preconditions
+   * fresh every call and skips any subscription already activated, so
+   * calling this again after fixing whatever blocked it (e.g. adding a
+   * saved payment method) is the expected recovery path — see the
+   * Onboarding Requests list's "Retry Activation" action. */
+  const handleActivate = useCallback(async (): Promise<boolean> => {
     if (!customerId) {
       dispatch(toastPushed({ variant: 'destructive', message: 'Client not created yet.' }));
-      return;
+      return false;
     }
     try {
       await activateCustomer({ customerId }).unwrap();
+      setActivationError(null);
       setResult({
         clientId: customerId,
         clientName: draft.company?.name ?? 'Client',
@@ -484,8 +502,15 @@ export default function OnboardingWizardPage() {
           message: `${draft.company?.name ?? 'Client'} activated. ${draft.users?.length ?? 0} invitation(s) sent.`,
         }),
       );
+      return true;
     } catch (err) {
-      dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Could not activate. Please try again.') }));
+      const message = extractErrorMessage(
+        err,
+        'Could not activate this client. The payment already went through — fix the issue below, then use "Retry Activation" from the Onboarding Requests list.',
+      );
+      setActivationError(message);
+      dispatch(toastPushed({ variant: 'destructive', message }));
+      return false;
     }
   }, [activateCustomer, customerId, dispatch, draft]);
 
@@ -1047,15 +1072,23 @@ export default function OnboardingWizardPage() {
             initial={draft.formResponses}
             onSubmit={async (formResponses) => {
               if (customerId) {
-                // Payment-Link/Manual-Invoice carve-out — unchanged sequence.
+                // Payment-Link/Manual-Invoice carve-out — unchanged sequence,
+                // EXCEPT activation's own success is now checked explicitly:
+                // forms are saved and the step advances regardless (that part
+                // genuinely succeeded), but the thank-you overlay/success
+                // state must never show unless activate() actually returned
+                // true — otherwise a client who was already charged can look
+                // fully onboarded while still stuck PENDING_ACTIVATION (see
+                // handleActivate's own doc comment).
                 try {
                   await submitForms({ customerId, formResponses }).unwrap();
                   goNext('productForm');
-                  await handleActivate();
-                  if (winningThankYou) setThankYouOverlay(winningThankYou);
                 } catch (err) {
                   dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to save form responses.') }));
+                  return;
                 }
+                const activated = await handleActivate();
+                if (activated && winningThankYou) setThankYouOverlay(winningThankYou);
                 return;
               }
 
@@ -1198,6 +1231,14 @@ export default function OnboardingWizardPage() {
       <div ref={wizardBodyScrollRef} className="min-h-0 flex-1 overflow-y-auto">
         <Card className={cn('flex h-full flex-col', result ? undefined : 'rounded-t-none border-t-0')}>
           <CardContent className="flex h-full flex-col p-6">
+            {activationError && !result ? (
+              <AppAlert
+                variant="destructive"
+                title="Activation failed"
+                description={activationError}
+                className="mb-4"
+              />
+            ) : null}
             {stepBody}
           </CardContent>
         </Card>

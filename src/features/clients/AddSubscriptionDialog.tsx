@@ -188,7 +188,7 @@ export function AddSubscriptionDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Add Subscription</DialogTitle>
         </DialogHeader>
@@ -236,8 +236,13 @@ export function AddSubscriptionDialog({
               control={control}
               render={({ field }) => (
                 <Select
-                  value={effectivePriceType ?? ''}
-                  onValueChange={field.onChange}
+                  // Radix Select's `value` must never be '' while controlled —
+                  // '' is its own internal "nothing selected" sentinel, not a
+                  // valid controlled value (same fix as ChangePlanDialog.tsx's
+                  // identical pattern, which produced a confusing "Invalid
+                  // enum value ... received ''" submit error).
+                  value={effectivePriceType}
+                  onValueChange={(value) => field.onChange(value === '' ? undefined : value)}
                   disabled={availablePriceTypes.length === 0}
                 >
                   <SelectTrigger id="as-cycle">

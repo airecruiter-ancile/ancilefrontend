@@ -123,6 +123,14 @@ export function OnboardingStatusBadge({ status }: { status: OnboardingStatus }) 
   return <Badge variant={variant}>{label}</Badge>;
 }
 
+/** Orthogonal to OnboardingStatusBadge above (a wizard-step-progress axis)
+ * — flags a request external-admin onboarding deferred because the mapped
+ * client already had an active Main package. Both badges render together
+ * on a flagged row; see OnboardingRequestsListPage.tsx. */
+export function SubscriptionConflictBadge() {
+  return <Badge variant="destructive">Needs Attention</Badge>;
+}
+
 const REGISTRATION_SOURCE: Record<
   RegistrationSource,
   { label: string; variant: StatusVariant }

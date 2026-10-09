@@ -7,6 +7,7 @@ import { useAppDispatch } from '@/app/hooks';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PhoneInput } from '@/components/ui/phone-input';
 import { Separator } from '@/components/ui/separator';
 
 import { useIsFormValid } from '@/features/onboarding/useIsFormValid';
@@ -281,8 +282,7 @@ export function CompanyDetailsStep({
       </div>
 
       <Field label="User Phone Number" error={errors.contactPhone?.message}>
-        <Input
-          type="tel"
+        <PhoneInput
           placeholder="+1 (555) 000-0000"
           disabled={fieldsDisabled}
           aria-invalid={!!errors.contactPhone}

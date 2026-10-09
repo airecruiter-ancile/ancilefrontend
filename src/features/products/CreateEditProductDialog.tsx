@@ -141,7 +141,7 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex h-[90vh] flex-col overflow-hidden sm:max-w-md">
+      <DialogContent className="flex h-[90vh] flex-col overflow-hidden sm:max-w-lg">
         <DialogHeader className="shrink-0">
           <DialogTitle>{isEdit ? 'Edit Product' : 'Register Product'}</DialogTitle>
         </DialogHeader>

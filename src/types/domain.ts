@@ -116,6 +116,15 @@ export interface Client {
   funnelMobileEnabled?: boolean;
   activeFunnelUsers?: number;
   subscriptionSummary?: string;
+  /** Set by external-admin onboarding (activateExternalOnboarding) when the
+   * mapped client already had an active Main package and the new package
+   * also requested Main — company/client mapping and forms progression
+   * still completed; only Subscription creation is deferred until a staff
+   * member resolves it via the Onboarding Requests list's "Resolve
+   * Conflict" action. Orthogonal to `onboardingStatus` (a wizard-step-
+   * progress axis), so both can be shown together. List-endpoint only. */
+  pendingSubscriptionConflict?: boolean;
+  conflictReason?: string | null;
 }
 
 // ------------------------------------------------------------ Product / Plan / Package
@@ -264,12 +273,15 @@ export type LimitRange = 'weekly' | 'monthly' | 'yearly';
 
 export interface PackagePricing {
   priceType: PriceType;
+  /** The ACH price for this tier — flat, no card-processing surcharge.
+   * This is the one number staff type into the Package form; the Card
+   * price below is always derived from it. */
   priceValue: number;
-  /** Synced Stripe Price id for this tier (read-only, server-derived). */
+  /** Synced Stripe Price id for the ACH price (read-only, server-derived). */
   stripePriceId?: string | null;
-  /** Synced Stripe Price id for the 3%-card-surcharge-adjusted amount —
+  /** Synced Stripe Price id for the Card price (ACH price × 1.03) —
    * catalog visibility only, not what checkout actually charges against. */
-  stripeSurchargePriceId?: string | null;
+  stripeCardPriceId?: string | null;
 }
 
 export interface Package {

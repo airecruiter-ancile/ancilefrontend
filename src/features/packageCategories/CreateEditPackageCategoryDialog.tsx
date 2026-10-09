@@ -106,7 +106,7 @@ export function CreateEditPackageCategoryDialog({ open, onOpenChange, category }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{isEdit ? 'Edit Package Category' : 'Create Package Category'}</DialogTitle>
         </DialogHeader>

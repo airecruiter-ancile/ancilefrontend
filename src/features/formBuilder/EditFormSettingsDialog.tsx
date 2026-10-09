@@ -90,7 +90,7 @@ export function EditFormSettingsDialog({ form, open, onOpenChange }: EditFormSet
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Form settings</DialogTitle>
           <DialogDescription>

@@ -7,6 +7,7 @@ import { useAppDispatch } from '@/app/hooks';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { PhoneInput } from '@/components/ui/phone-input';
 import {
   Select,
   SelectContent,
@@ -551,8 +552,7 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
         ) : null}
 
         <FieldRow className="md:col-span-2" label="User Phone Number" error={errors.contactPhone?.message}>
-          <Input
-            type="tel"
+          <PhoneInput
             placeholder="+1 (555) 000-0000"
             disabled={isSubmitting}
             aria-invalid={!!errors.contactPhone}

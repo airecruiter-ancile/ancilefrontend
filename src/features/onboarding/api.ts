@@ -413,6 +413,26 @@ const onboardingApi = baseApi.injectEndpoints({
         { type: 'Dashboard', id: 'LIST' },
       ],
     }),
+
+    /** Staff resolves a Main-package conflict deferred by external-admin
+     * onboarding (activateExternalOnboarding) — see
+     * OnboardingRequestsListPage's "Resolve Conflict" action. Same
+     * invalidation shape as activateOnboardingCustomer above — a resolved
+     * row's badge/button disappear on refetch. */
+    resolveSubscriptionConflict: build.mutation<unknown, { customerId: string; isMain: boolean }>({
+      query: ({ customerId, isMain }) => ({
+        url: `onboarding/${customerId}/resolve-subscription-conflict`,
+        method: 'POST',
+        body: { isMain },
+      }),
+      invalidatesTags: (_result, _error, { customerId }) => [
+        { type: 'Client', id: 'LIST' },
+        { type: 'Client', id: customerId },
+        { type: 'Subscription', id: 'LIST' },
+        { type: 'Activity', id: 'LIST' },
+        { type: 'Dashboard', id: 'LIST' },
+      ],
+    }),
   }),
 });
 
@@ -438,6 +458,7 @@ export const {
   useSubmitOnboardingUsersMutation,
   useAddOnboardingUserMutation,
   useActivateOnboardingCustomerMutation,
+  useResolveSubscriptionConflictMutation,
   useCreatePaymentIntentMutation,
   useCreateSetupIntentMutation,
   useSendPaymentLinkMutation,

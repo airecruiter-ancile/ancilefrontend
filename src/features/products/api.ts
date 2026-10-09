@@ -77,7 +77,7 @@ export interface BackendPackage {
     priceType: PriceType;
     priceValue: number;
     stripePriceId?: string | null;
-    stripeSurchargePriceId?: string | null;
+    stripeCardPriceId?: string | null;
   }[];
   chargeCycle: 'WEEKLY' | 'MONTHLY' | 'YEARLY';
   setupFee: number | null;
@@ -175,7 +175,7 @@ export function toFrontendPackage(p: BackendPackage): Package {
     priceType: pr.priceType,
     priceValue: Number(pr.priceValue),
     stripePriceId: pr.stripePriceId ?? null,
-    stripeSurchargePriceId: pr.stripeSurchargePriceId ?? null,
+    stripeCardPriceId: pr.stripeCardPriceId ?? null,
   }));
   return {
     id: p.id,

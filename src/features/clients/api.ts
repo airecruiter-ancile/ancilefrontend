@@ -103,6 +103,15 @@ interface BackendCustomer {
   amount?: number | null;
   // True only once the current subscription's status is ACTIVE — list-endpoint only.
   paid?: boolean;
+  // Set by external-admin onboarding (activateExternalOnboarding) when the
+  // mapped client already had an active Main package and the new package
+  // also requested Main — company/client mapping and forms progression
+  // still completed; only Subscription creation is deferred until a staff
+  // member resolves it via the Onboarding Requests list's "Resolve
+  // Conflict" action. Orthogonal to `status` (a wizard-step-progress axis),
+  // so both can be shown together.
+  pendingSubscriptionConflict?: boolean;
+  conflictReason?: string | null;
 }
 
 /** One product's submitted Forms-step answers — `responses` is keyed by that
@@ -320,6 +329,8 @@ function toFrontendClient(c: BackendCustomer | BackendCustomerDetail, subs: Back
     companyCode: hasDetail ? c.client.company.companyCode : undefined,
     companyStatus: hasDetail ? COMPANY_STATUS_MAP[c.client.company.status] : undefined,
     subscriptionSummary: c.subscriptionName ?? undefined,
+    pendingSubscriptionConflict: c.pendingSubscriptionConflict ?? false,
+    conflictReason: c.conflictReason ?? null,
   };
 }
 

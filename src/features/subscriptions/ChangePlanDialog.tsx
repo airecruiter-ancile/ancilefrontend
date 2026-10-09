@@ -256,7 +256,7 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{intent === 'upgrade' ? 'Upgrade package' : 'Downgrade package'}</DialogTitle>
           <DialogDescription>
@@ -359,8 +359,22 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
                 control={control}
                 render={({ field }) => (
                   <Select
-                    value={effectivePriceType ?? ''}
-                    onValueChange={field.onChange}
+                    // Radix Select's `value` must never be '' while controlled
+                    // — '' is its own internal sentinel for "nothing
+                    // selected"/placeholder, not a valid controlled value, and
+                    // passing it can desync Radix's internal state from what's
+                    // displayed. Pass `undefined` instead when nothing is
+                    // resolved yet, same as SelectValue's own placeholder path.
+                    value={effectivePriceType}
+                    onValueChange={(value) => {
+                      // Defensive: never let an empty-string change event (if
+                      // Radix ever emits one, e.g. on an internal clear) reach
+                      // react-hook-form — z.enum([...]).optional() only
+                      // tolerates `undefined`, not '', and previously let ''
+                      // through straight to field.onChange, producing the
+                      // "Invalid enum value ... received ''" submit error.
+                      field.onChange(value === '' ? undefined : value);
+                    }}
                     disabled={availablePriceTypes.length === 0}
                   >
                     <SelectTrigger id="cp-cycle">

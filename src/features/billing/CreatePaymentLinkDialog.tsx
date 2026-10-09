@@ -155,7 +155,7 @@ export function CreatePaymentLinkDialog({ open, onOpenChange }: CreatePaymentLin
 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Create Payment Link</DialogTitle>
         </DialogHeader>

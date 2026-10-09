@@ -113,7 +113,7 @@ export function FormAppearanceDialog({ form, open, onOpenChange }: FormAppearanc
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
+      <DialogContent className="sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{form.name} — Appearance</DialogTitle>
         </DialogHeader>
