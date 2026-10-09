@@ -416,7 +416,7 @@ const onboardingApi = baseApi.injectEndpoints({
 
     /** Staff resolves a Main-package conflict deferred by external-admin
      * onboarding (activateExternalOnboarding) — see
-     * OnboardingRequestsListPage's "Resolve Conflict" action. Same
+     * OnboardingRequestsListPage's "Retry Onboarding" action. Same
      * invalidation shape as activateOnboardingCustomer above — a resolved
      * row's badge/button disappear on refetch. */
     resolveSubscriptionConflict: build.mutation<unknown, { customerId: string; isMain: boolean }>({

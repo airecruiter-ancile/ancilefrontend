@@ -140,7 +140,7 @@ export default function OnboardingRequestsListPage() {
     }
   };
 
-  // "Resolve Conflict" action for a row external-admin onboarding deferred
+  // "Retry Onboarding" action for a row external-admin onboarding deferred
   // (see SubscriptionConflictBadge's own doc comment) — opens
   // ResolveSubscriptionConflictDialog for the clicked row.
   const [conflictRow, setConflictRow] = useState<{
@@ -420,7 +420,7 @@ export default function OnboardingRequestsListPage() {
                           variant="outline"
                           onClick={() => setConflictRow({ id: r.id, name: r.name, reason: r.conflictReason })}
                         >
-                          Resolve Conflict
+                          Retry Onboarding
                         </Button>
                       ) : null}
                       {continueHref ? (
