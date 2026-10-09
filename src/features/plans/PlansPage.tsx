@@ -329,7 +329,15 @@ export default function PlansPage() {
               // price while existing subscribers keep billing at the old
               // one. Same guard/reasoning as canDelete above, mirrored
               // server-side.
-              const canEdit = pkg.activeSubscriptions === 0;
+              // Archived packages are excluded too — the Edit dialog's own
+              // Status dropdown no longer offers "Archived" as a selectable
+              // option (staff can no longer manually archive a package from
+              // there; archiving only ever happens via Delete), so reopening
+              // Edit on one that's already archived would show a blank/
+              // unselected status with no valid option to save it back to.
+              // Frontend-only gate — PackageService.update() itself has no
+              // matching server-side check, same as before this change.
+              const canEdit = pkg.activeSubscriptions === 0 && pkg.status !== 'archived';
 
               return (
                 <SortableTableRow
@@ -406,7 +414,11 @@ export default function PlansPage() {
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem disabled={!canEdit} onClick={() => handleEdit(pkg)}>
                           <SquarePen className="mr-2 h-4 w-4" />
-                          {!canEdit ? 'Cannot edit — has active subscriptions' : 'Edit'}
+                          {pkg.status === 'archived'
+                            ? 'Already archived'
+                            : !canEdit
+                              ? 'Cannot edit — has active subscriptions'
+                              : 'Edit'}
                         </DropdownMenuItem>
                         <DropdownMenuItem
                           className="text-destructive focus:bg-destructive/10 focus:text-destructive"

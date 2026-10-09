@@ -9,7 +9,12 @@ import { toastPushed } from '@/features/ui/toastSlice';
 import { parseApiError } from '@/lib/api/apiError';
 import { cn } from '@/lib/utils';
 
-import { useGetExternalResumeInfoQuery, useRecordExternalPaymentMutation, useSubmitExternalFormsMutation } from './api';
+import {
+  useGetExternalResumeInfoQuery,
+  useRecordExternalPaymentMutation,
+  useSubmitExternalFormsMutation,
+  type ResumeOnboardingStatus,
+} from './api';
 import { ClientOpsShell } from './ClientOpsShell';
 import { PaymentStep } from './steps/PaymentStep';
 import { ProductInfoStep } from './steps/ProductInfoStep';
@@ -39,8 +44,14 @@ export default function ClientResumePage() {
 
   // Advances forward locally once a step completes, without waiting on a
   // refetch — the same "act sets state, then keep it moving" pattern
-  // ExternalRegistrationPage uses for its own step transitions.
-  const [advancedTo, setAdvancedTo] = useState<'forms' | 'submitted' | null>(null);
+  // ExternalRegistrationPage uses for its own step transitions. The forms
+  // submission's own outcome is read off its response (`ResumeOnboardingStatus`)
+  // rather than hardcoded to PENDING_ACTIVATION — submitForms() may have
+  // already auto-activated the request in this same call (self-registered/
+  // external-admin-adopted requests have no staff "Activate" button to wait
+  // on), so the real status decides whether to show "almost there" or
+  // "your account is active" next.
+  const [advancedTo, setAdvancedTo] = useState<'forms' | ResumeOnboardingStatus | null>(null);
 
   let body: React.ReactNode;
   let title = 'Continue your onboarding';
@@ -71,7 +82,7 @@ export default function ClientResumePage() {
     );
   } else {
     subtitle = info.companyName ? `${info.clientName} · ${info.companyName}` : info.clientName;
-    const effectiveStatus = advancedTo === 'forms' ? 'PENDING_FORMS' : advancedTo === 'submitted' ? 'PENDING_ACTIVATION' : info.status;
+    const effectiveStatus = advancedTo === 'forms' ? 'PENDING_FORMS' : advancedTo ?? info.status;
 
     switch (effectiveStatus) {
       case 'DRAFT':
@@ -129,8 +140,8 @@ export default function ClientResumePage() {
             billing={{ billingEmail: info.billingEmail ?? '' }}
             onSubmit={async (formResponses) => {
               try {
-                await submitForms({ customerId: info.customerId, formResponses }).unwrap();
-                setAdvancedTo('submitted');
+                const result = await submitForms({ customerId: info.customerId, formResponses }).unwrap();
+                setAdvancedTo(result.status);
               } catch (err) {
                 const parsed = parseApiError(err, 'Failed to save form responses.');
                 dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));

@@ -218,7 +218,18 @@ export default function ProductsPage() {
                 items={orderedProducts.map((p) => p.id)}
                 strategy={verticalListSortingStrategy}
               >
-            {orderedProducts.map((product) => (
+            {orderedProducts.map((product) => {
+              // Once a client has actually subscribed to a package this
+              // product belongs to (INDIVIDUAL package anchored to it, or a
+              // BUNDLED package that includes it), its own commercial terms
+              // are locked — editing name/status/category here would drift
+              // the catalog out of sync with what active subscribers are
+              // actually billed for. Same guard/reasoning as PlansPage.tsx's
+              // own canEdit for a Package, mirrored server-side in
+              // ProductService.update().
+              const canEdit = product.activeSubscriberCount === 0;
+
+              return (
               <SortableTableRow key={product.id} id={product.id} disabled={!canReorder}>
                 <TableCell>
                   <div className="flex items-center gap-3">
@@ -272,9 +283,9 @@ export default function ProductsPage() {
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => handleEdit(product)}>
+                      <DropdownMenuItem disabled={!canEdit} onClick={() => handleEdit(product)}>
                         <SquarePen className="mr-2 h-4 w-4" />
-                        Edit
+                        {!canEdit ? 'Cannot edit — has active subscriptions' : 'Edit'}
                       </DropdownMenuItem>
                       <DropdownMenuItem onClick={() => setDetailProduct(product)}>
                         <KeyRound className="mr-2 h-4 w-4" />
@@ -288,7 +299,8 @@ export default function ProductsPage() {
                   </DropdownMenu>
                 </TableCell>
               </SortableTableRow>
-            ))}
+              );
+            })}
               </SortableContext>
             </DndContext>
           </DataTable>

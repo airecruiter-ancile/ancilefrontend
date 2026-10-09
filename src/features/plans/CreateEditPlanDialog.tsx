@@ -849,7 +849,6 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
                 <SelectContent>
                   <SelectItem value="ACTIVE">Active</SelectItem>
                   <SelectItem value="INACTIVE">Inactive</SelectItem>
-                  {mode === 'edit' && <SelectItem value="ARCHIVED">Archived</SelectItem>}
                 </SelectContent>
               </Select>
             </section>

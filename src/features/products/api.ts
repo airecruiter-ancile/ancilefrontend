@@ -17,6 +17,11 @@ export interface BackendProduct {
   /** The product's own MAIN/ADD_ON classification — distinct from a
    * package's per-product isRequired flag. Null = uncategorized. */
   productCategory?: { productCategoryId: number; name: string; code: string } | null;
+  /** Active Subscriptions on any Package (INDIVIDUAL or BUNDLED) this
+   * product belongs to — only present on the paginated list response
+   * (GET /products), not getById/dropdown. Locks Edit the same way a
+   * Package's own activeSubscriptions already locks ITS Edit. */
+  activeSubscriptions?: number;
 }
 
 interface BackendProductCategory {
@@ -121,7 +126,7 @@ export function toFrontendProduct(p: BackendProduct): Product {
     executionSystem: 'ATS',
     funnel: 'bundled',
     status: p.status === 'ACTIVE' ? 'active' : 'inactive',
-    activeSubscriberCount: 0,
+    activeSubscriberCount: p.activeSubscriptions ?? 0,
     syncEndpoint: p.syncEndpoint ?? undefined,
     productCategoryId: p.productCategoryId ?? null,
     productCategoryName: p.productCategory?.name ?? null,

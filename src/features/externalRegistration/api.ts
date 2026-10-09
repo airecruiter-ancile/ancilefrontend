@@ -289,8 +289,16 @@ const externalRegistrationApi = baseApi.injectEndpoints({
       }),
     }),
 
-    /** Step 5 — product-specific onboarding form answers. */
-    submitExternalForms: build.mutation<unknown, SubmitExternalFormsArgs>({
+    /**
+     * Step 5 — product-specific onboarding form answers. The backend may
+     * auto-activate the request as part of this same call (self-registered/
+     * external-admin-adopted requests have no staff standing by to click an
+     * internal "Activate" button) — `status` in the response reflects
+     * whichever actually happened (`PENDING_ACTIVATION` if auto-activation
+     * failed or didn't apply, `ACTIVE` if it succeeded), so the caller can
+     * show the right outcome instead of assuming "submitted = still pending".
+     */
+    submitExternalForms: build.mutation<{ status: ResumeOnboardingStatus }, SubmitExternalFormsArgs>({
       query: ({ customerId, formResponses }) => ({
         url: `external/${customerId}/forms`,
         method: 'PUT',
