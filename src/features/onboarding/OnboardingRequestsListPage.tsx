@@ -41,7 +41,6 @@ import {
   useGetOnboardingDraftsQuery,
   useGetStagingRequestsQuery,
 } from '@/features/onboarding/api';
-import { ResolveSubscriptionConflictDialog } from '@/features/onboarding/ResolveSubscriptionConflictDialog';
 import { WIZARD_STEPS } from '@/features/onboarding/types';
 import { clearStoredWizardDraft, readStoredWizardDraft, type StoredWizardDraft } from '@/features/onboarding/wizardDraftStorage';
 import { toastPushed } from '@/features/ui/toastSlice';
@@ -183,15 +182,6 @@ export default function OnboardingRequestsListPage() {
       dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
     }
   };
-
-  // "Retry Onboarding" action for a row external-admin onboarding deferred
-  // (see SubscriptionConflictBadge's own doc comment) — opens
-  // ResolveSubscriptionConflictDialog for the clicked row.
-  const [conflictRow, setConflictRow] = useState<{
-    id: string;
-    name: string;
-    reason: string | null;
-  } | null>(null);
 
   // A leftover same-browser wizard session (page reloaded, tab navigated
   // away from, or crashed mid-fill) with no real backend row behind it yet —
@@ -508,12 +498,8 @@ export default function OnboardingRequestsListPage() {
                         </Button>
                       ) : null}
                       {r.pendingSubscriptionConflict ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => setConflictRow({ id: r.id, name: r.name, reason: r.conflictReason })}
-                        >
-                          Retry Onboarding
+                        <Button asChild size="sm" variant="outline">
+                          <Link to={`/onboarding-requests/${r.id}/resolve-conflict`}>Retry Onboarding</Link>
                         </Button>
                       ) : null}
                       {r.isStaging && r.stagingRequestId ? (
@@ -587,14 +573,6 @@ export default function OnboardingRequestsListPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
-      <ResolveSubscriptionConflictDialog
-        open={conflictRow !== null}
-        onOpenChange={(open) => !open && setConflictRow(null)}
-        customerId={conflictRow?.id ?? ''}
-        customerName={conflictRow?.name ?? ''}
-        conflictReason={conflictRow?.reason ?? null}
-      />
     </>
   );
 }

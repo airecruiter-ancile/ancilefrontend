@@ -35,6 +35,9 @@ const OnboardingRequestsListPage = lazy(
 const RetryOnboardingPage = lazy(
   () => import('@/features/onboarding/RetryOnboardingPage'),
 );
+const ResolveSubscriptionConflictPage = lazy(
+  () => import('@/features/onboarding/ResolveSubscriptionConflictPage'),
+);
 const BillingPage = lazy(() => import('@/features/billing/BillingPage'));
 const ClientUsersPage = lazy(
   () => import('@/features/clientUsers/ClientUsersPage'),
@@ -218,6 +221,17 @@ export const router = createBrowserRouter(
           element: (
             <RequirePermission permission="companies:add">
               <RetryOnboardingPage />
+            </RequirePermission>
+          ),
+        },
+        {
+          // "Retry Onboarding" on a pendingSubscriptionConflict row (the
+          // client already has an active Main package) — replaces the old
+          // ResolveSubscriptionConflictDialog modal with a real page.
+          path: 'onboarding-requests/:customerId/resolve-conflict',
+          element: (
+            <RequirePermission permission="companies:add">
+              <ResolveSubscriptionConflictPage />
             </RequirePermission>
           ),
         },
