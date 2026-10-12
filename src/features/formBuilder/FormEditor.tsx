@@ -409,7 +409,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
     setIsAddingNew(true);
     setSelectedFieldId(null);
     prevSelectedIdRef.current = null;
-    setPendingReqId(undefined);
+    setPendingReqIds(undefined);
     setDraft({
       type,
       label: '',
