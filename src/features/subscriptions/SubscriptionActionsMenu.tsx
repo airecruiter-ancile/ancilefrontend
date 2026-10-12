@@ -69,10 +69,20 @@ export function SubscriptionActionsMenu({
     useRevertScheduledDowngradeMutation();
   const isTerminal =
     subscription.status === 'cancelled' || subscription.status === 'expired';
+  // 2026-10-12 — while a downgrade is scheduled, the ONLY action offered is
+  // "Cancel Scheduled Downgrade" itself: the backend now rejects Change
+  // Billing Date (would desync the Stripe Schedule's phase-1 end_date from
+  // the real billing date), Pause, and Cancel Subscription outright while
+  // pendingPlanChangePlanId is set (see subscription.service.ts's own guards
+  // on changeNextBillingDate/pause/cancel) — Upgrade/Downgrade were already
+  // hidden entirely for this state. Matching that here rather than letting
+  // staff hit a 400 on an action that visually looked available.
+  const hasPendingPlanChange = !!subscription.pendingPlanChange;
   // A pause already pending (BRD pause/resume revision — deferred to period
   // end, see pendingPause) blocks scheduling a second one — same guard
   // shape as pendingCancellation below.
-  const canPause = subscription.status === 'active' && !subscription.pendingPause;
+  const canPause =
+    subscription.status === 'active' && !subscription.pendingPause && !hasPendingPlanChange;
   const canResume =
     subscription.status === 'paused' || subscription.status === 'suspended';
   // Distinct from Change Billing Date — Upgrade/Downgrade mutates the
@@ -104,7 +114,7 @@ export function SubscriptionActionsMenu({
   // can't be re-cancelled — the backend itself rejects it — so Cancel is
   // replaced by the pending-cancellation indicator instead of just
   // disappearing, so it's clear why it isn't offered here.
-  const canCancel = !isTerminal && !subscription.pendingCancellation;
+  const canCancel = !isTerminal && !subscription.pendingCancellation && !hasPendingPlanChange;
   const showPendingPlanChangeIndicator =
     subscription.isMainPackage === true && !!subscription.pendingPlanChange;
   const showPendingCancellationIndicator = !canCancel && !!subscription.pendingCancellation;
@@ -156,15 +166,17 @@ export function SubscriptionActionsMenu({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <Can permission="subscriptions:change-billing-date">
-            <DropdownMenuItem
-              disabled={!!subscription.pendingCancellation}
-              onClick={() => onEditRequested(subscription)}
-            >
-              <CalendarClock className="mr-2 h-4 w-4" />
-              Change Billing Date
-            </DropdownMenuItem>
-          </Can>
+          {!hasPendingPlanChange && (
+            <Can permission="subscriptions:change-billing-date">
+              <DropdownMenuItem
+                disabled={!!subscription.pendingCancellation}
+                onClick={() => onEditRequested(subscription)}
+              >
+                <CalendarClock className="mr-2 h-4 w-4" />
+                Change Billing Date
+              </DropdownMenuItem>
+            </Can>
+          )}
           {showChangePlan && (
             <>
               <Can permission="subscriptions:upgrade">

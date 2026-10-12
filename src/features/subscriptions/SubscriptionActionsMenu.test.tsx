@@ -227,4 +227,37 @@ describe('SubscriptionActionsMenu — gated by granular subscriptions:* permissi
     },
     DROPDOWN_TEST_TIMEOUT_MS,
   );
+
+  // 2026-10-12 — a scheduled downgrade's Stripe Subscription Schedule
+  // conflicts with every other mutating action (Change Billing Date would
+  // desync the schedule's own phase-1 end_date; Pause/Cancel have no
+  // cancelSchedule() cleanup) — the backend now rejects all of them outright
+  // while pendingPlanChangePlanId is set (subscription.service.ts's own
+  // guards). "Cancel Scheduled Downgrade" is the ONLY action offered until
+  // that's reverted, even with every other permission held.
+  it(
+    'with a scheduled downgrade pending, every OTHER action is hidden even with full permissions — only Cancel Scheduled Downgrade is offered',
+    () => {
+      renderMenu(
+        ['subscriptions:view', ...ALL_SUBSCRIPTION_ACTION_PERMISSIONS],
+        makeSubscription({
+          pendingPlanChange: {
+            planName: 'Basic Plan',
+            billingCycle: 'MONTHLY_ONLY' as Subscription['billingCycle'],
+            effectiveAt: '2026-11-04',
+          },
+        }),
+      );
+
+      openMenu();
+
+      expect(screen.getByText('Cancel Scheduled Downgrade')).toBeInTheDocument();
+      expect(screen.queryByText('Change Billing Date')).not.toBeInTheDocument();
+      expect(screen.queryByText('Upgrade Package')).not.toBeInTheDocument();
+      expect(screen.queryByText('Downgrade Package')).not.toBeInTheDocument();
+      expect(screen.queryByText('Pause Subscription')).not.toBeInTheDocument();
+      expect(screen.queryByText('Cancel Subscription')).not.toBeInTheDocument();
+    },
+    DROPDOWN_TEST_TIMEOUT_MS,
+  );
 });
