@@ -96,6 +96,13 @@ export default function ExternalRegistrationPage() {
   // first (same "pause before Forms" rule ClientResumePage.tsx's own
   // needsPackageSelection branch already follows for the identical case).
   const [packagePendingReview, setPackagePendingReview] = useState(false);
+  // onboarding-staging-review.spec.md Addendum 2 — set when createCustomer()
+  // returns a staged response (`id: null`) instead of a real customer, i.e.
+  // the primary contact's email already belongs to a Client under a
+  // DIFFERENT Company. Distinct from packagePendingReview: no real
+  // Client/OnboardingRequest exists yet at all here, so submitResumePlan is
+  // never called — there is no customerId to call it with.
+  const [registrationPendingReview, setRegistrationPendingReview] = useState(false);
   // The furthest step ever reached this session — NOT just "steps before
   // wherever `currentStep` happens to be right now". Only ever grows.
   // Needed because clicking a stepper circle to look back at an earlier,
@@ -267,6 +274,22 @@ export default function ExternalRegistrationPage() {
 
   if (isComplete) {
     body = <CompleteStep />;
+  } else if (registrationPendingReview) {
+    // Same message/icon style as packagePendingReview below — kept
+    // identical deliberately, it's the same underlying "staged for staff,
+    // nothing more for the client to do" state, just a different cause.
+    body = (
+      <div className="text-center">
+        <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-sky-50 text-sky-600">
+          <Clock className="h-8 w-8" />
+        </div>
+        <h2 className="text-xl font-semibold text-slate-900">Thanks — almost there</h2>
+        <p className="mt-2 text-sm text-slate-600">
+          Your payment has been received and your registration is under review by our team — we&apos;ll email you
+          once it&apos;s confirmed. No further action is needed from you right now.
+        </p>
+      </div>
+    );
   } else if (packagePendingReview) {
     // Same message/icon style as ClientResumePage.tsx's own
     // pendingSubscriptionConflict handling — kept identical deliberately,
@@ -399,6 +422,17 @@ export default function ExternalRegistrationPage() {
                   ...(company.contactPhone !== undefined && { phone: company.contactPhone }),
                   stripeCustomerId,
                 }).unwrap();
+
+                // Company/client identity mismatch — staged for staff review
+                // instead of rejected (the card charge already succeeded, so
+                // this must never read as a failure to the client). No real
+                // Client/OnboardingRequest exists yet, so there is nothing to
+                // attach a plan to — submitResumePlan is skipped entirely.
+                if ('staged' in res) {
+                  clearExternalDraft();
+                  setRegistrationPendingReview(true);
+                  return;
+                }
 
                 const planResult = await submitResumePlan({
                   customerId: res.id,

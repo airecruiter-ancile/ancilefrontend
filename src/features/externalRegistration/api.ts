@@ -203,8 +203,18 @@ const externalRegistrationApi = baseApi.injectEndpoints({
 
     /** Creates the customer record (DRAFT status) — called once a card charge
      * has already succeeded against a guest Stripe Customer (2026-09-15), not
-     * at the top of the flow anymore. Returns the new customer ID. */
-    createExternalCustomer: build.mutation<{ id: string }, CreateExternalCustomerArgs>({
+     * at the top of the flow anymore. Returns the new customer ID — OR, when
+     * the primary contact's email already belongs to a Client under a
+     * DIFFERENT Company (`USER_COMPANY_MISMATCH`), a staged-for-review
+     * response with `id: null` instead (onboarding-staging-review.spec.md
+     * Addendum 2 — `stageExternalRegistrationConflict()`). The caller MUST
+     * check `'staged' in result` before using `result.id` for anything —
+     * passing `null` on to a later call (e.g. submitResumePlan) 404s/400s
+     * with a literal "/external/null/..." URL. */
+    createExternalCustomer: build.mutation<
+      { id: string } | { id: null; staged: true; stagingRequestId: string },
+      CreateExternalCustomerArgs
+    >({
       query: (body) => ({ url: 'external/customers', method: 'POST', body }),
     }),
 
