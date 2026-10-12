@@ -139,7 +139,7 @@ export default function StaffPage() {
           ]}
           actions={
             <Button onClick={handleAdd}>
-              <Plus className="mr-2 h-4 w-4" aria-hidden />
+              <Plus className="h-4 w-4" aria-hidden />
               Add Internal Staff
             </Button>
           }
@@ -169,7 +169,6 @@ export default function StaffPage() {
                       <SelectItem value="all">All status</SelectItem>
                       <SelectItem value="active">Active</SelectItem>
                       <SelectItem value="suspended">Suspended</SelectItem>
-                      <SelectItem value="pending">Pending</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>

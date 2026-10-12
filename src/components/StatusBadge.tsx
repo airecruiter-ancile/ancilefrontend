@@ -182,7 +182,6 @@ export function ClientUserStatusBadge({ status }: { status: ClientUserStatus }) 
 const STAFF_STATUS: Record<StaffStatus, { label: string; variant: StatusVariant }> = {
   active: { label: 'Active', variant: 'success' },
   suspended: { label: 'Suspended', variant: 'destructive' },
-  pending: { label: 'Pending', variant: 'warning' },
 };
 
 export function StaffStatusBadge({ status }: { status: StaffStatus }) {

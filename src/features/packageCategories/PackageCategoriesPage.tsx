@@ -152,7 +152,7 @@ export default function PackageCategoriesPage() {
         ]}
         actions={
           <Button onClick={handleAdd}>
-            <Plus className="mr-2 h-4 w-4" aria-hidden />
+            <Plus className="h-4 w-4" aria-hidden />
             Add Package Category
           </Button>
         }
@@ -260,14 +260,14 @@ export default function PackageCategoriesPage() {
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem onClick={() => handleEdit(category)}>
-                        <SquarePen className="mr-2 h-4 w-4" />
+                        <SquarePen className="h-4 w-4" />
                         Edit category
                       </DropdownMenuItem>
                       <DropdownMenuItem
                         className="text-destructive focus:bg-destructive/10 focus:text-destructive"
                         onClick={() => handleDelete(category)}
                       >
-                        <Trash2 className="mr-2 h-4 w-4" />
+                        <Trash2 className="h-4 w-4" />
                         Delete category
                       </DropdownMenuItem>
                     </DropdownMenuContent>

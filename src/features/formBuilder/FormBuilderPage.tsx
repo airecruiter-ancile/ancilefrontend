@@ -152,7 +152,7 @@ export default function FormBuilderPage() {
         actions={
           <Can permission="forms:add">
             <Button onClick={() => setNewFormOpen(true)}>
-              <Plus className="mr-2 h-4 w-4" aria-hidden />
+              <Plus className="h-4 w-4" aria-hidden />
               Add Form
             </Button>
           </Can>
@@ -228,7 +228,7 @@ export default function FormBuilderPage() {
                             setNewFormSnapshot(null);
                           }}
                         >
-                          <SquarePen className="mr-2 h-4 w-4" />
+                          <SquarePen className="h-4 w-4" />
                           Edit fields
                         </DropdownMenuItem>
                         {/* Separate from "Edit fields" above — this edits the
@@ -237,7 +237,7 @@ export default function FormBuilderPage() {
                             the title (EditFormSettingsDialog). */}
                         <Can permission="forms:edit">
                           <DropdownMenuItem onClick={() => setSettingsTargetId(f.id)}>
-                            <Settings2 className="mr-2 h-4 w-4" />
+                            <Settings2 className="h-4 w-4" />
                             Edit settings
                           </DropdownMenuItem>
                         </Can>
@@ -251,7 +251,7 @@ export default function FormBuilderPage() {
                             disabled={isDuplicating}
                             onClick={() => handleDuplicate(f.id)}
                           >
-                            <Copy className="mr-2 h-4 w-4" />
+                            <Copy className="h-4 w-4" />
                             Duplicate
                           </DropdownMenuItem>
                         </Can>
@@ -260,7 +260,7 @@ export default function FormBuilderPage() {
                             {f.status === 'draft' && (
                               <Can permission="forms:edit">
                                 <DropdownMenuItem onClick={() => handlePublish(f.id)}>
-                                  <Rss className="mr-2 h-4 w-4" />
+                                  <Rss className="h-4 w-4" />
                                   Publish
                                 </DropdownMenuItem>
                               </Can>
@@ -270,7 +270,7 @@ export default function FormBuilderPage() {
                                 className="text-destructive focus:bg-destructive/10 focus:text-destructive"
                                 onClick={() => handleArchive(f.id)}
                               >
-                                <Archive className="mr-2 h-4 w-4" />
+                                <Archive className="h-4 w-4" />
                                 Archive
                               </DropdownMenuItem>
                             </Can>

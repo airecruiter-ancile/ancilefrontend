@@ -58,7 +58,7 @@ export function DatePicker({
             props['aria-invalid'] && 'border-destructive',
           )}
         >
-          <CalendarIcon className="mr-2 h-4 w-4 shrink-0 opacity-50" />
+          <CalendarIcon className="h-4 w-4 shrink-0 opacity-50" />
           {selected ? format(selected, getDateFormatPattern()) : placeholder}
         </Button>
       </PopoverTrigger>

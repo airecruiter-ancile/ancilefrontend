@@ -259,13 +259,13 @@ export function InvoicesTable({
                   <DropdownMenuContent align="end">
                     {inv.status === 'failed' ? (
                       <DropdownMenuItem disabled={retrying} onClick={() => handleRetry(inv)}>
-                        <Repeat className="mr-2 h-4 w-4" />
+                        <Repeat className="h-4 w-4" />
                         Retry payment
                       </DropdownMenuItem>
                     ) : null}
                     {inv.status === 'paid' || inv.status === 'refunded' ? (
                       <DropdownMenuItem onClick={() => handleDownload(inv)}>
-                        <FileDown className="mr-2 h-4 w-4" />
+                        <FileDown className="h-4 w-4" />
                         Download PDF
                       </DropdownMenuItem>
                     ) : null}
@@ -274,7 +274,7 @@ export function InvoicesTable({
                         className="text-destructive focus:bg-destructive/10 focus:text-destructive"
                         onClick={() => setRefundTarget(inv)}
                       >
-                        <BanknoteArrowDown className="mr-2 h-4 w-4" />
+                        <BanknoteArrowDown className="h-4 w-4" />
                         Refund
                       </DropdownMenuItem>
                     ) : null}

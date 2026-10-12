@@ -222,7 +222,7 @@ export default function PlansPage() {
         ]}
         actions={
           <Button onClick={() => { setEditingPkg(null); setDialogOpen(true); }}>
-            <Plus className="mr-2 h-4 w-4" />
+            <Plus className="h-4 w-4" />
             Create Package
           </Button>
         }
@@ -413,7 +413,7 @@ export default function PlansPage() {
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem disabled={!canEdit} onClick={() => handleEdit(pkg)}>
-                          <SquarePen className="mr-2 h-4 w-4" />
+                          <SquarePen className="h-4 w-4" />
                           {pkg.status === 'archived'
                             ? 'Already archived'
                             : !canEdit
@@ -425,7 +425,7 @@ export default function PlansPage() {
                           disabled={!canDelete || pkg.status === 'archived'}
                           onClick={() => setConfirmDelete(pkg)}
                         >
-                          <Trash2 className="mr-2 h-4 w-4" />
+                          <Trash2 className="h-4 w-4" />
                           {!canDelete
                             ? 'Cannot delete — has active subscriptions'
                             : pkg.status === 'archived'

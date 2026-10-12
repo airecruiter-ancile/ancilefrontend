@@ -154,7 +154,7 @@ export default function ProductsPage() {
         ]}
         actions={
           <Button onClick={handleAdd}>
-            <Plus className="mr-2 h-4 w-4" aria-hidden />
+            <Plus className="h-4 w-4" aria-hidden />
             Add Product
           </Button>
         }
@@ -284,15 +284,15 @@ export default function ProductsPage() {
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem disabled={!canEdit} onClick={() => handleEdit(product)}>
-                        <SquarePen className="mr-2 h-4 w-4" />
+                        <SquarePen className="h-4 w-4" />
                         {!canEdit ? 'Cannot edit — has active subscriptions' : 'Edit'}
                       </DropdownMenuItem>
                       <DropdownMenuItem onClick={() => setDetailProduct(product)}>
-                        <KeyRound className="mr-2 h-4 w-4" />
+                        <KeyRound className="h-4 w-4" />
                         View credentials
                       </DropdownMenuItem>
                       <DropdownMenuItem onClick={() => navigate('/form-builder')}>
-                        <FileText className="mr-2 h-4 w-4" />
+                        <FileText className="h-4 w-4" />
                         Manage forms
                       </DropdownMenuItem>
                     </DropdownMenuContent>

@@ -210,12 +210,22 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
     { id: subscription?.id ?? '', planId: selectedPlanId, priceType: effectivePriceType, intent },
     { skip: !open || !subscription || !selectedPlanId || !effectivePriceType || hasPendingPlanChange },
   );
-  // Defensive guard against stale-cache races (RTK Query cache keys are now
-  // intent-scoped above, but this still protects against the one render
-  // frame between opening with a new intent and the new query resolving):
-  // never render a response whose own `kind` doesn't match the dialog's
-  // current intent, even transiently.
-  const preview = previewQ.data?.kind === intent ? previewQ.data : undefined;
+  // Defensive guards against stale-cache rendering: `skip: true` above
+  // only prevents a NEW fetch — RTK Query's `data` deliberately keeps
+  // whatever it last held (its own documented behavior), so `previewQ.data`
+  // can still be a real, previous response even with nothing currently
+  // selected (no plan picked yet, or the eligible-plans list is empty —
+  // confirmed live: this rendered a fully-priced "Upgrade billing" section
+  // with a real prorated-adjustment figure while the plan picker above it
+  // showed no selection at all). `!selectedPlanId` must gate this
+  // identically to the query's own `skip` condition above, not just rely on
+  // `data` happening to be cleared. The `kind === intent` check guards the
+  // separate "same subscription, intent just flipped" stale-cache race
+  // (RTK Query cache keys are intent-scoped, but this still covers the one
+  // render frame between opening with a new intent and the new query
+  // resolving) — never render a response whose own `kind` doesn't match.
+  const preview =
+    selectedPlanId && previewQ.data?.kind === intent ? previewQ.data : undefined;
 
   const planLabel = (planId: string) => allPackages.find((p) => p.id === planId)?.name ?? '';
 

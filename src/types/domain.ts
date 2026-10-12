@@ -750,7 +750,13 @@ export interface UsageHighlight {
 
 // ------------------------------------------------------------ Internal Staff (BM users)
 
-export type StaffStatus = 'active' | 'suspended' | 'pending';
+// 2026-10-12 — no longer includes 'pending'. That used to be a derived
+// display state meaning "ACTIVE in the DB but not yet verified via Azure AD"
+// — conflated real account status with SSO verification, showing the same
+// signal twice (once here, once in the separate AzureAdVerification/"Azure
+// AD" column) under different labels. Status now always reflects the real
+// stored value; see StaffUser.azureAd for verification state instead.
+export type StaffStatus = 'active' | 'suspended';
 
 export type StaffDepartment =
   | 'Sales'

@@ -41,7 +41,7 @@ const DEPARTMENTS: StaffDepartment[] = [
   'HR',
 ];
 
-const STATUSES: StaffStatus[] = ['active', 'suspended', 'pending'];
+const STATUSES: StaffStatus[] = ['active', 'suspended'];
 
 // Domain restriction (staff-admin.spec.md AC3_REV2) is enforced server-side
 // only, not duplicated here — the backend also accepts a runtime-configured
@@ -55,7 +55,7 @@ export const schema = z.object({
   email: z.string().email('Enter a valid email address'),
   department: z.enum(['Sales', 'Finance', 'Operations', 'Product', 'IT', 'HR']),
   roles: z.array(z.string()).min(1, 'Assign at least one role'),
-  status: z.enum(['active', 'suspended', 'pending']),
+  status: z.enum(['active', 'suspended']),
   // No .min(1) — empty is valid and means "sees every client" (unscoped).
   assignedClientIds: z.array(z.string()),
 });

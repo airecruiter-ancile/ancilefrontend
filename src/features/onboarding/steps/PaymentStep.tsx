@@ -295,7 +295,7 @@ export function CardForm({
         <span />
       )}
       <Button type="button" disabled={advancing} onClick={() => void handleNext()}>
-        {advancing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+        {advancing ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
         Next
       </Button>
     </div>
@@ -307,7 +307,7 @@ export function CardForm({
       <Button type="button" onClick={() => void handleSubmit()} disabled={submitting || !stripe || !elements}>
         {submitting ? (
           <>
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            <Loader2 className="h-4 w-4 animate-spin" />
             Processing…
           </>
         ) : (
@@ -432,7 +432,7 @@ function AchForm({
       <Button type="submit" form={ACH_FORM_ID} disabled={submitting || !isFormValid}>
         {submitting ? (
           <>
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            <Loader2 className="h-4 w-4 animate-spin" />
             Processing…
           </>
         ) : (
@@ -589,12 +589,12 @@ function LinkPanel({
       <Button type="button" onClick={() => void handleSend()} disabled={isLoading || !!result}>
         {isLoading ? (
           <>
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            <Loader2 className="h-4 w-4 animate-spin" />
             Sending…
           </>
         ) : (
           <>
-            <Send className="mr-2 h-4 w-4" />
+            <Send className="h-4 w-4" />
             Send Payment Link
           </>
         )}
@@ -689,12 +689,12 @@ function InvoiceForm({
       <Button type="button" onClick={() => void handleSubmit()} disabled={submitting}>
         {submitting ? (
           <>
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            <Loader2 className="h-4 w-4 animate-spin" />
             Processing…
           </>
         ) : (
           <>
-            <FileText className="mr-2 h-4 w-4" />
+            <FileText className="h-4 w-4" />
             Issue Invoice &amp; Proceed
           </>
         )}
@@ -887,7 +887,7 @@ function ExistingMethodPanel({
                   </div>
                 </div>
                 <Button type="button" size="sm" disabled={busy} onClick={() => void handleUse(m.id)}>
-                  {submittingId === m.id ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                  {submittingId === m.id ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                   Use this card
                 </Button>
               </div>
@@ -910,7 +910,7 @@ function ExistingMethodPanel({
         ) : onSaveDraft ? (
           <div className="flex gap-2">
             <Button type="button" variant="outline" disabled={busy} onClick={() => void handleSaveDraft()}>
-              {savingDraft ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              {savingDraft ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               Save Draft
             </Button>
             {/* Disabled until a saved card is actually used — "Use this
@@ -1246,7 +1246,7 @@ export function PaymentStep({
               disabled={savingGridDraft}
               onClick={() => void handleGridSaveDraft()}
             >
-              {savingGridDraft ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              {savingGridDraft ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
               Save Draft
             </Button>
           </div>
@@ -1267,7 +1267,7 @@ export function PaymentStep({
                 disabled={savingGridDraft}
                 onClick={() => void handleGridSaveDraft()}
               >
-                {savingGridDraft ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                {savingGridDraft ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 Save Draft
               </Button>
               <Button type="button" disabled title="Choose a payment method to continue">

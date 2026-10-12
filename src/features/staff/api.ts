@@ -65,12 +65,15 @@ const DEPARTMENT_TO_BACKEND: Record<StaffDepartment, string> = {
   HR: 'HR',
 };
 
-// `pending` is never sent to the backend and never stored — it's a derived
-// display state (staff-admin.spec.md, Explicitly Out of Scope): ACTIVE but
-// not yet verified via Azure AD reads as "pending" here.
-function toFrontendStatus(status: BackendStaffUser['status'], azureAdStatus: BackendStaffUser['azureAdStatus']): StaffStatus {
-  if (status === 'INACTIVE') return 'suspended';
-  return azureAdStatus === 'verified' ? 'active' : 'pending';
+// 2026-10-12 — Status always reflects the real stored value now, never
+// derived from Azure AD verification. A brand-new staff member is ACTIVE
+// the moment they're created (StaffFormDialog always submits status:
+// 'active') regardless of whether they've signed in via SSO yet — that's
+// what the separate `azureAdStatus`/"Azure AD" column is for; conflating
+// the two under one "Pending" label in the Status column made a perfectly
+// active new account look inactive/unavailable.
+function toFrontendStatus(status: BackendStaffUser['status']): StaffStatus {
+  return status === 'INACTIVE' ? 'suspended' : 'active';
 }
 
 export function toFrontendStaffUser(u: BackendStaffUser): StaffUser {
@@ -81,7 +84,7 @@ export function toFrontendStaffUser(u: BackendStaffUser): StaffUser {
     department: DEPARTMENT_TO_FRONTEND[u.department] ?? 'Sales',
     roles: u.roles.map((r) => r.roleName),
     azureAd: u.azureAdStatus,
-    status: toFrontendStatus(u.status, u.azureAdStatus),
+    status: toFrontendStatus(u.status),
     assignedClientIds: u.assignedClients.map((c) => c.id),
     ...(u.lastLoginAt !== null && { lastLoginAt: u.lastLoginAt }),
   };

@@ -333,13 +333,13 @@ export function CompanyDetailsStep({
 
       <div className="flex shrink-0 justify-between pt-2">
         <Button type="button" variant="outline" onClick={onBack} disabled={isSubmitting}>
-          <ArrowLeft className="mr-2 h-4 w-4" />
+          <ArrowLeft className="h-4 w-4" />
           Back
         </Button>
         <Button type="submit" disabled={fieldsDisabled || !isFormValid}>
-          {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+          {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
           Continue
-          <ArrowRight className="ml-2 h-4 w-4" />
+          <ArrowRight className="h-4 w-4" />
         </Button>
       </div>
     </form>

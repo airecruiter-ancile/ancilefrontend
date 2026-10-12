@@ -228,7 +228,7 @@ export default function SettingsPage() {
               </Table>
             </div>
             <Button onClick={() => setAddTenantOpen(true)}>
-              <Plus className="mr-2 h-4 w-4" aria-hidden />
+              <Plus className="h-4 w-4" aria-hidden />
               Register AD tenant
             </Button>
           </CardContent>

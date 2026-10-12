@@ -74,7 +74,7 @@ export default function BillingPage() {
           ]}
           actions={
             <Button onClick={() => setPaymentLinkOpen(true)}>
-              <Link2 className="mr-2 h-4 w-4" />
+              <Link2 className="h-4 w-4" />
               Create Payment Link
             </Button>
           }

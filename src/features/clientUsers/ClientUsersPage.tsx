@@ -256,7 +256,7 @@ export default function ClientUsersPage() {
                                   : `${first ?? 'Clients'} +${clientIds.length - 1}`;
                               })()}
                       </span>
-                      <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                      <ChevronDown className="h-4 w-4 shrink-0 opacity-50" />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start" className="max-h-72 w-[240px] overflow-y-auto">
@@ -381,7 +381,7 @@ export default function ClientUsersPage() {
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem onClick={() => setEditingPerson(u)}>
-                        <Pencil className="mr-2 h-4 w-4" />
+                        <Pencil className="h-4 w-4" />
                         Edit
                       </DropdownMenuItem>
                       {personStatus(u) === 'inactive' ? (
@@ -390,7 +390,7 @@ export default function ClientUsersPage() {
                           disabled={reactivating}
                           onClick={() => handleReactivate(u)}
                         >
-                          <ShieldCheck className="mr-2 h-4 w-4" />
+                          <ShieldCheck className="h-4 w-4" />
                           Reactivate on all clients
                         </DropdownMenuItem>
                       ) : (
@@ -399,7 +399,7 @@ export default function ClientUsersPage() {
                           disabled={deactivating}
                           onClick={() => handleDeactivate(u)}
                         >
-                          <ShieldMinus className="mr-2 h-4 w-4" />
+                          <ShieldMinus className="h-4 w-4" />
                           Deactivate
                         </DropdownMenuItem>
                       )}

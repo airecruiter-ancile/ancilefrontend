@@ -142,12 +142,12 @@ export function BillingDetailsStep({
 
       <div className="flex shrink-0 justify-between pt-0 sm:pt-2">
         <Button type="button" variant="outline" onClick={onBack}>
-          <ArrowLeft className="mr-2 h-4 w-4" />
+          <ArrowLeft className="h-4 w-4" />
           Back
         </Button>
         <Button type="submit" disabled={readOnly || !isFormValid}>
           Continue to Payment
-          <ArrowRight className="ml-2 h-4 w-4" />
+          <ArrowRight className="h-4 w-4" />
         </Button>
       </div>
     </form>

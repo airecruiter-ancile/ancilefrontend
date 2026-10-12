@@ -353,12 +353,12 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
                 the previous page of this same form instead. */}
             {isPaginated && currentIndex > 0 ? (
               <Button type="button" variant="outline" onClick={goBack}>
-                <ArrowLeft className="mr-2 h-4 w-4" />
+                <ArrowLeft className="h-4 w-4" />
                 Back
               </Button>
             ) : onBack ? (
               <Button type="button" variant="outline" onClick={onBack}>
-                <ArrowLeft className="mr-2 h-4 w-4" />
+                <ArrowLeft className="h-4 w-4" />
                 Back
               </Button>
             ) : (
@@ -384,13 +384,13 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
                 onClick={handleNextPage}
               >
                 Next
-                <ArrowRight className="ml-2 h-4 w-4" />
+                <ArrowRight className="h-4 w-4" />
               </Button>
             ) : (
               <Button key="footer-submit" type="submit" disabled={isSubmitting || !isFormValid || navCooldown}>
-                {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 Submit &amp; activate
-                <ArrowRight className="ml-2 h-4 w-4" />
+                <ArrowRight className="h-4 w-4" />
               </Button>
             )}
           </div>

@@ -223,13 +223,13 @@ export default function ClientsPage() {
                       {c.onboardingRequestId && (
                         <DropdownMenuItem asChild>
                           <Link to={`/clients/${c.onboardingRequestId}`}>
-                            <Eye className="mr-2 h-4 w-4" />
+                            <Eye className="h-4 w-4" />
                             View
                           </Link>
                         </DropdownMenuItem>
                       )}
                       <DropdownMenuItem onClick={() => setEditingClient(c)}>
-                        <SquarePen className="mr-2 h-4 w-4" />
+                        <SquarePen className="h-4 w-4" />
                         Edit
                       </DropdownMenuItem>
                       <DropdownMenuItem
@@ -242,9 +242,9 @@ export default function ClientsPage() {
                         onClick={() => handleToggleClientStatus(c)}
                       >
                         {c.status === 'active' ? (
-                          <ShieldMinus className="mr-2 h-4 w-4" />
+                          <ShieldMinus className="h-4 w-4" />
                         ) : (
-                          <ShieldCheck className="mr-2 h-4 w-4" />
+                          <ShieldCheck className="h-4 w-4" />
                         )}
                         {c.status === 'active' ? 'Deactivate' : 'Activate'}
                       </DropdownMenuItem>

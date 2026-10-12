@@ -50,7 +50,7 @@ export function SuccessStep({
         </Button>
         <Button asChild>
           <Link to={`/clients/${clientId}`}>
-            <Eye className="mr-2 h-4 w-4" />
+            <Eye className="h-4 w-4" />
             View customer
           </Link>
         </Button>

@@ -172,7 +172,7 @@ export function SubscriptionActionsMenu({
                 disabled={!!subscription.pendingCancellation}
                 onClick={() => onEditRequested(subscription)}
               >
-                <CalendarClock className="mr-2 h-4 w-4" />
+                <CalendarClock className="h-4 w-4" />
                 Change Billing Date
               </DropdownMenuItem>
             </Can>
@@ -190,7 +190,7 @@ export function SubscriptionActionsMenu({
                     onChangePlanRequested(subscription, 'upgrade');
                   }}
                 >
-                  <TrendingUp className="mr-2 h-4 w-4" />
+                  <TrendingUp className="h-4 w-4" />
                   Upgrade Package
                 </DropdownMenuItem>
               </Can>
@@ -205,7 +205,7 @@ export function SubscriptionActionsMenu({
                     onChangePlanRequested(subscription, 'downgrade');
                   }}
                 >
-                  <TrendingDown className="mr-2 h-4 w-4" />
+                  <TrendingDown className="h-4 w-4" />
                   Downgrade Package
                 </DropdownMenuItem>
               </Can>
@@ -217,7 +217,7 @@ export function SubscriptionActionsMenu({
                 disabled={!!subscription.pendingCancellation}
                 onClick={() => onPauseRequested(subscription)}
               >
-                <Pause className="mr-2 h-4 w-4" />
+                <Pause className="h-4 w-4" />
                 Pause Subscription
               </DropdownMenuItem>
             </Can>
@@ -225,7 +225,7 @@ export function SubscriptionActionsMenu({
           {canResume && (
             <Can permission="subscriptions:resume">
               <DropdownMenuItem onClick={() => onResumeRequested(subscription)}>
-                <Play className="mr-2 h-4 w-4" />
+                <Play className="h-4 w-4" />
                 Resume Subscription
               </DropdownMenuItem>
             </Can>
@@ -236,7 +236,7 @@ export function SubscriptionActionsMenu({
                 className="text-red-600 focus:bg-red-50 focus:text-red-700"
                 onClick={() => onCancelRequested(subscription)}
               >
-                <Ban className="mr-2 h-4 w-4" />
+                <Ban className="h-4 w-4" />
                 Cancel Subscription
               </DropdownMenuItem>
             </Can>
@@ -254,7 +254,7 @@ export function SubscriptionActionsMenu({
           {showPendingPlanChangeIndicator && subscription.pendingPlanChange && (
             <Can permission="subscriptions:downgrade">
               <DropdownMenuItem disabled={revertingDowngrade} onClick={handleRevertDowngrade}>
-                <TrendingUp className="mr-2 h-4 w-4" />
+                <TrendingUp className="h-4 w-4" />
                 {revertingDowngrade ? 'Cancelling…' : 'Cancel Scheduled Downgrade'}
               </DropdownMenuItem>
             </Can>

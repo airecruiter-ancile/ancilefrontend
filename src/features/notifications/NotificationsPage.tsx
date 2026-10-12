@@ -275,7 +275,7 @@ export default function NotificationsPage() {
           <CardHeader className="shrink-0 flex-row items-center justify-between space-y-0">
             <CardTitle>Notification triggers</CardTitle>
             <Button size="sm" onClick={() => setAddingTrigger(true)}>
-              <Plus className="mr-1.5 h-4 w-4" />
+              <Plus className="h-4 w-4" />
               Add trigger
             </Button>
           </CardHeader>

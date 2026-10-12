@@ -132,7 +132,7 @@ export function PaymentStep({ customerId, onSubmit, onBack }: PaymentStepProps) 
       {onBack ? (
         <div className="flex justify-start pt-1">
           <Button type="button" variant="outline" onClick={onBack}>
-            <ArrowLeft className="mr-2 h-4 w-4" />
+            <ArrowLeft className="h-4 w-4" />
             Back
           </Button>
         </div>
@@ -223,12 +223,12 @@ function CardForm({
         <Button type="button" onClick={handleSubmit} disabled={submitting || !stripe || !elements}>
           {submitting ? (
             <>
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" />
               Processing…
             </>
           ) : (
             <>
-              <ShieldCheck className="mr-2 h-4 w-4" />
+              <ShieldCheck className="h-4 w-4" />
               Pay &amp; Continue
             </>
           )}

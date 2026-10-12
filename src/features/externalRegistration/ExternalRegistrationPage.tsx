@@ -398,7 +398,7 @@ export default function ExternalRegistrationPage() {
             <div className="flex justify-start pt-2">
               <Button type="button" onClick={() => goToStep('forms')}>
                 Continue
-                <ArrowRight className="ml-2 h-4 w-4" />
+                <ArrowRight className="h-4 w-4" />
               </Button>
             </div>
           </div>

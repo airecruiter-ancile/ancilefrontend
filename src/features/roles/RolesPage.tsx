@@ -112,7 +112,7 @@ export default function RolesPage() {
           ]}
           actions={
             <Button onClick={() => setCreateOpen(true)}>
-              <Plus className="mr-2 h-4 w-4" aria-hidden />
+              <Plus className="h-4 w-4" aria-hidden />
               Create Role
             </Button>
           }
@@ -194,9 +194,9 @@ export default function RolesPage() {
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem onClick={() => setSelectedRoleId(r.id)}>
                           {r.type === 'system' ? (
-                            <Eye className="mr-2 h-4 w-4" />
+                            <Eye className="h-4 w-4" />
                           ) : (
-                            <SquarePen className="mr-2 h-4 w-4" />
+                            <SquarePen className="h-4 w-4" />
                           )}
                           {r.type === 'system' ? 'View' : 'Edit'}
                         </DropdownMenuItem>
@@ -205,7 +205,7 @@ export default function RolesPage() {
                             className="text-destructive focus:bg-destructive/10 focus:text-destructive"
                             onClick={() => handleDelete(r)}
                           >
-                            <Trash2 className="mr-2 h-4 w-4" />
+                            <Trash2 className="h-4 w-4" />
                             Delete
                           </DropdownMenuItem>
                         ) : null}

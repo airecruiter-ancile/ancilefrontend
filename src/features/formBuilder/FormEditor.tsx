@@ -803,7 +803,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                   className="mt-3"
                   onClick={() => startAddingField('text')}
                 >
-                  <Plus className="mr-1.5 h-4 w-4" aria-hidden />
+                  <Plus className="h-4 w-4" aria-hidden />
                   Add Field
                 </Button>
               </Can>
@@ -1196,7 +1196,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                         }))
                       }
                     >
-                      <Plus className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+                      <Plus className="h-3.5 w-3.5" aria-hidden />
                       Add option
                     </Button>
                   </div>
@@ -1404,11 +1404,11 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                 >
                   {isAddingNew ? (
                     isCreating ? (
-                      <><Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />Saving…</>
+                      <><Loader2 className="h-4 w-4 animate-spin" aria-hidden />Saving…</>
                     ) : 'Save field'
                   ) : (
                     isUpdating ? (
-                      <><Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />Updating…</>
+                      <><Loader2 className="h-4 w-4 animate-spin" aria-hidden />Updating…</>
                     ) : 'Update Field'
                   )}
                 </Button>
@@ -1422,7 +1422,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                   className="w-full"
                   onClick={handleDeleteField}
                 >
-                  <Trash2 className="mr-2 h-4 w-4" aria-hidden />
+                  <Trash2 className="h-4 w-4" aria-hidden />
                   Delete field
                 </Button>
               </Can>

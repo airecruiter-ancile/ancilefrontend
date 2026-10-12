@@ -222,12 +222,12 @@ export default function ClientsListPage() {
                     <DropdownMenuContent align="end">
                       <DropdownMenuItem asChild>
                         <Link to={`/companies/${c.id}`}>
-                          <Eye className="mr-2 h-4 w-4" />
+                          <Eye className="h-4 w-4" />
                           View
                         </Link>
                       </DropdownMenuItem>
                       <DropdownMenuItem onClick={() => openEdit(c)}>
-                        <Pencil className="mr-2 h-4 w-4" />
+                        <Pencil className="h-4 w-4" />
                         Edit name
                       </DropdownMenuItem>
                       <DropdownMenuItem
@@ -240,9 +240,9 @@ export default function ClientsListPage() {
                         onClick={() => handleToggleStatus(c)}
                       >
                         {c.status === 'active' ? (
-                          <ShieldMinus className="mr-2 h-4 w-4" />
+                          <ShieldMinus className="h-4 w-4" />
                         ) : (
-                          <ShieldCheck className="mr-2 h-4 w-4" />
+                          <ShieldCheck className="h-4 w-4" />
                         )}
                         {c.status === 'active' ? 'Deactivate' : 'Activate'}
                       </DropdownMenuItem>
