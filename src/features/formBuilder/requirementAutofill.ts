@@ -72,6 +72,20 @@ export function resolveAutofillValue(
   return field ? source[field] : undefined;
 }
 
+/** 2026-10-12 — a field can now carry more than one Requirement tag; tries
+ * each in order (same precedence as the array itself — the Form Builder's
+ * tag picker), first match wins. */
+export function resolveAutofillValueFromCodes(
+  requirementCodes: string[] | null | undefined,
+  source: AutofillSource,
+): string | undefined {
+  for (const code of requirementCodes ?? []) {
+    const value = resolveAutofillValue(code, source);
+    if (value !== undefined) return value;
+  }
+  return undefined;
+}
+
 // Tier-2 fallback (no Requirement tag needed) — deliberately does NOT
 // include bare "name"/"contact name" here: an untagged field just labeled
 // "Name" is ambiguous between the client's own name and the primary
@@ -103,10 +117,13 @@ export function resolveAutofillValueByLabel(label: string, source: AutofillSourc
 }
 
 /** Combines both tiers for a real `FormField` — the one callers should
- * actually use (tag first, label fallback second). */
+ * actually use (tags first, in order, label fallback last). */
 export function resolveFieldAutofillValue(
-  field: { requirementCode?: string | null; label: string },
+  field: { requirementCodes?: string[] | null; label: string },
   source: AutofillSource,
 ): string | undefined {
-  return resolveAutofillValue(field.requirementCode, source) ?? resolveAutofillValueByLabel(field.label, source);
+  return (
+    resolveAutofillValueFromCodes(field.requirementCodes, source) ??
+    resolveAutofillValueByLabel(field.label, source)
+  );
 }

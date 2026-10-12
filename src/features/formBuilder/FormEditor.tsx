@@ -213,8 +213,10 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
     maxLength: '',
   });
   // Optimistic requirement selection: set immediately on dropdown pick so the
-  // badge appears before the async PATCH completes. undefined = use server value.
-  const [pendingReqId, setPendingReqId] = useState<number | null | undefined>(undefined);
+  // chips appear before the async PATCH completes. undefined = use server value.
+  // A field can hold more than one tag (2026-10-12), so this is the full set,
+  // not a single id — add/remove always replaces the whole array server-side.
+  const [pendingReqIds, setPendingReqIds] = useState<number[] | undefined>(undefined);
   // True while the user is configuring a brand-new field that hasn't been POSTed yet.
   const [isAddingNew, setIsAddingNew] = useState(false);
   // Filters the "Requirement tag" dropdown's option list as the admin types —
@@ -268,7 +270,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
         minLength: f?.minLength != null ? String(f.minLength) : '',
         maxLength: f?.maxLength != null ? String(f.maxLength) : '',
       });
-      setPendingReqId(undefined);
+      setPendingReqIds(undefined);
     }
   }, [selectedFieldId, form.fields]);
 
@@ -291,27 +293,38 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
   const previewFields = previewPages ? previewPages[previewPageIndex].fields : form.fields;
   const previewRows = useMemo(() => groupFieldsIntoRows(previewFields), [previewFields]);
 
-  const selectedReq = useMemo(() => {
-    // pendingReqId is set optimistically on dropdown pick — use it over the server
-    // value so the badge appears immediately without waiting for the PATCH to return.
-    const reqId = pendingReqId !== undefined ? pendingReqId : selectedField?.dataRequirementId;
-    return reqId != null
-      ? (dataRequirements.find((r) => r.dataRequirementId === reqId) ?? null)
-      : null;
-  }, [dataRequirements, selectedField, pendingReqId]);
+  // Every requirement currently tagged on the selected field — pendingReqIds
+  // is set optimistically on dropdown pick/chip removal, so it wins over the
+  // server value until the PATCH round-trips.
+  const selectedReqIds = useMemo(() => {
+    const ids = pendingReqIds !== undefined ? pendingReqIds : (selectedField?.dataRequirementIds ?? []);
+    return ids;
+  }, [selectedField, pendingReqIds]);
 
-  // Requirements already used by other fields — excluded from the dropdown.
+  const selectedReqs = useMemo(
+    () => selectedReqIds.map((id) => dataRequirements.find((r) => r.dataRequirementId === id)).filter(
+      (r): r is DataRequirement => r != null,
+    ),
+    [dataRequirements, selectedReqIds],
+  );
+
+  // Requirements already used by other fields — excluded from the dropdown
+  // (each requirement still belongs to at most one field, same as before
+  // multi-tag — only now "one field" can claim several).
   const usedReqIds = useMemo(() => {
     return new Set(
       form.fields
-        .filter((f) => f.id !== selectedField?.id && f.dataRequirementId != null)
-        .map((f) => f.dataRequirementId as number),
+        .filter((f) => f.id !== selectedField?.id)
+        .flatMap((f) => f.dataRequirementIds ?? []),
     );
   }, [form.fields, selectedField]);
 
   const availableRequirements = useMemo(
-    () => dataRequirements.filter((r) => !usedReqIds.has(r.dataRequirementId)),
-    [dataRequirements, usedReqIds],
+    () =>
+      dataRequirements.filter(
+        (r) => !usedReqIds.has(r.dataRequirementId) && !selectedReqIds.includes(r.dataRequirementId),
+      ),
+    [dataRequirements, usedReqIds, selectedReqIds],
   );
 
   const filteredRequirements = useMemo(() => {
@@ -323,13 +336,11 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
   const suggestions = useMemo(() => {
     const label = isAddingNew ? draft.label : selectedField?.label;
     if (!label?.trim()) return [];
-    const currentReqId = isAddingNew
-      ? (pendingReqId !== undefined ? pendingReqId : null)
-      : selectedField?.dataRequirementId;
-    return suggestRequirements(label, availableRequirements).filter(
-      (r) => r.dataRequirementId !== currentReqId,
-    );
-  }, [isAddingNew, draft.label, selectedField, availableRequirements, pendingReqId]);
+    // availableRequirements already excludes every already-selected id, so no
+    // extra filter is needed here (unlike the single-tag version, which had
+    // to filter out the one current pick by hand).
+    return suggestRequirements(label, availableRequirements);
+  }, [isAddingNew, draft.label, selectedField, availableRequirements]);
 
   // Which properties-panel controls to show for the selected/pending type
   // (form-builder.AC2, AC2_REV1) — input types show everything; Heading/Sub
@@ -489,9 +500,12 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
 
     if (isAddingNew) {
       try {
-        const pendingReq = pendingReqId != null
-          ? dataRequirements.find((r) => r.dataRequirementId === pendingReqId)
-          : null;
+        const pendingReqs =
+          pendingReqIds !== undefined
+            ? pendingReqIds
+                .map((id) => dataRequirements.find((r) => r.dataRequirementId === id))
+                .filter((r): r is DataRequirement => r != null)
+            : [];
         const updated = await addField({
           formId: form.id,
           type: draft.type,
@@ -512,7 +526,10 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
             dependsOnFieldId: draft.dependsOnFieldId as string,
             dependsOnValue: draft.dependsOnValue as string,
           }),
-          ...(pendingReq && { dataRequirementId: pendingReq.dataRequirementId, requirementCode: pendingReq.code }),
+          ...(pendingReqs.length > 0 && {
+            dataRequirementIds: pendingReqs.map((r) => r.dataRequirementId),
+            requirementCodes: pendingReqs.map((r) => r.code),
+          }),
           ...(minValue !== null && { minValue }),
           ...(maxValue !== null && { maxValue }),
           ...(minLength !== null && { minLength }),
@@ -571,6 +588,22 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
       );
     }
   };
+
+  // Add/remove one tag from the selected field's full requirement set —
+  // the backend always replaces the whole array, so both build the new full
+  // list rather than sending a single diff.
+  const applyRequirementIds = (newIds: number[]) => {
+    setPendingReqIds(newIds);
+    if (!isAddingNew) {
+      const codes = newIds.map(
+        (id) => dataRequirements.find((r) => r.dataRequirementId === id)?.code ?? '',
+      );
+      void handleUpdateField({ dataRequirementIds: newIds, requirementCodes: codes });
+    }
+  };
+  const addRequirement = (req: DataRequirement) => applyRequirementIds([...selectedReqIds, req.dataRequirementId]);
+  const removeRequirement = (id: number) =>
+    applyRequirementIds(selectedReqIds.filter((x) => x !== id));
 
   const handleDeleteField = async () => {
     if (!selectedField) return;
@@ -1261,39 +1294,42 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
               {visibleControls.dataRequirement && dataRequirements.length > 0 && (
                 <TooltipProvider>
                   <div className="space-y-1.5">
-                    <Label>Requirement tag</Label>
-                    {selectedReq ? (
-                      <div className="flex items-center gap-2 rounded-md border border-primary/20 bg-primary/5 px-2.5 py-2">
-                        <span className="flex-1 truncate text-xs font-medium text-primary">
-                          {selectedReq.name}
-                        </span>
-                        {selectedReq.description && (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <span className="shrink-0 cursor-help">
-                                <Info className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
-                              </span>
-                            </TooltipTrigger>
-                            <TooltipContent side="top" className="max-w-52 text-xs">
-                              {selectedReq.description}
-                            </TooltipContent>
-                          </Tooltip>
-                        )}
-                        <button
-                          type="button"
-                          aria-label="Remove tag"
-                          onClick={() => {
-                            setPendingReqId(null);
-                            if (!isAddingNew) {
-                              handleUpdateField({ dataRequirementId: null, requirementCode: null });
-                            }
-                          }}
-                          className="shrink-0 text-muted-foreground hover:text-destructive"
-                        >
-                          <X className="h-3.5 w-3.5" aria-hidden />
-                        </button>
+                    <Label>Requirement tags</Label>
+                    {selectedReqs.length > 0 && (
+                      <div className="flex flex-col gap-1.5">
+                        {selectedReqs.map((req) => (
+                          <div
+                            key={req.id}
+                            className="flex items-center gap-2 rounded-md border border-primary/20 bg-primary/5 px-2.5 py-2"
+                          >
+                            <span className="flex-1 truncate text-xs font-medium text-primary">
+                              {req.name}
+                            </span>
+                            {req.description && (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <span className="shrink-0 cursor-help">
+                                    <Info className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+                                  </span>
+                                </TooltipTrigger>
+                                <TooltipContent side="top" className="max-w-52 text-xs">
+                                  {req.description}
+                                </TooltipContent>
+                              </Tooltip>
+                            )}
+                            <button
+                              type="button"
+                              aria-label={`Remove ${req.name} tag`}
+                              onClick={() => removeRequirement(req.dataRequirementId)}
+                              className="shrink-0 text-muted-foreground hover:text-destructive"
+                            >
+                              <X className="h-3.5 w-3.5" aria-hidden />
+                            </button>
+                          </div>
+                        ))}
                       </div>
-                    ) : (
+                    )}
+                    {availableRequirements.length > 0 && (
                       <>
                         <Select
                           value="__none__"
@@ -1305,15 +1341,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                             const req = dataRequirements.find(
                               (r) => r.dataRequirementId.toString() === val,
                             );
-                            if (req) {
-                              setPendingReqId(req.dataRequirementId);
-                              if (!isAddingNew) {
-                                handleUpdateField({
-                                  dataRequirementId: req.dataRequirementId,
-                                  requirementCode: req.code,
-                                });
-                              }
-                            }
+                            if (req) addRequirement(req);
                           }}
                         >
                           <SelectTrigger>
@@ -1350,15 +1378,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                               <button
                                 key={req.id}
                                 type="button"
-                                onClick={() => {
-                                  setPendingReqId(req.dataRequirementId);
-                                  if (!isAddingNew) {
-                                    handleUpdateField({
-                                      dataRequirementId: req.dataRequirementId,
-                                      requirementCode: req.code,
-                                    });
-                                  }
-                                }}
+                                onClick={() => addRequirement(req)}
                                 className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary hover:bg-primary/20"
                               >
                                 {req.name}
@@ -1706,16 +1726,19 @@ function SortableFieldCard({
           </button>
           <FieldWidthSelect value={field.colSpan} onChange={onWidthChange} />
         </div>
-        {(field.required || field.requirementCode || field.pageBreak) && (
+        {(field.required || (field.requirementCodes && field.requirementCodes.length > 0) || field.pageBreak) && (
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
             {field.required && (
               <span className="text-[10px] font-semibold text-destructive">Required</span>
             )}
-            {field.requirementCode && (
-              <span className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
-                {field.requirementCode}
+            {field.requirementCodes?.map((code) => (
+              <span
+                key={code}
+                className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary"
+              >
+                {code}
               </span>
-            )}
+            ))}
             {field.pageBreak && (
               <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
                 New page starts here

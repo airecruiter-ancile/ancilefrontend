@@ -86,22 +86,31 @@ describe('resolveAutofillValueByLabel (untagged fallback)', () => {
   });
 });
 
-describe('resolveFieldAutofillValue (combined: tag first, label fallback)', () => {
+describe('resolveFieldAutofillValue (combined: tags first, label fallback)', () => {
   it('prefers the requirement tag over the label when both would match differently', () => {
     expect(
-      resolveFieldAutofillValue({ requirementCode: 'CLIENT_EMAIL', label: 'Email' }, SOURCE),
+      resolveFieldAutofillValue({ requirementCodes: ['CLIENT_EMAIL'], label: 'Email' }, SOURCE),
     ).toBe('client@example.com');
   });
 
   it('falls back to label matching when there is no requirement tag', () => {
-    expect(resolveFieldAutofillValue({ requirementCode: null, label: 'Phone' }, SOURCE)).toBe(
+    expect(resolveFieldAutofillValue({ requirementCodes: [], label: 'Phone' }, SOURCE)).toBe(
       '+1 555 000 1111',
     );
   });
 
   it('returns undefined when neither the tag nor the label match anything', () => {
     expect(
-      resolveFieldAutofillValue({ requirementCode: 'UNKNOWN', label: 'Favorite Color' }, SOURCE),
+      resolveFieldAutofillValue({ requirementCodes: ['UNKNOWN'], label: 'Favorite Color' }, SOURCE),
     ).toBeUndefined();
+  });
+
+  it('tries each tag in order and uses the first that matches', () => {
+    expect(
+      resolveFieldAutofillValue(
+        { requirementCodes: ['UNKNOWN', 'CLIENT_EMAIL'], label: 'Ignored' },
+        SOURCE,
+      ),
+    ).toBe('client@example.com');
   });
 });

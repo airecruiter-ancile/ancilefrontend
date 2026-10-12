@@ -963,8 +963,10 @@ export interface FormField {
   dependsOnValue?: string | null;
   /** 12-column grid width (1-12). Adjacent fields whose colSpan sums to <=12 render side by side. */
   colSpan: number;
-  dataRequirementId?: number | null;
-  requirementCode?: string | null;
+  /** Numeric IDs of every data requirement this field is tagged with — [] when untagged. */
+  dataRequirementIds?: number[];
+  /** Codes of every data requirement this field is tagged with — same order as dataRequirementIds. */
+  requirementCodes?: string[];
   /** Only meaningful on a 'heading'/'subheading' field: when true, this
    * field starts a new page in the fill-out flow (see `pageFlow.ts`'s
    * `buildFormPages`), with a progress bar tracking page-by-page progress.

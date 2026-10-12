@@ -57,8 +57,8 @@ interface BackendFormField {
   dependsOnValue?: string | null;
   fieldOrder: number;
   colSpan: number;
-  dataRequirementId?: number | null;
-  requirementCode?: string | null;
+  dataRequirementIds?: number[];
+  requirementCodes?: string[];
   pageBreak?: boolean;
   textAlign?: string | null;
   fontSize?: string | null;
@@ -134,8 +134,8 @@ export function toFrontendField(f: BackendFormField): FormField {
     dependsOnFieldId: f.dependsOnFieldId ?? undefined,
     dependsOnValue: f.dependsOnValue ?? undefined,
     colSpan: f.colSpan ?? 12,
-    dataRequirementId: f.dataRequirementId ?? undefined,
-    requirementCode: f.requirementCode ?? undefined,
+    dataRequirementIds: f.dataRequirementIds ?? [],
+    requirementCodes: f.requirementCodes ?? [],
     pageBreak: f.pageBreak ?? false,
     textAlign: (f.textAlign as FormField['textAlign']) ?? undefined,
     fontSize: (f.fontSize as FormField['fontSize']) ?? undefined,
@@ -252,8 +252,8 @@ interface AddFieldArgs {
   dependsOnFieldId?: string;
   dependsOnValue?: string;
   colSpan?: number;
-  dataRequirementId?: number;
-  requirementCode?: string;
+  dataRequirementIds?: number[];
+  requirementCodes?: string[];
   pageBreak?: boolean;
   textAlign?: FormField['textAlign'];
   fontSize?: FormField['fontSize'];
@@ -360,8 +360,8 @@ const formBuilderApi = baseApi.injectEndpoints({
     // Renames a template and/or reassigns it to a different product —
     // deliberately separate from updateFormAppearance/addField/updateField
     // (those edit what's inside the form; this edits the form's own name/
-    // product). Reassigning product clears every field's dataRequirementId/
-    // requirementCode server-side (FormTemplateService.updateSettings) since
+    // product). Reassigning product clears every field's dataRequirementIds/
+    // requirementCodes server-side (FormTemplateService.updateSettings) since
     // those links are only meaningful against the product they were
     // originally seeded from.
     updateFormSettings: build.mutation<FormTemplate, UpdateFormSettingsArgs>({
@@ -393,8 +393,8 @@ const formBuilderApi = baseApi.injectEndpoints({
         dependsOnFieldId,
         dependsOnValue,
         colSpan,
-        dataRequirementId,
-        requirementCode,
+        dataRequirementIds,
+        requirementCodes,
         pageBreak,
         textAlign,
         fontSize,
@@ -421,8 +421,8 @@ const formBuilderApi = baseApi.injectEndpoints({
           ...(dependsOnFieldId !== undefined && { dependsOnFieldId }),
           ...(dependsOnValue !== undefined && { dependsOnValue }),
           ...(colSpan !== undefined && { colSpan }),
-          ...(dataRequirementId !== undefined && { dataRequirementId }),
-          ...(requirementCode !== undefined && { requirementCode }),
+          ...(dataRequirementIds !== undefined && { dataRequirementIds }),
+          ...(requirementCodes !== undefined && { requirementCodes }),
           ...(pageBreak !== undefined && { pageBreak }),
           ...(textAlign !== undefined && { textAlign }),
           ...(fontSize !== undefined && { fontSize }),
