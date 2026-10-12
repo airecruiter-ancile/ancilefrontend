@@ -165,7 +165,7 @@ export interface SubmitUsersArgs {
 // where either source may not have it — see the backend's own
 // `OnboardingStagingPayload`/`ExternalRegistrationStagingPayload` split in
 // `onboarding.repository.ts`. Distinct from the existing Main-package
-// conflict (`pendingSubscriptionConflict`/`ResolveSubscriptionConflictDialog`
+// conflict (`pendingSubscriptionConflict`/`ResolveSubscriptionConflictPage`
 // above) — this is a second, separate deferred-row type with its own page
 // (`RetryOnboardingPage.tsx`, Addendum 2 — replaced the original
 // `ResolveStagingRequestDialog`, which only ever modeled the
