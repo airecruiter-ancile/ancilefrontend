@@ -51,6 +51,14 @@ interface PackageStepProps {
   /** Persists the current selection without advancing — same shape as `onSubmit`. */
   onSaveDraft: (values: PackageSection) => void;
   onBack: () => void;
+  /** Mirrors the form's live, not-yet-submitted selection into the wizard's
+   * own `draft` state (debounced) — same purpose as `CompanyStep.tsx`'s
+   * identical prop, see that file's own doc comment. Same `PackageSection`
+   * shape `onSubmit`/`onSaveDraft` already use, not the raw form input —
+   * the caller's `draft.package` slot expects decoded selections
+   * (planId/planType/backendProductIds), not the form's own `key`-encoded
+   * entries. */
+  onLiveChange?: (values: PackageSection) => void;
 }
 
 const CYCLE_LABEL: Record<BillingCycle, string> = {
@@ -254,6 +262,7 @@ export function PackageStep({
   onSubmit,
   onSaveDraft,
   onBack,
+  onLiveChange,
 }: PackageStepProps) {
   const { data: packages = [], isLoading: packagesLoading } = useGetPackagesDropdownQuery();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -420,6 +429,23 @@ export function PackageStep({
 
   const handleFormSubmit = handleSubmit((values) => onSubmit(toPackageSection(values)));
   const handleSaveDraft = handleSubmit((values) => onSaveDraft(toPackageSection(values)));
+
+  // Mirrors every live change (debounced) into the wizard's own local
+  // crash/tab-close recovery snapshot — see CompanyStep.tsx's identical
+  // effect for the full rationale. Unlike that step, this form's own
+  // `selections` isn't independently validatable (zod only cares about the
+  // whole array), so `toPackageSection` runs on whatever's currently
+  // watched even if `handleSubmit` itself would reject it — an in-progress
+  // selection is still worth restoring exactly as picked.
+  const liveFormValues = useWatch({ control });
+  useEffect(() => {
+    if (!onLiveChange) return;
+    const timeout = window.setTimeout(() => {
+      onLiveChange(toPackageSection(liveFormValues as PackageFormInput));
+    }, 400);
+    return () => window.clearTimeout(timeout);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveFormValues]);
 
   return (
     <form onSubmit={handleFormSubmit} className="flex h-full min-h-0 flex-col gap-5">

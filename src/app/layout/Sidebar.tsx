@@ -1,4 +1,6 @@
 import {
+  AlertTriangle,
+  ArrowLeftRight,
   Bell,
   Building2,
   ClipboardCheck,
@@ -99,6 +101,18 @@ const navGroups: NavGroup[] = [
       { to: '/staff', label: 'Internal Staff', icon: UsersRound, permission: 'staff:view' },
       { to: '/roles', label: 'Roles & Permissions', icon: Shield, permission: 'roles:view' },
       { to: '/audit', label: 'Audit Log', icon: FileStack, permission: 'audit-log:view' },
+      {
+        to: '/api-error-log',
+        label: 'Error Log',
+        icon: AlertTriangle,
+        permission: 'audit-log:view',
+      },
+      {
+        to: '/api-integration-log',
+        label: 'Sync Log',
+        icon: ArrowLeftRight,
+        permission: 'audit-log:view',
+      },
       { to: '/settings', label: 'Settings', icon: SettingsIcon, permission: 'settings:view' },
     ],
   },

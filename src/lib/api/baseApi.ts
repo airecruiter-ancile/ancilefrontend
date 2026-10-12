@@ -88,6 +88,8 @@ export const baseApi = createApi({
     'Role',
     'PermissionModule',
     'AuditLog',
+    'ApiErrorLog',
+    'ApiIntegrationLog',
     'Notification',
     'Dashboard',
     'Activity',

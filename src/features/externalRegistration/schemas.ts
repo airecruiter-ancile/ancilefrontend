@@ -21,6 +21,14 @@ export const externalCompanySchema = z
     companyMode: z.enum(['new', 'existing']),
     companyId: z.number().int().positive().optional(),
     name: z.string().trim().optional(),
+    // Cosmetic-only, never validated/submitted — purely so CompanyDetailsStep
+    // can restore the visible Company input's text after a draft reload in
+    // 'existing' mode, where `name` itself is deliberately left undefined
+    // (the backend only ever needs `companyId` there). Without this, the box
+    // falls back to blank on reload even though the match itself (companyId)
+    // is still correctly remembered — nothing was actually lost, but it reads
+    // as if it was. See CompanyDetailsStep.tsx's own company-match effect.
+    companyDisplayName: z.string().optional(),
     // 2026-09-24 — Client/Client Email required frontend-only, at the
     // user's explicit request ("no backend required now"): the backend DTO
     // still accepts both as optional, unchanged — this is purely a UI-side

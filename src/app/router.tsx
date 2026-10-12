@@ -32,6 +32,9 @@ const OnboardingWizardPage = lazy(
 const OnboardingRequestsListPage = lazy(
   () => import('@/features/onboarding/OnboardingRequestsListPage'),
 );
+const RetryOnboardingPage = lazy(
+  () => import('@/features/onboarding/RetryOnboardingPage'),
+);
 const BillingPage = lazy(() => import('@/features/billing/BillingPage'));
 const ClientUsersPage = lazy(
   () => import('@/features/clientUsers/ClientUsersPage'),
@@ -40,6 +43,10 @@ const NotificationsPage = lazy(
   () => import('@/features/notifications/NotificationsPage'),
 );
 const AuditLogPage = lazy(() => import('@/features/audit/AuditLogPage'));
+const ApiErrorLogPage = lazy(() => import('@/features/api-error-log/ApiErrorLogPage'));
+const ApiIntegrationLogPage = lazy(
+  () => import('@/features/api-integration-log/ApiIntegrationLogPage'),
+);
 const PlansPage = lazy(() => import('@/features/plans/PlansPage'));
 const PackageCategoriesPage = lazy(
   () => import('@/features/packageCategories/PackageCategoriesPage'),
@@ -203,6 +210,18 @@ export const router = createBrowserRouter(
           ),
         },
         {
+          // "Retry Onboarding" on a staging row (onboarding-staging-review
+          // .spec.md Addendum 2) — a real resolve action (creates a Client/
+          // OnboardingRequest), gated the same as the wizard itself rather
+          // than the read-only list view above.
+          path: 'onboarding-requests/staging/:stagingRequestId/retry',
+          element: (
+            <RequirePermission permission="companies:add">
+              <RetryOnboardingPage />
+            </RequirePermission>
+          ),
+        },
+        {
           path: 'billing',
           element: (
             <RequirePermission permission="billing:view">
@@ -231,6 +250,22 @@ export const router = createBrowserRouter(
           element: (
             <RequirePermission permission="audit-log:view">
               <AuditLogPage />
+            </RequirePermission>
+          ),
+        },
+        {
+          path: 'api-error-log',
+          element: (
+            <RequirePermission permission="audit-log:view">
+              <ApiErrorLogPage />
+            </RequirePermission>
+          ),
+        },
+        {
+          path: 'api-integration-log',
+          element: (
+            <RequirePermission permission="audit-log:view">
+              <ApiIntegrationLogPage />
             </RequirePermission>
           ),
         },

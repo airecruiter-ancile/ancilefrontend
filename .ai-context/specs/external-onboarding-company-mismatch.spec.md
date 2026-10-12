@@ -4,12 +4,12 @@
 external-onboarding-company-mismatch
 
 ## Status
-Draft
+Superseded by `onboarding-staging-review` (2026-10-11) — never implemented, Gate 1 was never granted. Kept in place for its design-rationale prose; do not implement from this file. See `onboarding-staging-review.spec.md` for the current, revised design.
 
 ## Gate Approvals & History
 | Gate | Approver | Date | Outcome | Approval Comment |
 |---|---|---|---|---|
-| Gate 1 (Spec Review) | _pending_ | — | — | — |
+| Gate 1 (Spec Review) | _pending_ | — | Superseded | Superseded by `onboarding-staging-review.spec.md` before Gate 1 review ever occurred. |
 
 ## Linked BRD
 No existing BRD entry covers external-admin onboarding's conflict-deferral behavior — this is new scope, addended to BRD.md under a new entry once Gate 1 passes (see ancilebackend's own spec for the backend half of this work: `.ai-context/specs/external-onboarding-company-mismatch.spec.md` in that repo).

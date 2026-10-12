@@ -131,6 +131,19 @@ export function SubscriptionConflictBadge() {
   return <Badge variant="destructive">Needs Attention</Badge>;
 }
 
+/** A second, distinct deferred-row type (onboarding-staging-review.spec.md)
+ * — the submitted primary-contact email already belonged to a Client under
+ * a DIFFERENT Company. `PENDING` (not yet reviewed) reads differently from
+ * `ERROR` (a resolve attempt itself failed — see errorNotes), so staff can
+ * tell "needs a first look" from "already tried, didn't work" at a glance. */
+export function StagingRequestBadge({ status }: { status: 'PENDING' | 'ERROR' }) {
+  return status === 'ERROR' ? (
+    <Badge variant="destructive">Retry Failed</Badge>
+  ) : (
+    <Badge variant="warning">Needs Mapping</Badge>
+  );
+}
+
 const REGISTRATION_SOURCE: Record<
   RegistrationSource,
   { label: string; variant: StatusVariant }

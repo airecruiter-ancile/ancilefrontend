@@ -603,6 +603,20 @@ const clientsApi = baseApi.injectEndpoints({
       ],
     }),
 
+    /** Onboarding Requests list's "Continue" action for a self-registered
+     * (DRAFT/PENDING_FORMS, no staff wizard click-through) row — re-sends
+     * that client's own resume-link email on demand and returns the URL
+     * too, so staff can copy/share it directly without relying on the
+     * email arriving. See `OnboardingRequestService.resendClientResumeLink`'s
+     * own doc comment (backend) for why this exists instead of a plain
+     * `Continue` link into the internal wizard. */
+    resendOnboardingResumeLink: build.mutation<{ resumeUrl: string; sentTo: string | null }, string>({
+      query: (onboardingRequestId) => ({
+        url: `onboarding-requests/${onboardingRequestId}/resend-resume-link`,
+        method: 'POST',
+      }),
+    }),
+
     // ---- Write mutations (still mock — no backend update endpoints yet) ----
 
     // Real backend call — POST onboarding-requests/:onboarding_request_id/users
@@ -675,6 +689,7 @@ const clientsApi = baseApi.injectEndpoints({
 export const {
   useGetClientsQuery,
   useGetOnboardingRequestsListQuery,
+  useResendOnboardingResumeLinkMutation,
   useGetClientByIdQuery,
   useAddClientUserMutation,
   useCreateSubscriptionMutation,

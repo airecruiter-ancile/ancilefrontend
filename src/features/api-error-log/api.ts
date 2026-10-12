@@ -1,0 +1,120 @@
+import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '@/components/PaginationFooter';
+import { baseApi } from '@/lib/api/baseApi';
+
+/**
+ * API error log = api-error-log.spec.md (`ancilebackend`): every response
+ * >= 400 (4xx and 5xx alike), persisted server-side by `HttpExceptionFilter`.
+ * Read-only from the frontend's perspective — there is no write path here,
+ * same as the audit log.
+ */
+
+export const API_ERROR_LOG_PAGE_SIZE_OPTIONS = PAGE_SIZE_OPTIONS;
+export const API_ERROR_LOG_DEFAULT_PAGE_SIZE = DEFAULT_PAGE_SIZE;
+
+export type StatusClassFilter = 'all' | '4xx' | '5xx';
+
+export interface ApiErrorLogFilters {
+  statusClass?: StatusClassFilter;
+  method?: string | 'all';
+  search?: string;
+  fromDate?: string;
+  toDate?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface ApiErrorLogEntry {
+  id: string;
+  method: string;
+  path: string;
+  statusCode: number;
+  errorCode: string;
+  message: string;
+  requestId?: string;
+  userEmail?: string;
+  ip?: string;
+  occurredAt: string;
+}
+
+export interface ApiErrorLogPageResult {
+  rows: ApiErrorLogEntry[];
+  page: number;
+  totalPages: number;
+  total: number;
+}
+
+interface BackendApiErrorLogEntry {
+  id: string;
+  method: string;
+  path: string;
+  statusCode: number;
+  errorCode: string;
+  message: string;
+  requestId: string | null;
+  userId: string | null;
+  userEmail: string | null;
+  ip: string | null;
+  occurredAt: string;
+}
+
+interface BackendApiErrorLogPage {
+  data: BackendApiErrorLogEntry[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+function toFrontendEntry(e: BackendApiErrorLogEntry): ApiErrorLogEntry {
+  return {
+    id: e.id,
+    method: e.method,
+    path: e.path,
+    statusCode: e.statusCode,
+    errorCode: e.errorCode,
+    message: e.message,
+    requestId: e.requestId ?? undefined,
+    userEmail: e.userEmail ?? undefined,
+    ip: e.ip ?? undefined,
+    occurredAt: e.occurredAt,
+  };
+}
+
+function toQueryParams(filters: ApiErrorLogFilters | void): Record<string, string> {
+  const params: Record<string, string> = {
+    limit: String(filters?.pageSize ?? API_ERROR_LOG_DEFAULT_PAGE_SIZE),
+    page: String(filters?.page ?? 1),
+  };
+  if (!filters) return params;
+  if (filters.statusClass && filters.statusClass !== 'all') {
+    params.statusClass = filters.statusClass;
+  }
+  if (filters.method && filters.method !== 'all') params.method = filters.method;
+  if (filters.search) params.search = filters.search;
+  if (filters.fromDate) params.fromDate = filters.fromDate;
+  if (filters.toDate) params.toDate = filters.toDate;
+  return params;
+}
+
+const apiErrorLogApi = baseApi.injectEndpoints({
+  endpoints: (build) => ({
+    getApiErrorLogs: build.query<ApiErrorLogPageResult, ApiErrorLogFilters | void>({
+      query: (filters) => ({ url: 'api-error-logs', params: toQueryParams(filters) }),
+      transformResponse: (response: BackendApiErrorLogPage): ApiErrorLogPageResult => ({
+        rows: response.data.map(toFrontendEntry),
+        page: response.page,
+        totalPages: response.totalPages,
+        total: response.total,
+      }),
+      providesTags: (result) =>
+        result
+          ? [
+              ...result.rows.map((e) => ({ type: 'ApiErrorLog' as const, id: e.id })),
+              { type: 'ApiErrorLog' as const, id: 'LIST' },
+            ]
+          : [{ type: 'ApiErrorLog' as const, id: 'LIST' }],
+    }),
+  }),
+});
+
+export const { useGetApiErrorLogsQuery } = apiErrorLogApi;

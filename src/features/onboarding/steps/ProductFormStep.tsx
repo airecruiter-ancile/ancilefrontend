@@ -69,6 +69,10 @@ interface ProductFormStepProps {
    * `onSubmit` ("Submit & activate"), this just saves progress. */
   onSaveDraft: (formResponses: ProductFormResponse[]) => Promise<void>;
   onBack: () => void;
+  /** Mirrors the form's live, not-yet-submitted answers into the wizard's
+   * own `draft` state (debounced) — same purpose as `CompanyStep.tsx`'s
+   * identical prop, see that file's own doc comment. */
+  onLiveChange?: (formResponses: ProductFormResponse[]) => void;
 }
 
 export function ProductFormStep({
@@ -80,6 +84,7 @@ export function ProductFormStep({
   onSubmit,
   onSaveDraft,
   onBack,
+  onLiveChange,
 }: ProductFormStepProps) {
   const dispatch = useAppDispatch();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -275,6 +280,19 @@ export function ProductFormStep({
       responses: responsesByProduct.get(r.productId)!,
     }));
   };
+
+  // Mirrors every live change (debounced) into the wizard's own local
+  // crash/tab-close recovery snapshot — see CompanyStep.tsx's identical
+  // effect for the full rationale. Reuses `watchedValues` (already computed
+  // above for field-visibility) rather than a second `useWatch` call.
+  useEffect(() => {
+    if (!onLiveChange || results.length === 0) return;
+    const timeout = window.setTimeout(() => {
+      onLiveChange(toFormResponses(watchedValues));
+    }, 400);
+    return () => window.clearTimeout(timeout);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [watchedValues]);
 
   const handleFormSubmit = handleSubmit(async (values) => {
     setIsSubmitting(true);

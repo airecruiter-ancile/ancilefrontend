@@ -15,7 +15,11 @@ import { toastPushed } from '@/features/ui/toastSlice';
 import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
 import { useResetScrollOnResize } from '@/lib/useResetScrollOnResize';
 
-import { useCheckExternalEmailStatusQuery, useMatchExternalCompanyQuery } from '../api';
+import {
+  useCheckExternalEmailStatusQuery,
+  useLookupExternalCompanyByIdQuery,
+  useMatchExternalCompanyQuery,
+} from '../api';
 import { externalCompanySchema, type ExternalCompanyFormInput } from '../schemas';
 
 interface CompanyDetailsStepProps {
@@ -92,7 +96,15 @@ export function CompanyDetailsStep({
   // single exact match or null, never a list (see matchExternalCompany's
   // own doc comment). The authoritative version of this same check runs
   // again server-side at submit time.
-  const [companyText, setCompanyText] = useState(initial?.name ?? '');
+  //
+  // Restored from `companyDisplayName` (not `name`) when re-opening a saved
+  // draft: `name` is deliberately left `undefined` in 'existing' mode (only
+  // `companyId` is ever submitted there), so falling back to it here would
+  // show a blank box even though the match itself is still correctly
+  // restored — confusing, since nothing was actually lost. `companyDisplayName`
+  // is purely cosmetic (see its own doc comment in schemas.ts) and mirrors
+  // whatever this box showed at save time, in either mode.
+  const [companyText, setCompanyText] = useState(initial?.companyDisplayName ?? initial?.name ?? '');
   const [debouncedCompanyText, setDebouncedCompanyText] = useState('');
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedCompanyText(companyText.trim()), DEBOUNCE_MS);
@@ -108,10 +120,13 @@ export function CompanyDetailsStep({
     // Optimistic default for every keystroke — upgraded to 'existing' below
     // once the debounced match check resolves. Keeps `name` (the field
     // actually submitted) in sync even if the user hits Continue before the
-    // 400ms debounce settles.
+    // 400ms debounce settles. `companyDisplayName` mirrors the box
+    // cosmetically either way (see its own doc comment) so a later draft
+    // reload can restore this same visible text.
     setValue('companyMode', 'new', { shouldValidate: true });
     setValue('companyId', undefined);
     setValue('name', value, { shouldValidate: true });
+    setValue('companyDisplayName', value);
   };
 
   useEffect(() => {
@@ -121,7 +136,26 @@ export function CompanyDetailsStep({
     setValue('companyMode', 'existing', { shouldValidate: true });
     setValue('companyId', companyMatch.companyId, { shouldValidate: true });
     setValue('name', undefined);
-  }, [companyMatch, debouncedCompanyText, setValue]);
+    setValue('companyDisplayName', companyText);
+  }, [companyMatch, companyText, debouncedCompanyText, setValue]);
+
+  // One-time fallback for a draft saved BEFORE `companyDisplayName` existed
+  // (or any other draft that otherwise never captured it) — `companyMode`
+  // restores as 'existing' with a real `companyId`, but the visible box has
+  // nothing to show (`companyText` initialized blank above). Rather than
+  // leaving it permanently blank, look the company's real name back up by
+  // id once on mount. Only fires when genuinely needed: skipped once
+  // `companyText` is already non-empty (either `companyDisplayName` DID
+  // restore it, or the person has since typed something themselves).
+  const needsCompanyNameLookup = initial?.companyMode === 'existing' && companyText.trim().length === 0;
+  const { data: lookedUpCompany } = useLookupExternalCompanyByIdQuery(initial?.companyId ?? 0, {
+    skip: readOnly || !needsCompanyNameLookup || !initial?.companyId,
+  });
+  useEffect(() => {
+    if (!lookedUpCompany) return;
+    setCompanyText(lookedUpCompany.companyName);
+    setValue('companyDisplayName', lookedUpCompany.companyName);
+  }, [lookedUpCompany, setValue]);
 
   // Live "is this email already registered?" check — runs for BOTH company
   // modes now. A brand-new company has no assignments of its own, but the
@@ -146,7 +180,19 @@ export function CompanyDetailsStep({
     return () => clearTimeout(timer);
   }, [contactEmailValue]);
 
-  const { data: emailStatus } = useCheckExternalEmailStatusQuery(
+  // `emailStatus` itself is intentionally unused below — this live,
+  // pre-submit check used to block Continue / show a red error for
+  // `'different_company'`, but that's no longer correct: since the
+  // 2026-09-15 deferred-checkout rewrite, the real company/client-mismatch
+  // check doesn't run until `createCustomer()` fires at the end of the
+  // Payment step (after a real card charge), not here at Step 1 — so this
+  // live check was blocking users for a condition that, by the time they'd
+  // actually reach the real gate, is now staged for staff review instead of
+  // rejected outright (see onboarding-staging-review.spec.md's addendum).
+  // Keeping the query call itself (rather than deleting the hook) since
+  // `GET external/users/check-email` may still serve other legitimate
+  // purposes; only this call site's use of its result was removed.
+  useCheckExternalEmailStatusQuery(
     {
       email: debouncedEmail,
       ...(companyMode === 'existing' && watchedCompanyId !== undefined ? { companyId: watchedCompanyId } : {}),
@@ -160,7 +206,6 @@ export function CompanyDetailsStep({
   // resets values on an explicit reset() call, and neither error path below
   // calls one, so a rejected submission leaves everything typed as-is.
   const handleFormSubmit = handleSubmit(async (values) => {
-    if (emailStatus?.status === 'different_company') return;
     try {
       await onSubmit(values);
     } catch (err) {
@@ -273,11 +318,6 @@ export function CompanyDetailsStep({
             aria-invalid={!!errors.contactEmail}
             {...register('contactEmail')}
           />
-          {emailStatus?.status === 'different_company' ? (
-            <p className="text-xs font-medium text-destructive">
-              This email is already registered under a different company and can't be used here.
-            </p>
-          ) : null}
         </Field>
       </div>
 
@@ -296,10 +336,7 @@ export function CompanyDetailsStep({
           <ArrowLeft className="mr-2 h-4 w-4" />
           Back
         </Button>
-        <Button
-          type="submit"
-          disabled={fieldsDisabled || !isFormValid || emailStatus?.status === 'different_company'}
-        >
+        <Button type="submit" disabled={fieldsDisabled || !isFormValid}>
           {isSubmitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
           Continue
           <ArrowRight className="ml-2 h-4 w-4" />

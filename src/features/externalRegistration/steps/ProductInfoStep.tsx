@@ -83,7 +83,12 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
       contactPhone: company?.contactPhone,
       clientName: company?.clientName,
       clientEmail: company?.clientEmail,
-      companyName: company?.name,
+      // `name` is deliberately left undefined for an 'existing'-mode company
+      // (only companyId is ever submitted there — see CompanyDetailsStep.tsx's
+      // own company-match effect) — `companyDisplayName` is what the visible
+      // box actually showed either way, so a COMPANY_NAME-tagged form field
+      // autofills correctly regardless of mode.
+      companyName: company?.companyDisplayName ?? company?.name,
       billingEmail: billing?.billingEmail,
     }),
     [company, billing],

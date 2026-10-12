@@ -17,7 +17,7 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Controller, useForm } from 'react-hook-form';
+import { Controller, useForm, useWatch } from 'react-hook-form';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -372,11 +372,20 @@ function AchForm({
   onSubmit,
   onBack,
   onFooterChange,
+  onLiveChange,
 }: {
   initial?: PaymentSection;
   onSubmit: (v: PaymentSubmitValues) => void | Promise<void>;
   onBack: () => void;
   onFooterChange: (footer: ReactNode) => void;
+  /** Mirrors the form's live, not-yet-submitted field values into the
+   * wizard's own `draft` state (debounced) — same purpose as
+   * `CompanyStep.tsx`'s identical prop, see that file's own doc comment.
+   * Applies here too (not just Company/Package/Billing) at the user's
+   * explicit request — sessionStorage is tab-scoped and cleared on browser
+   * close, the same exposure window a saved card already has elsewhere in
+   * this app. */
+  onLiveChange?: (values: PaymentSubmitValues) => void;
 }) {
   const [submitting, setSubmitting] = useState(false);
 
@@ -392,6 +401,19 @@ function AchForm({
 
   const { register, control, handleSubmit, setValue, formState: { errors } } = form;
   const isFormValid = useIsFormValid(control, achSchema);
+
+  // Mirrors every live change (debounced) into the wizard's own local
+  // crash/tab-close recovery snapshot — see CompanyStep.tsx's identical
+  // effect for the full rationale.
+  const liveValues = useWatch({ control });
+  useEffect(() => {
+    if (!onLiveChange) return;
+    const timeout = window.setTimeout(() => {
+      onLiveChange({ method: 'ach', ...(liveValues as AchFormInput) });
+    }, 400);
+    return () => window.clearTimeout(timeout);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveValues]);
 
   const handleFormSubmit = handleSubmit(async (values) => {
     setSubmitting(true);
@@ -944,6 +966,12 @@ interface PaymentStepProps {
    * "already recorded" summary (see PaymentRecordedSummary above), reached
    * by navigating back into a completed Payment step. */
   onContinue: () => void;
+  /** Mirrors the ACH sub-form's live, not-yet-submitted field values into
+   * the wizard's own `draft` state (debounced) — see `AchForm`'s own doc
+   * comment. Card (tokenized via Stripe Elements, never touches this
+   * component's own state) and Link/Invoice (one-shot carve-outs, nothing
+   * to lose) have no equivalent — this only ever fires from the ACH tab. */
+  onLiveChange?: (values: PaymentSubmitValues) => void;
 }
 
 /** Maps a PackageSelectionEntry.planType to the guest-checkout endpoint's billing-cycle enum. */
@@ -976,6 +1004,7 @@ export function PaymentStep({
   onSaveDraft,
   onBack,
   onContinue,
+  onLiveChange,
 }: PaymentStepProps) {
   // null = nothing chosen yet (existing-card check, or the fresh-method
   // grid for a new client); a method = that method's form panel, exclusively
@@ -1270,7 +1299,13 @@ export function PaymentStep({
           <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
             {selectedMethod === 'card' && renderCardTab()}
             {selectedMethod === 'ach' && (
-              <AchForm initial={initial} onSubmit={onSubmit} onBack={onBack} onFooterChange={setFooter} />
+              <AchForm
+                initial={initial}
+                onSubmit={onSubmit}
+                onBack={onBack}
+                onFooterChange={setFooter}
+                onLiveChange={onLiveChange}
+              />
             )}
             {selectedMethod === 'link' && (
               <LinkPanel onCommitCarveOut={onCommitCarveOut} onBack={onBack} clientEmail={clientEmail} onFooterChange={setFooter} />

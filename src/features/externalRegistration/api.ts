@@ -89,6 +89,13 @@ export interface SubmitExternalPlanSubscriptionArgs {
 export interface SubmitExternalPlanArgs {
   customerId: string;
   subscriptions: SubmitExternalPlanSubscriptionArgs[];
+  /** `submitExternalResumePlan` only (onboarding-staging-review.spec.md
+   * Addendum 4) — the fresh-registration call site's already-confirmed
+   * SetupIntent payment method, carried through so a deferred-then-resolved
+   * conflict can still save it for future billing. `submitExternalPlan`
+   * ignores this field entirely (that route's own separate recordPayment
+   * call is still what collects it there). */
+  paymentMethodId?: string;
 }
 
 export interface SubmitExternalFormsArgs {
@@ -131,6 +138,14 @@ export interface ExternalResumeInfo {
   contactEmail: string | null;
   contactPhone: string | null;
   billingEmail: string | null;
+  /** True only for a DRAFT request with no Subscription yet — the
+   * staging-resolution path (onboarding-staging-review.spec.md addendum)
+   * creates the OnboardingRequest directly, before the client has ever
+   * picked a package, unlike every other DRAFT producer which resolves out
+   * of DRAFT before the client sees this page at all. Orthogonal to
+   * `status`, not a new status value — check this flag ahead of the
+   * `status` switch. */
+  needsPackageSelection: boolean;
 }
 
 const externalRegistrationApi = baseApi.injectEndpoints({
@@ -219,6 +234,15 @@ const externalRegistrationApi = baseApi.injectEndpoints({
       query: (q) => ({ url: 'external/companies/match', params: { q } }),
     }),
 
+    /** CompanyDetailsStep.tsx's draft-restore fallback — a saved localStorage
+     * draft with only `companyId` (no `companyDisplayName` captured, e.g. one
+     * saved before that field existed) has no name to show in the visible
+     * Company box. Same backend route as matchExternalCompany above, just
+     * its `companyId`-branch instead of the name-search one. */
+    lookupExternalCompanyById: build.query<CompanyOption | null, number>({
+      query: (companyId) => ({ url: 'external/companies/match', params: { companyId } }),
+    }),
+
     /** Live email check backing the Company Details (primary contact) and
      * Add User (secondary) steps — see checkEmailStatus's own doc comment
      * (backend) for why this never returns a name. `companyId` is omitted
@@ -257,6 +281,49 @@ const externalRegistrationApi = baseApi.injectEndpoints({
         url: `external/${customerId}/billing`,
         method: 'PUT',
         body: { subscriptions },
+      }),
+    }),
+
+    /**
+     * Counterpart to submitExternalPlan above, called by TWO different
+     * flows (onboarding-staging-review.spec.md Addendum 3 + 4):
+     * (a) ClientResumePage.tsx's `needsPackageSelection` branch — a staging
+     *     row resolved onto an existing Client, card already charged once
+     *     before staging; or
+     * (b) ExternalRegistrationPage.tsx's own fresh Package/Billing submit —
+     *     the backend's `create()` can map a fresh registration onto an
+     *     EXISTING Client (its own "reuse instead of reject" email-match
+     *     branch), which may independently already hold an active Main
+     *     package. Found live: a self-registrant resubmitting the public
+     *     wizard with the same email hit a raw 400 here with no handling at
+     *     all, since this endpoint originally only covered case (a).
+     * NEVER use the plain submitExternalPlan for either of these: that
+     * endpoint leaves the request at PENDING_PAYMENT, expecting
+     * PaymentStep.tsx to collect a NEW card next — both callers here have
+     * already had their card charged (case (a) before staging, case (b)
+     * moments earlier in the same submit handler), so that would be a
+     * second real charge. This endpoint instead advances straight to
+     * PENDING_FORMS on success (no new payment COLLECTED — `paymentMethodId`,
+     * when given by caller (b), is only ever SAVED for future billing, via
+     * the backend's own recordPayment()), or — if the mapped client already
+     * has another active Main package — defers via the backend's existing
+     * pendingSubscriptionConflict mechanism rather than a 400, surfaced here
+     * as `pendingSubscriptionConflict: true` rather than throwing, so either
+     * caller can show a "your request is being reviewed" message instead of
+     * a raw error.
+     */
+    submitExternalResumePlan: build.mutation<
+      { status: ResumeOnboardingStatus; pendingSubscriptionConflict: boolean },
+      SubmitExternalPlanArgs
+    >({
+      query: ({ customerId, subscriptions, paymentMethodId }) => ({
+        url: `external/${customerId}/resume-billing`,
+        method: 'PUT',
+        body: { subscriptions, ...(paymentMethodId !== undefined && { paymentMethodId }) },
+      }),
+      transformResponse: (raw: { status: ResumeOnboardingStatus; pendingSubscriptionConflict?: boolean }) => ({
+        status: raw.status,
+        pendingSubscriptionConflict: raw.pendingSubscriptionConflict ?? false,
       }),
     }),
 
@@ -326,6 +393,7 @@ export const {
   useGetExternalFormTemplatesByProductsQuery,
   useCreateExternalCustomerMutation,
   useSubmitExternalPlanMutation,
+  useSubmitExternalResumePlanMutation,
   useCreateExternalPaymentIntentMutation,
   useCreateExternalSetupIntentMutation,
   useGuestCreateExternalCustomerMutation,
@@ -334,6 +402,7 @@ export const {
   useRecordExternalPaymentMutation,
   useSubmitExternalFormsMutation,
   useGetExternalResumeInfoQuery,
+  useLookupExternalCompanyByIdQuery,
   useMatchExternalCompanyQuery,
   useCheckExternalEmailStatusQuery,
   useCheckExternalClientEmailAvailableQuery,

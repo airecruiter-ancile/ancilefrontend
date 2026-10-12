@@ -1,5 +1,5 @@
 import { AlertCircle, CheckCircle2, Clock, Loader2 } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
 import { useAppDispatch } from '@/app/hooks';
@@ -10,15 +10,41 @@ import { parseApiError } from '@/lib/api/apiError';
 import { cn } from '@/lib/utils';
 
 import {
+  useGetExternalFormTemplatesByProductsQuery,
   useGetExternalResumeInfoQuery,
   useRecordExternalPaymentMutation,
   useSubmitExternalFormsMutation,
+  useSubmitExternalResumePlanMutation,
   type ResumeOnboardingStatus,
 } from './api';
 import { ClientOpsShell } from './ClientOpsShell';
+import { BillingCycleToBackend } from './schemas';
+import { BillingDetailsStep } from './steps/BillingDetailsStep';
 import { PaymentStep } from './steps/PaymentStep';
 import { ProductInfoStep } from './steps/ProductInfoStep';
+import { SelectPackageStep } from './steps/SelectPackageStep';
 import { useClientOpsDarkMode } from './useClientOpsDarkMode';
+import { getWinningPackageSelection } from './types';
+
+import type { ExternalBillingFormInput } from './schemas';
+import type { SubmitExternalPlanSubscriptionArgs } from './api';
+import type { PackageSelection } from './types';
+
+/** Same shape `ExternalRegistrationPage.tsx`'s own `buildSubscriptionArgs`
+ * sends — one subscriptions[] entry per selected package, all sharing the
+ * one Billing step's billingEmail/notes. */
+function buildSubscriptionArgs(
+  pkg: PackageSelection,
+  billing: ExternalBillingFormInput,
+): SubmitExternalPlanSubscriptionArgs[] {
+  return (pkg.selections ?? []).map((s) => ({
+    planId: s.packageId,
+    billingCycle: BillingCycleToBackend[s.billingCycle],
+    billingEmail: billing.billingEmail,
+    ...(billing.notes !== undefined && { planNotes: billing.notes }),
+    isMain: s.isMain,
+  }));
+}
 
 /**
  * Public, unauthenticated landing page for the "continue your onboarding"
@@ -41,6 +67,7 @@ export default function ClientResumePage() {
   const { data: info, isLoading, isError } = useGetExternalResumeInfoQuery(token ?? '', { skip: !token });
   const [recordPayment] = useRecordExternalPaymentMutation();
   const [submitForms] = useSubmitExternalFormsMutation();
+  const [submitResumePlan] = useSubmitExternalResumePlanMutation();
 
   // Advances forward locally once a step completes, without waiting on a
   // refetch — the same "act sets state, then keep it moving" pattern
@@ -52,6 +79,44 @@ export default function ClientResumePage() {
   // on), so the real status decides whether to show "almost there" or
   // "your account is active" next.
   const [advancedTo, setAdvancedTo] = useState<'forms' | ResumeOnboardingStatus | null>(null);
+
+  // Only reachable via `needsPackageSelection` (onboarding-staging-review.spec.md
+  // Addendum 1/3) — a staging row resolved to companyId/clientId with no
+  // package chosen yet. 'package' advances to 'billing' locally the same way
+  // ExternalRegistrationPage's own wizard state does. Submits via
+  // submitResumePlan (PUT external/:customerId/resume-billing) — a DEDICATED
+  // endpoint, never the plain submitExternalPlan/billing one a fresh
+  // registration uses: this client's card was already charged once before
+  // staging, so this call advances straight to PENDING_FORMS on success (no
+  // second payment collected) and defers instead of 400ing if the mapped
+  // client already has another active Main package (Addendum 3).
+  const [packageSubStep, setPackageSubStep] = useState<'package' | 'billing'>('package');
+  const [pendingPackage, setPendingPackage] = useState<PackageSelection | null>(null);
+  const [packageDone, setPackageDone] = useState(false);
+  const [packagePendingReview, setPackagePendingReview] = useState(false);
+
+  // Once packageDone flips the page over to the Forms step below, `info`
+  // itself is still the STALE pre-package-selection getResumeInfo() response
+  // (backendProductIds: [] — no package existed yet at fetch time). Derive
+  // the real product ids from `pendingPackage` instead, same
+  // fall-through-to-next-package-with-a-form rule
+  // ExternalRegistrationPage.tsx's own ProductInfoStep entry uses (see
+  // getWinningPackageSelection's doc comment) — this resume flow allows the
+  // same 0-1 Main + N Add-ons selection via SelectPackageStep, so a single
+  // package can't just be assumed.
+  const allSelectedProductIds = useMemo(
+    () => [...new Set((pendingPackage?.selections ?? []).flatMap((s) => s.backendProductIds))],
+    [pendingPackage],
+  );
+  const { data: allFormResults } = useGetExternalFormTemplatesByProductsQuery(allSelectedProductIds, {
+    skip: allSelectedProductIds.length === 0,
+  });
+  const productsWithForm = useMemo(
+    () => new Set((allFormResults ?? []).filter((r) => r.template).map((r) => r.productId)),
+    [allFormResults],
+  );
+  const resumeBackendProductIds =
+    getWinningPackageSelection(pendingPackage ?? undefined, productsWithForm)?.backendProductIds ?? [];
 
   let body: React.ReactNode;
   let title = 'Continue your onboarding';
@@ -80,9 +145,66 @@ export default function ClientResumePage() {
         Loading your onboarding…
       </div>
     );
+  } else if (info.needsPackageSelection && info.status === 'DRAFT' && !packageDone && !packagePendingReview) {
+    subtitle = info.companyName ? `${info.clientName} · ${info.companyName}` : info.clientName;
+    hideTitle = true;
+
+    if (packageSubStep === 'package') {
+      title = 'Select package';
+      body = (
+        <SelectPackageStep
+          {...(pendingPackage ? { initial: pendingPackage } : {})}
+          onSubmit={(selection) => {
+            setPendingPackage(selection);
+            setPackageSubStep('billing');
+          }}
+          onBack={() => undefined}
+        />
+      );
+    } else {
+      title = 'Billing details';
+      body = (
+        <BillingDetailsStep
+          pkg={pendingPackage!}
+          defaultBillingEmail={info.billingEmail ?? undefined}
+          onBack={() => setPackageSubStep('package')}
+          onSubmit={async (billing) => {
+            try {
+              const result = await submitResumePlan({
+                customerId: info.customerId,
+                subscriptions: buildSubscriptionArgs(pendingPackage!, billing),
+              }).unwrap();
+              if (result.pendingSubscriptionConflict) {
+                setPackagePendingReview(true);
+              } else {
+                setPackageDone(true);
+              }
+            } catch (err) {
+              const parsed = parseApiError(err, 'Failed to save your package selection.');
+              dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
+            }
+          }}
+        />
+      );
+    }
+  } else if (packagePendingReview) {
+    subtitle = info.companyName ? `${info.clientName} · ${info.companyName}` : info.clientName;
+    title = "Thanks — almost there";
+    body = (
+      <div className="text-center">
+        <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full bg-sky-50 text-sky-600 dark:bg-sky-950 dark:text-sky-400 sm:mb-4 sm:h-14 sm:w-14">
+          <Clock className="h-7 w-7 sm:h-8 sm:w-8" />
+        </div>
+        <p className="text-sm text-muted-foreground">
+          Your package selection is under review by our team — we'll email you once it's confirmed. No further
+          action is needed from you right now.
+        </p>
+      </div>
+    );
   } else {
     subtitle = info.companyName ? `${info.clientName} · ${info.companyName}` : info.clientName;
-    const effectiveStatus = advancedTo === 'forms' ? 'PENDING_FORMS' : advancedTo ?? info.status;
+    const effectiveStatus =
+      advancedTo === 'forms' ? 'PENDING_FORMS' : advancedTo ?? (packageDone ? 'PENDING_FORMS' : info.status);
 
     switch (effectiveStatus) {
       case 'DRAFT':
@@ -123,7 +245,7 @@ export default function ClientResumePage() {
         hideTitle = true;
         body = (
           <ProductInfoStep
-            backendProductIds={info.backendProductIds}
+            backendProductIds={packageDone ? resumeBackendProductIds : info.backendProductIds}
             // Autofills tagged fields (CONTACT_EMAIL etc.) from what this
             // person already gave at Step 1 — previously omitted here (see
             // ProductInfoStep's own doc comment), which is exactly why

@@ -294,6 +294,17 @@ export default function OnboardingWizardPage() {
   const hasHydratedDraftResumeRef = useRef(false);
   const { data: draftBundle } = useGetOnboardingDraftQuery(resumeDraftId ?? '', { skip: !resumeDraftId });
 
+  // Guards every step's `onLiveChange` mirror below: `?resume=`/`?draftId=`
+  // hydrate `draft` from a NETWORK fetch, not synchronously on mount like
+  // the sessionStorage recovery effect further down — a step can render
+  // with blank `defaultValues` for a real stretch of time before that fetch
+  // resolves. Without this guard, a step's own debounced live-change effect
+  // could fire with those blank values first and clobber `draft` with
+  // emptiness moments before the real resumed data was about to land —
+  // exactly the kind of data-loss bug this whole feature exists to prevent.
+  const isAwaitingResumeHydration =
+    (!!resumeId && !hasHydratedResumeRef.current) || (!!resumeDraftId && !hasHydratedDraftResumeRef.current);
+
   // 2026-09-21 (explicit user request, reversing 2026-09-08's removal):
   // a genuine unplanned interruption — the page itself reloading mid-fill —
   // should never lose already-answered steps. Restores from this browser's
@@ -973,6 +984,11 @@ export default function OnboardingWizardPage() {
               await handleSaveDraft('company', nextDraft);
             }}
             onCancel={() => navigate('/onboarding-requests')}
+            onLiveChange={
+              isAwaitingResumeHydration
+                ? undefined
+                : (values) => setDraft((d) => ({ ...d, company: values }))
+            }
           />
         );
 
@@ -993,6 +1009,11 @@ export default function OnboardingWizardPage() {
               await handleSaveDraft('package', nextDraft);
             }}
             onBack={() => goBack('package')}
+            onLiveChange={
+              isAwaitingResumeHydration
+                ? undefined
+                : (values) => setDraft((d) => ({ ...d, package: values }))
+            }
           />
         );
 
@@ -1025,6 +1046,11 @@ export default function OnboardingWizardPage() {
               await handleSaveDraft('billing', nextDraft);
             }}
             onBack={() => goBack('billing')}
+            onLiveChange={
+              isAwaitingResumeHydration
+                ? undefined
+                : (values) => setDraft((d) => ({ ...d, billing: values }))
+            }
           />
         );
 
@@ -1059,6 +1085,11 @@ export default function OnboardingWizardPage() {
             onSaveDraft={onSaveDraftAtPaymentGrid}
             onBack={() => goBack('payment')}
             onContinue={() => goNext('payment')}
+            onLiveChange={
+              isAwaitingResumeHydration
+                ? undefined
+                : (values) => setDraft((d) => ({ ...d, payment: values }))
+            }
           />
         );
 
@@ -1148,6 +1179,11 @@ export default function OnboardingWizardPage() {
               await handleSaveDraft('productForm', nextDraft);
             }}
             onBack={() => goBack('productForm')}
+            onLiveChange={
+              isAwaitingResumeHydration
+                ? undefined
+                : (formResponses) => setDraft((d) => ({ ...d, formResponses }))
+            }
           />
         );
 
@@ -1168,6 +1204,7 @@ export default function OnboardingWizardPage() {
     goToStep,
     handleActivate,
     handleSaveDraft,
+    isAwaitingResumeHydration,
     isCreatingCustomer,
     isCreatingForExistingClient,
     isSubmittingPlan,

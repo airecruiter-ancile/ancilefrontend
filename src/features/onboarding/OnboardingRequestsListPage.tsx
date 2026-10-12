@@ -12,6 +12,7 @@ import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFoot
 import {
   OnboardingStatusBadge,
   RegistrationSourceBadge,
+  StagingRequestBadge,
   SubscriptionConflictBadge,
 } from '@/components/StatusBadge';
 import { TableEmpty, TableError } from '@/components/TableStates';
@@ -34,8 +35,12 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { TableCell, TableHead, TableRow } from '@/components/ui/table';
-import { useGetOnboardingRequestsListQuery } from '@/features/clients/api';
-import { useActivateOnboardingCustomerMutation, useGetOnboardingDraftsQuery } from '@/features/onboarding/api';
+import { useGetOnboardingRequestsListQuery, useResendOnboardingResumeLinkMutation } from '@/features/clients/api';
+import {
+  useActivateOnboardingCustomerMutation,
+  useGetOnboardingDraftsQuery,
+  useGetStagingRequestsQuery,
+} from '@/features/onboarding/api';
 import { ResolveSubscriptionConflictDialog } from '@/features/onboarding/ResolveSubscriptionConflictDialog';
 import { WIZARD_STEPS } from '@/features/onboarding/types';
 import { clearStoredWizardDraft, readStoredWizardDraft, type StoredWizardDraft } from '@/features/onboarding/wizardDraftStorage';
@@ -80,6 +85,15 @@ interface OnboardingListRow {
    * comment. Orthogonal to onboardingStatus. */
   pendingSubscriptionConflict: boolean;
   conflictReason: string | null;
+  /** True for a row sourced from GET onboarding/staging-requests (a
+   * company/client-mismatch deferral, onboarding-staging-review.spec.md) —
+   * a THIRD row source alongside real requests and drafts above. No real
+   * Client/OnboardingRequest exists yet for one of these, so most of this
+   * row's other fields are placeholders; `stagingRequestId` is what the
+   * "Retry Onboarding" action actually needs. */
+  isStaging: boolean;
+  stagingRequestId?: string;
+  stagingStatus?: 'PENDING' | 'ERROR';
 }
 
 const STATUS_OPTIONS: { value: OnboardingStatus | 'all'; label: string }[] = [
@@ -119,6 +133,12 @@ export default function OnboardingRequestsListPage() {
     isError: draftsError,
     refetch: refetchDrafts,
   } = useGetOnboardingDraftsQuery();
+  // Only PENDING/ERROR rows belong on this "needs attention" list — a
+  // PROCESSED staging row has already become a real OnboardingRequest, so
+  // it shows up through `data` above instead; fetching unfiltered and
+  // relying on the badge to hide PROCESSED would still flash a redundant
+  // second row for the same now-real request.
+  const { data: stagingData, refetch: refetchStaging } = useGetStagingRequestsQuery();
 
   // Recovery action for a request stuck PENDING_ACTIVATION after a client
   // was already charged but the wizard's own activation step failed (e.g.
@@ -136,6 +156,30 @@ export default function OnboardingRequestsListPage() {
       dispatch(toastPushed({ variant: 'success', message: `${name} activated.` }));
     } catch (err) {
       const parsed = parseApiError(err, 'Could not activate. The issue may still need fixing (e.g. a saved payment method).');
+      dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
+    }
+  };
+
+  // "Continue" action for a self-registered row stuck at DRAFT/PENDING_FORMS
+  // — deliberately NOT a click-through into the internal wizard (that
+  // client resumes via their OWN emailed resume link, see continueHref's
+  // own doc comment below). Re-sends that same resume-link email on demand.
+  const [resendResumeLink, { isLoading: isResendingResumeLink }] =
+    useResendOnboardingResumeLinkMutation();
+
+  const handleResendResumeLink = async (id: string, name: string) => {
+    try {
+      const result = await resendResumeLink(id).unwrap();
+      dispatch(
+        toastPushed({
+          variant: result.sentTo ? 'success' : 'warning',
+          message: result.sentTo
+            ? `Resume link re-sent to ${name} (${result.sentTo}).`
+            : `${name} has no email on file — nothing was sent. Resume link: ${result.resumeUrl}`,
+        }),
+      );
+    } catch (err) {
+      const parsed = parseApiError(err, 'Could not send the resume link.');
       dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
     }
   };
@@ -225,6 +269,7 @@ export default function OnboardingRequestsListPage() {
       isDraft: false,
       pendingSubscriptionConflict: c.pendingSubscriptionConflict ?? false,
       conflictReason: c.conflictReason ?? null,
+      isStaging: false,
     }));
 
     // No real Client/Company row exists yet for a draft — Product
@@ -253,13 +298,42 @@ export default function OnboardingRequestsListPage() {
             draftId: d.id,
             pendingSubscriptionConflict: false,
             conflictReason: null,
+            isStaging: false,
           }))
       : [];
 
-    return [...realRows, ...draftRows].sort(
+    // Staging rows (onboarding-staging-review.spec.md) have no real Status/
+    // Source/Product/Payment to show — same "DRAFT has nothing to search
+    // against, filter it out of an unrelated view" reasoning as draftRows
+    // above, but even more placeholder-y, so shown regardless of
+    // statusFilter (they're not an OnboardingStatus value at all) and only
+    // hidden by an active text search that doesn't match.
+    const stagingRows: OnboardingListRow[] = (stagingData?.rows ?? [])
+      .filter((r) => r.status !== 'PROCESSED')
+      .filter((r) => !q || r.clientName.toLowerCase().includes(q) || r.attemptedCompanyName.toLowerCase().includes(q))
+      .map((r) => ({
+        id: r.id,
+        name: r.attemptedCompanyName || r.clientName,
+        contactName: r.clientName,
+        contactEmail: r.clientEmail,
+        productNames: [],
+        paid: false,
+        amount: null,
+        registrationSource: r.registrationSource,
+        createdByName: null,
+        createdAt: r.createdAt,
+        isDraft: false,
+        pendingSubscriptionConflict: false,
+        conflictReason: null,
+        isStaging: true,
+        stagingRequestId: r.id,
+        stagingStatus: r.status === 'ERROR' ? 'ERROR' : 'PENDING',
+      }));
+
+    return [...realRows, ...draftRows, ...stagingRows].sort(
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     );
-  }, [data, drafts, statusFilter, search]);
+  }, [data, drafts, stagingData, statusFilter, search]);
 
   const tableHeader = (
     <TableRow>
@@ -360,6 +434,7 @@ export default function OnboardingRequestsListPage() {
                 onRetry={() => {
                   refetch();
                   refetchDrafts();
+                  refetchStaging();
                 }}
               />
             }
@@ -371,12 +446,24 @@ export default function OnboardingRequestsListPage() {
               // resume it (a draft blob via `?draftId=`, or a real,
               // already-committed request via `?resume=`). A self-registered
               // in-progress row is deliberately excluded: that client
-              // resumes via their own email link, not a staff click-in.
+              // resumes via their own email link, not a staff click-in — see
+              // `canResendResumeLink` below for that row's own action.
               const continueHref = r.isDraft
                 ? `/onboarding?draftId=${r.draftId}`
                 : r.registrationSource === 'INTERNAL' && r.onboardingStatus !== 'ACTIVE'
                   ? `/onboarding?resume=${r.id}`
                   : null;
+
+              // A real (not a local blob draft, not a staging row) self-
+              // registered request, not yet ACTIVE — staff can't drive the
+              // wizard on this client's behalf, but can re-send the same
+              // resume-link email the client themselves would use.
+              const canResendResumeLink =
+                !r.isDraft &&
+                !r.isStaging &&
+                r.registrationSource === 'EXTERNAL' &&
+                r.onboardingStatus !== undefined &&
+                r.onboardingStatus !== 'ACTIVE';
 
               return (
                 <TableRow key={r.id}>
@@ -393,7 +480,13 @@ export default function OnboardingRequestsListPage() {
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {r.onboardingStatus ? <OnboardingStatusBadge status={r.onboardingStatus} /> : <EmptyValue />}
+                      {r.isStaging ? (
+                        <StagingRequestBadge status={r.stagingStatus ?? 'PENDING'} />
+                      ) : r.onboardingStatus ? (
+                        <OnboardingStatusBadge status={r.onboardingStatus} />
+                      ) : (
+                        <EmptyValue />
+                      )}
                       {r.pendingSubscriptionConflict ? <SubscriptionConflictBadge /> : null}
                     </div>
                   </TableCell>
@@ -423,14 +516,33 @@ export default function OnboardingRequestsListPage() {
                           Retry Onboarding
                         </Button>
                       ) : null}
+                      {r.isStaging && r.stagingRequestId ? (
+                        <Button asChild size="sm" variant="outline">
+                          <Link to={`/onboarding-requests/staging/${r.stagingRequestId}/retry`}>
+                            Retry Onboarding
+                          </Link>
+                        </Button>
+                      ) : null}
                       {continueHref ? (
                         <Button asChild size="sm" variant="outline">
                           <Link to={continueHref}>Continue</Link>
                         </Button>
                       ) : null}
+                      {canResendResumeLink ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={isResendingResumeLink}
+                          onClick={() => handleResendResumeLink(r.id, r.name)}
+                        >
+                          Continue
+                        </Button>
+                      ) : null}
                       {r.onboardingStatus !== 'PENDING_ACTIVATION' &&
                       !r.pendingSubscriptionConflict &&
-                      !continueHref ? (
+                      !r.isStaging &&
+                      !continueHref &&
+                      !canResendResumeLink ? (
                         <EmptyValue />
                       ) : null}
                     </div>

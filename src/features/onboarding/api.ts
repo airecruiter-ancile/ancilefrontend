@@ -153,6 +153,126 @@ export interface SubmitUsersArgs {
   }[];
 }
 
+// ---- Onboarding Staging Requests (onboarding-staging-review.spec.md) -------
+// A company/email-mismatch submission deferred into its own table instead
+// of being rejected outright — two distinct registrationSource shapes:
+// REMOTE_ONBOARDING (external-admin's "adopt an already-paid Stripe
+// subscription" API — always carries a package/billing choice to finalize
+// at resolve time) and EXTERNAL (public self-registration — only a
+// one-time card charge, no package chosen yet; the client picks their own
+// package themselves after a resume-link email, addendum). One shared
+// payload shape below models both, with every field honestly optional
+// where either source may not have it — see the backend's own
+// `OnboardingStagingPayload`/`ExternalRegistrationStagingPayload` split in
+// `onboarding.repository.ts`. Distinct from the existing Main-package
+// conflict (`pendingSubscriptionConflict`/`ResolveSubscriptionConflictDialog`
+// above) — this is a second, separate deferred-row type with its own page
+// (`RetryOnboardingPage.tsx`, Addendum 2 — replaced the original
+// `ResolveStagingRequestDialog`, which only ever modeled the
+// REMOTE_ONBOARDING shape and crashed/blanked on a real EXTERNAL row).
+
+export type StagingRequestStatus = 'PENDING' | 'PROCESSED' | 'ERROR';
+
+interface BackendStagingPackage {
+  packageId: string;
+  billingCycle: 'WEEKLY' | 'MONTHLY' | 'ANNUAL';
+  isMain?: boolean;
+}
+
+interface BackendStagingRow {
+  id: string;
+  registrationSource: 'EXTERNAL' | 'REMOTE_ONBOARDING';
+  status: StagingRequestStatus;
+  errorNotes: string | null;
+  createdAt: string;
+  payload: {
+    attemptedCompany: { companyId?: number; newCompanyName?: string };
+    clientName?: string;
+    clientEmail?: string;
+    /** EXTERNAL-only — absent on a REMOTE_ONBOARDING payload. */
+    primaryContactName?: string;
+    primaryEmail?: string;
+    phone?: string;
+    /** REMOTE_ONBOARDING-only — absent on an EXTERNAL payload. */
+    package?: BackendStagingPackage;
+  };
+}
+
+export interface StagingRequestRow {
+  id: string;
+  registrationSource: 'EXTERNAL' | 'REMOTE_ONBOARDING';
+  status: StagingRequestStatus;
+  errorNotes: string | null;
+  createdAt: string;
+  /** The company id originally attempted, when the mismatch was against an
+   * EXISTING company — lets the Retry Onboarding page pre-select that same
+   * company in its dropdown, same "pre-fill from what's already known"
+   * rule attemptedCompanyName follows for the new-company-name case. */
+  attemptedCompanyId?: number;
+  attemptedCompanyName: string;
+  /** Falls back to primaryContactName/primaryEmail exactly like the
+   * backend's own resolveExternalRegistrationStaging() does, so this
+   * never renders blank for an EXTERNAL row that omitted clientName/
+   * clientEmail at submission time. */
+  clientName: string;
+  clientEmail: string;
+  primaryContactName: string | null;
+  primaryEmail: string | null;
+  phone: string | null;
+  package: BackendStagingPackage | null;
+}
+
+interface BackendPageResult<T> {
+  data: T[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export interface StagingRequestsPageResult {
+  rows: StagingRequestRow[];
+  page: number;
+  totalPages: number;
+  total: number;
+}
+
+function toFrontendStagingRow(r: BackendStagingRow): StagingRequestRow {
+  return {
+    id: r.id,
+    registrationSource: r.registrationSource,
+    status: r.status,
+    errorNotes: r.errorNotes,
+    createdAt: r.createdAt,
+    ...(r.payload.attemptedCompany.companyId !== undefined && {
+      attemptedCompanyId: r.payload.attemptedCompany.companyId,
+    }),
+    attemptedCompanyName: r.payload.attemptedCompany.newCompanyName ?? '',
+    clientName: r.payload.clientName ?? r.payload.primaryContactName ?? '',
+    clientEmail: r.payload.clientEmail ?? r.payload.primaryEmail ?? '',
+    primaryContactName: r.payload.primaryContactName ?? null,
+    primaryEmail: r.payload.primaryEmail ?? null,
+    phone: r.payload.phone ?? null,
+    package: r.payload.package ?? null,
+  };
+}
+
+export interface ResolveStagingRequestArgs {
+  stagingRequestId: string;
+  companyId: number;
+  clientId?: number;
+  /** REMOTE_ONBOARDING rows only — omitted for EXTERNAL. */
+  package?: BackendStagingPackage;
+  /** EXTERNAL rows only, new-Client path (clientId omitted) — staff edits
+   * to the pre-filled contact fields on the Retry Onboarding page.
+   * Ignored by the backend when clientId is set. */
+  clientName?: string;
+  clientEmail?: string;
+  primaryContactName?: string;
+  primaryEmail?: string;
+  phone?: string;
+}
+
 // ---- API slice --------------------------------------------------------------
 
 const onboardingApi = baseApi.injectEndpoints({
@@ -433,6 +553,69 @@ const onboardingApi = baseApi.injectEndpoints({
         { type: 'Dashboard', id: 'LIST' },
       ],
     }),
+
+    /** Onboarding Requests list's staging-rows tab — see
+     * onboarding-staging-review.spec.md's API02. Unpaginated on the UI side
+     * for now (same `limit: 100` padding OnboardingDraft's own list uses) —
+     * staging rows are expected to be rare (a genuine entity-mismatch), not
+     * a high-volume list needing real pagination controls yet. */
+    getStagingRequests: build.query<StagingRequestsPageResult, { status?: StagingRequestStatus } | void>({
+      query: (filters) => ({
+        url: 'onboarding/staging-requests',
+        params: { limit: 100, ...(filters?.status && { status: filters.status }) },
+      }),
+      transformResponse: (raw: BackendPageResult<BackendStagingRow>): StagingRequestsPageResult => ({
+        rows: raw.data.map(toFrontendStagingRow),
+        page: raw.page,
+        totalPages: raw.totalPages,
+        total: raw.total,
+      }),
+      providesTags: (result) =>
+        result
+          ? [
+              ...result.rows.map((r) => ({ type: 'OnboardingDraft' as const, id: r.id })),
+              { type: 'OnboardingDraft' as const, id: 'STAGING_LIST' },
+            ]
+          : [{ type: 'OnboardingDraft' as const, id: 'STAGING_LIST' }],
+    }),
+
+    /** Staff resolves a staged company/client-mismatch submission — see
+     * onboarding-staging-review.spec.md's API03. Same invalidation shape as
+     * resolveSubscriptionConflict above, plus the staging list's own tag. */
+    resolveStagingRequest: build.mutation<unknown, ResolveStagingRequestArgs>({
+      query: ({
+        stagingRequestId,
+        companyId,
+        clientId,
+        package: pkg,
+        clientName,
+        clientEmail,
+        primaryContactName,
+        primaryEmail,
+        phone,
+      }) => ({
+        url: `onboarding/staging-requests/${stagingRequestId}/resolve`,
+        method: 'POST',
+        body: {
+          companyId,
+          ...(clientId !== undefined && { clientId }),
+          ...(pkg !== undefined && { package: pkg }),
+          ...(clientName !== undefined && { clientName }),
+          ...(clientEmail !== undefined && { clientEmail }),
+          ...(primaryContactName !== undefined && { primaryContactName }),
+          ...(primaryEmail !== undefined && { primaryEmail }),
+          ...(phone !== undefined && { phone }),
+        },
+      }),
+      invalidatesTags: (_result, _error, { stagingRequestId }) => [
+        { type: 'OnboardingDraft', id: stagingRequestId },
+        { type: 'OnboardingDraft', id: 'STAGING_LIST' },
+        { type: 'Client', id: 'LIST' },
+        { type: 'Subscription', id: 'LIST' },
+        { type: 'Activity', id: 'LIST' },
+        { type: 'Dashboard', id: 'LIST' },
+      ],
+    }),
   }),
 });
 
@@ -459,6 +642,8 @@ export const {
   useAddOnboardingUserMutation,
   useActivateOnboardingCustomerMutation,
   useResolveSubscriptionConflictMutation,
+  useGetStagingRequestsQuery,
+  useResolveStagingRequestMutation,
   useCreatePaymentIntentMutation,
   useCreateSetupIntentMutation,
   useSendPaymentLinkMutation,

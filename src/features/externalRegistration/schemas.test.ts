@@ -1,10 +1,60 @@
 import { describe, expect, it } from 'vitest';
 
-import { externalPackageSchema } from './schemas';
+import { externalCompanySchema, externalPackageSchema } from './schemas';
 
 // Package Composition Rules (2026-09-29, feature parity with the internal
 // onboarding wizard): 0-1 Main package + N Add-on packages, each keeping its
 // own independent billing cycle. Pure zod-schema tests, no DOM needed.
+
+// CompanyDetailsStep.tsx's draft-restore bug fix: `companyDisplayName` is a
+// cosmetic-only field (never submitted to the backend) so a resumed
+// localStorage draft can restore the visible Company box's text even in
+// 'existing' mode, where `name` itself is deliberately left undefined.
+describe('externalCompanySchema — companyDisplayName (cosmetic, draft-restore only)', () => {
+  const baseValid = {
+    clientName: 'Acme Co',
+    clientEmail: 'acme@example.com',
+    contactName: 'Jane Doe',
+    contactEmail: 'jane@example.com',
+  };
+
+  it('accepts a value for companyDisplayName without affecting validation', () => {
+    const result = externalCompanySchema.safeParse({
+      ...baseValid,
+      companyMode: 'existing',
+      companyId: 42,
+      companyDisplayName: 'Acme Corporation',
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('is optional — omitting it entirely still validates (existing mode)', () => {
+    const result = externalCompanySchema.safeParse({
+      ...baseValid,
+      companyMode: 'existing',
+      companyId: 42,
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('is optional — omitting it entirely still validates (new mode, name present)', () => {
+    const result = externalCompanySchema.safeParse({
+      ...baseValid,
+      companyMode: 'new',
+      name: 'Brand New Co',
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('does NOT substitute for the real required fields — companyId is still required in existing mode even with companyDisplayName set', () => {
+    const result = externalCompanySchema.safeParse({
+      ...baseValid,
+      companyMode: 'existing',
+      companyDisplayName: 'Acme Corporation',
+    });
+    expect(result.success).toBe(false);
+  });
+});
 
 describe('externalPackageSchema — 0-1 Main + N Add-ons', () => {
   it('accepts a single Main-only selection', () => {

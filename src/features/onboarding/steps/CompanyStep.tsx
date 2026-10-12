@@ -54,6 +54,15 @@ interface CompanyStepProps {
   /** Abandons the wizard entirely — Company is step 1, so there's no prior
    * step to go "Back" to; this is the wizard's own exit instead. */
   onCancel: () => void;
+  /** Mirrors the form's live, not-yet-submitted field values into the
+   * wizard's own `draft` state (debounced) — purely so the local
+   * crash/tab-close recovery snapshot (`wizardDraftStorage.ts`) reflects
+   * whatever was actually typed, not just what was last committed via Next
+   * or Save Draft. Never validated, never sent anywhere else — `onSubmit`/
+   * `onSaveDraft` remain the only real persistence paths. Optional so a
+   * caller that doesn't care about local recovery (none today, but no
+   * reason to force it) isn't required to pass a no-op. */
+  onLiveChange?: (values: CompanyFormInput) => void;
 }
 
 /**
@@ -76,7 +85,14 @@ const BACKEND_TO_FORM_FIELD: Record<string, keyof CompanyFormInput> = {
   companyName: 'name',
 };
 
-export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDraft, onCancel }: CompanyStepProps) {
+export function CompanyStep({
+  initial,
+  isSubmitting = false,
+  onSubmit,
+  onSaveDraft,
+  onCancel,
+  onLiveChange,
+}: CompanyStepProps) {
   const dispatch = useAppDispatch();
   const { data: companies = [], isLoading: companiesLoading } = useGetCompaniesDropdownQuery();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -127,6 +143,23 @@ export function CompanyStep({ initial, isSubmitting = false, onSubmit, onSaveDra
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initial]);
+
+  // Mirrors every live keystroke (debounced) into the wizard's own local
+  // crash/tab-close recovery snapshot — previously that snapshot only ever
+  // reflected a step's LAST COMMITTED values (via onSubmit/onSaveDraft), so
+  // an interruption before either was clicked lost everything typed so far
+  // even though the Onboarding Requests list's own banner claimed work had
+  // been "recovered." Validity is irrelevant here — an incomplete/invalid
+  // in-progress form is still worth restoring exactly as typed.
+  const liveValues = useWatch({ control });
+  useEffect(() => {
+    if (!onLiveChange) return;
+    const timeout = window.setTimeout(() => {
+      onLiveChange(liveValues as CompanyFormInput);
+    }, 400);
+    return () => window.clearTimeout(timeout);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveValues]);
 
   const companyMode = useWatch({ control, name: 'companyMode' });
   const hasChosenMode = companyMode === 'existing' || companyMode === 'new';

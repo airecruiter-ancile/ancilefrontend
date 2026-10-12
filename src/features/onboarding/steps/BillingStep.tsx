@@ -1,6 +1,6 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useRef } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -33,6 +33,10 @@ interface BillingStepProps {
    * submits the plan if not already done), without advancing. */
   onSaveDraft: (values: BillingFormInput) => Promise<void>;
   onBack: () => void;
+  /** Mirrors the form's live, not-yet-submitted field values into the
+   * wizard's own `draft` state (debounced) — same purpose as
+   * `CompanyStep.tsx`'s identical prop, see that file's own doc comment. */
+  onLiveChange?: (values: BillingFormInput) => void;
 }
 
 export function BillingStep({
@@ -43,6 +47,7 @@ export function BillingStep({
   onSubmit,
   onSaveDraft,
   onBack,
+  onLiveChange,
 }: BillingStepProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   useResetScrollOnResize(scrollRef);
@@ -72,6 +77,19 @@ export function BillingStep({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initial, defaultBillingEmail]);
+
+  // Mirrors every live change (debounced) into the wizard's own local
+  // crash/tab-close recovery snapshot — see CompanyStep.tsx's identical
+  // effect for the full rationale.
+  const liveValues = useWatch({ control });
+  useEffect(() => {
+    if (!onLiveChange) return;
+    const timeout = window.setTimeout(() => {
+      onLiveChange(liveValues as BillingFormInput);
+    }, 400);
+    return () => window.clearTimeout(timeout);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [liveValues]);
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="flex h-full min-h-0 flex-col gap-5">

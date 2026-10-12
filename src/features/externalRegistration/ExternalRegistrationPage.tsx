@@ -1,4 +1,4 @@
-import { ArrowRight, X } from 'lucide-react';
+import { ArrowRight, Clock, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -14,9 +14,8 @@ import { cn } from '@/lib/utils';
 import {
   useCreateExternalCustomerMutation,
   useGetExternalFormTemplatesByProductsQuery,
-  useRecordExternalPaymentMutation,
   useSubmitExternalFormsMutation,
-  useSubmitExternalPlanMutation,
+  useSubmitExternalResumePlanMutation,
 } from './api';
 import './clientOpsTheme.css';
 import { ClientOpsShell } from './ClientOpsShell';
@@ -74,14 +73,29 @@ export default function ExternalRegistrationPage() {
   // not here at all anymore.
   const { isDark, toggleDark } = useClientOpsDarkMode();
   const [createCustomer] = useCreateExternalCustomerMutation();
-  const [submitPlan] = useSubmitExternalPlanMutation();
-  const [recordPayment] = useRecordExternalPaymentMutation();
+  // onboarding-staging-review.spec.md Addendum 4 — NOT the plain
+  // submitExternalPlan/recordExternalPayment pair this call site used
+  // before: create()'s own email-reuse branch can map this fresh
+  // registration onto an EXISTING Client who may already hold an active
+  // Main package, which the plain `/billing` route still hard-400s on with
+  // no deferral. This endpoint defers that conflict instead, and folds the
+  // payment-method save in too (never a second charge — see its own doc
+  // comment in api.ts), so only one call replaces what used to be two.
+  const [submitResumePlan] = useSubmitExternalResumePlanMutation();
   const [submitForms] = useSubmitExternalFormsMutation();
 
   const [currentStep, setCurrentStep] = useState<ExternalStepKey>('company');
   const [draft, setDraft] = useState<ExternalDraft>({});
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [isComplete, setIsComplete] = useState(false);
+  // onboarding-staging-review.spec.md Addendum 4 — set when submitResumePlan
+  // returns `pendingSubscriptionConflict: true` (this registration's email
+  // matched an existing Client who already has another active Main
+  // package). Distinct from `isComplete`: Forms is NOT reachable yet here —
+  // which package actually wins depends on staff resolving the conflict
+  // first (same "pause before Forms" rule ClientResumePage.tsx's own
+  // needsPackageSelection branch already follows for the identical case).
+  const [packagePendingReview, setPackagePendingReview] = useState(false);
   // The furthest step ever reached this session — NOT just "steps before
   // wherever `currentStep` happens to be right now". Only ever grows.
   // Needed because clicking a stepper circle to look back at an earlier,
@@ -253,6 +267,22 @@ export default function ExternalRegistrationPage() {
 
   if (isComplete) {
     body = <CompleteStep />;
+  } else if (packagePendingReview) {
+    // Same message/icon style as ClientResumePage.tsx's own
+    // pendingSubscriptionConflict handling — kept identical deliberately,
+    // not a new design, since it's the same underlying state.
+    body = (
+      <div className="text-center">
+        <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-sky-50 text-sky-600">
+          <Clock className="h-8 w-8" />
+        </div>
+        <h2 className="text-xl font-semibold text-slate-900">Thanks — almost there</h2>
+        <p className="mt-2 text-sm text-slate-600">
+          Your payment has been received and your package selection is under review by our team — we&apos;ll email
+          you once it&apos;s confirmed. No further action is needed from you right now.
+        </p>
+      </div>
+    );
   } else {
     switch (currentStep) {
       case 'company':
@@ -301,7 +331,7 @@ export default function ExternalRegistrationPage() {
 
       case 'billing':
         // 2026-09-15 — local state only, same as Company above; no
-        // submitPlan call until Payment succeeds.
+        // submitResumePlan call until Payment succeeds.
         body = draft.package ? (
           <BillingDetailsStep
             key={resumeApplied ? 'resumed' : 'fresh'}
@@ -370,19 +400,22 @@ export default function ExternalRegistrationPage() {
                   stripeCustomerId,
                 }).unwrap();
 
-                await submitPlan({
+                const planResult = await submitResumePlan({
                   customerId: res.id,
                   subscriptions: buildSubscriptionArgs(pkg, billing),
+                  paymentMethodId,
                 }).unwrap();
-
-                await recordPayment({ customerId: res.id, paymentMethodId }).unwrap();
 
                 // A real backend row now exists — the pre-payment local
                 // snapshot's job is done, and leaving it around risks it
                 // resurrecting on a later, unrelated /register visit.
                 clearExternalDraft();
                 setCustomerId(res.id);
-                goToStep('forms');
+                if (planResult.pendingSubscriptionConflict) {
+                  setPackagePendingReview(true);
+                } else {
+                  goToStep('forms');
+                }
               } catch (err) {
                 const parsed = parseApiError(err, 'Failed to complete your registration. Please try again.');
                 if (!isDuplicateConflict(parsed) && !isFieldValidationError(parsed)) {
