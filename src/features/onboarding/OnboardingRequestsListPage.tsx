@@ -1,4 +1,4 @@
-import { ClipboardCheck } from 'lucide-react';
+import { ClipboardCheck, EllipsisVertical } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
@@ -27,6 +27,12 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import {
   Select,
   SelectContent,
@@ -499,52 +505,58 @@ export default function OnboardingRequestsListPage() {
                   <TableCell>{r.createdByName ?? <EmptyValue />}</TableCell>
                   <TableCell className="text-sm text-muted-foreground">{formatDate(r.createdAt)}</TableCell>
                   <TableCell className="text-right">
-                    <div className="flex items-center justify-end gap-2">
-                      {r.onboardingStatus === 'PENDING_ACTIVATION' ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={isRetryingActivation}
-                          onClick={() => handleRetryActivation(r.id, r.name)}
-                        >
-                          Retry Activation
-                        </Button>
-                      ) : null}
-                      {r.pendingSubscriptionConflict ? (
-                        <Button asChild size="sm" variant="outline">
-                          <Link to={`/onboarding-requests/${r.id}/resolve-conflict`}>Retry Onboarding</Link>
-                        </Button>
-                      ) : null}
-                      {r.isStaging && r.stagingRequestId ? (
-                        <Button asChild size="sm" variant="outline">
-                          <Link to={`/onboarding-requests/staging/${r.stagingRequestId}/retry`}>
-                            Retry Onboarding
-                          </Link>
-                        </Button>
-                      ) : null}
-                      {continueHref ? (
-                        <Button asChild size="sm" variant="outline">
-                          <Link to={continueHref}>Continue</Link>
-                        </Button>
-                      ) : null}
-                      {canResendResumeLink ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={isResendingResumeLink}
-                          onClick={() => handleResendResumeLink(r.id, r.name)}
-                        >
-                          Continue
-                        </Button>
-                      ) : null}
-                      {r.onboardingStatus !== 'PENDING_ACTIVATION' &&
-                      !r.pendingSubscriptionConflict &&
-                      !r.isStaging &&
-                      !continueHref &&
-                      !canResendResumeLink ? (
+                    {r.onboardingStatus !== 'PENDING_ACTIVATION' &&
+                    !r.pendingSubscriptionConflict &&
+                    !(r.isStaging && r.stagingRequestId) &&
+                    !continueHref &&
+                    !canResendResumeLink ? (
+                      <div className="flex justify-end">
                         <EmptyValue />
-                      ) : null}
-                    </div>
+                      </div>
+                    ) : (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={`${r.name} actions`}>
+                            <EllipsisVertical className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                          {r.onboardingStatus === 'PENDING_ACTIVATION' ? (
+                            <DropdownMenuItem
+                              disabled={isRetryingActivation}
+                              onClick={() => handleRetryActivation(r.id, r.name)}
+                            >
+                              Retry Activation
+                            </DropdownMenuItem>
+                          ) : null}
+                          {r.pendingSubscriptionConflict ? (
+                            <DropdownMenuItem asChild>
+                              <Link to={`/onboarding-requests/${r.id}/resolve-conflict`}>Retry Onboarding</Link>
+                            </DropdownMenuItem>
+                          ) : null}
+                          {r.isStaging && r.stagingRequestId ? (
+                            <DropdownMenuItem asChild>
+                              <Link to={`/onboarding-requests/staging/${r.stagingRequestId}/retry`}>
+                                Retry Onboarding
+                              </Link>
+                            </DropdownMenuItem>
+                          ) : null}
+                          {continueHref ? (
+                            <DropdownMenuItem asChild>
+                              <Link to={continueHref}>Continue</Link>
+                            </DropdownMenuItem>
+                          ) : null}
+                          {canResendResumeLink ? (
+                            <DropdownMenuItem
+                              disabled={isResendingResumeLink}
+                              onClick={() => handleResendResumeLink(r.id, r.name)}
+                            >
+                              Continue
+                            </DropdownMenuItem>
+                          ) : null}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
                   </TableCell>
                 </TableRow>
               );
