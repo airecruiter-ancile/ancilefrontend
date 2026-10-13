@@ -124,36 +124,19 @@ export default function LoginPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
-      <div className="flex w-full max-w-3xl overflow-hidden rounded-2xl bg-white shadow-xl ring-1 ring-slate-200">
-        {/* Branded side panel — real photo filling the top, solid orange
-            wordmark block filling the bottom, matching the reference
-            marketing-card design (stacked, not overlaid). */}
-        <div className="hidden w-[45%] flex-col sm:flex">
-          <div
-            className="h-[60%] bg-slate-900 bg-cover bg-center"
-            style={{ backgroundImage: `url(${import.meta.env.BASE_URL}images.jpg)` }}
-          />
-          <div className="flex h-[40%] flex-col justify-center bg-orange-600 p-8 text-white">
-            <div className="text-4xl font-black uppercase tracking-tight">Ancile</div>
-            <div className="-mt-1 text-sm font-semibold tracking-[0.5em] text-white">
-              SERVICES
-            </div>
+      <div className="w-full max-w-xl overflow-hidden rounded-2xl bg-white shadow-xl ring-1 ring-slate-200">
+        <div className="bg-slate-900 px-8 py-8 text-white">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-orange-500">
+            <span className="flex h-5 w-5 items-center justify-center rounded bg-orange-600 text-[11px] font-bold text-white">
+              A
+            </span>
+            Ancile · Business Manager
           </div>
+          <h1 className="mt-3 text-3xl font-bold">Welcome back</h1>
+          <p className="mt-2 text-sm text-slate-300">Sign in to continue</p>
         </div>
 
-        <div className="flex w-full flex-col sm:w-[55%]">
-          <div className="bg-slate-900 px-8 py-6 text-white">
-            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-orange-500">
-              <span className="flex h-5 w-5 items-center justify-center rounded bg-orange-600 text-[11px] font-bold text-white">
-                A
-              </span>
-              Ancile · Business Manager
-            </div>
-            <h1 className="mt-3 text-2xl font-bold">Welcome back</h1>
-            <p className="mt-1 text-sm text-slate-300">Sign in to continue</p>
-          </div>
-
-          <div className="space-y-6 px-8 py-8">
+        <div className="space-y-6 px-8 py-8">
             <Tabs value={tab} onValueChange={(v) => setTab(v as LoginTab)}>
               <TabsList className="grid w-full grid-cols-2">
                 <TabsTrigger value="staff">Staff</TabsTrigger>
@@ -174,7 +157,7 @@ export default function LoginPage() {
                     <DevLoginForm />
                     <button
                       type="button"
-                      className="block w-full text-center text-sm font-medium text-primary hover:underline"
+                      className="block w-full text-center text-sm font-medium text-orange-600 hover:underline"
                       onClick={() => setShowDevLogin(false)}
                     >
                       Back to Microsoft sign-in
@@ -227,7 +210,6 @@ export default function LoginPage() {
           </div>
         </div>
       </div>
-    </div>
   );
 }
 
@@ -307,7 +289,11 @@ function DevLoginForm() {
         </div>
       )}
 
-      <Button type="submit" className="w-full" disabled={loading}>
+      <Button
+        type="submit"
+        className="w-full bg-orange-600 text-white hover:bg-orange-700"
+        disabled={loading}
+      >
         {loading ? 'Signing in…' : 'Sign in'}
       </Button>
     </form>
@@ -373,7 +359,11 @@ function ClientLoginForm() {
         </div>
       )}
 
-      <Button type="submit" className="w-full" disabled={loading}>
+      <Button
+        type="submit"
+        className="w-full bg-orange-600 text-white hover:bg-orange-700"
+        disabled={loading}
+      >
         {loading ? 'Signing in…' : 'Sign in'}
       </Button>
     </form>
