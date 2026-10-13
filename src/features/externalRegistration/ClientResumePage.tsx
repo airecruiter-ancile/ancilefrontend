@@ -145,7 +145,12 @@ export default function ClientResumePage() {
         Loading your onboarding…
       </div>
     );
-  } else if (info.needsPackageSelection && info.status === 'DRAFT' && !packageDone && !packagePendingReview) {
+  } else if (
+    info.needsPackageSelection &&
+    info.status === 'DRAFT' &&
+    !packageDone &&
+    !packagePendingReview
+  ) {
     subtitle = info.companyName ? `${info.clientName} · ${info.companyName}` : info.clientName;
     hideTitle = true;
 
@@ -244,32 +249,44 @@ export default function ClientResumePage() {
         title = 'A few more details';
         hideTitle = true;
         body = (
-          <ProductInfoStep
-            backendProductIds={packageDone ? resumeBackendProductIds : info.backendProductIds}
-            // Autofills tagged fields (CONTACT_EMAIL etc.) from what this
-            // person already gave at Step 1 — previously omitted here (see
-            // ProductInfoStep's own doc comment), which is exactly why
-            // reopening the resume link showed every field blank.
-            company={{
-              companyMode: 'new',
-              name: info.companyName,
-              clientName: info.clientName ?? '',
-              clientEmail: info.clientEmail ?? '',
-              contactName: info.contactName ?? '',
-              contactEmail: info.contactEmail ?? '',
-              contactPhone: info.contactPhone ?? undefined,
-            }}
-            billing={{ billingEmail: info.billingEmail ?? '' }}
-            onSubmit={async (formResponses) => {
-              try {
-                const result = await submitForms({ customerId: info.customerId, formResponses }).unwrap();
-                setAdvancedTo(result.status);
-              } catch (err) {
-                const parsed = parseApiError(err, 'Failed to save form responses.');
-                dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
-              }
-            }}
-          />
+          <div className="flex h-full min-h-0 flex-col gap-3">
+            {/* A deferred Main-package conflict never blocks the form itself
+                (2026-10-13 — "the form should come at any cost") — this is
+                just a heads-up that the PACKAGE side is still pending staff
+                review, shown alongside the form rather than instead of it. */}
+            {info.pendingSubscriptionConflict && (
+              <div className="shrink-0 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800 dark:border-sky-900 dark:bg-sky-950 dark:text-sky-200">
+                Your package selection is still under review by our team — you can go ahead and complete the form
+                below in the meantime.
+              </div>
+            )}
+            <ProductInfoStep
+              backendProductIds={packageDone ? resumeBackendProductIds : info.backendProductIds}
+              // Autofills tagged fields (CONTACT_EMAIL etc.) from what this
+              // person already gave at Step 1 — previously omitted here (see
+              // ProductInfoStep's own doc comment), which is exactly why
+              // reopening the resume link showed every field blank.
+              company={{
+                companyMode: 'new',
+                name: info.companyName,
+                clientName: info.clientName ?? '',
+                clientEmail: info.clientEmail ?? '',
+                contactName: info.contactName ?? '',
+                contactEmail: info.contactEmail ?? '',
+                contactPhone: info.contactPhone ?? undefined,
+              }}
+              billing={{ billingEmail: info.billingEmail ?? '' }}
+              onSubmit={async (formResponses) => {
+                try {
+                  const result = await submitForms({ customerId: info.customerId, formResponses }).unwrap();
+                  setAdvancedTo(result.status);
+                } catch (err) {
+                  const parsed = parseApiError(err, 'Failed to save form responses.');
+                  dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
+                }
+              }}
+            />
+          </div>
         );
         break;
 

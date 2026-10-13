@@ -45,10 +45,12 @@ function DetailRow({ label, value }: { label: string; value: string | null | und
  * `RetryOnboardingPage.tsx`'s own page-not-dialog precedent for the
  * company-mismatch staging case.
  *
- * Staff picks whether the deferred package stays Main (re-runs the same
- * one-active-Main-package guard server-side — still fails if the real
- * conflict isn't cleared elsewhere; no auto-resolution here) or is
- * reclassified as an Add-on (no exclusivity constraint, always succeeds).
+ * Staff picks whether the deferred package stays Main — the backend's
+ * one-active-Main-package guard is deliberately bypassed for this one
+ * action (2026-10-13, explicit user decision), so this now always succeeds:
+ * the client ends up with two simultaneously-active Main packages rather
+ * than the existing one being cancelled or reclassified. Picking Add-on
+ * instead has no exclusivity constraint either way and always succeeds.
  */
 export default function ResolveSubscriptionConflictPage() {
   const dispatch = useAppDispatch();
@@ -109,16 +111,15 @@ export default function ResolveSubscriptionConflictPage() {
         toastPushed({
           variant: 'success',
           message: `${client.clientName ?? client.name}'s subscription created${
-            choice === 'main' ? ' as Main package.' : ' as an Add-on package.'
+            choice === 'main'
+              ? ' as Main package — the existing active Main package was left unchanged.'
+              : ' as an Add-on package.'
           }`,
         }),
       );
       navigate('/onboarding-requests');
     } catch (err) {
-      const parsed = parseApiError(
-        err,
-        'Could not resolve the conflict. If you picked Main, the other active Main package may need to be resolved first.',
-      );
+      const parsed = parseApiError(err, 'Could not resolve the conflict. Please try again.');
       dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
       // Selection stays as-is on failure — same rule RetryOnboardingPage.tsx
       // and the old dialog both already followed.
@@ -168,7 +169,7 @@ export default function ResolveSubscriptionConflictPage() {
               <SelectContent>
                 <SelectItem value="addon">Reclassify as Add-on package</SelectItem>
                 <SelectItem value="main">
-                  Keep as Main package (requires resolving the existing one first)
+                  Keep as Main package (existing Main package stays active too)
                 </SelectItem>
               </SelectContent>
             </Select>

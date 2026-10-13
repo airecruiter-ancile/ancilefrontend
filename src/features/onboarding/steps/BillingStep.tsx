@@ -139,6 +139,15 @@ export function BillingStep({
           <Textarea
             id="billing-notes"
             rows={3}
+            // `bg-transparent` overrides the shared component's own default
+            // `bg-background` — `--background` (210 40% 98%, a faint
+            // blue-grey) differs just enough from `--card` (pure white,
+            // what this dialog actually sits on) that the default made this
+            // editable field look subtly muted/disabled next to Billing
+            // email (an Input, whose own default is already bg-transparent)
+            // — same fix as the external registration wizard's identical
+            // BillingDetailsStep.tsx.
+            className="bg-transparent"
             placeholder="Any special billing instructions"
             disabled={isSubmitting}
             {...register('notes')}

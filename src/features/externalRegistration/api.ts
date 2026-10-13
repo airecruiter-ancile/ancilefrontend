@@ -146,6 +146,16 @@ export interface ExternalResumeInfo {
    * `status`, not a new status value — check this flag ahead of the
    * `status` switch. */
   needsPackageSelection: boolean;
+  /** True when a Main-package conflict got deferred for staff review
+   * (`activateExternalOnboarding()`'s own hasConflict branch) — status is
+   * already PENDING_FORMS. The backend resolves `backendProductIds` from
+   * the deferred payload's own package in this state (not just `[]`), so
+   * the Forms step still renders normally — this flag only drives a small
+   * "still under review" banner shown ALONGSIDE the form on
+   * `ClientResumePage.tsx`, never a replacement for it (explicit 2026-10-13
+   * decision: the form must render regardless of the conflict's own
+   * resolution status). */
+  pendingSubscriptionConflict: boolean;
 }
 
 const externalRegistrationApi = baseApi.injectEndpoints({
