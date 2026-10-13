@@ -398,7 +398,12 @@ export function SelectPackageStep({
         </CollapsibleDescription>
       </div>
 
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
+      {/* `px-1` — without it a package card's own focus ring gets clipped by
+          this scroll container's edge, since `overflow-y-auto` forces
+          `overflow-x` to `auto` too per the CSS spec. Same fix already
+          applied to the internal onboarding wizard's own step components
+          (PackageStep.tsx et al.). */}
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-1">
       {packagesLoading ? (
         <div className="space-y-3">
           {[0, 1].map((i) => (

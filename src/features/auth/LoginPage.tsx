@@ -124,85 +124,106 @@ export default function LoginPage() {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
-      <div className="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-xl ring-1 ring-slate-200">
-        <div className="bg-slate-900 px-8 py-8 text-white">
-          <div className="text-xs font-semibold uppercase tracking-widest text-sky-400">
-            Ancile · Business Manager
+      <div className="flex w-full max-w-3xl overflow-hidden rounded-2xl bg-white shadow-xl ring-1 ring-slate-200">
+        {/* Branded side panel — real photo filling the top, solid orange
+            wordmark block filling the bottom, matching the reference
+            marketing-card design (stacked, not overlaid). */}
+        <div className="hidden w-[45%] flex-col sm:flex">
+          <div
+            className="h-[60%] bg-slate-900 bg-cover bg-center"
+            style={{ backgroundImage: `url(${import.meta.env.BASE_URL}images.jpg)` }}
+          />
+          <div className="flex h-[40%] flex-col justify-center bg-orange-600 p-8 text-white">
+            <div className="text-4xl font-black uppercase tracking-tight">Ancile</div>
+            <div className="-mt-1 text-sm font-semibold tracking-[0.5em] text-white">
+              SERVICES
+            </div>
           </div>
-          <h1 className="mt-3 text-3xl font-bold">Welcome back</h1>
-          <p className="mt-2 text-sm text-slate-300">Sign in to continue</p>
         </div>
 
-        <div className="space-y-6 px-8 py-8">
-          <Tabs value={tab} onValueChange={(v) => setTab(v as LoginTab)}>
-            <TabsList className="grid w-full grid-cols-2">
-              <TabsTrigger value="staff">Staff</TabsTrigger>
-              <TabsTrigger value="user">User</TabsTrigger>
-            </TabsList>
+        <div className="flex w-full flex-col sm:w-[55%]">
+          <div className="bg-slate-900 px-8 py-6 text-white">
+            <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-orange-500">
+              <span className="flex h-5 w-5 items-center justify-center rounded bg-orange-600 text-[11px] font-bold text-white">
+                A
+              </span>
+              Ancile · Business Manager
+            </div>
+            <h1 className="mt-3 text-2xl font-bold">Welcome back</h1>
+            <p className="mt-1 text-sm text-slate-300">Sign in to continue</p>
+          </div>
 
-            <TabsContent value="staff" className="space-y-6">
-              {/* TEMPORARY: dev sign-in shown in every build (not just
-                  import.meta.env.DEV) while the ancile_bm_dev staging
-                  deployment's Azure AD redirect URI isn't registered yet.
-                  Re-gate behind import.meta.env.DEV once real Microsoft
-                  sign-in works there — this bypass must never ship to an
-                  actual production deployment. The backend's own
-                  NODE_ENV==='development' hard-gate on /auth/dev-login still
-                  applies regardless of this frontend condition. */}
-              {showDevLogin ? (
-                <>
-                  <DevLoginForm />
-                  <button
-                    type="button"
-                    className="block w-full text-center text-sm font-medium text-primary hover:underline"
-                    onClick={() => setShowDevLogin(false)}
-                  >
-                    Back to Microsoft sign-in
-                  </button>
-                </>
-              ) : (
-                <>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-12 w-full gap-3 text-base font-medium"
-                    onClick={handleSignIn}
-                    disabled={loading}
-                  >
-                    {loading ? (
-                      <span className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                    ) : (
-                      <MicrosoftLogo className="h-5 w-5" />
-                    )}
-                    {loading ? 'Redirecting to sign-in…' : 'Sign in with Microsoft'}
-                  </Button>
+          <div className="space-y-6 px-8 py-8">
+            <Tabs value={tab} onValueChange={(v) => setTab(v as LoginTab)}>
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="staff">Staff</TabsTrigger>
+                <TabsTrigger value="user">User</TabsTrigger>
+              </TabsList>
 
-                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
-                    Internal Ancile staff only. Authentication is managed via
-                    Microsoft Azure Active Directory.
-                  </div>
+              <TabsContent value="staff" className="space-y-6">
+                {/* TEMPORARY: dev sign-in shown in every build (not just
+                    import.meta.env.DEV) while the ancile_bm_dev staging
+                    deployment's Azure AD redirect URI isn't registered yet.
+                    Re-gate behind import.meta.env.DEV once real Microsoft
+                    sign-in works there — this bypass must never ship to an
+                    actual production deployment. The backend's own
+                    NODE_ENV==='development' hard-gate on /auth/dev-login still
+                    applies regardless of this frontend condition. */}
+                {showDevLogin ? (
+                  <>
+                    <DevLoginForm />
+                    <button
+                      type="button"
+                      className="block w-full text-center text-sm font-medium text-primary hover:underline"
+                      onClick={() => setShowDevLogin(false)}
+                    >
+                      Back to Microsoft sign-in
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-12 w-full gap-3 text-base font-medium"
+                      onClick={handleSignIn}
+                      disabled={loading}
+                    >
+                      {loading ? (
+                        <span className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                      ) : (
+                        <MicrosoftLogo className="h-5 w-5" />
+                      )}
+                      {loading ? 'Redirecting to sign-in…' : 'Sign in with Microsoft'}
+                    </Button>
 
-                  <button
-                    type="button"
-                    className="block w-full text-center text-sm font-medium text-primary hover:underline"
-                    onClick={() => setShowDevLogin(true)}
-                  >
-                    Use dev sign-in instead
-                  </button>
-                </>
-              )}
-            </TabsContent>
+                    <div className="rounded-lg border border-orange-200 bg-orange-50 p-4 text-sm text-slate-600">
+                      Internal Ancile staff only. Authentication is managed via
+                      Microsoft Azure Active Directory.
+                    </div>
 
-            <TabsContent value="user" className="space-y-6">
-              <ClientLoginForm />
-            </TabsContent>
-          </Tabs>
+                    <button
+                      type="button"
+                      className="block w-full text-center text-sm font-medium text-orange-600 hover:underline"
+                      onClick={() => setShowDevLogin(true)}
+                    >
+                      Use dev sign-in instead
+                    </button>
+                  </>
+                )}
+              </TabsContent>
 
-          <div className="text-center text-sm text-slate-600">
-            Prospective client?{' '}
-            <Link to="/register" className="font-semibold text-primary hover:underline">
-              Register your company
-            </Link>
+              <TabsContent value="user" className="space-y-6">
+                <ClientLoginForm />
+              </TabsContent>
+            </Tabs>
+
+            <div className="text-center text-sm text-slate-600">
+              Prospective client?{' '}
+              <Link to="/register" className="font-semibold text-orange-600 hover:underline">
+                Register your company
+              </Link>
+            </div>
           </div>
         </div>
       </div>

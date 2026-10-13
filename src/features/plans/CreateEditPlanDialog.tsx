@@ -38,9 +38,39 @@ import type { Feature, Package, Product } from '@/types/domain';
 
 // ---- Helpers ---------------------------------------------------------------
 
+// Mirrors the backend's own CARD_SURCHARGE_RATE (card-surcharge.ts) — same
+// local-literal convention ChangePlanDialog.tsx already uses, since nothing
+// currently exposes a shared constant across the two apps.
+const CARD_SURCHARGE_RATE = 0.03;
+
+// `formatCurrency` (lib/format.ts) rounds to whole dollars by default — fine
+// for a list table, but this dialog's own price Inputs allow cents
+// (step={0.01}), so a Stripe-synced price like $0.02/mo must show exactly
+// that, not round down to $0.
+const PRECISE_USD = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+function formatPreciseCurrency(amount: number): string {
+  return PRECISE_USD.format(amount);
+}
+
 const optionalNum = z.preprocess(
   (v) => (v === '' || v === undefined || v === null ? undefined : Number(v)),
   z.number().min(0).optional(),
+);
+
+// Weekly/Monthly/Yearly Price only (2026-10-13, explicit user decision) — a
+// price of 0 is meaningless for a paid package, so these three reject below
+// 1 even though the backend itself still allows 0 (frontend-only tightening,
+// not matched server-side; Setup Fee and Usage Limits Min/Max stay on the
+// plain optionalNum above since 0 is a genuinely valid value for those —
+// "no setup fee" / a 0 usage floor).
+const optionalPositivePriceNum = z.preprocess(
+  (v) => (v === '' || v === undefined || v === null ? undefined : Number(v)),
+  z.number().min(1, 'Must be at least 1').optional(),
 );
 
 // Surfaces a `products` validation error regardless of whether RHF/zod
@@ -95,15 +125,23 @@ const PAYMENT_PLAN_OPTIONS = [
 
 type PaymentPlan = (typeof PAYMENT_PLAN_OPTIONS)[number]['value'];
 
-const baseSchema = z.object({
+const baseObjectSchema = z.object({
   name: z.string().min(2, 'Package name must be at least 2 characters'),
   description: z.string().optional(),
   paymentPlan:  z.enum(['WEEKLY', 'MONTHLY', 'YEARLY', 'WEEKLY_MONTHLY', 'MONTHLY_YEARLY', 'WEEKLY_MONTHLY_YEARLY']),
   chargeCycle:  z.enum(['WEEKLY', 'MONTHLY']),
-  weeklyPrice:  optionalNum,
-  monthlyPrice: optionalNum,
-  yearlyPrice:  optionalNum,
+  weeklyPrice:  optionalPositivePriceNum,
+  monthlyPrice: optionalPositivePriceNum,
+  yearlyPrice:  optionalPositivePriceNum,
   setupFee: optionalNum,
+  // Nullable/optional at the backend/DB level (existing packages with no
+  // category, and other API callers like Business Suite sync, are
+  // unaffected either way) — this form makes it required, but only for a
+  // brand-new package (see makeSchema's own `mode` param below). Editing an
+  // already-existing package that already has no category must stay
+  // possible for an unrelated change (e.g. fixing a typo in its name)
+  // without being forced to also pick a category just to save that —
+  // 2026-10-13, explicit user decision after flagging this exact tension.
   packageCategoryId: z.number().optional(),
   products: z.array(productRowSchema).min(1, 'At least one product is required'),
   metricName: z.string().optional(),
@@ -112,19 +150,26 @@ const baseSchema = z.object({
   limitMax: optionalNum,
   overagePolicy: z.string().optional(),
   status: z.enum(['ACTIVE', 'INACTIVE', 'ARCHIVED']),
-}).superRefine((d, ctx) => {
-  if (d.paymentPlan.includes('WEEKLY') && d.weeklyPrice === undefined) {
-    ctx.addIssue({ code: 'custom', path: ['weeklyPrice'], message: 'Weekly price is required' });
-  }
-  if (d.paymentPlan.includes('MONTHLY') && d.monthlyPrice === undefined) {
-    ctx.addIssue({ code: 'custom', path: ['monthlyPrice'], message: 'Monthly price is required' });
-  }
-  if (d.paymentPlan.includes('YEARLY') && d.yearlyPrice === undefined) {
-    ctx.addIssue({ code: 'custom', path: ['yearlyPrice'], message: 'Yearly price is required' });
-  }
 });
 
-type FormValues = z.infer<typeof baseSchema>;
+type FormValues = z.infer<typeof baseObjectSchema>;
+
+function makeSchema(mode: 'create' | 'edit') {
+  return baseObjectSchema.superRefine((d, ctx) => {
+    if (d.paymentPlan.includes('WEEKLY') && d.weeklyPrice === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['weeklyPrice'], message: 'Weekly price is required' });
+    }
+    if (d.paymentPlan.includes('MONTHLY') && d.monthlyPrice === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['monthlyPrice'], message: 'Monthly price is required' });
+    }
+    if (d.paymentPlan.includes('YEARLY') && d.yearlyPrice === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['yearlyPrice'], message: 'Yearly price is required' });
+    }
+    if (mode === 'create' && d.packageCategoryId === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['packageCategoryId'], message: 'Package category is required' });
+    }
+  });
+}
 
 // ---- Props -----------------------------------------------------------------
 
@@ -138,6 +183,11 @@ interface EditMode {
   mode: 'edit';
   pkg: Package;
   products: Product[];
+  /** Locked, view-only — every field disabled, footer shows only Close.
+   * Used for a package with active subscriptions (or any other reason Edit
+   * is blocked on the list page) so staff can still see its full
+   * configuration instead of having no way to open it at all. */
+  readOnly?: boolean;
 }
 
 type Props = (CreateMode | EditMode) & { open: boolean; onClose: () => void };
@@ -293,9 +343,47 @@ function ProductFeatureBlock({
   );
 }
 
+// One row of the "Synced to Stripe" card — mirrors ProductFeatureBlock's own
+// card-row convention, laid out as a fixed-width label column + a value
+// column (a plain `justify-between` flex row left every label ragged-right
+// against the next, since "Product", "ACH", "Card (+3%)" are all different
+// lengths — a grid keeps every value column starting at the same x position
+// regardless of label length). `value` is the Stripe id (monospace,
+// truncates with a hover tooltip for the full string); `price`, when given,
+// renders alongside it — this is what makes the row self-contained (the
+// actual dollar amount a price id maps to, not just the opaque id alone).
+function StripeIdRow({
+  label,
+  idLabel,
+  id,
+  price,
+}: {
+  label: string;
+  idLabel: string;
+  id: string;
+  price?: string;
+}) {
+  return (
+    <div className="grid grid-cols-[88px_1fr] items-baseline gap-3 text-xs">
+      <span className="text-muted-foreground">{label}</span>
+      <div className="flex items-baseline justify-between gap-3 min-w-0">
+        <span className="shrink-0 text-muted-foreground/70">{idLabel}</span>
+        <span className="flex min-w-0 items-baseline gap-2">
+          {price && <span className="shrink-0 font-medium text-foreground">{price}</span>}
+          <span className="truncate font-mono text-muted-foreground" title={id}>
+            {id}
+          </span>
+        </span>
+      </div>
+    </div>
+  );
+}
+
 // ---- Component -------------------------------------------------------------
 
-export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Props) {
+export function CreateEditPlanDialog(props: Props) {
+  const { open, onClose, mode, pkg, products } = props;
+  const readOnly = props.mode === 'edit' && (props.readOnly ?? false);
   const dispatch = useAppDispatch();
   const [createPackage, createState] = useCreatePackageMutation();
   const [updatePackage, updateState] = useUpdatePackageMutation();
@@ -359,7 +447,7 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
   }
 
   const form = useForm<FormValues>({
-    resolver: zodResolver(baseSchema),
+    resolver: zodResolver(makeSchema(mode)),
     defaultValues: defaultValues(),
   });
 
@@ -378,7 +466,7 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
   }, [open, mode, pkg?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Belt-and-suspenders: chargeCycle must always be 'WEEKLY' or 'MONTHLY'
-  // (the enum baseSchema validates against). Two failure modes guarded here:
+  // (the enum baseObjectSchema validates against). Two failure modes guarded here:
   // (1) the value itself somehow isn't one of the two — force it back;
   // (2) the value IS already valid but a stale error from an earlier
   // validation pass is still sitting in formState (observed live: display
@@ -586,11 +674,20 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
       <DialogContent className="flex h-[90vh] flex-col overflow-hidden sm:max-w-[840px]">
         <DialogHeader className="shrink-0">
           <DialogTitle>
-            {mode === 'create' ? 'Create Package' : 'Edit Package'}
+            {mode === 'create' ? 'Create Package' : readOnly ? 'View Package' : 'Edit Package'}
           </DialogTitle>
         </DialogHeader>
 
         <form onSubmit={onSubmit} className="flex min-h-0 flex-1 flex-col">
+          {/* Native <fieldset disabled> is the backstop that covers every
+              real <input>/<textarea>/<button> (including the raw feature
+              checkboxes in ProductFeaturePanel) for free via HTML's own
+              disabled-inheritance — Radix's <Select> and the custom
+              <MultiSelect> aren't native form controls, so those still need
+              their own explicit `disabled={readOnly}` passed directly
+              (done at each call site below); this fieldset doesn't reach
+              them on its own. */}
+          <fieldset disabled={readOnly} className="flex min-h-0 flex-1 flex-col">
           <div className="min-h-0 flex-1 space-y-5 overflow-y-auto py-2 pl-1 pr-4">
 
             {/* ---- Package Details ---------------------------------------- */}
@@ -624,7 +721,12 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
                     {...register('description')}
                   />
                 </Field>
-                <Field label="Package Category" htmlFor="pkg-category">
+                <Field
+                  label="Package Category"
+                  htmlFor="pkg-category"
+                  required={mode === 'create'}
+                  error={errors.packageCategoryId?.message}
+                >
                   <Select
                     value={packageCategoryId != null ? String(packageCategoryId) : NONE_CATEGORY}
                     onValueChange={(v) =>
@@ -632,6 +734,7 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
                         shouldValidate: true,
                       })
                     }
+                    disabled={readOnly}
                   >
                     <SelectTrigger id="pkg-category">
                       <SelectValue placeholder="None" />
@@ -661,6 +764,7 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
                   <Select
                     value={mainProductId || NONE_PRODUCT}
                     onValueChange={setMainProduct}
+                    disabled={readOnly}
                   >
                     <SelectTrigger id="pkg-main-product">
                       <SelectValue placeholder="None" />
@@ -696,6 +800,7 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
                     options={addonOptions}
                     selected={addonProductIds}
                     onChange={setAddonProducts}
+                    disabled={readOnly}
                     placeholder="Select add-on products…"
                   />
                 </Field>
@@ -729,6 +834,7 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
                         setValue('chargeCycle', 'WEEKLY', { shouldValidate: true });
                       }
                     }}
+                    disabled={readOnly}
                   >
                     <SelectTrigger>
                       <SelectValue />
@@ -746,6 +852,7 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
                     onValueChange={(v) =>
                       setValue('chargeCycle', v as FormValues['chargeCycle'], { shouldValidate: true })
                     }
+                    disabled={readOnly}
                   >
                     <SelectTrigger>
                       <SelectValue />
@@ -763,45 +870,48 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
               <div className={`mt-3 grid gap-4 ${priceGridCls}`}>
                 {hasWeekly && (
                   <Field label="Weekly Price (USD)" htmlFor="pkg-wprice" required error={errors.weeklyPrice?.message}>
-                    <Input id="pkg-wprice" type="number" min={0} step={0.01} placeholder="e.g. 600" {...register('weeklyPrice')} />
+                    <Input id="pkg-wprice" type="number" min={1} step={0.01} placeholder="e.g. 600" {...register('weeklyPrice')} />
                   </Field>
                 )}
                 {hasMonthly && (
                   <Field label="Monthly Price (USD)" htmlFor="pkg-mprice" required error={errors.monthlyPrice?.message}>
-                    <Input id="pkg-mprice" type="number" min={0} step={0.01} placeholder="e.g. 2400" {...register('monthlyPrice')} />
+                    <Input id="pkg-mprice" type="number" min={1} step={0.01} placeholder="e.g. 2400" {...register('monthlyPrice')} />
                   </Field>
                 )}
                 {hasYearly && (
                   <Field label="Yearly Price (USD)" htmlFor="pkg-aprice" required error={errors.yearlyPrice?.message}>
-                    <Input id="pkg-aprice" type="number" min={0} step={0.01} placeholder="e.g. 24480" {...register('yearlyPrice')} />
+                    <Input id="pkg-aprice" type="number" min={1} step={0.01} placeholder="e.g. 24480" {...register('yearlyPrice')} />
                   </Field>
                 )}
               </div>
               {mode === 'edit' && pkg && (pkg.stripeProductId || pkg.pricing.some((p) => p.stripePriceId)) && (
-                <div className="mt-3 space-y-1.5 rounded-md border bg-muted/40 px-3 py-2">
+                <div className="mt-3 rounded-lg border p-3 space-y-2">
                   <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
                     Synced to Stripe
                   </p>
                   {pkg.stripeProductId && (
-                    <div className="flex items-center gap-1.5 text-xs">
-                      <Badge variant="secondary">Product</Badge>
-                      <span className="font-mono text-muted-foreground">{pkg.stripeProductId}</span>
-                    </div>
+                    <StripeIdRow label="Product" idLabel="ID" id={pkg.stripeProductId} />
                   )}
                   {pkg.pricing.map((p) => (
-                    <div key={p.priceType} className="flex flex-wrap items-center gap-1.5 text-xs">
-                      <Badge variant="secondary">{p.priceType}</Badge>
+                    <div key={p.priceType} className="space-y-1.5 border-t pt-2 first:border-t-0 first:pt-0">
+                      <Badge variant={p.priceType === 'WEEKLY' ? 'info' : p.priceType === 'MONTHLY' ? 'secondary' : 'outline'}>
+                        {p.priceType}
+                      </Badge>
                       {p.stripePriceId && (
-                        <>
-                          <span className="text-muted-foreground">ACH:</span>
-                          <span className="font-mono text-muted-foreground">{p.stripePriceId}</span>
-                        </>
+                        <StripeIdRow
+                          label="ACH"
+                          idLabel="Price ID"
+                          id={p.stripePriceId}
+                          price={formatPreciseCurrency(p.priceValue)}
+                        />
                       )}
                       {p.stripeCardPriceId && (
-                        <>
-                          <span className="text-muted-foreground">Card (+3%):</span>
-                          <span className="font-mono text-muted-foreground">{p.stripeCardPriceId}</span>
-                        </>
+                        <StripeIdRow
+                          label="Card (+3%)"
+                          idLabel="Price ID"
+                          id={p.stripeCardPriceId}
+                          price={formatPreciseCurrency(p.priceValue * (1 + CARD_SURCHARGE_RATE))}
+                        />
                       )}
                     </div>
                   ))}
@@ -834,6 +944,7 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
               register={register}
               watch={watch}
               setValue={setValue}
+              readOnly={readOnly}
             />
 
             {/* ---- Status ------------------------------------------------- */}
@@ -842,6 +953,7 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
               <Select
                 value={watch('status')}
                 onValueChange={(v) => setValue('status', v as FormValues['status'], { shouldValidate: true })}
+                disabled={readOnly}
               >
                 <SelectTrigger className="w-48">
                   <SelectValue />
@@ -853,14 +965,23 @@ export function CreateEditPlanDialog({ open, onClose, mode, pkg, products }: Pro
               </Select>
             </section>
           </div>
+          </fieldset>
 
           <DialogFooter className="shrink-0 border-t pt-4">
-            <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? 'Saving…' : 'Save Package'}
-            </Button>
+            {readOnly ? (
+              <Button type="button" variant="outline" onClick={onClose}>
+                Close
+              </Button>
+            ) : (
+              <>
+                <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={isSubmitting}>
+                  {isSubmitting ? 'Saving…' : 'Save Package'}
+                </Button>
+              </>
+            )}
           </DialogFooter>
         </form>
       </DialogContent>
@@ -873,10 +994,12 @@ function UsageLimitsSection({
   register,
   watch,
   setValue,
+  readOnly,
 }: {
   register: ReturnType<typeof useForm<FormValues>>['register'];
   watch: ReturnType<typeof useForm<FormValues>>['watch'];
   setValue: ReturnType<typeof useForm<FormValues>>['setValue'];
+  readOnly?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
 
@@ -903,6 +1026,7 @@ function UsageLimitsSection({
               <Select
                 value={watch('limitRange') ?? ''}
                 onValueChange={(v) => setValue('limitRange', v as FormValues['limitRange'])}
+                disabled={readOnly}
               >
                 <SelectTrigger>
                   <SelectValue placeholder="Select period" />
@@ -936,6 +1060,7 @@ function UsageLimitsSection({
               <Select
                 value={watch('overagePolicy') ?? ''}
                 onValueChange={(v) => setValue('overagePolicy', v)}
+                disabled={readOnly}
               >
                 <SelectTrigger>
                   <SelectValue placeholder="Select policy" />

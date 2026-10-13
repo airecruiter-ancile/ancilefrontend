@@ -293,13 +293,22 @@ export function CompanyStep({
   // assignment at all as a mismatch, which is exactly right for "new
   // company" mode: there's no company yet to compare against.
   const emailCheckSkip = !EMAIL_SHAPE.test(debouncedContactEmail);
-  const { data: emailCheck, isFetching: emailCheckLoading } = useCheckClientUserEmailStatusQuery(
+  const { data: rawEmailCheck, isFetching: emailCheckLoading } = useCheckClientUserEmailStatusQuery(
     {
       email: debouncedContactEmail,
       ...(companyMode === 'existing' && watchedCompanyId !== undefined ? { companyId: watchedCompanyId } : {}),
     },
     { skip: emailCheckSkip },
   );
+  // RTK Query's `skip: true` only prevents a NEW fetch — it does not clear
+  // `data` back to `undefined`, so `rawEmailCheck` keeps serving whatever the
+  // LAST non-empty email looked up actually resolved to even after the User
+  // Email field is cleared back to empty. Without this, clearing the email
+  // left the "Existing user — X will be mapped..." message (and the Name
+  // field it locks) stuck showing a stale match for an email that's no
+  // longer even in the box. Same stale-skip-cache class of bug as the
+  // subscription Upgrade-dialog preview fix elsewhere in this app.
+  const emailCheck = emailCheckSkip ? undefined : rawEmailCheck;
 
   // A matched person's own name replaces whatever was typed (and the field
   // locks — see the Input below) since the backend's find-or-create-by-email

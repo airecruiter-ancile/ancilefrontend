@@ -432,25 +432,38 @@ export default function OnboardingRequestsListPage() {
             emptyState={<TableEmpty entity="onboarding requests" filtered={search.length > 0 || statusFilter !== 'all'} onRetry={refetch} />}
           >
             {rows.map((r) => {
-              // Not yet ACTIVE and started internally — the wizard can
-              // resume it (a draft blob via `?draftId=`, or a real,
-              // already-committed request via `?resume=`). A self-registered
-              // in-progress row is deliberately excluded: that client
-              // resumes via their own email link, not a staff click-in — see
-              // `canResendResumeLink` below for that row's own action.
+              // Not yet ACTIVE — the internal staff wizard can resume it (a
+              // draft blob via `?draftId=`, or a real, already-committed
+              // request via `?resume=`), prefilled from whatever the Client/
+              // Subscription already has on file. 2026-10-13 (explicit user
+              // request, reversing the earlier INTERNAL-only restriction):
+              // self-registered/remote rows now resume the SAME way — the
+              // `?resume=` hydration effect (OnboardingWizardPage.tsx) is
+              // already fully data-driven off `useGetClientByIdQuery` with no
+              // registrationSource branching at all, and PaymentStep.tsx
+              // already checks Stripe for an existing saved card/customer
+              // first regardless of how the Client was created, so there was
+              // no actual backend/data reason this was INTERNAL-only — it
+              // was a UI-level choice now superseded. `canResendResumeLink`
+              // below (re-sending the client's own email link instead of
+              // opening the wizard) is now reached only for a row this
+              // doesn't otherwise cover (a staging row, or a draft with no
+              // real Client yet to resume against).
               const continueHref = r.isDraft
                 ? `/onboarding?draftId=${r.draftId}`
-                : r.registrationSource === 'INTERNAL' && r.onboardingStatus !== 'ACTIVE'
+                : r.onboardingStatus !== undefined && r.onboardingStatus !== 'ACTIVE'
                   ? `/onboarding?resume=${r.id}`
                   : null;
 
               // A real (not a local blob draft, not a staging row) self-
-              // registered request, not yet ACTIVE — staff can't drive the
-              // wizard on this client's behalf, but can re-send the same
-              // resume-link email the client themselves would use.
+              // registered request with no `continueHref` of its own (e.g.
+              // onboardingStatus not yet resolved) — re-send the same
+              // resume-link email the client themselves would use, as a
+              // fallback.
               const canResendResumeLink =
                 !r.isDraft &&
                 !r.isStaging &&
+                !continueHref &&
                 r.registrationSource === 'EXTERNAL' &&
                 r.onboardingStatus !== undefined &&
                 r.onboardingStatus !== 'ACTIVE';

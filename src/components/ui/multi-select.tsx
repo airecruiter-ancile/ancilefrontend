@@ -8,6 +8,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { cn } from '@/lib/utils';
 
 export interface MultiSelectOption {
   id: string;
@@ -21,6 +22,7 @@ interface MultiSelectProps {
   placeholder?: string;
   /** Deterministic chip color per option id — same option always renders the same color. */
   chipVariant?: (id: string) => BadgeProps['variant'];
+  disabled?: boolean;
 }
 
 const DEFAULT_CHIP_VARIANTS: NonNullable<BadgeProps['variant']>[] = [
@@ -48,6 +50,7 @@ export function MultiSelect({
   onChange,
   placeholder = 'Select…',
   chipVariant = defaultChipVariant,
+  disabled = false,
 }: MultiSelectProps) {
   const selectedOptions = options.filter((o) => selected.includes(o.id));
 
@@ -57,44 +60,53 @@ export function MultiSelect({
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-1.5 rounded-md border border-input bg-background p-2 min-h-10">
+      <div
+        className={cn(
+          'flex flex-wrap items-center gap-1.5 rounded-md border border-input bg-background p-2 min-h-10',
+          disabled && 'cursor-not-allowed opacity-50',
+        )}
+      >
         {selectedOptions.length === 0 ? (
           <span className="px-1 text-sm text-muted-foreground">{placeholder}</span>
         ) : (
           selectedOptions.map((o) => (
             <Badge key={o.id} variant={chipVariant(o.id)} className="gap-1 normal-case">
               {o.label}
-              <button
-                type="button"
-                onClick={() => toggle(o.id, false)}
-                aria-label={`Remove ${o.label}`}
-                className="rounded-full hover:opacity-70"
-              >
-                <X className="h-3 w-3" />
-              </button>
+              {!disabled && (
+                <button
+                  type="button"
+                  onClick={() => toggle(o.id, false)}
+                  aria-label={`Remove ${o.label}`}
+                  className="rounded-full hover:opacity-70"
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              )}
             </Badge>
           ))
         )}
 
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button type="button" variant="ghost" size="sm" className="ml-auto h-6 px-2 text-xs">
-              + Add
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="max-h-64 overflow-y-auto">
-            {options.map((o) => (
-              <DropdownMenuCheckboxItem
-                key={o.id}
-                checked={selected.includes(o.id)}
-                onCheckedChange={(checked) => toggle(o.id, checked === true)}
-                onSelect={(e) => e.preventDefault()}
-              >
-                {o.label}
-              </DropdownMenuCheckboxItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
+        {!disabled && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="ghost" size="sm" className="ml-auto h-6 px-2 text-xs">
+                + Add
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="max-h-64 overflow-y-auto">
+              {options.map((o) => (
+                <DropdownMenuCheckboxItem
+                  key={o.id}
+                  checked={selected.includes(o.id)}
+                  onCheckedChange={(checked) => toggle(o.id, checked === true)}
+                  onSelect={(e) => e.preventDefault()}
+                >
+                  {o.label}
+                </DropdownMenuCheckboxItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </div>
     </div>
   );

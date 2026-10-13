@@ -94,7 +94,12 @@ export function BillingDetailsStep({
         </CollapsibleDescription>
       </div>
 
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto">
+      {/* `px-1` — without it the first/last field's own focus ring gets
+          clipped by this scroll container's edge, since `overflow-y-auto`
+          forces `overflow-x` to `auto` too per the CSS spec. Same fix
+          already applied to the internal onboarding wizard's own step
+          components (CompanyStep.tsx et al.). */}
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-1">
       {/* Phones only (below `sm`, 640px): two columns so the two read-only
           fields (cycle, currency) share a row, with email and notes full
           width beneath — `order-*` reorders them for that. From `sm` up
@@ -131,7 +136,15 @@ export function BillingDetailsStep({
           <Textarea
             id="ext-billing-notes"
             rows={2}
-            className="min-h-[56px] sm:min-h-[80px]"
+            // `bg-transparent` overrides the shared component's own default
+            // `bg-background` — on this page's `.client-ops-theme`,
+            // `--background` is a muted cream tone close to `--muted`, so
+            // the default painted this editable field to look visually
+            // indistinguishable from the read-only Billing cycle/Currency
+            // fields above (both `bg-muted`). Matches Input's own
+            // `bg-transparent` default, which is why "Billing email" (an
+            // Input) never had this problem.
+            className="min-h-[56px] bg-transparent sm:min-h-[80px]"
             placeholder="Any special billing instructions"
             disabled={readOnly}
             {...register('notes')}

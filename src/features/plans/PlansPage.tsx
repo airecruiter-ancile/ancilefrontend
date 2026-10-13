@@ -13,7 +13,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
-import { EllipsisVertical, Plus, SquarePen, Trash2 } from 'lucide-react';
+import { Eye, EllipsisVertical, Plus, SquarePen, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
 import { DataTable } from '@/components/DataTable';
@@ -166,6 +166,7 @@ export default function PlansPage() {
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingPkg, setEditingPkg] = useState<Package | null>(null);
+  const [viewingPkg, setViewingPkg] = useState<Package | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<Package | null>(null);
 
   const productNameByUuid = useMemo(() => {
@@ -192,6 +193,10 @@ export default function PlansPage() {
   const handleCloseDialog = () => {
     setDialogOpen(false);
     setEditingPkg(null);
+  };
+
+  const handleCloseViewDialog = () => {
+    setViewingPkg(null);
   };
 
   const handleConfirmDelete = async () => {
@@ -412,14 +417,25 @@ export default function PlansPage() {
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem disabled={!canEdit} onClick={() => handleEdit(pkg)}>
-                          <SquarePen className="h-4 w-4" />
-                          {pkg.status === 'archived'
-                            ? 'Already archived'
-                            : !canEdit
-                              ? 'Cannot edit — has active subscriptions'
-                              : 'Edit'}
-                        </DropdownMenuItem>
+                        {canEdit ? (
+                          <DropdownMenuItem onClick={() => handleEdit(pkg)}>
+                            <SquarePen className="h-4 w-4" />
+                            Edit
+                          </DropdownMenuItem>
+                        ) : (
+                          // Edit is blocked (active subscriptions, or already
+                          // archived — see canEdit's own doc comment above),
+                          // but staff still need a way to see this package's
+                          // full configuration — a disabled, unreachable menu
+                          // item was a dead end with no path to its details
+                          // at all. View opens the identical dialog in a
+                          // read-only mode instead of just explaining why
+                          // Edit isn't offered.
+                          <DropdownMenuItem onClick={() => setViewingPkg(pkg)}>
+                            <Eye className="h-4 w-4" />
+                            View
+                          </DropdownMenuItem>
+                        )}
                         <DropdownMenuItem
                           className="text-destructive focus:bg-destructive/10 focus:text-destructive"
                           disabled={!canDelete || pkg.status === 'archived'}
@@ -468,6 +484,17 @@ export default function PlansPage() {
           onClose={handleCloseDialog}
           mode="create"
           products={productsQ.data ?? []}
+        />
+      )}
+
+      {viewingPkg && (
+        <CreateEditPlanDialog
+          open={!!viewingPkg}
+          onClose={handleCloseViewDialog}
+          mode="edit"
+          pkg={viewingPkg}
+          products={productsQ.data ?? []}
+          readOnly
         />
       )}
 
