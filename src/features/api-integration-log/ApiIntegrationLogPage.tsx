@@ -162,7 +162,7 @@ export default function ApiIntegrationLogPage() {
                 <TableHead className="w-[26%]">URL</TableHead>
                 <TableHead className="w-[8%]">Status</TableHead>
                 <TableHead className="w-[7%]">Attempt</TableHead>
-                <TableHead className="w-[18%]">Error</TableHead>
+                <TableHead className="w-[18%]">Error / Success</TableHead>
                 <TableHead className="w-[10%] text-right">View</TableHead>
               </TableRow>
             }
@@ -243,6 +243,10 @@ function ApiIntegrationLogTableRow({
             title={entry.errorMessage ?? undefined}
           >
             {entry.errorCode ?? entry.errorMessage}
+          </div>
+        ) : entry.statusCode !== null && entry.statusCode < 400 ? (
+          <div className="truncate text-[12px] font-medium text-emerald-700 dark:text-emerald-400">
+            Success
           </div>
         ) : (
           <EmptyValue />

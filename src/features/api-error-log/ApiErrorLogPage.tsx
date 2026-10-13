@@ -34,6 +34,17 @@ import {
 } from '@/features/api-error-log/api';
 import { formatDate } from '@/lib/format';
 
+/** "BAD_REQUEST" → "Bad Request" — this app's error codes are always
+ * SCREAMING_SNAKE_CASE (see ErrorCodes, backend), so a plain per-underscore-
+ * segment title-case is enough; no locale/punctuation edge cases to handle. */
+function titleCaseErrorCode(code: string): string {
+  return code
+    .toLowerCase()
+    .split('_')
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+}
+
 const STATUS_CLASS_OPTIONS: { value: StatusClassFilter; label: string }[] = [
   { value: 'all', label: 'All statuses' },
   { value: '4xx', label: '4xx (client errors)' },
@@ -182,14 +193,13 @@ export default function ApiErrorLogPage() {
             className="table-fixed"
             header={
               <TableRow>
-                <TableHead className="w-[15%]">Date / Time</TableHead>
-                <TableHead className="w-[7%]">Method</TableHead>
-                <TableHead className="w-[20%]">Path</TableHead>
-                <TableHead className="w-[8%]">Status</TableHead>
-                <TableHead className="w-[14%]">Error Code</TableHead>
-                <TableHead className="w-[17%]">Message</TableHead>
-                <TableHead className="w-[11%]">User</TableHead>
-                <TableHead className="w-[8%] text-right">View</TableHead>
+                <TableHead className="w-[16%]">Date / Time</TableHead>
+                <TableHead className="w-[8%]">Method</TableHead>
+                <TableHead className="w-[26%]">Path</TableHead>
+                <TableHead className="w-[9%]">Status</TableHead>
+                <TableHead className="w-[18%]">Error Code</TableHead>
+                <TableHead className="w-[14%]">User</TableHead>
+                <TableHead className="w-[9%] text-right">View</TableHead>
               </TableRow>
             }
             isLoading={logQ.isLoading}
@@ -254,10 +264,12 @@ function ApiErrorLogTableRow({
       <TableCell>
         <HttpStatusBadge statusCode={entry.statusCode} />
       </TableCell>
-      <TableCell className="text-[12px] text-muted-foreground">{entry.errorCode}</TableCell>
       <TableCell className="max-w-[220px]">
-        <div className="truncate text-[13px]" title={entry.message}>
-          {entry.message}
+        <div
+          className="truncate text-[12px] font-medium text-destructive"
+          title={entry.message}
+        >
+          {titleCaseErrorCode(entry.errorCode)}
         </div>
       </TableCell>
       <TableCell className="text-[13px]">

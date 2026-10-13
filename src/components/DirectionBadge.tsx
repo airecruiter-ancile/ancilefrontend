@@ -10,7 +10,14 @@ export function DirectionBadge({ direction }: { direction: 'INCOMING' | 'OUTGOIN
   const Icon = direction === 'INCOMING' ? ArrowDown : ArrowUp;
   return (
     <span className="inline-flex items-center gap-1 text-[13px] font-medium">
-      <Icon className={direction === 'INCOMING' ? 'h-3.5 w-3.5 text-blue-600' : 'h-3.5 w-3.5 text-violet-600'} />
+      <Icon
+        className={
+          direction === 'INCOMING'
+            ? 'h-3.5 w-3.5 text-blue-500 dark:text-blue-400'
+            : 'h-3.5 w-3.5 text-violet-500 dark:text-violet-400'
+        }
+        strokeWidth={2.5}
+      />
       {direction === 'INCOMING' ? 'Incoming' : 'Outgoing'}
     </span>
   );

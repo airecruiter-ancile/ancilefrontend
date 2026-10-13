@@ -361,11 +361,7 @@ function AuditTableRow({ entry }: { entry: AuditLogEntry }) {
         </span>
         <div className="text-[11px] capitalize text-muted-foreground">{entry.entity}</div>
       </TableCell>
-      <TableCell className="max-w-[220px]">
-        <div className="truncate text-[13px]" title={entry.summary}>
-          {entry.summary}
-        </div>
-      </TableCell>
+      <TableCell className="text-[13px]">{entry.summary}</TableCell>
       <ChangesCell entry={entry} />
       <TableCell className="whitespace-nowrap text-muted-foreground">
         <div className="text-[13px]">{formatDate(entry.occurredAt)}</div>
