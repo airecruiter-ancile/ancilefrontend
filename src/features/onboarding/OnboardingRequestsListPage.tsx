@@ -455,20 +455,29 @@ export default function OnboardingRequestsListPage() {
               // opening the wizard) is now reached only for a row this
               // doesn't otherwise cover (a staging row, or a draft with no
               // real Client yet to resume against).
-              const continueHref = r.isDraft
-                ? `/onboarding?draftId=${r.draftId}`
-                : r.onboardingStatus !== undefined && r.onboardingStatus !== 'ACTIVE'
-                  ? `/onboarding?resume=${r.id}`
-                  : null;
+              // A row with a deferred Main-package conflict (NEEDS ATTENTION)
+              // must be resolved via "Retry Onboarding" first — resuming the
+              // normal wizard on it doesn't make sense until that's settled,
+              // so continueHref is suppressed for it entirely rather than
+              // showing both actions side by side (2026-10-13 bug fix).
+              const continueHref = r.pendingSubscriptionConflict
+                ? null
+                : r.isDraft
+                  ? `/onboarding?draftId=${r.draftId}`
+                  : r.onboardingStatus !== undefined && r.onboardingStatus !== 'ACTIVE'
+                    ? `/onboarding?resume=${r.id}`
+                    : null;
 
               // A real (not a local blob draft, not a staging row) self-
               // registered request with no `continueHref` of its own (e.g.
               // onboardingStatus not yet resolved) — re-send the same
               // resume-link email the client themselves would use, as a
-              // fallback.
+              // fallback. Excludes a pendingSubscriptionConflict row too —
+              // same "Retry Onboarding only" reasoning as continueHref above.
               const canResendResumeLink =
                 !r.isDraft &&
                 !r.isStaging &&
+                !r.pendingSubscriptionConflict &&
                 !continueHref &&
                 r.registrationSource === 'EXTERNAL' &&
                 r.onboardingStatus !== undefined &&

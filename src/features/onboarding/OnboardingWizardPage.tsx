@@ -398,6 +398,12 @@ export default function OnboardingWizardPage() {
         contactEmail: client.contactEmail,
         ...(client.contactPhone !== undefined && { contactPhone: client.contactPhone }),
         ...(client.clientEmail !== undefined && { clientEmail: client.clientEmail }),
+        // Previously omitted here — any Forms-step field tagged CLIENT_NAME
+        // (or labeled "Client Name") stayed blank on a resumed request even
+        // though the real value (e.g. external-admin onboarding's own
+        // `company.clientName`) was already on file and reached this far,
+        // just never copied into the draft (2026-10-13 bug fix).
+        ...(client.clientName !== undefined && { clientName: client.clientName }),
       },
       // Placeholder single entry — a resumed request already has real
       // Subscription row(s) server-side; this only exists so the Forms
