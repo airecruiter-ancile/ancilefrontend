@@ -597,7 +597,7 @@ export function CompanyStep({
           />
         ) : null}
 
-        <FieldRow className="md:col-span-2" label="User Phone Number" error={errors.contactPhone?.message}>
+        <FieldRow className="md:col-span-2" label="User Phone Number *" error={errors.contactPhone?.message}>
           <PhoneInput
             placeholder="+1 (555) 000-0000"
             disabled={isSubmitting}

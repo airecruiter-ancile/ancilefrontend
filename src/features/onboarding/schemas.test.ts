@@ -13,6 +13,7 @@ const validNewCompany = {
   clientEmail: 'ao@acme.com',
   contactName: 'Jane Doe',
   contactEmail: 'jane@acme.com',
+  contactPhone: '+1 (555) 000-0000',
 };
 
 describe('companySchema — clientEmail', () => {
@@ -38,6 +39,25 @@ describe('companySchema — clientEmail', () => {
     delete withoutClientName.clientName;
     const result = companySchema.safeParse(withoutClientName);
     expect(result.success).toBe(false);
+  });
+});
+
+describe('companySchema — contactPhone', () => {
+  it('rejects a missing contactPhone (required field, 2026-10-14 — Next must stay disabled with no phone)', () => {
+    const withoutContactPhone: Record<string, unknown> = { ...validNewCompany };
+    delete withoutContactPhone.contactPhone;
+    const result = companySchema.safeParse(withoutContactPhone);
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects an empty-string contactPhone', () => {
+    const result = companySchema.safeParse({ ...validNewCompany, contactPhone: '' });
+    expect(result.success).toBe(false);
+  });
+
+  it('accepts a valid contactPhone', () => {
+    const result = companySchema.safeParse(validNewCompany);
+    expect(result.success).toBe(true);
   });
 });
 

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { optionalPhoneSchema } from '@/lib/validation';
+import { requiredPhoneSchema } from '@/lib/validation';
 
 /**
  * Per-step Zod schemas. Each step's form uses its own resolver so the user
@@ -26,7 +26,9 @@ export const companySchema = z
     // picker/mode field needed) and surfaces the result inline.
     contactName: z.string().trim().min(2, 'Contact name is required.'),
     contactEmail: z.string().trim().email('A valid email is required.'),
-    contactPhone: optionalPhoneSchema,
+    // 2026-10-14 — required at the user's explicit request: the Next button
+    // must stay disabled until a phone number is entered.
+    contactPhone: requiredPhoneSchema,
   })
   // `name` is always required regardless of mode (CompanyStep.tsx keeps it
   // in sync with the picked company in "existing" mode), but "existing"

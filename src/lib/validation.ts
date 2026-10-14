@@ -17,6 +17,13 @@ export const optionalPhoneSchema = z
   .transform((v) => (v ? v : undefined))
   .refine((v) => v === undefined || PHONE_REGEX.test(v), { message: PHONE_INVALID_MESSAGE });
 
+/** Required variant — same format rule as `optionalPhoneSchema`, just without the empty-value escape hatch. */
+export const requiredPhoneSchema = z
+  .string()
+  .trim()
+  .min(1, 'Phone number is required.')
+  .refine((v) => PHONE_REGEX.test(v), { message: PHONE_INVALID_MESSAGE });
+
 export const ADDRESS_MAX_LENGTH = 100;
 export const addressMaxLengthMessage = `Address must be at most ${ADDRESS_MAX_LENGTH} characters.`;
 
