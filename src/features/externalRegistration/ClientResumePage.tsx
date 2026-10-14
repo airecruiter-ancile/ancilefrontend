@@ -329,7 +329,7 @@ export default function ClientResumePage() {
       {/* Same scoped theme root as ExternalRegistrationPage (see its comment
           for why this div, not <body>, carries bg/text color and `dark`, and
           why it's its own scroll region). */}
-      <div className={cn('client-ops-theme h-screen overflow-y-auto bg-background text-foreground', isDark && 'dark')}>
+      <div className={cn('client-ops-theme h-screen overflow-hidden bg-background text-foreground', isDark && 'dark')}>
         <ClientOpsShell isDark={isDark} onToggleDark={toggleDark} hideStepList>
           {hideTitle ? (
             subtitle ? <p className="mb-3 text-xs text-muted-foreground sm:mb-4 sm:text-sm">{subtitle}</p> : null

@@ -104,7 +104,19 @@ export function ClientOpsShell({
 
       <div className="mx-auto flex w-full min-h-0 flex-1 max-w-6xl flex-col px-4 pb-4 pt-2 sm:px-6 sm:py-8 lg:px-8">
         {hideStepList ? (
-          <div className="relative mx-auto max-w-2xl rounded-2xl bg-card p-4 shadow-sm sm:p-8">{children}</div>
+          // Same "only the card scrolls" shape as the step-list branch below
+          // — previously this branch had no scroll region of its own at all,
+          // so the resume-link page (the one route that takes this branch)
+          // relied on its own page-level `overflow-y-auto` wrapper instead,
+          // which scrolled the header away with the form content and left
+          // the Next/Submit button unreachable without scrolling past
+          // everything above it (2026-10-14 bug fix).
+          <div
+            ref={cardScrollRef}
+            className="relative mx-auto min-h-0 w-full max-w-2xl flex-1 overflow-y-auto rounded-2xl bg-card p-4 shadow-sm sm:p-8"
+          >
+            {children}
+          </div>
         ) : (
           <>
             <div className="flex min-h-0 flex-1 flex-col gap-2 sm:gap-8 lg:flex-row">
