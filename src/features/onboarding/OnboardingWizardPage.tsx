@@ -159,7 +159,10 @@ function buildCommitPayload(
 
   let paymentArgs: CommitOnboardingArgs['payment'];
   if (payment.method === 'card') {
-    if (!payment.stripeCustomerId || !payment.paymentMethodId) return null;
+    // paymentMethodId genuinely absent (2026-10-14) for a $0 cycle-1 charge —
+    // stripeCustomerId is still required (the guest Stripe Customer always
+    // exists regardless of price).
+    if (!payment.stripeCustomerId) return null;
     paymentArgs = {
       method: 'card',
       stripeCustomerId: payment.stripeCustomerId,

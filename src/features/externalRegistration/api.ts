@@ -108,11 +108,17 @@ export interface SubmitExternalFormsArgs {
 }
 
 export interface ExternalPaymentIntentResult {
-  clientSecret: string;
+  /** Both null (2026-10-14) when chargeRequired is false — a genuine $0
+   * cycle-1 charge (free/test-priced plan, no setup fee) has no Stripe
+   * Invoice/PaymentIntent to confirm against at all. */
+  clientSecret: string | null;
   /** The real Stripe Invoice (2026-10-14) this PaymentIntent was generated
    * for — carried through to recordPayment()/updatePlanForExternalResume so
    * it can be persisted onto the Subscription row once payment confirms. */
-  invoiceId: string;
+  invoiceId: string | null;
+  /** false when this charge is genuinely $0 — skip Elements/confirmPayment
+   * entirely and proceed with no paymentMethodId/stripeInvoiceId. */
+  chargeRequired: boolean;
   amount: number;
   currency: string;
   /** Same 3% card-processing surcharge the internal wizard's own Payment

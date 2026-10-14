@@ -78,7 +78,8 @@ export interface CommitOnboardingArgs {
   };
   subscriptions: CommitOnboardingSubscriptionArgs[];
   payment:
-    | { method: 'card'; stripeCustomerId: string; paymentMethodId: string; stripeInvoiceId?: string }
+    // paymentMethodId genuinely absent (2026-10-14) for a $0 cycle-1 charge.
+    | { method: 'card'; stripeCustomerId: string; paymentMethodId?: string; stripeInvoiceId?: string }
     | { method: 'ach'; accountHolderName: string; routingNumber: string; accountNumber: string; accountType: 'checking' | 'savings' };
   formResponses: { productId: string; responses: Record<string, unknown> }[];
   draftId?: string;
@@ -118,11 +119,17 @@ export interface SubmitBillingArgs {
 }
 
 export interface PaymentIntentResult {
-  clientSecret: string;
+  /** Both null (2026-10-14) when chargeRequired is false — a genuine $0
+   * cycle-1 charge (free/test-priced plan, no setup fee) has no Stripe
+   * Invoice/PaymentIntent to confirm against at all. */
+  clientSecret: string | null;
   /** The real Stripe Invoice (2026-10-14) this cycle-1 charge created —
    * threaded through to recordPayment() unchanged, so activate() can read
    * the real invoice back later for the subscription confirmation email. */
-  invoiceId: string;
+  invoiceId: string | null;
+  /** false when this charge is genuinely $0 — skip Elements/confirmPayment
+   * entirely and proceed with no paymentMethodId/stripeInvoiceId. */
+  chargeRequired: boolean;
   amount: number;
   currency: string;
   /** amount already includes the setup fee (if any) plus a 3% card processing surcharge — baseCents/setupFeeCents/surchargeCents split it out for display. */

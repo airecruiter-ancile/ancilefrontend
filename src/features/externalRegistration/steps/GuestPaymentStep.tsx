@@ -33,7 +33,13 @@ const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY as 
 interface GuestPaymentStepProps {
   company: ExternalCompanyFormInput;
   pkg: PackageSelection;
-  onSubmit: (stripeCustomerId: string, paymentMethodId: string, stripeInvoiceId: string) => Promise<void>;
+  // paymentMethodId/stripeInvoiceId genuinely absent (2026-10-14) for a $0
+  // cycle-1 charge — nothing was confirmed since nothing was charged.
+  onSubmit: (
+    stripeCustomerId: string,
+    paymentMethodId: string | undefined,
+    stripeInvoiceId: string | undefined,
+  ) => Promise<void>;
   onBack: () => void;
 }
 
@@ -88,6 +94,10 @@ export function GuestPaymentStep({ company, pkg, onSubmit, onBack }: GuestPaymen
   // SetupIntent bootstrap/mount this used to need is gone (see CardForm).
   const [paymentClientSecret, setPaymentClientSecret] = useState<string | null>(null);
   const [invoiceId, setInvoiceId] = useState<string | null>(null);
+  // Set once bootstrap resolves — distinguishes "still loading" (null) from
+  // a genuine $0 cycle-1 charge (false, 2026-10-14) from a real charge
+  // (true, mounts Elements/CardForm as before).
+  const [chargeRequired, setChargeRequired] = useState<boolean | null>(null);
   const [priceBreakdown, setPriceBreakdown] = useState<{
     baseCents: number;
     setupFeeCents: number;
@@ -147,6 +157,7 @@ export function GuestPaymentStep({ company, pkg, onSubmit, onBack }: GuestPaymen
         }).unwrap();
         setPaymentClientSecret(pi.clientSecret);
         setInvoiceId(pi.invoiceId);
+        setChargeRequired(pi.chargeRequired);
         setPriceBreakdown({
           baseCents: pi.baseCents,
           setupFeeCents: pi.setupFeeCents,
@@ -174,7 +185,24 @@ export function GuestPaymentStep({ company, pkg, onSubmit, onBack }: GuestPaymen
           <span className="text-xl font-bold tracking-tight text-[#635bff]">stripe</span>
         </div>
         <div className="px-3 py-3 sm:px-5 sm:py-5">
-          {!paymentClientSecret || !invoiceId || !stripeCustomerId ? (
+          {chargeRequired === false && stripeCustomerId ? (
+            // 2026-10-14 — a genuine $0 cycle-1 charge (free/test-priced
+            // plan, no setup fee): nothing to confirm, so no Elements/
+            // CardForm at all — an explicit Continue click, same as every
+            // other payment method in this flow, rather than auto-advancing.
+            <div className="space-y-4">
+              {priceBreakdown && <PriceBreakdown {...priceBreakdown} />}
+              <div className="flex flex-col items-center gap-3 py-4 text-center">
+                <p className="text-sm font-medium text-slate-800">No payment due for this plan.</p>
+                <Button
+                  type="button"
+                  onClick={() => onSubmit(stripeCustomerId, undefined, undefined)}
+                >
+                  Continue
+                </Button>
+              </div>
+            </div>
+          ) : !paymentClientSecret || !invoiceId || !stripeCustomerId ? (
             <div className="flex h-32 items-center justify-center">
               {customerError || intentError ? (
                 <div className="flex items-center gap-2 text-sm text-red-600">

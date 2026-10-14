@@ -81,7 +81,9 @@ export interface PaymentSection {
 
 /** Discriminated union passed to PaymentStep.onSubmit */
 export type PaymentSubmitValues =
-  | { method: 'card'; stripeCustomerId: string; paymentMethodId: string; stripeInvoiceId?: string }
+  // paymentMethodId is genuinely absent (2026-10-14) for a $0 cycle-1 charge
+  // (chargeRequired: false) — nothing was confirmed since nothing was charged.
+  | { method: 'card'; stripeCustomerId: string; paymentMethodId?: string; stripeInvoiceId?: string }
   | { method: 'ach'; accountHolderName: string; routingNumber: string; accountNumber: string; accountType: 'checking' | 'savings' }
   | { method: 'stripe_link' }
   | { method: 'invoice'; terms: string; poNumber?: string };
