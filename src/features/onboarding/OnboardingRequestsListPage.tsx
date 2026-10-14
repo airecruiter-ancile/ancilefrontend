@@ -333,14 +333,14 @@ export default function OnboardingRequestsListPage() {
 
   const tableHeader = (
     <TableRow>
-      <TableHead className="w-[13%]">Company</TableHead>
-      <TableHead className="w-[25%]">Product selected</TableHead>
-      <TableHead className="w-[12%]">Payment</TableHead>
-      <TableHead className="w-[11%]">Status</TableHead>
-      <TableHead className="w-[9%]">Source</TableHead>
-      <TableHead className="w-[11%]">Created by</TableHead>
+      <TableHead className="w-[11%]">Company</TableHead>
+      <TableHead className="w-[18%]">Product selected</TableHead>
+      <TableHead className="w-[10%]">Payment</TableHead>
+      <TableHead className="w-[12%]">Status</TableHead>
+      <TableHead className="w-[16%]">Source</TableHead>
+      <TableHead className="w-[10%]">Created by</TableHead>
       <TableHead className="w-[9%]">Created on</TableHead>
-      <TableHead className="w-[10%] text-right">Action</TableHead>
+      <TableHead className="w-[14%] text-right">Action</TableHead>
     </TableRow>
   );
 

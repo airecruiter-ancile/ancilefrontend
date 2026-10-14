@@ -73,10 +73,15 @@ export default function RetryOnboardingPage() {
   const [billingCycle, setBillingCycle] = useState<'WEEKLY' | 'MONTHLY' | 'YEARLY'>('MONTHLY');
   const [isMain, setIsMain] = useState(true);
 
-  const { data: companies = [], isLoading: companiesLoading } = useGetCompaniesDropdownQuery();
+  // activeOnly: true (2026-10-14) — same reasoning as the main wizard's
+  // Company step: this picker is also choosing a company/client to onboard
+  // a new subscription against, so only active ones should be offered.
+  const { data: companies = [], isLoading: companiesLoading } = useGetCompaniesDropdownQuery({
+    activeOnly: true,
+  });
   const selectedCompanyUuid = companies.find((c) => c.companyId === companyId)?.id;
   const { data: companyClients = [], isFetching: clientsLoading } = useGetDirectoryClientsDropdownQuery(
-    { companyId: selectedCompanyUuid },
+    { companyId: selectedCompanyUuid, activeOnly: true },
     { skip: !selectedCompanyUuid },
   );
   const needsPackageStep = row?.registrationSource === 'REMOTE_ONBOARDING';

@@ -194,9 +194,16 @@ const directoryApi = baseApi.injectEndpoints({
      * separate from `getCompanies` (the Companies page's paginated list with
      * client counts + resolved creator names): a picker just needs id+name,
      * and shouldn't pay for the heavier query or be capped at a page size.
+     *
+     * `activeOnly` (2026-10-14) — only the onboarding wizard passes this
+     * (true), to exclude INACTIVE companies from its own picker; every
+     * other caller of this same query omits it, unaffected.
      */
-    getCompaniesDropdown: build.query<CompanyDropdownItem[], void>({
-      query: () => 'companies/dropdown',
+    getCompaniesDropdown: build.query<CompanyDropdownItem[], { activeOnly?: boolean } | void>({
+      query: (args) => ({
+        url: 'companies/dropdown',
+        ...(args?.activeOnly && { params: { activeOnly: true } }),
+      }),
       transformResponse: (raw: BackendCompanyDropdownItem[]) =>
         raw.map((c) => ({ id: c.id, companyId: c.companyId, companyName: c.companyName })),
       providesTags: [{ type: 'Company' as const, id: 'LIST' }],
@@ -237,11 +244,21 @@ const directoryApi = baseApi.injectEndpoints({
      * matching client, not one page of 10 — and a real unpaginated backend
      * route (`GET clients/dropdown`), not a padded `limit=100` on the
      * paginated one.
+     *
+     * `activeOnly` (2026-10-14) — only the onboarding wizard passes this
+     * (true), to exclude inactive clients from its own "pick an existing
+     * client" picker; every other caller omits it, unaffected.
      */
-    getDirectoryClientsDropdown: build.query<DirectoryClientDropdownItem[], { companyId?: string } | void>({
+    getDirectoryClientsDropdown: build.query<
+      DirectoryClientDropdownItem[],
+      { companyId?: string; activeOnly?: boolean } | void
+    >({
       query: (filters) => ({
         url: 'clients/dropdown',
-        ...((filters?.companyId !== undefined) && { params: { companyId: filters.companyId } }),
+        params: {
+          ...(filters?.companyId !== undefined && { companyId: filters.companyId }),
+          ...(filters?.activeOnly && { activeOnly: true }),
+        },
       }),
       providesTags: [{ type: 'DirectoryClient' as const, id: 'LIST' }],
     }),

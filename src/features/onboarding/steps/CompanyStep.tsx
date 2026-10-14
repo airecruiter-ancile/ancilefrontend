@@ -94,7 +94,11 @@ export function CompanyStep({
   onLiveChange,
 }: CompanyStepProps) {
   const dispatch = useAppDispatch();
-  const { data: companies = [], isLoading: companiesLoading } = useGetCompaniesDropdownQuery();
+  // activeOnly: true (2026-10-14) — this picker should only ever offer
+  // active companies/clients to onboard a new subscription against.
+  const { data: companies = [], isLoading: companiesLoading } = useGetCompaniesDropdownQuery({
+    activeOnly: true,
+  });
   const scrollRef = useRef<HTMLDivElement>(null);
   useResetScrollOnResize(scrollRef);
 
@@ -178,7 +182,7 @@ export function CompanyStep({
   // sorted by name server-side — not the Clients directory page's own
   // paginated one padded with a large page size.
   const { data: companyClients = [], isFetching: companyClientsLoading } = useGetDirectoryClientsDropdownQuery(
-    { companyId: selectedCompanyUuid },
+    { companyId: selectedCompanyUuid, activeOnly: true },
     { skip: !selectedCompanyUuid },
   );
   // The single source of truth for "which existing client, if any, is
