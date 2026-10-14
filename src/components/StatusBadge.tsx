@@ -43,6 +43,13 @@ const SUBSCRIPTION_STATUS: Record<
   expired: { label: 'Expired', variant: 'muted' },
 };
 
+/** Just the label half of SUBSCRIPTION_STATUS, for the rare non-badge call
+ * site (e.g. an inline tooltip sentence) that needs the same wording without
+ * pulling in a full Badge. */
+export const SUBSCRIPTION_STATUS_LABEL: Record<SubscriptionStatus, string> = Object.fromEntries(
+  Object.entries(SUBSCRIPTION_STATUS).map(([status, { label }]) => [status, label]),
+) as Record<SubscriptionStatus, string>;
+
 export function ClientStatusBadge({ status }: { status: ClientStatus }) {
   const { label, variant } = CLIENT_STATUS[status];
   return <Badge variant={variant}>{label}</Badge>;

@@ -775,6 +775,8 @@ export interface StaffUser {
   department: StaffDepartment;
   roles: string[];
   azureAd: AzureAdVerification;
+  /** Backend-computed display label for `azureAd` — "Not Linked"/"Verified"/"Pending". */
+  azureAdLabel: string;
   status: StaffStatus;
   lastLoginAt?: string;
   /** Real Client UUIDs this staff member is scoped to. Empty = unscoped (sees every client). */

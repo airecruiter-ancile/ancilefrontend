@@ -34,6 +34,8 @@ interface BackendStaffUser {
   department: string; // Prisma enum member, e.g. "SALES"
   status: 'ACTIVE' | 'INACTIVE';
   azureAdStatus: 'verified' | 'pending' | 'not_linked';
+  // Backend-computed display label (2026-10-14) — "not_linked" -> "Not Linked".
+  azureAdStatusLabel: string;
   lastLoginAt: string | null;
   roles: BackendStaffRole[];
   assignedClients: BackendStaffClient[];
@@ -84,6 +86,7 @@ export function toFrontendStaffUser(u: BackendStaffUser): StaffUser {
     department: DEPARTMENT_TO_FRONTEND[u.department] ?? 'Sales',
     roles: u.roles.map((r) => r.roleName),
     azureAd: u.azureAdStatus,
+    azureAdLabel: u.azureAdStatusLabel,
     status: toFrontendStatus(u.status),
     assignedClientIds: u.assignedClients.map((c) => c.id),
     ...(u.lastLoginAt !== null && { lastLoginAt: u.lastLoginAt }),

@@ -246,9 +246,7 @@ export default function StaffPage() {
                           : 'muted'
                     }
                   >
-                    {s.azureAd === 'not_linked'
-                      ? 'Not linked'
-                      : s.azureAd}
+                    {s.azureAdLabel}
                   </Badge>
                 </TableCell>
                 <TableCell className="text-center">

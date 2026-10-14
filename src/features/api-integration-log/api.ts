@@ -32,10 +32,10 @@ export interface ApiIntegrationLogEntry {
   statusCode: number | null;
   attemptNumber: number | null;
   errorMessage: string | null;
-  // Extracted from responseBody.error.code (the same ErrorCodes value the
-  // backend's error envelope carries, e.g. "NOT_FOUND") — null when there's
-  // no error envelope to read one from (a success row, or a responseBody
-  // shape that predates this field being populated).
+  // Already title-cased by the backend (extracted from responseBody.error.code,
+  // the same ErrorCodes value the error envelope carries, e.g. "Not Found") —
+  // null when there's no error envelope to read one from (a success row, or a
+  // responseBody shape that predates this field being populated).
   errorCode: string | null;
   durationMs: number | null;
   occurredAt: string;
@@ -63,6 +63,7 @@ interface BackendApiIntegrationLogEntry {
   responseBody: unknown;
   attemptNumber: number | null;
   errorMessage: string | null;
+  errorCode: string | null;
   durationMs: number | null;
   occurredAt: string;
 }
@@ -75,22 +76,6 @@ interface BackendApiIntegrationLogPage {
   totalPages: number;
 }
 
-/** Reads `error.code` off a response envelope shaped like the backend's
- *  `{ success, statusCode, message, error: { code } }` — tolerates anything
- *  else (a success row's responseBody, an older row, a non-object) by
- *  returning null rather than throwing. */
-function extractErrorCode(responseBody: unknown): string | null {
-  if (typeof responseBody !== 'object' || responseBody === null) {
-    return null;
-  }
-  const error = (responseBody as { error?: unknown }).error;
-  if (typeof error !== 'object' || error === null) {
-    return null;
-  }
-  const code = (error as { code?: unknown }).code;
-  return typeof code === 'string' ? code : null;
-}
-
 function toFrontendEntry(e: BackendApiIntegrationLogEntry): ApiIntegrationLogEntry {
   return {
     id: e.id,
@@ -100,7 +85,7 @@ function toFrontendEntry(e: BackendApiIntegrationLogEntry): ApiIntegrationLogEnt
     statusCode: e.statusCode,
     attemptNumber: e.attemptNumber,
     errorMessage: e.errorMessage,
-    errorCode: extractErrorCode(e.responseBody),
+    errorCode: e.errorCode,
     durationMs: e.durationMs,
     occurredAt: e.occurredAt,
   };

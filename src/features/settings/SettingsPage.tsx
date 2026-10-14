@@ -40,11 +40,20 @@ import {
   type DateFormat,
   type DateTimeFormatSettings,
   type GeneralSettings,
+  type IntegrationHealth,
   type TimeFormat,
 } from '@/types/domain';
 
 const DATE_FORMATS: DateFormat[] = ['MM_DD_YYYY', 'DD_MM_YYYY', 'YYYY_MM_DD'];
 const TIME_FORMATS: TimeFormat[] = ['H12', 'H24'];
+
+// Display-only — the underlying status values stay as-is for comparisons
+// (e.g. `i.status === 'healthy'`) above; only the rendered text changes.
+const INTEGRATION_STATUS_LABEL: Record<IntegrationHealth['status'], string> = {
+  healthy: 'Healthy',
+  degraded: 'Degraded',
+  down: 'Down',
+};
 
 export default function SettingsPage() {
   const dispatch = useAppDispatch();
@@ -242,7 +251,7 @@ export default function SettingsPage() {
           <CardContent className="space-y-3 text-sm">
             <SettingRow label="Stripe mode">
               <Badge variant={s.stripe.mode === 'live' ? 'success' : 'warning'}>
-                {s.stripe.mode}
+                {s.stripe.mode === 'live' ? 'Live' : 'Test'}
               </Badge>
             </SettingRow>
             <SettingRow label="Publishable key">
@@ -262,7 +271,7 @@ export default function SettingsPage() {
                     : 'destructive'
                 }
               >
-                {s.stripe.lastWebhookStatus} ·{' '}
+                {s.stripe.lastWebhookStatus === 'succeeded' ? 'Succeeded' : 'Failed'} ·{' '}
                 {formatDate(s.stripe.lastWebhookAt, 'MM-dd')}
               </Badge>
             </SettingRow>
@@ -346,7 +355,7 @@ export default function SettingsPage() {
                             i.status === 'healthy' ? 'success' : 'destructive'
                           }
                         >
-                          {i.status}
+                          {INTEGRATION_STATUS_LABEL[i.status]}
                         </Badge>
                       </TableCell>
                     </TableRow>

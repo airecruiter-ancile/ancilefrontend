@@ -28,7 +28,16 @@ import {
   useGetRolesQuery,
 } from '@/features/roles/api';
 import { toastPushed } from '@/features/ui/toastSlice';
-import type { Role } from '@/types/domain';
+import type { Role, RoleType } from '@/types/domain';
+
+// Display-only labels — r.type/r.status themselves stay their raw lowercase
+// values (compared against elsewhere, e.g. `role.type === 'system'`); only
+// how they're rendered here changes.
+const ROLE_TYPE_LABEL: Record<RoleType, string> = {
+  system: 'System',
+  standard: 'Standard',
+  custom: 'Custom',
+};
 
 export default function RolesPage() {
   const dispatch = useAppDispatch();
@@ -166,7 +175,7 @@ export default function RolesPage() {
                             : 'muted'
                       }
                     >
-                      {r.type}
+                      {ROLE_TYPE_LABEL[r.type]}
                     </Badge>
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
@@ -176,7 +185,7 @@ export default function RolesPage() {
                     <Badge
                       variant={r.status === 'active' ? 'success' : 'muted'}
                     >
-                      {r.status}
+                      {r.status === 'active' ? 'Active' : 'Inactive'}
                     </Badge>
                   </TableCell>
                   <TableCell className="text-right">

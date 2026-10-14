@@ -10,6 +10,7 @@ import {
 
 import { useAppDispatch } from '@/app/hooks';
 import { EmptyValue } from '@/components/EmptyValue';
+import { SUBSCRIPTION_STATUS_LABEL } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -105,7 +106,7 @@ export function SubscriptionActionsMenu({
   const showChangePlan = subscription.isMainPackage === true && !subscription.pendingPlanChange;
   const changePlanBlockedReason =
     subscription.status !== 'active'
-      ? `Only available once the subscription is active (currently ${subscription.status}).`
+      ? `Only available once the subscription is active (currently ${SUBSCRIPTION_STATUS_LABEL[subscription.status]}).`
       : subscription.pendingCancellation
         ? 'A cancellation is already scheduled for this subscription.'
         : null;

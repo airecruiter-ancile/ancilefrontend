@@ -34,17 +34,6 @@ import {
 } from '@/features/api-error-log/api';
 import { formatDate } from '@/lib/format';
 
-/** "BAD_REQUEST" → "Bad Request" — this app's error codes are always
- * SCREAMING_SNAKE_CASE (see ErrorCodes, backend), so a plain per-underscore-
- * segment title-case is enough; no locale/punctuation edge cases to handle. */
-function titleCaseErrorCode(code: string): string {
-  return code
-    .toLowerCase()
-    .split('_')
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(' ');
-}
-
 const STATUS_CLASS_OPTIONS: { value: StatusClassFilter; label: string }[] = [
   { value: 'all', label: 'All statuses' },
   { value: '4xx', label: '4xx (client errors)' },
@@ -269,7 +258,7 @@ function ApiErrorLogTableRow({
           className="truncate text-[12px] font-medium text-destructive"
           title={entry.message}
         >
-          {titleCaseErrorCode(entry.errorCode)}
+          {entry.errorCode}
         </div>
       </TableCell>
       <TableCell className="text-[13px]">
