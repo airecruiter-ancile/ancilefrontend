@@ -96,6 +96,10 @@ export interface SubmitExternalPlanArgs {
    * ignores this field entirely (that route's own separate recordPayment
    * call is still what collects it there). */
   paymentMethodId?: string;
+  /** The real Stripe Invoice (2026-10-14) this confirmed card payment
+   * settled — same "fresh-registration call site only" scoping as
+   * paymentMethodId above. */
+  stripeInvoiceId?: string;
 }
 
 export interface SubmitExternalFormsArgs {
@@ -105,6 +109,10 @@ export interface SubmitExternalFormsArgs {
 
 export interface ExternalPaymentIntentResult {
   clientSecret: string;
+  /** The real Stripe Invoice (2026-10-14) this PaymentIntent was generated
+   * for — carried through to recordPayment()/updatePlanForExternalResume so
+   * it can be persisted onto the Subscription row once payment confirms. */
+  invoiceId: string;
   amount: number;
   currency: string;
   /** Same 3% card-processing surcharge the internal wizard's own Payment
@@ -336,10 +344,14 @@ const externalRegistrationApi = baseApi.injectEndpoints({
       { status: ResumeOnboardingStatus; pendingSubscriptionConflict: boolean },
       SubmitExternalPlanArgs
     >({
-      query: ({ customerId, subscriptions, paymentMethodId }) => ({
+      query: ({ customerId, subscriptions, paymentMethodId, stripeInvoiceId }) => ({
         url: `external/${customerId}/resume-billing`,
         method: 'PUT',
-        body: { subscriptions, ...(paymentMethodId !== undefined && { paymentMethodId }) },
+        body: {
+          subscriptions,
+          ...(paymentMethodId !== undefined && { paymentMethodId }),
+          ...(stripeInvoiceId !== undefined && { stripeInvoiceId }),
+        },
       }),
       transformResponse: (raw: { status: ResumeOnboardingStatus; pendingSubscriptionConflict?: boolean }) => ({
         status: raw.status,

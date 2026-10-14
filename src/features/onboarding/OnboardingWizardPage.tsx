@@ -160,7 +160,12 @@ function buildCommitPayload(
   let paymentArgs: CommitOnboardingArgs['payment'];
   if (payment.method === 'card') {
     if (!payment.stripeCustomerId || !payment.paymentMethodId) return null;
-    paymentArgs = { method: 'card', stripeCustomerId: payment.stripeCustomerId, paymentMethodId: payment.paymentMethodId };
+    paymentArgs = {
+      method: 'card',
+      stripeCustomerId: payment.stripeCustomerId,
+      paymentMethodId: payment.paymentMethodId,
+      stripeInvoiceId: payment.stripeInvoiceId,
+    };
   } else {
     if (!payment.accountHolderName || !payment.routingNumber || !payment.accountNumber || !payment.accountType) return null;
     paymentArgs = {
@@ -763,6 +768,7 @@ export default function OnboardingWizardPage() {
           customerId: resolvedCustomerId,
           paymentMethodId: values.paymentMethodId,
           stripeCustomerId: values.stripeCustomerId,
+          stripeInvoiceId: values.method === 'card' ? values.stripeInvoiceId : undefined,
         }).unwrap();
       } catch (err) {
         dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to record payment.') }));

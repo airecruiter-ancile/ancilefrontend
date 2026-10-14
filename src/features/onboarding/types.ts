@@ -72,6 +72,7 @@ export interface PaymentSection {
   method: PaymentMethod;
   stripeCustomerId?: string;
   paymentMethodId?: string;
+  stripeInvoiceId?: string;
   accountHolderName?: string;
   routingNumber?: string;
   accountNumber?: string;
@@ -80,7 +81,7 @@ export interface PaymentSection {
 
 /** Discriminated union passed to PaymentStep.onSubmit */
 export type PaymentSubmitValues =
-  | { method: 'card'; stripeCustomerId: string; paymentMethodId: string }
+  | { method: 'card'; stripeCustomerId: string; paymentMethodId: string; stripeInvoiceId?: string }
   | { method: 'ach'; accountHolderName: string; routingNumber: string; accountNumber: string; accountType: 'checking' | 'savings' }
   | { method: 'stripe_link' }
   | { method: 'invoice'; terms: string; poNumber?: string };

@@ -406,7 +406,7 @@ export default function ExternalRegistrationPage() {
           <GuestPaymentStep
             company={draft.company}
             pkg={draft.package}
-            onSubmit={async (stripeCustomerId, paymentMethodId) => {
+            onSubmit={async (stripeCustomerId, paymentMethodId, stripeInvoiceId) => {
               const company = draft.company!;
               const pkg = draft.package!;
               const billing = draft.billing!;
@@ -438,6 +438,7 @@ export default function ExternalRegistrationPage() {
                   customerId: res.id,
                   subscriptions: buildSubscriptionArgs(pkg, billing),
                   paymentMethodId,
+                  stripeInvoiceId,
                 }).unwrap();
 
                 // A real backend row now exists — the pre-payment local

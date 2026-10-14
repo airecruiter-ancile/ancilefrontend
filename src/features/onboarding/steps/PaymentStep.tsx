@@ -30,7 +30,6 @@ import {
   useGetSavedPaymentMethodsQuery,
   useGuestCreateCustomerMutation,
   useGuestCreatePaymentIntentMutation,
-  useGuestCreateSetupIntentMutation,
   useLookupPaymentMethodsByEmailQuery,
 } from '../api';
 import { achSchema, type AchFormInput } from '../schemas';
@@ -203,13 +202,13 @@ export function CardForm({
   onSubmit,
   onBack,
   stripeCustomerId,
-  paymentClientSecret,
+  invoiceId,
   onFooterChange,
 }: {
   onSubmit: (v: PaymentSubmitValues) => void | Promise<void>;
   onBack?: () => void;
   stripeCustomerId: string;
-  paymentClientSecret: string;
+  invoiceId: string;
   onFooterChange: (footer: ReactNode) => void;
 }) {
   useHideStripeBadge();
@@ -238,38 +237,42 @@ export function CardForm({
     }
   };
 
+  // 2026-10-14 — collapsed from the old two-step confirmSetup (save the
+  // card via a SetupIntent) + confirmCardPayment (charge it separately)
+  // sequence into one confirmPayment() call: the card's own clientSecret
+  // now comes from a real Stripe Invoice's own generated PaymentIntent
+  // (StripeService.createCycleOneInvoice), so there's exactly one Stripe
+  // object to confirm against — the same call both tokenizes/attaches the
+  // entered card AND charges it, same as any normal PaymentElement
+  // checkout. 3DS/SCA is still handled entirely inline by Stripe.js via
+  // `redirect: 'if_required'` — the promise doesn't resolve until any
+  // required challenge is fully settled (success or failure), exactly as
+  // the old confirmCardPayment call already did.
   const handleSubmit = async () => {
     if (!stripe || !elements) return;
     setSubmitting(true);
     setError(null);
     try {
-      // Step 1: save the card via a SetupIntent — attaches to the guest
-      // Customer independent of whether the charge below then succeeds, so a
-      // declined charge doesn't force re-entering card details.
-      const { error: setupError, setupIntent } = await stripe.confirmSetup({
+      const { error: chargeError, paymentIntent } = await stripe.confirmPayment({
         elements,
         confirmParams: { return_url: window.location.href },
         redirect: 'if_required',
-      });
-      if (setupError) {
-        setError(setupError.message ?? 'Could not save card. Please try again.');
-        return;
-      }
-      const pmId = typeof setupIntent?.payment_method === 'string' ? setupIntent.payment_method : undefined;
-      if (!pmId) {
-        setError('Could not save card. Please try again.');
-        return;
-      }
-      // Step 2: charge it.
-      const { error: chargeError, paymentIntent } = await stripe.confirmCardPayment(paymentClientSecret, {
-        payment_method: pmId,
       });
       if (chargeError) {
         setError(`${chargeError.message ?? 'Payment failed.'} Please try again.`);
         return;
       }
-      const finalPmId = typeof paymentIntent?.payment_method === 'string' ? paymentIntent.payment_method : pmId;
-      setConfirmedValues({ method: 'card', stripeCustomerId, paymentMethodId: finalPmId });
+      const pmId = typeof paymentIntent?.payment_method === 'string' ? paymentIntent.payment_method : undefined;
+      if (!pmId) {
+        setError('Payment succeeded but no payment method was returned. Please contact support.');
+        return;
+      }
+      setConfirmedValues({
+        method: 'card',
+        stripeCustomerId,
+        paymentMethodId: pmId,
+        stripeInvoiceId: invoiceId,
+      });
     } finally {
       setSubmitting(false);
     }
@@ -1063,20 +1066,21 @@ export function PaymentStep({
   };
   const [guestCreateCustomer] = useGuestCreateCustomerMutation();
   const [guestCreatePaymentIntent] = useGuestCreatePaymentIntentMutation();
-  const [guestCreateSetupIntent] = useGuestCreateSetupIntentMutation();
   const [stripeCustomerId, setStripeCustomerId] = useState<string | null>(null);
   const [bootstrapError, setBootstrapError] = useState(false);
+  // 2026-10-14 — backed by a real Stripe Invoice's own generated
+  // PaymentIntent now (StripeService.createCycleOneInvoice), not a bare
+  // PaymentIntent — same field name/shape the frontend already consumed,
+  // so Elements mounts with THIS secret directly; there's exactly one
+  // Stripe object to confirm against, so the separate SetupIntent
+  // bootstrap/mount this used to need is gone (see CardForm).
   const [paymentClientSecret, setPaymentClientSecret] = useState<string | null>(null);
+  const [invoiceId, setInvoiceId] = useState<string | null>(null);
   const [priceBreakdown, setPriceBreakdown] = useState<{
     baseCents: number;
     setupFeeCents: number;
     surchargeCents: number;
   } | null>(null);
-  // Elements is initialized with this (SetupIntent-mode) secret, not the
-  // PaymentIntent's — a new card is saved via confirmSetup first, then
-  // charged separately against paymentClientSecret via confirmCardPayment
-  // (see CardForm), so a declined charge never loses the just-entered card.
-  const [setupClientSecret, setSetupClientSecret] = useState<string | null>(null);
   // Guards React 18 StrictMode's dev-only double-invoke of effects, which
   // would otherwise mint two guest Stripe Customers for one wizard session.
   const bootstrapStarted = useRef(false);
@@ -1099,18 +1103,15 @@ export function PaymentStep({
         email: company.clientEmail ?? company.contactEmail,
       }).unwrap();
       setStripeCustomerId(custRes.stripeCustomerId);
-      const [pi, si] = await Promise.all([
-        guestCreatePaymentIntent({
-          stripeCustomerId: custRes.stripeCustomerId,
-          selections: pkg.selections.map((s) => ({
-            planId: s.planId,
-            billingCycle: planTypeToBillingCycle(s.planType),
-          })),
-        }).unwrap(),
-        guestCreateSetupIntent({ stripeCustomerId: custRes.stripeCustomerId }).unwrap(),
-      ]);
+      const pi = await guestCreatePaymentIntent({
+        stripeCustomerId: custRes.stripeCustomerId,
+        selections: pkg.selections.map((s) => ({
+          planId: s.planId,
+          billingCycle: planTypeToBillingCycle(s.planType),
+        })),
+      }).unwrap();
       setPaymentClientSecret(pi.clientSecret);
-      setSetupClientSecret(si.clientSecret);
+      setInvoiceId(pi.invoiceId);
       setPriceBreakdown({
         baseCents: pi.baseCents,
         setupFeeCents: pi.setupFeeCents,
@@ -1127,13 +1128,13 @@ export function PaymentStep({
   // and its own layout effect takes over/overwrites this.
   useLayoutEffect(() => {
     if (selectedMethod !== 'card') return;
-    if (bootstrapError || !stripeCustomerId || !paymentClientSecret || !setupClientSecret) {
+    if (bootstrapError || !stripeCustomerId || !paymentClientSecret) {
       setFooter(null);
     }
-  }, [selectedMethod, bootstrapError, stripeCustomerId, paymentClientSecret, setupClientSecret]);
+  }, [selectedMethod, bootstrapError, stripeCustomerId, paymentClientSecret]);
 
   const renderCardTab = () => {
-    if (bootstrapError || !stripeCustomerId || !paymentClientSecret || !setupClientSecret) {
+    if (bootstrapError || !stripeCustomerId || !paymentClientSecret || !invoiceId) {
       return (
         <div className="flex h-32 items-center justify-center">
           {bootstrapError ? (
@@ -1150,12 +1151,12 @@ export function PaymentStep({
     return (
       <div className="space-y-4">
         {priceBreakdown && <PriceBreakdown {...priceBreakdown} />}
-        <Elements stripe={stripePromise} options={{ clientSecret: setupClientSecret, appearance: { theme: 'stripe' } }}>
+        <Elements stripe={stripePromise} options={{ clientSecret: paymentClientSecret, appearance: { theme: 'stripe' } }}>
           <CardForm
             onSubmit={onSubmit}
             onBack={onBack}
             stripeCustomerId={stripeCustomerId}
-            paymentClientSecret={paymentClientSecret}
+            invoiceId={invoiceId}
             onFooterChange={setFooter}
           />
         </Elements>

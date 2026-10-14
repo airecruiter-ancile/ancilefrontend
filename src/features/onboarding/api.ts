@@ -78,7 +78,7 @@ export interface CommitOnboardingArgs {
   };
   subscriptions: CommitOnboardingSubscriptionArgs[];
   payment:
-    | { method: 'card'; stripeCustomerId: string; paymentMethodId: string }
+    | { method: 'card'; stripeCustomerId: string; paymentMethodId: string; stripeInvoiceId?: string }
     | { method: 'ach'; accountHolderName: string; routingNumber: string; accountNumber: string; accountType: 'checking' | 'savings' };
   formResponses: { productId: string; responses: Record<string, unknown> }[];
   draftId?: string;
@@ -119,6 +119,10 @@ export interface SubmitBillingArgs {
 
 export interface PaymentIntentResult {
   clientSecret: string;
+  /** The real Stripe Invoice (2026-10-14) this cycle-1 charge created —
+   * threaded through to recordPayment() unchanged, so activate() can read
+   * the real invoice back later for the subscription confirmation email. */
+  invoiceId: string;
   amount: number;
   currency: string;
   /** amount already includes the setup fee (if any) plus a 3% card processing surcharge — baseCents/setupFeeCents/surchargeCents split it out for display. */
@@ -394,14 +398,23 @@ const onboardingApi = baseApi.injectEndpoints({
     /** Step 5 — records payment; optionally saves PM id as default card on the Stripe Customer. */
     recordOnboardingPayment: build.mutation<
       unknown,
-      { customerId: string; paymentMethodId?: string; stripeCustomerId?: string }
+      {
+        customerId: string;
+        paymentMethodId?: string;
+        stripeCustomerId?: string;
+        /** The real Stripe Invoice this confirmed card payment settled
+         * (2026-10-14) — persisted onto the Subscription row so activate()
+         * can read it back later for the confirmation email. */
+        stripeInvoiceId?: string;
+      }
     >({
-      query: ({ customerId, paymentMethodId, stripeCustomerId }) => ({
+      query: ({ customerId, paymentMethodId, stripeCustomerId, stripeInvoiceId }) => ({
         url: `onboarding/${customerId}/payment`,
         method: 'PUT',
         body: {
           ...(paymentMethodId !== undefined && { paymentMethodId }),
           ...(stripeCustomerId !== undefined && { stripeCustomerId }),
+          ...(stripeInvoiceId !== undefined && { stripeInvoiceId }),
         },
       }),
       // A submitted paymentMethodId means a card was just saved on the Stripe
