@@ -51,7 +51,13 @@ export default function LoginPage() {
   const location = useLocation() as { state?: { from?: { pathname?: string; search?: string } } };
   const [searchParams, setSearchParams] = useSearchParams();
   const [loading, setLoading] = useState(false);
-  const [tab, setTab] = useState<LoginTab>('staff');
+  // `?portal=client` — the link sent in sendClientUserCredentialsEmail
+  // (2026-10-14): a brand-new ClientUser has no reason to ever see the
+  // Staff/Microsoft-SSO tab, so this both defaults straight to the User tab
+  // AND hides the tab switcher entirely below (not just a different
+  // default) — the explicit ask was "user can only access this tab".
+  const clientOnly = searchParams.get('portal') === 'client';
+  const [tab, setTab] = useState<LoginTab>(clientOnly ? 'user' : 'staff');
   const [showDevLogin, setShowDevLogin] = useState(false);
 
   const errorCode = searchParams.get('error');
@@ -138,10 +144,12 @@ export default function LoginPage() {
 
         <div className="space-y-6 px-8 py-8">
             <Tabs value={tab} onValueChange={(v) => setTab(v as LoginTab)}>
-              <TabsList className="grid w-full grid-cols-2">
-                <TabsTrigger value="staff">Staff</TabsTrigger>
-                <TabsTrigger value="user">User</TabsTrigger>
-              </TabsList>
+              {clientOnly ? null : (
+                <TabsList className="grid w-full grid-cols-2">
+                  <TabsTrigger value="staff">Staff</TabsTrigger>
+                  <TabsTrigger value="user">User</TabsTrigger>
+                </TabsList>
+              )}
 
               <TabsContent value="staff" className="space-y-6">
                 {/* TEMPORARY: dev sign-in shown in every build (not just

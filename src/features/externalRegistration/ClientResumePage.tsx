@@ -249,7 +249,12 @@ export default function ClientResumePage() {
         title = 'A few more details';
         hideTitle = true;
         body = (
-          <div className="flex h-full min-h-0 flex-col gap-3">
+          // `min-h-0 flex-1` (not `h-full`) — the card around this is now a
+          // plain `flex-col` (2026-10-14 fix), so this is what actually
+          // claims "the rest of the card's height" to hand down to
+          // ProductInfoStep's own internal scroll region, the same role
+          // `h-screen`/`flex-1` plays at every ancestor above it.
+          <div className="flex min-h-0 flex-1 flex-col gap-3">
             {/* A deferred Main-package conflict never blocks the form itself
                 (2026-10-13 — "the form should come at any cost") — this is
                 just a heads-up that the PACKAGE side is still pending staff
@@ -332,9 +337,9 @@ export default function ClientResumePage() {
       <div className={cn('client-ops-theme h-screen overflow-hidden bg-background text-foreground', isDark && 'dark')}>
         <ClientOpsShell isDark={isDark} onToggleDark={toggleDark} hideStepList>
           {hideTitle ? (
-            subtitle ? <p className="mb-3 text-xs text-muted-foreground sm:mb-4 sm:text-sm">{subtitle}</p> : null
+            subtitle ? <p className="mb-3 shrink-0 text-xs text-muted-foreground sm:mb-4 sm:text-sm">{subtitle}</p> : null
           ) : (
-            <div className="mb-4 sm:mb-6">
+            <div className="mb-4 shrink-0 sm:mb-6">
               <p className="text-[11px] font-bold uppercase tracking-wider text-primary sm:text-xs">
                 Continue onboarding
               </p>
