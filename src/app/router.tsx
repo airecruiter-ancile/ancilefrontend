@@ -71,6 +71,7 @@ const ClientDashboardPage = lazy(
 const ClientResumePage = lazy(
   () => import('@/features/externalRegistration/ClientResumePage'),
 );
+const SetPasswordPage = lazy(() => import('@/features/auth/SetPasswordPage'));
 export const router = createBrowserRouter(
   [
     {
@@ -101,6 +102,19 @@ export const router = createBrowserRouter(
       element: (
         <Suspense fallback={<LoginFallback />}>
           <ClientResumePage />
+        </Suspense>
+      ),
+    },
+    {
+      // Public, unauthenticated — same tier as /login/register/resume. Serves
+      // both a brand-new ClientUser's first "Set your password" (the CTA
+      // link in sendClientUserCredentialsEmail) and an existing one's
+      // "Forgot password?" (LoginPage.tsx) — see SetPasswordPage.tsx's own
+      // doc comment for why both reach the identical flow.
+      path: '/set-password',
+      element: (
+        <Suspense fallback={<LoginFallback />}>
+          <SetPasswordPage />
         </Suspense>
       ),
     },

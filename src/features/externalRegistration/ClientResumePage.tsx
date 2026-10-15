@@ -125,6 +125,11 @@ export default function ClientResumePage() {
   // page title stacked above it would just repeat itself — that status shows
   // only the "client · company" line.
   let hideTitle = false;
+  // Defaults true (a plain icon+message state has no reason to stretch the
+  // card to the full viewport) — set false only by the branches below that
+  // render a real step's own content (a scrollable form/package list),
+  // which still needs ClientOpsShell's normal full-height card.
+  let compact = true;
 
   if (!token || isError) {
     title = 'Link no longer valid';
@@ -153,6 +158,7 @@ export default function ClientResumePage() {
   ) {
     subtitle = info.companyName ? `${info.clientName} · ${info.companyName}` : info.clientName;
     hideTitle = true;
+    compact = false;
 
     if (packageSubStep === 'package') {
       title = 'Select package';
@@ -229,6 +235,7 @@ export default function ClientResumePage() {
 
       case 'PENDING_PAYMENT':
         title = 'Complete your payment';
+        compact = false;
         body = (
           <PaymentStep
             customerId={info.customerId}
@@ -248,6 +255,7 @@ export default function ClientResumePage() {
       case 'PENDING_FORMS':
         title = 'A few more details';
         hideTitle = true;
+        compact = false;
         body = (
           // `min-h-0 flex-1` (not `h-full`) — the card around this is now a
           // plain `flex-col` (2026-10-14 fix), so this is what actually
@@ -322,7 +330,7 @@ export default function ClientResumePage() {
           for why this div, not <body>, carries bg/text color and `dark`, and
           why it's its own scroll region). */}
       <div className={cn('client-ops-theme h-screen overflow-hidden bg-background text-foreground', isDark && 'dark')}>
-        <ClientOpsShell isDark={isDark} onToggleDark={toggleDark} hideStepList>
+        <ClientOpsShell isDark={isDark} onToggleDark={toggleDark} hideStepList compact={compact}>
           {hideTitle ? (
             subtitle ? <p className="mb-3 shrink-0 text-xs text-muted-foreground sm:mb-4 sm:text-sm">{subtitle}</p> : null
           ) : (

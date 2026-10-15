@@ -374,6 +374,13 @@ function ClientLoginForm() {
       >
         {loading ? 'Signing in…' : 'Sign in'}
       </Button>
+
+      <Link
+        to="/set-password"
+        className="block text-center text-sm font-medium text-orange-600 hover:underline"
+      >
+        Forgot password?
+      </Link>
     </form>
   );
 }

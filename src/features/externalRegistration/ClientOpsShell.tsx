@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 
 import { useResetScrollOnResize } from '@/lib/useResetScrollOnResize';
+import { cn } from '@/lib/utils';
 
 import { ClientOpsHeader } from './ClientOpsHeader';
 import { ClientOpsStepList } from './ClientOpsStepList';
@@ -33,6 +34,17 @@ interface ClientOpsShellProps {
    * `isComplete ? null : <stepper>` guard: no step list/sidebar copy once
    * there's nothing left to navigate. */
   hideStepList?: boolean;
+  /** Only meaningful alongside `hideStepList` — a plain icon+message state
+   * (link invalid, loading, "thanks — almost there", account active) has no
+   * reason to stretch the card to the full viewport height the way a real
+   * step's content (a scrollable form/package list) needs to. Sizes the
+   * card to its own content instead of `h-screen`/`flex-1` (2026-10-15,
+   * found live: a short "Thank You" message left a large empty card below
+   * it). Ignored (card keeps filling the viewport) when `hideStepList` is
+   * false, or when a `hideStepList` page's own content genuinely does need
+   * full height (e.g. ClientResumePage's own package-selection sub-steps,
+   * which pass `compact={false}`/omit it). */
+  compact?: boolean;
   children: React.ReactNode;
 }
 
@@ -80,6 +92,7 @@ export function ClientOpsShell({
   onStepClick = () => {},
   disabledSteps,
   hideStepList,
+  compact = false,
   children,
 }: ClientOpsShellProps) {
   const stepIndex = steps.findIndex((s) => s.key === currentStep);
@@ -114,7 +127,12 @@ export function ClientOpsShell({
           // live, 2026-10-14. `min-h-0 flex-1` on the step body wrapper
           // below is what actually gives that inner region a bounded height
           // to fill, same role `h-screen` plays at the page root.
-          <div className="relative mx-auto flex min-h-0 w-full max-w-2xl flex-1 flex-col overflow-hidden rounded-2xl bg-card p-4 shadow-sm sm:p-8">
+          <div
+            className={cn(
+              'relative mx-auto w-full max-w-2xl overflow-hidden rounded-2xl bg-card p-4 shadow-sm sm:p-8',
+              compact ? 'self-center' : 'flex min-h-0 flex-1 flex-col',
+            )}
+          >
             {children}
           </div>
         ) : (
