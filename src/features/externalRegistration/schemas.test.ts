@@ -16,6 +16,7 @@ describe('externalCompanySchema — companyDisplayName (cosmetic, draft-restore 
     clientEmail: 'acme@example.com',
     contactName: 'Jane Doe',
     contactEmail: 'jane@example.com',
+    contactPhone: '+1 (555) 000-0000',
   };
 
   it('accepts a value for companyDisplayName without affecting validation', () => {
@@ -53,6 +54,38 @@ describe('externalCompanySchema — companyDisplayName (cosmetic, draft-restore 
       companyDisplayName: 'Acme Corporation',
     });
     expect(result.success).toBe(false);
+  });
+});
+
+describe('externalCompanySchema — contactPhone', () => {
+  const baseValid = {
+    companyMode: 'existing' as const,
+    companyId: 42,
+    clientName: 'Acme Co',
+    clientEmail: 'acme@example.com',
+    contactName: 'Jane Doe',
+    contactEmail: 'jane@example.com',
+  };
+
+  // 2026-10-15 — required at the user's explicit request (external /register
+  // flow): the Continue button must stay disabled until a phone number is
+  // entered, same as the internal wizard's own Company step.
+  it('rejects a missing contactPhone', () => {
+    const result = externalCompanySchema.safeParse(baseValid);
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects an empty-string contactPhone', () => {
+    const result = externalCompanySchema.safeParse({ ...baseValid, contactPhone: '' });
+    expect(result.success).toBe(false);
+  });
+
+  it('accepts a valid contactPhone', () => {
+    const result = externalCompanySchema.safeParse({
+      ...baseValid,
+      contactPhone: '+1 (555) 000-0000',
+    });
+    expect(result.success).toBe(true);
   });
 });
 

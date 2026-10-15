@@ -327,7 +327,7 @@ export function CompanyDetailsStep({
         </Field>
       </div>
 
-      <Field label="User Phone Number" error={errors.contactPhone?.message}>
+      <Field label="User Phone Number" required error={errors.contactPhone?.message}>
         <PhoneInput
           placeholder="+1 (555) 000-0000"
           disabled={fieldsDisabled}

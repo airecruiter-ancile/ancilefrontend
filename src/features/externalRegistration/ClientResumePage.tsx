@@ -278,7 +278,7 @@ export default function ClientResumePage() {
                 clientEmail: info.clientEmail ?? '',
                 contactName: info.contactName ?? '',
                 contactEmail: info.contactEmail ?? '',
-                contactPhone: info.contactPhone ?? undefined,
+                contactPhone: info.contactPhone ?? '',
               }}
               billing={{ billingEmail: info.billingEmail ?? '' }}
               onSubmit={async (formResponses) => {
