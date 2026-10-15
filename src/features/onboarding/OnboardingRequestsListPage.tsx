@@ -552,7 +552,16 @@ export default function OnboardingRequestsListPage() {
                           ) : null}
                           {continueHref ? (
                             <DropdownMenuItem asChild>
-                              <Link to={continueHref}>Continue</Link>
+                              {/* Payment is done and this row still needs its
+                                  Forms step submitted — "Submit Form" names
+                                  the actual next action instead of the
+                                  generic "Continue" every other resumable
+                                  status also uses (Draft keeps "Continue"
+                                  below — picking a package/billing cycle
+                                  isn't "submitting a form"). */}
+                              <Link to={continueHref}>
+                                {r.onboardingStatus === 'PENDING_FORMS' ? 'Submit Form' : 'Continue'}
+                              </Link>
                             </DropdownMenuItem>
                           ) : null}
                           {canResendResumeLink ? (

@@ -399,6 +399,25 @@ export interface PackageSection {
 
 **Test plan, once implementation begins:** unit-test `packageSchema`'s "at most one Main" refinement (mirrors `onboarding-multi-product-form-merge.spec.md`'s pattern of pure-function unit tests ahead of a real test runner); backend test asserting a 3-package selection (1 Main + 2 Add-on) commit creates exactly 3 `Subscription` rows sharing one `onboardingRequestId`; live Stripe-test-mode verification that N real recurring subscriptions are created and billed independently once the activation-loop decision above is implemented.
 
+## Addendum (2026-10-15): Onboarding Requests list — row action-menu copy codified per explicit lifecycle rules
+
+**Context:** the list page's status badges and row action menu (`OnboardingRequestsListPage.tsx`) were built incrementally across the addenda above, with no single place documenting the intended behavior per status. An explicit business-rule request ("Payment Completed + Form Submitted → Active", etc.) prompted auditing the existing implementation against those rules before changing anything — this addendum records both what was already correct and the one actual change made.
+
+**The three independent axes the row already derives (unchanged by this addendum):**
+1. **`OnboardingStatus`** (`DRAFT` / `PENDING_PAYMENT` / `PENDING_FORMS` / `PENDING_ACTIVATION` / `ACTIVE`) — the real backend enum, rendered via `OnboardingStatusBadge`.
+2. **`Client.pendingSubscriptionConflict`** — a deferred Main-package conflict (set by `activateExternalOnboarding()` or the external self-registration resume flow); rendered as a separate "Needs Attention" badge alongside the status badge, never replacing it.
+3. **Staging-request status** (`'PENDING' | 'ERROR'`, excludes `'PROCESSED'`) — a company/client-identity mismatch staged for review, a row shape entirely distinct from a real `OnboardingRequest` (`onboardingStatus: undefined`); rendered as "Needs Mapping" (`PENDING`) or "Retry Failed" (`ERROR`) instead of the status badge.
+
+**Confirmed against the business rules, no change needed:**
+- **Active** (payment + forms done): `OnboardingStatusBadge` already shows "Active"; the action-menu conditions (line ~517) already resolve to no special item for a plain `ACTIVE` row with no draft/conflict/staging flag — falls through to the table's default empty-action state.
+- **Needs Attention / Needs Mapping** (conflict or staging mismatch): already shows the badge rules above, and the action menu already renders **only** "Retry Onboarding" for these rows — `continueHref` and `canResendResumeLink` are both already forced `null`/`false` whenever `pendingSubscriptionConflict` is true (so "Continue"/"Submit Form" can never render alongside it), and a staging row's `onboardingStatus` is always `undefined` (so "Retry Activation" can never render alongside it either). No two action items can ever appear together on one of these rows.
+- **Draft** ("Save to Draft" clicked): badge "Draft"; action label is "Continue" → `/onboarding?draftId=<draftId>`, resuming from the last saved step. Already correct, unchanged.
+- **Pending Payment** / **Pending Activation** (not covered by the four business rules — explicit decision: leave as-is): `PENDING_PAYMENT` keeps today's plain "Pending payment" badge with no dedicated action; `PENDING_ACTIVATION` keeps its existing "Retry Activation" menu item (`handleRetryActivation` → `POST onboarding/:customerId/activate`), unchanged.
+
+**The one actual change:** **Pending Forms** (payment done, forms not yet submitted) — the action-menu item's label changes from the generic "Continue" to **"Submit Form"**, since the real next action for this specific status is submitting the Forms step, not an ambiguous "continue." The underlying navigation is unchanged (`<Link to="/onboarding?resume=<id>">`, landing in the wizard on the Forms step) — this was deliberately NOT rebuilt as a separate modal/route; the existing wizard-resume mechanism already does the job, and introducing a second form-entry surface alongside it was explicitly rejected as unnecessary scope. Every other status still showing this same `continueHref`-backed item (`DRAFT`'s own "Continue" is a *different* conditional branch, label unaffected) keeps the "Continue" label.
+
+**Not built, explicitly descoped:** a distinct "Payment Error" signal/badge — no such flag exists anywhere in the data model today (only `r.paid: boolean`, the three axes above, and backend-only Stripe failure logs); a payment failure during onboarding today either leaves a row at `PENDING_PAYMENT`/pre-commit (no record at all) or, if payment succeeded but a later step failed, surfaces through the existing `pendingSubscriptionConflict`/staging axes. Building a dedicated payment-error signal was out of scope for this pass — flagged here as a gap, not silently dropped.
+
 ## Test plan (deferred to Vitest wiring)
 
 - Schema unit tests per step (invalid inputs rejected)

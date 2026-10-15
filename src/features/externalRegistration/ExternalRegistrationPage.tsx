@@ -88,19 +88,6 @@ export default function ExternalRegistrationPage() {
   const [draft, setDraft] = useState<ExternalDraft>({});
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [isComplete, setIsComplete] = useState(false);
-  // onboarding-staging-review.spec.md Addendum 4 — set when submitResumePlan
-  // returns `pendingSubscriptionConflict: true` (this registration's email
-  // matched an existing Client who already has another active Main
-  // package). 2026-10-15 — no longer blocks Forms: a deferred Main-package
-  // conflict never blocks the form itself (same rule ClientResumePage.tsx's
-  // own PENDING_FORMS case already follows for the identical scenario,
-  // "the form should come at any cost") — this flag now only drives the
-  // inline "still under review" banner shown inside `case 'forms':` below,
-  // not a page-level gate. (Distinct from `needsPackageSelection`-style
-  // blocking, which is for when no package has been picked at all yet —
-  // not applicable here, since payment and package selection are already
-  // done by the time this flag is ever set.)
-  const [packagePendingReview, setPackagePendingReview] = useState(false);
   // onboarding-staging-review.spec.md Addendum 2 — set when createCustomer()
   // returns a staged response (`id: null`) instead of a real customer, i.e.
   // the primary contact's email already belongs to a Client under a
@@ -280,13 +267,9 @@ export default function ExternalRegistrationPage() {
   if (isComplete) {
     body = <CompleteStep />;
   } else if (registrationPendingReview) {
-    // 2026-10-15 — packagePendingReview no longer has an equivalent
-    // page-level block (see its own doc comment above): a deferred
-    // Main-package conflict shows an inline banner inside `case 'forms':`
-    // instead, since a real Client/customerId already exists by then.
-    // registrationPendingReview is different — no real Client/
-    // OnboardingRequest exists yet at all in that case, so there is
-    // nothing to submit a form against, and this full-page block stays.
+    // No real Client/OnboardingRequest exists yet in this case (a
+    // company/client identity mismatch staged for staff review) — there is
+    // nothing to submit a form against, so this stays a full-page block.
     body = (
       <div className="text-center">
         <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-sky-50 text-sky-600">
@@ -427,7 +410,7 @@ export default function ExternalRegistrationPage() {
                   return;
                 }
 
-                const planResult = await submitResumePlan({
+                await submitResumePlan({
                   customerId: res.id,
                   subscriptions: buildSubscriptionArgs(pkg, billing),
                   paymentMethodId,
@@ -439,13 +422,10 @@ export default function ExternalRegistrationPage() {
                 // resurrecting on a later, unrelated /register visit.
                 clearExternalDraft();
                 setCustomerId(res.id);
-                // 2026-10-15 — advances to Forms either way now; a pending
-                // Main-package conflict only sets the banner flag, it no
-                // longer blocks the step itself (see packagePendingReview's
-                // own doc comment above).
-                if (planResult.pendingSubscriptionConflict) {
-                  setPackagePendingReview(true);
-                }
+                // A deferred Main-package conflict never blocks the form
+                // itself (same rule ClientResumePage.tsx's own PENDING_FORMS
+                // case already follows for the identical scenario) —
+                // advances to Forms either way.
                 goToStep('forms');
               } catch (err) {
                 const parsed = parseApiError(err, 'Failed to complete your registration. Please try again.');
@@ -469,18 +449,6 @@ export default function ExternalRegistrationPage() {
       case 'forms':
         body = draft.package ? (
           <div className="flex flex-col gap-3">
-            {/* 2026-10-15 — a deferred Main-package conflict never blocks
-                the form itself (same rule ClientResumePage.tsx's own
-                PENDING_FORMS case already follows for the identical
-                scenario) — this is just a heads-up that the PACKAGE side is
-                still pending staff review, shown alongside the form rather
-                than instead of it. */}
-            {packagePendingReview && (
-              <div className="shrink-0 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800 dark:border-sky-900 dark:bg-sky-950 dark:text-sky-200">
-                Your package selection is still under review by our team — you can go ahead and complete the
-                form below in the meantime.
-              </div>
-            )}
             <ProductInfoStep
               // 2026-09-29 — only the winning package's products (see
               // getWinningPackageSelection, computed above with the

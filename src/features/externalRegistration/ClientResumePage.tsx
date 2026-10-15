@@ -255,16 +255,6 @@ export default function ClientResumePage() {
           // ProductInfoStep's own internal scroll region, the same role
           // `h-screen`/`flex-1` plays at every ancestor above it.
           <div className="flex min-h-0 flex-1 flex-col gap-3">
-            {/* A deferred Main-package conflict never blocks the form itself
-                (2026-10-13 — "the form should come at any cost") — this is
-                just a heads-up that the PACKAGE side is still pending staff
-                review, shown alongside the form rather than instead of it. */}
-            {info.pendingSubscriptionConflict && (
-              <div className="shrink-0 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800 dark:border-sky-900 dark:bg-sky-950 dark:text-sky-200">
-                Your package selection is still under review by our team — you can go ahead and complete the form
-                below in the meantime.
-              </div>
-            )}
             <ProductInfoStep
               backendProductIds={packageDone ? resumeBackendProductIds : info.backendProductIds}
               // Autofills tagged fields (CONTACT_EMAIL etc.) from what this
@@ -296,15 +286,12 @@ export default function ClientResumePage() {
         break;
 
       case 'PENDING_ACTIVATION':
-        title = 'Thanks — almost there';
+        title = 'Thank You For Submitting the Form';
         body = (
           <div className="text-center">
             <div className="mx-auto mb-3 grid h-12 w-12 place-items-center rounded-full bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-400 sm:mb-4 sm:h-14 sm:w-14">
               <CheckCircle2 className="h-7 w-7 sm:h-8 sm:w-8" />
             </div>
-            <p className="text-sm text-muted-foreground">
-              Your details are under review. An Ancile team member will activate your account shortly.
-            </p>
           </div>
         );
         break;
