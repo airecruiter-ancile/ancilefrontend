@@ -55,6 +55,15 @@ describe('companySchema — contactPhone', () => {
     expect(result.success).toBe(false);
   });
 
+  // 2026-10-15 bug fix, found live: the old format check counted total
+  // characters (including formatting like "+1 (") instead of real digits,
+  // so an incomplete number like "+1 (888)" — only 3 digits — passed and
+  // let Continue/Next enable with a genuinely unusable phone number.
+  it('rejects an incomplete phone number with too few real digits (e.g. "+1 (888)")', () => {
+    const result = companySchema.safeParse({ ...validNewCompany, contactPhone: '+1 (888)' });
+    expect(result.success).toBe(false);
+  });
+
   it('accepts a valid contactPhone', () => {
     const result = companySchema.safeParse(validNewCompany);
     expect(result.success).toBe(true);

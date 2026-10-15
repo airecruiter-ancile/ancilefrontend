@@ -91,10 +91,15 @@ export default function ExternalRegistrationPage() {
   // onboarding-staging-review.spec.md Addendum 4 — set when submitResumePlan
   // returns `pendingSubscriptionConflict: true` (this registration's email
   // matched an existing Client who already has another active Main
-  // package). Distinct from `isComplete`: Forms is NOT reachable yet here —
-  // which package actually wins depends on staff resolving the conflict
-  // first (same "pause before Forms" rule ClientResumePage.tsx's own
-  // needsPackageSelection branch already follows for the identical case).
+  // package). 2026-10-15 — no longer blocks Forms: a deferred Main-package
+  // conflict never blocks the form itself (same rule ClientResumePage.tsx's
+  // own PENDING_FORMS case already follows for the identical scenario,
+  // "the form should come at any cost") — this flag now only drives the
+  // inline "still under review" banner shown inside `case 'forms':` below,
+  // not a page-level gate. (Distinct from `needsPackageSelection`-style
+  // blocking, which is for when no package has been picked at all yet —
+  // not applicable here, since payment and package selection are already
+  // done by the time this flag is ever set.)
   const [packagePendingReview, setPackagePendingReview] = useState(false);
   // onboarding-staging-review.spec.md Addendum 2 — set when createCustomer()
   // returns a staged response (`id: null`) instead of a real customer, i.e.
@@ -275,9 +280,13 @@ export default function ExternalRegistrationPage() {
   if (isComplete) {
     body = <CompleteStep />;
   } else if (registrationPendingReview) {
-    // Same message/icon style as packagePendingReview below — kept
-    // identical deliberately, it's the same underlying "staged for staff,
-    // nothing more for the client to do" state, just a different cause.
+    // 2026-10-15 — packagePendingReview no longer has an equivalent
+    // page-level block (see its own doc comment above): a deferred
+    // Main-package conflict shows an inline banner inside `case 'forms':`
+    // instead, since a real Client/customerId already exists by then.
+    // registrationPendingReview is different — no real Client/
+    // OnboardingRequest exists yet at all in that case, so there is
+    // nothing to submit a form against, and this full-page block stays.
     body = (
       <div className="text-center">
         <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-sky-50 text-sky-600">
@@ -287,22 +296,6 @@ export default function ExternalRegistrationPage() {
         <p className="mt-2 text-sm text-slate-600">
           Your payment has been received and your registration is under review by our team — we&apos;ll email you
           once it&apos;s confirmed. No further action is needed from you right now.
-        </p>
-      </div>
-    );
-  } else if (packagePendingReview) {
-    // Same message/icon style as ClientResumePage.tsx's own
-    // pendingSubscriptionConflict handling — kept identical deliberately,
-    // not a new design, since it's the same underlying state.
-    body = (
-      <div className="text-center">
-        <div className="mx-auto mb-4 grid h-14 w-14 place-items-center rounded-full bg-sky-50 text-sky-600">
-          <Clock className="h-8 w-8" />
-        </div>
-        <h2 className="text-xl font-semibold text-slate-900">Thanks — almost there</h2>
-        <p className="mt-2 text-sm text-slate-600">
-          Your payment has been received and your package selection is under review by our team — we&apos;ll email
-          you once it&apos;s confirmed. No further action is needed from you right now.
         </p>
       </div>
     );
@@ -446,11 +439,14 @@ export default function ExternalRegistrationPage() {
                 // resurrecting on a later, unrelated /register visit.
                 clearExternalDraft();
                 setCustomerId(res.id);
+                // 2026-10-15 — advances to Forms either way now; a pending
+                // Main-package conflict only sets the banner flag, it no
+                // longer blocks the step itself (see packagePendingReview's
+                // own doc comment above).
                 if (planResult.pendingSubscriptionConflict) {
                   setPackagePendingReview(true);
-                } else {
-                  goToStep('forms');
                 }
+                goToStep('forms');
               } catch (err) {
                 const parsed = parseApiError(err, 'Failed to complete your registration. Please try again.');
                 if (!isDuplicateConflict(parsed) && !isFieldValidationError(parsed)) {
@@ -472,35 +468,49 @@ export default function ExternalRegistrationPage() {
       // registration directly, matching that.
       case 'forms':
         body = draft.package ? (
-          <ProductInfoStep
-            // 2026-09-29 — only the winning package's products (see
-            // getWinningPackageSelection, computed above with the
-            // fall-through-to-next-package-with-a-form rule applied) — every
-            // other selected package is still billed/provisioned, it just
-            // contributes no form fields.
-            backendProductIds={backendProductIds}
-            company={draft.company}
-            billing={draft.billing}
-            onSubmit={async (formResponses) => {
-              if (!customerId) return;
-              try {
-                await submitForms({ customerId, formResponses }).unwrap();
-                setIsComplete(true);
-                if (winningThankYou) setThankYouOverlay(winningThankYou);
-              } catch (err) {
-                const parsed = parseApiError(err, 'Failed to save form responses.');
-                dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
-              }
-            }}
-            // No onBack here at all — 'forms' is only ever reached after
-            // payment has already succeeded (customerId is set before
-            // goToStep('forms') is called, in the payment step's own
-            // onSubmit above), so there's nothing left to go back TO. Back
-            // *within* this step's own pages (page 2+ of a paginated form)
-            // still works — that's ProductInfoStep's own in-form pagination
-            // Back, unrelated to this prop, which only ever governs leaving
-            // the step entirely from its first page.
-          />
+          <div className="flex flex-col gap-3">
+            {/* 2026-10-15 — a deferred Main-package conflict never blocks
+                the form itself (same rule ClientResumePage.tsx's own
+                PENDING_FORMS case already follows for the identical
+                scenario) — this is just a heads-up that the PACKAGE side is
+                still pending staff review, shown alongside the form rather
+                than instead of it. */}
+            {packagePendingReview && (
+              <div className="shrink-0 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800 dark:border-sky-900 dark:bg-sky-950 dark:text-sky-200">
+                Your package selection is still under review by our team — you can go ahead and complete the
+                form below in the meantime.
+              </div>
+            )}
+            <ProductInfoStep
+              // 2026-09-29 — only the winning package's products (see
+              // getWinningPackageSelection, computed above with the
+              // fall-through-to-next-package-with-a-form rule applied) — every
+              // other selected package is still billed/provisioned, it just
+              // contributes no form fields.
+              backendProductIds={backendProductIds}
+              company={draft.company}
+              billing={draft.billing}
+              onSubmit={async (formResponses) => {
+                if (!customerId) return;
+                try {
+                  await submitForms({ customerId, formResponses }).unwrap();
+                  setIsComplete(true);
+                  if (winningThankYou) setThankYouOverlay(winningThankYou);
+                } catch (err) {
+                  const parsed = parseApiError(err, 'Failed to save form responses.');
+                  dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
+                }
+              }}
+              // No onBack here at all — 'forms' is only ever reached after
+              // payment has already succeeded (customerId is set before
+              // goToStep('forms') is called, in the payment step's own
+              // onSubmit above), so there's nothing left to go back TO. Back
+              // *within* this step's own pages (page 2+ of a paginated form)
+              // still works — that's ProductInfoStep's own in-form pagination
+              // Back, unrelated to this prop, which only ever governs leaving
+              // the step entirely from its first page.
+            />
+          </div>
         ) : null;
         break;
 
