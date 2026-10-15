@@ -54,6 +54,7 @@ import {
   useReorderProductsMutation,
 } from '@/features/products/api';
 import { toastPushed } from '@/features/ui/toastSlice';
+import { parseApiError } from '@/lib/api/apiError';
 import type { Product } from '@/types/domain';
 
 // Large enough that every realistic catalog (tens of products, not
@@ -127,9 +128,10 @@ export default function ProductsPage() {
     setOrderedProducts(reordered);
     try {
       await reorderProducts({ ids: reordered.map((p) => p.id) }).unwrap();
-    } catch {
+    } catch (err) {
       setOrderedProducts(filteredProducts);
-      dispatch(toastPushed({ variant: 'destructive', message: 'Could not save the new order.' }));
+      const parsed = parseApiError(err, 'Could not save the new order.');
+      dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
     }
   };
 

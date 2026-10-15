@@ -24,6 +24,7 @@ import {
   useRevealProductSecretMutation,
 } from '@/features/products/api';
 import { toastPushed } from '@/features/ui/toastSlice';
+import { parseApiError } from '@/lib/api/apiError';
 import { copyToClipboard } from '@/lib/clipboard';
 import type { Product } from '@/types/domain';
 
@@ -212,8 +213,9 @@ export function ProductDetailsDialog({ open, onClose, product }: Props) {
       const result = await regenerateKey(product.numericId).unwrap();
       setNewKey(result.productKey);
       dispatch(toastPushed({ variant: 'success', message: 'Product key regenerated.' }));
-    } catch {
-      dispatch(toastPushed({ variant: 'destructive', message: 'Failed to regenerate product key.' }));
+    } catch (err) {
+      const parsed = parseApiError(err, 'Failed to regenerate product key.');
+      dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
     }
   };
 
@@ -227,8 +229,9 @@ export function ProductDetailsDialog({ open, onClose, product }: Props) {
           message: 'Secret regenerated. Copy it now — it will never be shown again.',
         }),
       );
-    } catch {
-      dispatch(toastPushed({ variant: 'destructive', message: 'Failed to regenerate secret.' }));
+    } catch (err) {
+      const parsed = parseApiError(err, 'Failed to regenerate secret.');
+      dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
     }
   };
 
@@ -237,13 +240,13 @@ export function ProductDetailsDialog({ open, onClose, product }: Props) {
       const result = await revealSecret(product.numericId).unwrap();
       setRevealedSecret(result.productSecret);
       return true;
-    } catch {
-      dispatch(
-        toastPushed({
-          variant: 'destructive',
-          message: 'No secret configured for this product yet — regenerate to create one.',
-        }),
-      );
+    } catch (err) {
+      // Backend 404s with its own specific message either way (product not
+      // found, or found but has no secret configured) — parseApiError's
+      // fallback below only matters if the error shape itself is unexpected
+      // (e.g. a network failure with no backend envelope at all).
+      const parsed = parseApiError(err, 'No secret configured for this product yet — regenerate to create one.');
+      dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
       return false;
     }
   };

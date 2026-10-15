@@ -29,6 +29,7 @@ import {
   useUpdateProductMutation,
 } from '@/features/products/api';
 import { toastPushed } from '@/features/ui/toastSlice';
+import { parseApiError } from '@/lib/api/apiError';
 import type { Product } from '@/types/domain';
 
 const schema = z.object({
@@ -126,13 +127,9 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
         );
         onOpenChange(false);
       }
-    } catch {
-      dispatch(
-        toastPushed({
-          variant: 'destructive',
-          message: isEdit ? 'Could not update product.' : 'Could not create product.',
-        }),
-      );
+    } catch (err) {
+      const parsed = parseApiError(err, isEdit ? 'Could not update product.' : 'Could not create product.');
+      dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
     }
   };
 
