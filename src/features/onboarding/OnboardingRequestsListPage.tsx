@@ -452,14 +452,22 @@ export default function OnboardingRequestsListPage() {
                   </TableCell>
                   <TableCell>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {r.isStaging ? (
+                      {/* A pending subscription conflict (2026-10-16) takes full
+                          priority over the row's own onboardingStatus — resolving
+                          it via "Retry Onboarding" is the only meaningful next
+                          step, so showing "Pending Activation" (or any other
+                          status) alongside "Needs Attention" implied Retry
+                          Activation was also a valid action, which it isn't until
+                          the conflict is resolved. */}
+                      {r.pendingSubscriptionConflict ? (
+                        <SubscriptionConflictBadge />
+                      ) : r.isStaging ? (
                         <StagingRequestBadge status={r.stagingStatus ?? 'PENDING'} />
                       ) : r.onboardingStatus ? (
                         <OnboardingStatusBadge status={r.onboardingStatus} />
                       ) : (
                         <EmptyValue />
                       )}
-                      {r.pendingSubscriptionConflict ? <SubscriptionConflictBadge /> : null}
                     </div>
                   </TableCell>
                   <TableCell>
@@ -483,7 +491,7 @@ export default function OnboardingRequestsListPage() {
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          {r.onboardingStatus === 'PENDING_ACTIVATION' ? (
+                          {r.onboardingStatus === 'PENDING_ACTIVATION' && !r.pendingSubscriptionConflict ? (
                             <DropdownMenuItem
                               disabled={isRetryingActivation}
                               onClick={() => handleRetryActivation(r.id, r.name)}
