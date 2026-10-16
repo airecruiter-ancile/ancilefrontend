@@ -41,7 +41,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { TableCell, TableHead, TableRow } from '@/components/ui/table';
-import { useGetOnboardingRequestsListQuery, useResendOnboardingResumeLinkMutation } from '@/features/clients/api';
+import { useGetOnboardingRequestsListQuery } from '@/features/clients/api';
 import {
   useActivateOnboardingCustomerMutation,
   useGetOnboardingDraftsQuery,
@@ -165,29 +165,6 @@ export default function OnboardingRequestsListPage() {
     }
   };
 
-  // "Continue" action for a self-registered row stuck at DRAFT/PENDING_FORMS
-  // — deliberately NOT a click-through into the internal wizard (that
-  // client resumes via their OWN emailed resume link, see continueHref's
-  // own doc comment below). Re-sends that same resume-link email on demand.
-  const [resendResumeLink, { isLoading: isResendingResumeLink }] =
-    useResendOnboardingResumeLinkMutation();
-
-  const handleResendResumeLink = async (id: string, name: string) => {
-    try {
-      const result = await resendResumeLink(id).unwrap();
-      dispatch(
-        toastPushed({
-          variant: result.sentTo ? 'success' : 'warning',
-          message: result.sentTo
-            ? `Resume link re-sent to ${name} (${result.sentTo}).`
-            : `${name} has no email on file — nothing was sent. Resume link: ${result.resumeUrl}`,
-        }),
-      );
-    } catch (err) {
-      const parsed = parseApiError(err, 'Could not send the resume link.');
-      dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
-    }
-  };
 
   // A leftover same-browser wizard session (page reloaded, tab navigated
   // away from, or crashed mid-fill) with no real backend row behind it yet —
@@ -438,50 +415,27 @@ export default function OnboardingRequestsListPage() {
             emptyState={<TableEmpty entity="onboarding requests" filtered={search.length > 0 || statusFilter !== 'all'} onRetry={refetch} />}
           >
             {rows.map((r) => {
-              // Not yet ACTIVE — the internal staff wizard can resume it (a
-              // draft blob via `?draftId=`, or a real, already-committed
-              // request via `?resume=`), prefilled from whatever the Client/
-              // Subscription already has on file. 2026-10-13 (explicit user
-              // request, reversing the earlier INTERNAL-only restriction):
-              // self-registered/remote rows now resume the SAME way — the
-              // `?resume=` hydration effect (OnboardingWizardPage.tsx) is
-              // already fully data-driven off `useGetClientByIdQuery` with no
-              // registrationSource branching at all, and PaymentStep.tsx
-              // already checks Stripe for an existing saved card/customer
-              // first regardless of how the Client was created, so there was
-              // no actual backend/data reason this was INTERNAL-only — it
-              // was a UI-level choice now superseded. `canResendResumeLink`
-              // below (re-sending the client's own email link instead of
-              // opening the wizard) is now reached only for a row this
-              // doesn't otherwise cover (a staging row, or a draft with no
-              // real Client yet to resume against).
+              // "Continue" (the internal staff wizard's resume link) is for a
+              // DRAFT row only (a local blob draft via `?draftId=`) — 2026-10-16
+              // explicit user direction, reversing the earlier broader
+              // "anything not yet ACTIVE" rule: a real, already-committed
+              // request (PENDING_PAYMENT/PENDING_FORMS/PENDING_ACTIVATION)
+              // must never route through `/onboarding?resume=`, since that
+              // reopens the internal wizard on a self-registered/remote
+              // request that has its own client-facing resume-link email and
+              // (once past Forms) its own Retry Activation action instead —
+              // showing both "Continue" and "Retry Activation" side by side
+              // on a PENDING_ACTIVATION row (the bug this fixes) implied
+              // "Continue" was a valid next step when nothing is actually
+              // left for the client to do.
               // A row with a deferred Main-package conflict (NEEDS ATTENTION)
               // must be resolved via "Retry Onboarding" first — resuming the
               // normal wizard on it doesn't make sense until that's settled,
               // so continueHref is suppressed for it entirely rather than
-              // showing both actions side by side (2026-10-13 bug fix).
-              const continueHref = r.pendingSubscriptionConflict
-                ? null
-                : r.isDraft
-                  ? `/onboarding?draftId=${r.draftId}`
-                  : r.onboardingStatus !== undefined && r.onboardingStatus !== 'ACTIVE'
-                    ? `/onboarding?resume=${r.id}`
-                    : null;
-
-              // A real (not a local blob draft, not a staging row) self-
-              // registered request with no `continueHref` of its own (e.g.
-              // onboardingStatus not yet resolved) — re-send the same
-              // resume-link email the client themselves would use, as a
-              // fallback. Excludes a pendingSubscriptionConflict row too —
-              // same "Retry Onboarding only" reasoning as continueHref above.
-              const canResendResumeLink =
-                !r.isDraft &&
-                !r.isStaging &&
-                !r.pendingSubscriptionConflict &&
-                !continueHref &&
-                r.registrationSource === 'EXTERNAL' &&
-                r.onboardingStatus !== undefined &&
-                r.onboardingStatus !== 'ACTIVE';
+              // showing both actions side by side (2026-10-13 bug fix) —
+              // still relevant for a draft that somehow carries the flag.
+              const continueHref =
+                r.pendingSubscriptionConflict || !r.isDraft ? null : `/onboarding?draftId=${r.draftId}`;
 
               return (
                 <TableRow key={r.id}>
@@ -517,8 +471,7 @@ export default function OnboardingRequestsListPage() {
                     {r.onboardingStatus !== 'PENDING_ACTIVATION' &&
                     !r.pendingSubscriptionConflict &&
                     !(r.isStaging && r.stagingRequestId) &&
-                    !continueHref &&
-                    !canResendResumeLink ? (
+                    !continueHref ? (
                       <div className="flex justify-end">
                         <EmptyValue />
                       </div>
@@ -552,24 +505,7 @@ export default function OnboardingRequestsListPage() {
                           ) : null}
                           {continueHref ? (
                             <DropdownMenuItem asChild>
-                              {/* Payment is done and this row still needs its
-                                  Forms step submitted — "Submit Form" names
-                                  the actual next action instead of the
-                                  generic "Continue" every other resumable
-                                  status also uses (Draft keeps "Continue"
-                                  below — picking a package/billing cycle
-                                  isn't "submitting a form"). */}
-                              <Link to={continueHref}>
-                                {r.onboardingStatus === 'PENDING_FORMS' ? 'Submit Form' : 'Continue'}
-                              </Link>
-                            </DropdownMenuItem>
-                          ) : null}
-                          {canResendResumeLink ? (
-                            <DropdownMenuItem
-                              disabled={isResendingResumeLink}
-                              onClick={() => handleResendResumeLink(r.id, r.name)}
-                            >
-                              Continue
+                              <Link to={continueHref}>Continue</Link>
                             </DropdownMenuItem>
                           ) : null}
                         </DropdownMenuContent>
