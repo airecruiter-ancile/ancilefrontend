@@ -7,11 +7,7 @@ import { z } from 'zod';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  completeClientPasswordReset,
-  requestClientPasswordResetCode,
-  verifyClientPasswordResetCode,
-} from '@/features/clientAuth/api';
+import { completeClientPasswordReset } from '@/features/clientAuth/api';
 
 /**
  * Public, unauthenticated — same tier as /login, /register, /resume/:token
@@ -19,32 +15,27 @@ import {
  * "Set your password" CTA for a brand-new ClientUser (no password usable
  * yet, since generateDefaultPassword's output is never shown to them), and
  * LoginPage.tsx's own "Forgot password?" link for an existing one. Both
- * reach the identical three-step flow (email → code → new password) — a
- * brand-new user and someone who forgot their password are indistinguishable
- * from this page's own perspective, and the backend's generic "if that email
- * is on file" response means this page can't tell the difference either.
+ * reach the identical two-step flow (email -> new password) — a brand-new
+ * user and someone who forgot their password are indistinguishable from
+ * this page's own perspective.
  *
- * Three inner steps, not three routes — a route-per-step would let someone
- * bookmark/deep-link into "code" or "password" with no email ever entered;
+ * 2026-10-16 — the prior email -> emailed 6-digit code -> new password flow
+ * was collapsed to a plain two-step email -> new password flow, by explicit
+ * product decision: there is no email-ownership verification step anymore
+ * (see client-auth.service.ts's completePasswordReset doc comment for the
+ * accepted tradeoff).
+ *
+ * Two inner steps, not two routes — a route-per-step would let someone
+ * bookmark/deep-link straight into "password" with no email ever entered;
  * keeping it as component state means the only way to reach the password
- * step is by actually completing the two steps before it in this same
- * session.
+ * step is by actually completing the step before it in this same session.
  */
-type Step = 'email' | 'code' | 'password';
+type Step = 'email' | 'password';
 
 const emailSchema = z.object({
   email: z.string().trim().email('Enter a valid email address.'),
 });
 type EmailFormInput = z.infer<typeof emailSchema>;
-
-const codeSchema = z.object({
-  code: z
-    .string()
-    .trim()
-    .length(6, 'Enter the 6-digit code from your email.')
-    .regex(/^\d{6}$/, 'Enter the 6-digit code from your email.'),
-});
-type CodeFormInput = z.infer<typeof codeSchema>;
 
 const passwordSchema = z
   .object({
@@ -69,8 +60,6 @@ export default function SetPasswordPage() {
 
   const [step, setStep] = useState<Step>('email');
   const [email, setEmail] = useState(prefillEmail);
-  const [resetToken, setResetToken] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
@@ -79,51 +68,22 @@ export default function SetPasswordPage() {
     resolver: zodResolver(emailSchema),
     defaultValues: { email: prefillEmail },
   });
-  const codeForm = useForm<CodeFormInput>({
-    resolver: zodResolver(codeSchema),
-    defaultValues: { code: '' },
-  });
   const passwordForm = useForm<PasswordFormInput>({
     resolver: zodResolver(passwordSchema),
     defaultValues: { newPassword: '', confirmPassword: '' },
   });
 
-  const onEmailSubmit = async (values: EmailFormInput) => {
-    setSubmitting(true);
+  const onEmailSubmit = (values: EmailFormInput) => {
+    setEmail(values.email);
     setError(null);
-    try {
-      const message = await requestClientPasswordResetCode(values.email);
-      setEmail(values.email);
-      setNotice(message);
-      setStep('code');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not send a code right now.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const onCodeSubmit = async (values: CodeFormInput) => {
-    setSubmitting(true);
-    setError(null);
-    try {
-      const token = await verifyClientPasswordResetCode(email, values.code);
-      setResetToken(token);
-      setNotice(null);
-      setStep('password');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'That code is invalid or has expired.');
-    } finally {
-      setSubmitting(false);
-    }
+    setStep('password');
   };
 
   const onPasswordSubmit = async (values: PasswordFormInput) => {
-    if (!resetToken) return;
     setSubmitting(true);
     setError(null);
     try {
-      await completeClientPasswordReset(resetToken, values.newPassword, values.confirmPassword);
+      await completeClientPasswordReset(email, values.newPassword, values.confirmPassword);
       setDone(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not set your password.');
@@ -146,9 +106,7 @@ export default function SetPasswordPage() {
             {done ? 'Password set' : 'Set your password'}
           </h1>
           <p className="mt-2 text-sm text-slate-300">
-            {done
-              ? 'You can now sign in with your new password.'
-              : "We'll email you a code to confirm it's really you."}
+            {done ? 'You can now sign in with your new password.' : 'Enter your email to get started.'}
           </p>
         </div>
 
@@ -168,11 +126,6 @@ export default function SetPasswordPage() {
             </div>
           ) : (
             <>
-              {notice ? (
-                <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-700">
-                  {notice}
-                </div>
-              ) : null}
               {error ? (
                 <div className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
                   {error}
@@ -196,52 +149,9 @@ export default function SetPasswordPage() {
                       </p>
                     ) : null}
                   </div>
-                  <Button
-                    type="submit"
-                    className="w-full bg-orange-600 text-white hover:bg-orange-700"
-                    disabled={submitting}
-                  >
-                    {submitting ? 'Sending…' : 'Continue'}
+                  <Button type="submit" className="w-full bg-orange-600 text-white hover:bg-orange-700">
+                    Continue
                   </Button>
-                </form>
-              ) : null}
-
-              {step === 'code' ? (
-                <form className="space-y-4" onSubmit={codeForm.handleSubmit(onCodeSubmit)}>
-                  <div className="space-y-1.5">
-                    <Label htmlFor="set-password-code">6-digit code</Label>
-                    <Input
-                      id="set-password-code"
-                      inputMode="numeric"
-                      autoComplete="one-time-code"
-                      maxLength={6}
-                      aria-invalid={!!codeForm.formState.errors.code}
-                      {...codeForm.register('code')}
-                    />
-                    {codeForm.formState.errors.code ? (
-                      <p className="text-sm text-red-600">
-                        {codeForm.formState.errors.code.message}
-                      </p>
-                    ) : null}
-                  </div>
-                  <Button
-                    type="submit"
-                    className="w-full bg-orange-600 text-white hover:bg-orange-700"
-                    disabled={submitting}
-                  >
-                    {submitting ? 'Verifying…' : 'Verify code'}
-                  </Button>
-                  <button
-                    type="button"
-                    className="block w-full text-center text-sm font-medium text-orange-600 hover:underline"
-                    onClick={() => {
-                      setStep('email');
-                      setError(null);
-                      setNotice(null);
-                    }}
-                  >
-                    Use a different email
-                  </button>
                 </form>
               ) : null}
 
@@ -284,6 +194,16 @@ export default function SetPasswordPage() {
                   >
                     {submitting ? 'Setting password…' : 'Set password'}
                   </Button>
+                  <button
+                    type="button"
+                    className="block w-full text-center text-sm font-medium text-orange-600 hover:underline"
+                    onClick={() => {
+                      setStep('email');
+                      setError(null);
+                    }}
+                  >
+                    Use a different email
+                  </button>
                 </form>
               ) : null}
 

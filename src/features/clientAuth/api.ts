@@ -54,49 +54,20 @@ export async function changeClientPassword(accessToken: string, newPassword: str
 }
 
 /**
- * Step 1 of the set-password/forgot-password flow (SetPasswordPage.tsx) —
- * always resolves (never throws for an unknown email, same anti-
- * enumeration behavior the backend enforces) with the generic "code sent"
- * message the backend always returns.
+ * Sets a ClientUser's password directly from their email — no code/token
+ * verification step (2026-10-16, explicit product decision: SetPasswordPage.tsx's
+ * prior 3-step email -> emailed code -> new password flow was collapsed to
+ * email -> new password).
  */
-export async function requestClientPasswordResetCode(email: string): Promise<string> {
-  const res = await fetch(`${BASE}/auth/client-password/request-code`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email }),
-  });
-  if (!res.ok) {
-    throw new Error(await readErrorMessage(res, 'Could not send a code right now.'));
-  }
-  const body = (await res.json()) as { data: { message: string } };
-  return body.data.message;
-}
-
-/** Step 2 — verifies the emailed code, returns the short-lived reset token
- * step 3 requires. */
-export async function verifyClientPasswordResetCode(email: string, code: string): Promise<string> {
-  const res = await fetch(`${BASE}/auth/client-password/verify-code`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, code }),
-  });
-  if (!res.ok) {
-    throw new Error(await readErrorMessage(res, 'That code is invalid or has expired.'));
-  }
-  const body = (await res.json()) as { data: { resetToken: string } };
-  return body.data.resetToken;
-}
-
-/** Step 3 — sets the new password using the reset token from step 2. */
 export async function completeClientPasswordReset(
-  resetToken: string,
+  email: string,
   newPassword: string,
   confirmPassword: string,
 ): Promise<void> {
   const res = await fetch(`${BASE}/auth/client-password/complete`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ resetToken, newPassword, confirmPassword }),
+    body: JSON.stringify({ email, newPassword, confirmPassword }),
   });
   if (!res.ok) {
     throw new Error(await readErrorMessage(res, 'Could not set your password.'));
