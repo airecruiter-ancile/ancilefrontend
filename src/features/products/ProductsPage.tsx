@@ -13,7 +13,7 @@ import {
   sortableKeyboardCoordinates,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
-import { EllipsisVertical, FileText, KeyRound, Plus, SquarePen } from 'lucide-react';
+import { EllipsisVertical, Eye, FileText, KeyRound, Plus, SquarePen } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
@@ -91,6 +91,7 @@ export default function ProductsPage() {
   );
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editProduct, setEditProduct] = useState<Product | undefined>(undefined);
+  const [dialogReadOnly, setDialogReadOnly] = useState(false);
   const [detailProduct, setDetailProduct] = useState<Product | null>(null);
 
   const filteredProducts = productsData?.rows ?? [];
@@ -137,11 +138,24 @@ export default function ProductsPage() {
 
   const handleAdd = () => {
     setEditProduct(undefined);
+    setDialogReadOnly(false);
     setDialogOpen(true);
   };
 
   const handleEdit = (product: Product) => {
     setEditProduct(product);
+    setDialogReadOnly(false);
+    setDialogOpen(true);
+  };
+
+  // A product with active subscriptions can't be Edited (see `canEdit`
+  // below) — "View credentials" only shows the Product Key/Secret, not
+  // Name/Description/Category/Status/Features/Data Requirements, so staff
+  // had no way at all to see those for a locked product. Reuses the same
+  // dialog in view-only mode rather than building a second one.
+  const handleView = (product: Product) => {
+    setEditProduct(product);
+    setDialogReadOnly(true);
     setDialogOpen(true);
   };
 
@@ -285,10 +299,17 @@ export default function ProductsPage() {
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem disabled={!canEdit} onClick={() => handleEdit(product)}>
-                        <SquarePen className="h-4 w-4" />
-                        {!canEdit ? 'Cannot edit — has active subscriptions' : 'Edit'}
-                      </DropdownMenuItem>
+                      {canEdit ? (
+                        <DropdownMenuItem onClick={() => handleEdit(product)}>
+                          <SquarePen className="h-4 w-4" />
+                          Edit
+                        </DropdownMenuItem>
+                      ) : (
+                        <DropdownMenuItem onClick={() => handleView(product)}>
+                          <Eye className="h-4 w-4" />
+                          View details — has active subscriptions
+                        </DropdownMenuItem>
+                      )}
                       <DropdownMenuItem onClick={() => setDetailProduct(product)}>
                         <KeyRound className="h-4 w-4" />
                         View credentials
@@ -323,6 +344,7 @@ export default function ProductsPage() {
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         product={editProduct}
+        readOnly={dialogReadOnly}
       />
 
       {detailProduct && (

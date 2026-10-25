@@ -96,7 +96,7 @@ export function BillingStep({
       {/* Back/Save Draft/Next below stays fixed — this region takes
           whatever space is left in the wizard's viewport and scrolls
           internally only if its own content doesn't fit. */}
-      <div ref={scrollRef} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-1">
+      <div ref={scrollRef} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-1 py-1">
       <div>
         <h2 className="text-base font-semibold">Billing configuration</h2>
         <p className="text-sm text-muted-foreground">

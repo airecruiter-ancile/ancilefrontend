@@ -203,7 +203,7 @@ export default function PlansPage() {
     if (!confirmDelete) return;
     try {
       await deletePackage({ id: confirmDelete.id, hard: false }).unwrap();
-      dispatch(toastPushed({ variant: 'success', message: `"${confirmDelete.name}" has been deactivated.` }));
+      dispatch(toastPushed({ variant: 'success', message: `"${confirmDelete.name}" has been deleted.` }));
     } catch (err: unknown) {
       const status = (err as { status?: number })?.status;
       if (status === 409) {
@@ -324,7 +324,6 @@ export default function PlansPage() {
                 strategy={verticalListSortingStrategy}
               >
             {orderedPackages.map((pkg) => {
-              const isInactive = pkg.status !== 'active';
               const canDelete = pkg.activeSubscriptions === 0;
               // Once a client has actually subscribed to this package, its
               // commercial terms are locked — editing price/products here
@@ -349,7 +348,6 @@ export default function PlansPage() {
                   key={pkg.id}
                   id={pkg.id}
                   disabled={!canReorder}
-                  className={isInactive ? 'opacity-50' : undefined}
                 >
                   <TableCell className="font-medium">
                     <div>{pkg.name}</div>

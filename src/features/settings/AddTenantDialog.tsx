@@ -17,9 +17,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAddAzureAdTenantMutation } from '@/features/settings/api';
 import { toastPushed } from '@/features/ui/toastSlice';
+import { displayNameSchema } from '@/lib/validation';
 
 const schema = z.object({
-  name: z.string().min(2, 'Display name is required'),
+  name: displayNameSchema('Display name is required', 2),
   tenantId: z
     .string()
     .regex(

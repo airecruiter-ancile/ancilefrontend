@@ -21,10 +21,11 @@ import {
 } from '@/features/packageCategories/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { parseApiError } from '@/lib/api/apiError';
+import { displayNameSchema } from '@/lib/validation';
 import type { PackageCategory } from '@/types/domain';
 
 const schema = z.object({
-  name: z.string().min(1, 'Category name is required'),
+  name: displayNameSchema('Category name is required'),
   code: z.string().min(1, 'Category code is required'),
   isPrimary: z.boolean().default(true),
   isActive: z.boolean().default(true),

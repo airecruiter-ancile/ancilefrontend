@@ -30,14 +30,16 @@ import {
 } from '@/features/products/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { parseApiError } from '@/lib/api/apiError';
+import { displayNameSchema } from '@/lib/validation';
 import type { Product } from '@/types/domain';
 
 const schema = z.object({
-  name: z.string().min(1, 'Product name is required'),
+  name: displayNameSchema('Product name is required'),
   description: z.string().default(''),
   // Holds the category's numeric id as a string (native <select> values are
-  // always strings) — '' represents "no category selected".
-  categoryId: z.string().default(''),
+  // always strings) — '' represents "no category selected", now rejected:
+  // every product must belong to a category.
+  categoryId: z.string().min(1, 'Select a category'),
   status: z.enum(['ACTIVE', 'INACTIVE']),
 });
 type Values = z.infer<typeof schema>;
@@ -49,9 +51,17 @@ interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   product?: Product;
+  /** View-only mode (2026-10-25) — used for a product with active
+   * subscriptions, where Edit is disabled entirely (see ProductsPage's
+   * `canEdit`) but staff still need to see its Name/Description/Category/
+   * Status/Features/Data Requirements somewhere; "View credentials" only
+   * shows the Product Key/Secret, not these. Every field renders disabled,
+   * the footer is just Close, and onSubmit is never reachable (the form's
+   * own submit button doesn't exist in this mode). */
+  readOnly?: boolean;
 }
 
-export function CreateEditProductDialog({ open, onOpenChange, product }: Props) {
+export function CreateEditProductDialog({ open, onOpenChange, product, readOnly = false }: Props) {
   const dispatch = useAppDispatch();
   const [createProduct, { isLoading: isCreating }] = useCreateProductMutation();
   const [updateProduct, { isLoading: isUpdating }] = useUpdateProductMutation();
@@ -70,7 +80,7 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
   const categoriesQ = useGetProductCategoriesQuery(undefined, { skip: !open });
   const categories = categoriesQ.data ?? [];
 
-  const { register, handleSubmit, reset, formState: { errors } } = useForm<Values>({
+  const { register, handleSubmit, reset, clearErrors, formState: { errors } } = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: { name: '', description: '', categoryId: '', status: 'ACTIVE' },
   });
@@ -88,8 +98,16 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
             }
           : { name: '', description: '', categoryId: '', status: 'ACTIVE' },
       );
+      // Bug fix, found live 2026-10-25: opening Edit on a legacy product
+      // with no category (from before Category became required) showed
+      // "Select a category" immediately, before any submit attempt — this
+      // dialog is one persistent instance toggled via `open`, not
+      // remounted per-open, so `reset()` alone wasn't reliably clearing
+      // `formState.errors` left over from elsewhere in the component's
+      // lifetime. Explicit, deterministic clear on every open.
+      clearErrors();
     }
-  }, [open, product, reset]);
+  }, [open, product, reset, clearErrors]);
 
   const onSubmit = async (values: Values) => {
     try {
@@ -99,7 +117,7 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
           name: values.name,
           description: values.description,
           status: values.status,
-          productCategoryId: values.categoryId ? Number(values.categoryId) : null,
+          productCategoryId: Number(values.categoryId),
         }).unwrap();
         // product.status_changed is a real-time notification event — when
         // the status actually changed, the global toast from
@@ -117,7 +135,7 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
           name: values.name,
           description: values.description,
           status: values.status,
-          ...(values.categoryId && { productCategoryId: Number(values.categoryId) }),
+          productCategoryId: Number(values.categoryId),
         }).unwrap();
         dispatch(
           toastPushed({
@@ -140,10 +158,15 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex h-[90vh] flex-col overflow-hidden sm:max-w-lg">
         <DialogHeader className="shrink-0">
-          <DialogTitle>{isEdit ? 'Edit Product' : 'Register Product'}</DialogTitle>
+          <DialogTitle>
+            {readOnly ? 'Product Details' : isEdit ? 'Edit Product' : 'Register Product'}
+          </DialogTitle>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col">
+        <form
+          onSubmit={readOnly ? (e) => e.preventDefault() : handleSubmit(onSubmit)}
+          className="flex min-h-0 flex-1 flex-col"
+        >
           {/* scrollable body */}
           <div className="min-h-0 flex-1 overflow-y-auto space-y-4 py-2 pl-1 pr-1">
             <section className="space-y-4">
@@ -157,7 +180,13 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
                 <Label htmlFor="prod-name">
                   Name <span className="text-destructive">*</span>
                 </Label>
-                <Input id="prod-name" placeholder="e.g. AI Recruiter" autoComplete="off" {...register('name')} />
+                <Input
+                  id="prod-name"
+                  placeholder="e.g. AI Recruiter"
+                  autoComplete="off"
+                  disabled={readOnly}
+                  {...register('name')}
+                />
                 {errors.name && (
                   <p className="text-xs font-medium text-destructive">{errors.name.message}</p>
                 )}
@@ -174,30 +203,45 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
                   id="prod-desc"
                   rows={5}
                   placeholder="Brief product description"
+                  disabled={readOnly}
                   {...register('description')}
                 />
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="prod-category">Category</Label>
+                <Label htmlFor="prod-category">
+                  Category <span className="text-destructive">*</span>
+                </Label>
                 <select
                   id="prod-category"
                   className={selectClass}
-                  disabled={categoriesQ.isLoading}
+                  disabled={readOnly || categoriesQ.isLoading}
+                  aria-invalid={!!errors.categoryId}
+                  defaultValue=""
                   {...register('categoryId')}
                 >
-                  <option value="">— None —</option>
+                  <option value="" disabled>
+                    {categoriesQ.isLoading ? 'Loading…' : 'Select a category'}
+                  </option>
                   {categories.map((c) => (
                     <option key={c.id} value={c.productCategoryId}>
                       {c.name}
                     </option>
                   ))}
                 </select>
+                {errors.categoryId && (
+                  <p className="text-xs font-medium text-destructive">{errors.categoryId.message}</p>
+                )}
               </div>
 
               <div className="space-y-1.5">
                 <Label htmlFor="prod-status">Status</Label>
-                <select id="prod-status" className={selectClass} {...register('status')}>
+                <select
+                  id="prod-status"
+                  className={selectClass}
+                  disabled={readOnly}
+                  {...register('status')}
+                >
                   <option value="ACTIVE">Active</option>
                   <option value="INACTIVE">Inactive</option>
                 </select>
@@ -298,12 +342,20 @@ export function CreateEditProductDialog({ open, onOpenChange, product }: Props) 
 
           {/* footer — always visible */}
           <DialogFooter className="shrink-0 border-t pt-4">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={isLoading}>
-              {isLoading ? 'Saving…' : isEdit ? 'Save Changes' : 'Register Product'}
-            </Button>
+            {readOnly ? (
+              <Button type="button" onClick={() => onOpenChange(false)}>
+                Close
+              </Button>
+            ) : (
+              <>
+                <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={isLoading}>
+                  {isLoading ? 'Saving…' : isEdit ? 'Save Changes' : 'Register Product'}
+                </Button>
+              </>
+            )}
           </DialogFooter>
         </form>
       </DialogContent>

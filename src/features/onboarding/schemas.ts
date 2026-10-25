@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { requiredPhoneSchema } from '@/lib/validation';
+import { displayNameSchema, requiredPhoneSchema } from '@/lib/validation';
 
 /**
  * Per-step Zod schemas. Each step's form uses its own resolver so the user
@@ -17,14 +17,14 @@ export const companySchema = z
      * Client Name/Client Email Address are moot in that case (inherited
      * from the picked Client, never submitted) — see CompanyStep.tsx. */
     existingClientId: z.string().optional(),
-    name: z.string().trim().min(2, 'Company name is required.'),
-    clientName: z.string().trim().min(2, "AO's name is required."),
+    name: displayNameSchema('Company name is required.', 2),
+    clientName: displayNameSchema("AO's name is required.", 2),
     clientEmail: z.string().trim().email("A valid AO's email is required."),
     // Always a name+email pair, whether the person turns out to be brand
     // new or an existing person the backend's find-or-create-by-email
     // upsert reuses — CompanyStep.tsx live-checks the typed email (no
     // picker/mode field needed) and surfaces the result inline.
-    contactName: z.string().trim().min(2, 'Contact name is required.'),
+    contactName: displayNameSchema('Contact name is required.', 2),
     contactEmail: z.string().trim().email('A valid email is required.'),
     // 2026-10-14 — required at the user's explicit request: the Next button
     // must stay disabled until a phone number is entered.
@@ -111,7 +111,7 @@ export const productFormSchema = z.object({
 export type ProductFormFormInput = z.infer<typeof productFormSchema>;
 
 export const inviteSchema = z.object({
-  fullName: z.string().trim().min(2, 'Enter the user’s full name.'),
+  fullName: displayNameSchema('Enter the user’s full name.', 2),
   email: z.string().trim().email('A valid email is required.'),
 });
 export type InviteFormInput = z.infer<typeof inviteSchema>;

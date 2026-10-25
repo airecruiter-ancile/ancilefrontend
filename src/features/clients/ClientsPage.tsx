@@ -1,13 +1,13 @@
-import { ClipboardCheck, Eye, EllipsisVertical, ShieldCheck, ShieldMinus, SquarePen } from 'lucide-react';
+import { ClipboardCheck, Eye, EllipsisVertical, SquarePen } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { useAppDispatch } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
 import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
+import { CompanyStatusBadge } from '@/components/StatusBadge';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -33,9 +33,7 @@ import { EditClientDialog } from '@/features/clients/EditClientDialog';
 import {
   useGetCompaniesDropdownQuery,
   useGetDirectoryClientsQuery,
-  useUpdateClientStatusMutation,
 } from '@/features/clients/directoryApi';
-import { toastPushed } from '@/features/ui/toastSlice';
 import { formatDate } from '@/lib/format';
 import type { DirectoryClientRow } from '@/types/domain';
 
@@ -45,7 +43,6 @@ import type { DirectoryClientRow } from '@/types/domain';
  * belonging to a Company, with its own user count.
  */
 export default function ClientsPage() {
-  const dispatch = useAppDispatch();
   const [search, setSearch] = useState('');
   const [companyFilter, setCompanyFilter] = useState<string>('all');
   const [page, setPage] = useState(1);
@@ -58,23 +55,6 @@ export default function ClientsPage() {
     page,
     pageSize,
   });
-  const [updateClientStatus, { isLoading: isUpdatingClientStatus }] =
-    useUpdateClientStatusMutation();
-
-  const handleToggleClientStatus = async (client: DirectoryClientRow) => {
-    const nextStatus = client.status === 'active' ? 'inactive' : 'active';
-    try {
-      await updateClientStatus({ id: client.id, status: nextStatus }).unwrap();
-      dispatch(
-        toastPushed({
-          variant: 'success',
-          message: `${client.clientName} ${nextStatus === 'active' ? 'activated' : 'deactivated'}.`,
-        }),
-      );
-    } catch {
-      dispatch(toastPushed({ variant: 'destructive', message: 'Could not update client status.' }));
-    }
-  };
 
   // Every filter change here is a real server-side re-query now — always
   // land back on page 1 so the new filter's own first page shows, not
@@ -90,11 +70,12 @@ export default function ClientsPage() {
 
   const tableHeader = (
     <TableRow>
-      <TableHead className="w-[24%]">Client name</TableHead>
-      <TableHead className="w-[14%]">Code</TableHead>
-      <TableHead className="w-[19%]">Company name</TableHead>
-      <TableHead className="w-[9%] text-right">Users</TableHead>
-      <TableHead className="w-[14%]">Created by</TableHead>
+      <TableHead className="w-[21%]">Client name</TableHead>
+      <TableHead className="w-[12%]">Code</TableHead>
+      <TableHead className="w-[16%]">Company name</TableHead>
+      <TableHead className="w-[7%] text-right">Users</TableHead>
+      <TableHead className="w-[10%]">Status</TableHead>
+      <TableHead className="w-[13%]">Created by</TableHead>
       <TableHead className="w-[11%]">Created on</TableHead>
       <TableHead className="w-[9%] text-right">Actions</TableHead>
     </TableRow>
@@ -198,6 +179,11 @@ export default function ClientsPage() {
                 {/* Users */}
                 <TableCell className="text-right tabular-nums">{c.userCount}</TableCell>
 
+                {/* Status */}
+                <TableCell>
+                  <CompanyStatusBadge status={c.status} />
+                </TableCell>
+
                 {/* Created by */}
                 <TableCell>{c.createdByName ?? <EmptyValue />}</TableCell>
 
@@ -231,22 +217,6 @@ export default function ClientsPage() {
                       <DropdownMenuItem onClick={() => setEditingClient(c)}>
                         <SquarePen className="h-4 w-4" />
                         Edit
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        className={
-                          c.status === 'active'
-                            ? 'text-red-600 focus:bg-red-50 focus:text-red-700'
-                            : 'text-green-600 focus:bg-green-50 focus:text-green-700'
-                        }
-                        disabled={isUpdatingClientStatus}
-                        onClick={() => handleToggleClientStatus(c)}
-                      >
-                        {c.status === 'active' ? (
-                          <ShieldMinus className="h-4 w-4" />
-                        ) : (
-                          <ShieldCheck className="h-4 w-4" />
-                        )}
-                        {c.status === 'active' ? 'Deactivate' : 'Activate'}
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>

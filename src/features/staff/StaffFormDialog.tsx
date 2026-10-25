@@ -28,6 +28,7 @@ import { useGetRolesDropdownQuery } from '@/features/roles/api';
 import { useUpsertStaffMutation } from '@/features/staff/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { isFieldValidationError, parseApiError } from '@/lib/api/apiError';
+import { displayNameSchema } from '@/lib/validation';
 import type { StaffDepartment, StaffStatus, StaffUser } from '@/types/domain';
 
 const STAFF_EMAIL_DOMAIN = 'ancile.services';
@@ -51,7 +52,7 @@ const STATUSES: StaffStatus[] = ['active', 'suspended'];
 // cleanly: the submit handler's isFieldValidationError/setError('email', …)
 // path (below) maps the backend's 400 straight onto this field.
 export const schema = z.object({
-  fullName: z.string().min(2, 'Full name is required'),
+  fullName: displayNameSchema('Full name is required', 2),
   email: z.string().email('Enter a valid email address'),
   department: z.enum(['Sales', 'Finance', 'Operations', 'Product', 'IT', 'HR']),
   roles: z.array(z.string()).min(1, 'Assign at least one role'),
@@ -254,7 +255,11 @@ export function StaffFormDialog({
                 name="status"
                 control={control}
                 render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange} disabled={isSuperAdmin}>
+                  <Select
+                    value={field.value}
+                    onValueChange={field.onChange}
+                    disabled={isSuperAdmin || !isEdit}
+                  >
                     <SelectTrigger id="staff-status">
                       <SelectValue />
                     </SelectTrigger>
@@ -268,9 +273,11 @@ export function StaffFormDialog({
                   </Select>
                 )}
               />
-              {isSuperAdmin && (
+              {isSuperAdmin ? (
                 <p className="text-xs text-muted-foreground">Super Admin is always active.</p>
-              )}
+              ) : !isEdit ? (
+                <p className="text-xs text-muted-foreground">New staff start active.</p>
+              ) : null}
             </div>
           </div>
 

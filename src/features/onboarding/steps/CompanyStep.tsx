@@ -314,14 +314,37 @@ export function CompanyStep({
   // subscription Upgrade-dialog preview fix elsewhere in this app.
   const emailCheck = emailCheckSkip ? undefined : rawEmailCheck;
 
-  // A matched person's own name replaces whatever was typed (and the field
-  // locks — see the Input below) since the backend's find-or-create-by-email
-  // upsert silently ignores a submitted name for a reused person anyway; an
-  // editable-but-ignored field would be misleading.
-  useEffect(() => {
-    if (emailCheck?.status !== 'mapped' || !emailCheck.fullName) return;
-    setValue('contactName', emailCheck.fullName, { shouldValidate: true });
-  }, [emailCheck, setValue]);
+  // 2026-10-25, explicit user decision: the Name field used to auto-fill
+  // from a matched existing person and lock (not editable) — removed. That
+  // was built on a premise that's no longer true: the backend's find-or-
+  // create-by-email upsert (OnboardingRequestRepository, 2026-10-13) was
+  // changed to use THIS submission's own name on a reused email, not
+  // silently discard it in favor of the old one. An admin can now freely
+  // type any name here regardless of whether the email matches someone
+  // already on file — it's no longer a misleading, ignored field.
+
+  // Bug fix, found live 2026-10-25: switching which company is selected —
+  // either the top-level Existing/New toggle, or re-picking a different
+  // company while already in "Existing Company" mode — only ever cleared
+  // `companyId`/`name`/`existingClientId`. Everything downstream of "which
+  // company" (the picked client's Billing Contact/Email, and the Primary
+  // User's Name/Email/Phone) was left showing the PREVIOUS company's data,
+  // which then got submitted as-is if the admin didn't notice and manually
+  // clear it themselves. All of it is scoped to one specific company/client
+  // pick, so none of it can still be valid once that pick changes.
+  const clearDownstreamOfCompanyChange = () => {
+    // No `shouldValidate` here — same reasoning as the mode-switch handler
+    // above: clearing a field the admin hasn't gotten to yet shouldn't
+    // flash a "required" error on it. It validates normally once they type
+    // into it, or on Next/Save Draft.
+    setExistingClientId(undefined);
+    setValue('existingClientId', undefined);
+    setValue('clientName', '');
+    setValue('clientEmail', '');
+    setValue('contactName', '');
+    setValue('contactEmail', '');
+    setValue('contactPhone', '');
+  };
 
   const canSubmit =
     isFormValid &&
@@ -382,7 +405,7 @@ export function CompanyStep({
       {/* Cancel/Save Draft/Next below stays fixed — this region takes
           whatever space is left in the wizard's viewport and scrolls
           internally only if its own content doesn't fit. */}
-      <div ref={scrollRef} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-1">
+      <div ref={scrollRef} className="min-h-0 flex-1 space-y-5 overflow-y-auto px-1 py-1">
       <div>
         <h2 className="text-base font-semibold">Company details</h2>
         <p className="text-sm text-muted-foreground">
@@ -405,6 +428,7 @@ export function CompanyStep({
               setValue('companyMode', mode);
               setValue('companyId', undefined);
               setValue('name', '');
+              clearDownstreamOfCompanyChange();
             }}
             disabled={isSubmitting}
           >
@@ -437,9 +461,11 @@ export function CompanyStep({
                     const picked = companies.find((c) => c.companyId === id);
                     setValue('name', picked?.companyName ?? '', { shouldValidate: true });
                     // A different company's client list no longer applies —
-                    // don't leave a stale prior selection showing.
-                    setExistingClientId(undefined);
-                    setValue('existingClientId', undefined, { shouldValidate: true });
+                    // don't leave a stale prior selection (or that prior
+                    // selection's Billing Contact/Email, or whatever the
+                    // admin had typed into Primary User Details for it)
+                    // showing.
+                    clearDownstreamOfCompanyChange();
                   }}
                   disabled={isSubmitting || companiesLoading}
                 >
@@ -566,7 +592,7 @@ export function CompanyStep({
         <FieldRow label="User Name *" error={errors.contactName?.message}>
           <Input
             placeholder="Full name"
-            disabled={isSubmitting || emailCheck?.status === 'mapped'}
+            disabled={isSubmitting}
             aria-invalid={!!errors.contactName}
             {...register('contactName')}
           />

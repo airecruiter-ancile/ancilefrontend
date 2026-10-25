@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 
 import { useAppDispatch } from '@/app/hooks';
@@ -18,6 +18,7 @@ import {
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useGetCompaniesDropdownQuery, useGetDirectoryClientsDropdownQuery } from '@/features/clients/directoryApi';
+import { useCheckClientUserEmailStatusQuery } from '@/features/clientUsers/api';
 import { useGetPackagesDropdownQuery } from '@/features/products/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { parseApiError } from '@/lib/api/apiError';
@@ -63,7 +64,15 @@ export default function RetryOnboardingPage() {
   const row = stagingData?.rows.find((r) => r.id === stagingRequestId) ?? null;
 
   const [companyId, setCompanyId] = useState<number | undefined>(undefined);
-  const [clientId, setClientId] = useState<number | undefined>(undefined);
+  // Bug fix, found live 2026-10-25: this used to hold the numeric
+  // clientId directly, but the Select below renders/compares against
+  // companyClients' own UUID `id` (SelectItem value={String(c.id)}) — a
+  // numeric clientId could never actually match any item, and the old
+  // onValueChange ran `Number(uuidString)` (always NaN) trying to turn a
+  // picked UUID back into one. Tracking the UUID here (what the Select
+  // genuinely selects) and resolving the real numeric clientId separately,
+  // only at submit time (see handleConfirm), fixes both directions.
+  const [clientUuid, setClientUuid] = useState<string | undefined>(undefined);
   const [clientName, setClientName] = useState('');
   const [clientEmail, setClientEmail] = useState('');
   const [primaryContactName, setPrimaryContactName] = useState('');
@@ -91,6 +100,21 @@ export default function RetryOnboardingPage() {
 
   const [resolveStagingRequest, { isLoading: isResolving }] = useResolveStagingRequestMutation();
 
+  // 2026-10-25, explicit user decision: this page previously only said the
+  // conflicting email "already belongs to a different company" — staff had
+  // no way to know WHICH one short of searching Clients by hand. Live-looks
+  // up the staged email's real existing assignment(s) the same way
+  // CompanyStep.tsx's own Company-step email check already does, so the
+  // banner below can name the real company/client to actually pick.
+  const { data: emailStatus } = useCheckClientUserEmailStatusQuery(
+    { email: row?.clientEmail ?? '' },
+    { skip: !row?.clientEmail },
+  );
+  const existingAssignments = useMemo(
+    () => emailStatus?.existingAssignments ?? [],
+    [emailStatus],
+  );
+
   // Pre-fill every field from the staged payload once the row loads — this
   // is the whole point of this page (the user's explicit ask: "all the
   // fields should be filled with the data and I can update those
@@ -101,7 +125,7 @@ export default function RetryOnboardingPage() {
   useEffect(() => {
     if (!row) return;
     setCompanyId(row.attemptedCompanyId);
-    setClientId(undefined);
+    setClientUuid(undefined);
     setClientName(row.clientName);
     setClientEmail(row.clientEmail);
     setPrimaryContactName(row.primaryContactName ?? row.clientName);
@@ -113,6 +137,32 @@ export default function RetryOnboardingPage() {
       setIsMain(row.package.isMain ?? false);
     }
   }, [row]);
+
+  // 2026-10-25, explicit user decision: once the live email check resolves
+  // a real existing assignment, pre-select the actual Company (overriding
+  // the above effect's attemptedCompanyId — the whole point of this page is
+  // that the originally-attempted company was WRONG) and client, so staff
+  // don't have to manually hunt it down after already seeing the banner
+  // name it. Only the first assignment is used — a person normally has
+  // exactly one; if several exist, staff can still freely change either
+  // picker by hand afterward. Guarded on `wasAutoSelected` so a staff
+  // member's own manual re-pick is never silently stomped back by this
+  // effect re-running on an unrelated state change.
+  const [wasAutoSelected, setWasAutoSelected] = useState(false);
+  useEffect(() => {
+    if (wasAutoSelected || existingAssignments.length === 0) return;
+    const [match] = existingAssignments;
+    setCompanyId(match.companyId);
+    setWasAutoSelected(true);
+  }, [existingAssignments, wasAutoSelected]);
+
+  useEffect(() => {
+    if (!wasAutoSelected || existingAssignments.length === 0) return;
+    const [match] = existingAssignments;
+    if (companyClients.some((c) => c.id === match.clientUuid)) {
+      setClientUuid(match.clientUuid);
+    }
+  }, [wasAutoSelected, existingAssignments, companyClients]);
 
   if (rowLoading) {
     return (
@@ -138,7 +188,7 @@ export default function RetryOnboardingPage() {
     );
   }
 
-  const isExistingClient = clientId !== undefined;
+  const isExistingClient = clientUuid !== undefined;
   const canConfirm =
     companyId !== undefined &&
     (isExistingClient || (clientName.trim() !== '' && clientEmail.trim() !== '' && primaryContactName.trim() !== '' && primaryEmail.trim() !== '')) &&
@@ -146,11 +196,14 @@ export default function RetryOnboardingPage() {
 
   const handleConfirm = async () => {
     if (companyId === undefined) return;
+    // The Select tracks/compares the UUID (companyClients' own `id`) —
+    // resolve the real numeric clientId the DTO actually needs from it here.
+    const selectedClientId = companyClients.find((c) => c.id === clientUuid)?.clientId;
     try {
       await resolveStagingRequest({
         stagingRequestId: row.id,
         companyId,
-        ...(clientId !== undefined && { clientId }),
+        ...(selectedClientId !== undefined && { clientId: selectedClientId }),
         ...(needsPackageStep &&
           packageId !== undefined && {
             package: { packageId, billingCycle: CYCLE_TO_BACKEND[billingCycle], isMain },
@@ -194,6 +247,16 @@ export default function RetryOnboardingPage() {
         ]}
       />
 
+      {existingAssignments.length > 0 && (
+        <AppAlert
+          variant="warning"
+          title={`${row.clientEmail} already belongs to:`}
+          description={existingAssignments
+            .map((a) => `${a.companyName} — ${a.clientName}`)
+            .join('; ')}
+        />
+      )}
+
       <Card>
         <CardContent className="space-y-6 p-6">
           <div>
@@ -205,7 +268,7 @@ export default function RetryOnboardingPage() {
                   value={companyId !== undefined ? String(companyId) : undefined}
                   onValueChange={(v) => {
                     setCompanyId(Number(v));
-                    setClientId(undefined);
+                    setClientUuid(undefined);
                   }}
                   disabled={isResolving || companiesLoading}
                 >
@@ -225,8 +288,8 @@ export default function RetryOnboardingPage() {
               <div className="space-y-1.5">
                 <Label htmlFor="retry-client">Existing client (optional)</Label>
                 <Select
-                  value={clientId !== undefined ? String(clientId) : NEW_CLIENT_OPTION}
-                  onValueChange={(v) => setClientId(v === NEW_CLIENT_OPTION ? undefined : Number(v))}
+                  value={clientUuid ?? NEW_CLIENT_OPTION}
+                  onValueChange={(v) => setClientUuid(v === NEW_CLIENT_OPTION ? undefined : v)}
                   disabled={isResolving || !selectedCompanyUuid || clientsLoading}
                 >
                   <SelectTrigger id="retry-client">

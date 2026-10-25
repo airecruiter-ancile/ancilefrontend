@@ -95,6 +95,13 @@ export interface DirectoryClientsPageResult {
 
 export interface DirectoryClientDropdownItem {
   id: string;
+  /** The real numeric Client.clientId — what every "pick an existing
+   * client" submission (ResolveStagingRequestDto.clientId, etc.) actually
+   * needs. Bug fix, found live 2026-10-25: this item previously only
+   * carried `id` (the UUID), so RetryOnboardingPage.tsx's own picker was
+   * running `Number(uuidString)` (always NaN) trying to get a submittable
+   * id — this is the real one. */
+  clientId: number;
   clientName: string;
   email: string | null;
 }
@@ -318,18 +325,27 @@ const directoryApi = baseApi.injectEndpoints({
       ],
     }),
 
-    /** Clients directory's own Edit action — rename and/or move a client to
-     * a different company, via the same `PATCH clients/:id` the Company
-     * Detail page's status toggle already goes through. `companyId` here is
-     * the target Company's UUID `id`, not its numeric `companyId`. */
+    /** Clients directory's own Edit action — rename, move to a different
+     * company, and/or change status, via the same `PATCH clients/:id` the
+     * Company Detail page's own status toggle (updateClientStatus above)
+     * and this page's row-action Activate/Deactivate both go through.
+     * `companyId` here is the target Company's UUID `id`, not its numeric
+     * `companyId`. `status` is optional so the Edit dialog can still submit
+     * name/company changes without necessarily also deciding on a status
+     * this exact moment — omitted entirely means "leave status unchanged",
+     * matching this same PATCH's general partial-update semantics. */
     updateDirectoryClient: build.mutation<
       { id: string },
-      { id: string; clientName: string; companyId: string }
+      { id: string; clientName: string; companyId: string; status?: CompanyStatus }
     >({
-      query: ({ id, clientName, companyId }) => ({
+      query: ({ id, clientName, companyId, status }) => ({
         url: `clients/${id}`,
         method: 'PATCH',
-        body: { clientName, companyId },
+        body: {
+          clientName,
+          companyId,
+          ...(status !== undefined && { isActive: status === 'active' }),
+        },
       }),
       invalidatesTags: (_r, _e, { id }) => [
         { type: 'DirectoryClient', id },

@@ -426,7 +426,7 @@ export function ProductFormStep({
           <div
             ref={scrollRef}
             className={cn(
-              'min-h-0 flex-1 space-y-6 overflow-y-auto rounded-md px-1',
+              'min-h-0 flex-1 space-y-6 overflow-y-auto rounded-md px-1 py-1',
               winningTemplate?.borderWidth === 'thin' && 'border',
               winningTemplate?.borderWidth === 'medium' && 'border-2',
               winningTemplate?.borderWidth === 'hard' && 'border-4',

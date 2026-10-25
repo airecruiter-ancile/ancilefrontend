@@ -52,3 +52,40 @@ export const optionalEmailSchema = z
   .refine((v) => v === undefined || z.string().email().safeParse(v).success, {
     message: 'Enter a valid email address.',
   });
+
+/**
+ * Normalizes a human-entered proper-noun field (Product/Client/Company/
+ * Staff/Role/Category/Plan/Feature name, etc.) as the user types/submits:
+ * trims leading/trailing whitespace, collapses runs of internal whitespace
+ * to a single space, then title-cases each word ("test product  11111" ->
+ * "Test Product 11111", "JOHN SMITH" -> "John Smith"). Mirrors the backend's
+ * `normalizeDisplayName`/`TransformDisplayName` (ancilebackend/src/shared/
+ * normalize-display-name.ts) exactly — same word-by-word
+ * lowercase-then-capitalize rule — so a value saved from this form reads
+ * identically wherever it's later displayed, and the backend's own
+ * normalization on write is just defense-in-depth, not a surprise reformat.
+ *
+ * NOT for: emails, URLs, UUIDs/codes, kebab/SCREAMING_SNAKE machine
+ * identifiers, currency/country codes, domains, or free-text paragraphs
+ * (description fields) — anywhere case or internal spacing is semantically
+ * meaningful, not just a human typing a name inconsistently.
+ */
+export function normalizeDisplayName(value: string): string {
+  return value
+    .trim()
+    .replace(/\s+/g, ' ')
+    .split(' ')
+    .map((word) => (word ? word.charAt(0).toUpperCase() + word.slice(1).toLowerCase() : word))
+    .join(' ');
+}
+
+/** Required display-name field with normalizeDisplayName applied on submit — use for Product/Client/Company/Staff/Role/Category/Plan/Feature name inputs. `minLength` lets callers keep their own length floor (e.g. staff full name's 2-character minimum); the message defaults to a generic one, pass your own to match the field. */
+export function displayNameSchema(
+  message = 'This field is required.',
+  minLength = 1,
+) {
+  return z
+    .string()
+    .transform(normalizeDisplayName)
+    .refine((v) => v.length >= minLength, { message });
+}

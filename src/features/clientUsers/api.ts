@@ -166,7 +166,15 @@ const clientUsersApi = baseApi.injectEndpoints({
      * "already belongs to a DIFFERENT company" correctly, since a
      * company-scoped list alone can't distinguish that from "brand new". */
     checkClientUserEmailStatus: build.query<
-      { status: 'new' | 'mapped' | 'different_company'; fullName?: string },
+      {
+        status: 'new' | 'mapped' | 'different_company';
+        fullName?: string;
+        /** Only populated for 'different_company' — which real Company/
+         * Client(s) this email is already assigned to, so the Retry
+         * Onboarding page (2026-10-25) can show staff where to actually
+         * look instead of just "not here." */
+        existingAssignments?: { companyName: string; clientName: string }[];
+      },
       { email: string; companyId?: number }
     >({
       query: ({ email, companyId }) => ({

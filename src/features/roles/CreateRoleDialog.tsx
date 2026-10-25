@@ -19,9 +19,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { selectSession } from '@/features/auth/authSlice';
 import { useCreateRoleMutation } from '@/features/roles/api';
 import { toastPushed } from '@/features/ui/toastSlice';
+import { displayNameSchema } from '@/lib/validation';
 
 const schema = z.object({
-  name: z.string().min(2, 'Role name is required'),
+  name: displayNameSchema('Role name is required', 2),
   description: z.string().min(4, 'Add a short description'),
 });
 type Values = z.infer<typeof schema>;

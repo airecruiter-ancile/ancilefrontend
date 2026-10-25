@@ -482,14 +482,34 @@ const productsApi = baseApi.injectEndpoints({
     }),
 
     /**
-     * Minimal, unpaginated package catalog for picker UIs —
+     * Minimal, unpaginated ACTIVE package catalog for picker UIs —
      * AddSubscriptionDialog's package picker, CreatePaymentLinkDialog's
      * package picker, and the onboarding wizard's PackageStep. Deliberately
-     * separate from `getPackagesList` (PlansPage's own paginated query) —
-     * same reasoning as getCompaniesDropdown.
+     * separate from `getPackagesList` (PlansPage's own paginated query, which
+     * intentionally shows every status for package management) — same
+     * reasoning as getCompaniesDropdown.
+     *
+     * Bug fix, found live 2026-10-25: this said "unpaginated" but actually
+     * requested `limit: 10` — the backend's own default page size — so any
+     * account with more than 10 packages silently truncated every picker
+     * built on this query, onboarding's PackageStep included. A brand-new
+     * package (sortOrder 0 on create, same as the Packages admin page's own
+     * manual drag-reorder default) could easily sort past position 10 and
+     * never appear in Package selection at all. `100` is this endpoint's
+     * actual server-side cap (PackageQueryDto.limit, @Max(100)) — the real
+     * "give me everything" value for a single-tenant catalog this size.
+     *
+     * Second bug fix, same day: raising the limit to 100 also surfaced that
+     * nothing here ever filtered by status — an INACTIVE package was fully
+     * selectable in every one of those pickers (PackageStep included, same
+     * as the external self-registration flow's own equivalent — see
+     * ExternalRegistrationController.getPackageCatalog). A picker for
+     * actually subscribing a client to something, or PackagesPage's own
+     * cheapest-price-per-product computation, has no business surfacing a
+     * package nobody should be newly sold.
      */
     getPackagesDropdown: build.query<Package[], void>({
-      query: () => ({ url: 'packages', params: { limit: 10 } }),
+      query: () => ({ url: 'packages', params: { limit: 100, status: 'ACTIVE' } }),
       transformResponse: (raw: BackendPackageListResponse | BackendPackage[]) => {
         const list = Array.isArray(raw) ? raw : raw.data;
         return list.map(toFrontendPackage);

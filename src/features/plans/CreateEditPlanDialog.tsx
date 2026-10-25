@@ -34,6 +34,7 @@ import {
 } from '@/features/products/api';
 import type { PricingEntry } from '@/features/products/api';
 import { toastPushed } from '@/features/ui/toastSlice';
+import { displayNameSchema } from '@/lib/validation';
 import type { Feature, Package, Product } from '@/types/domain';
 
 // ---- Helpers ---------------------------------------------------------------
@@ -65,9 +66,9 @@ const optionalNum = z.preprocess(
 // Weekly/Monthly/Yearly Price only (2026-10-13, explicit user decision) — a
 // price of 0 is meaningless for a paid package, so these three reject below
 // 1 even though the backend itself still allows 0 (frontend-only tightening,
-// not matched server-side; Setup Fee and Usage Limits Min/Max stay on the
-// plain optionalNum above since 0 is a genuinely valid value for those —
-// "no setup fee" / a 0 usage floor).
+// not matched server-side; Usage Limits Min/Max stay on the plain
+// optionalNum above since 0 is a genuinely valid value for those — a 0
+// usage floor).
 const optionalPositivePriceNum = z.preprocess(
   (v) => (v === '' || v === undefined || v === null ? undefined : Number(v)),
   z.number().min(1, 'Must be at least 1').optional(),
@@ -126,13 +127,25 @@ const PAYMENT_PLAN_OPTIONS = [
 type PaymentPlan = (typeof PAYMENT_PLAN_OPTIONS)[number]['value'];
 
 const baseObjectSchema = z.object({
-  name: z.string().min(2, 'Package name must be at least 2 characters'),
+  name: displayNameSchema('Package name must be at least 2 characters', 2),
   description: z.string().optional(),
   paymentPlan:  z.enum(['WEEKLY', 'MONTHLY', 'YEARLY', 'WEEKLY_MONTHLY', 'MONTHLY_YEARLY', 'WEEKLY_MONTHLY_YEARLY']),
   chargeCycle:  z.enum(['WEEKLY', 'MONTHLY']),
   weeklyPrice:  optionalPositivePriceNum,
   monthlyPrice: optionalPositivePriceNum,
   yearlyPrice:  optionalPositivePriceNum,
+  // Required (2026-10-25, explicit user decision) — but 0 is still a
+  // legitimate, intentional answer ("confirmed no setup fee"). Left lenient
+  // at this base-shape level and actually enforced inside makeSchema's
+  // superRefine instead (same spot weeklyPrice/monthlyPrice/yearlyPrice/
+  // packageCategoryId's own required-ness already lives) — bug fix, found
+  // live: a hard `z.number()` type requirement here (rejecting `undefined`)
+  // is a BASE-SHAPE failure, which makes Zod skip superRefine entirely —
+  // silently hiding every other required-field message (Weekly/Monthly/
+  // Yearly price, Package category) behind "Setup fee is required" whenever
+  // both happened to be blank at once. `.refine()`/`.min()` failures
+  // (name's length check, products' below) don't have this problem — only
+  // an actual type mismatch does.
   setupFee: optionalNum,
   // Nullable/optional at the backend/DB level (existing packages with no
   // category, and other API callers like Business Suite sync, are
@@ -167,6 +180,9 @@ function makeSchema(mode: 'create' | 'edit') {
     }
     if (mode === 'create' && d.packageCategoryId === undefined) {
       ctx.addIssue({ code: 'custom', path: ['packageCategoryId'], message: 'Package category is required' });
+    }
+    if (d.setupFee === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['setupFee'], message: 'Setup fee is required' });
     }
   });
 }
@@ -713,7 +729,7 @@ export function CreateEditPlanDialog(props: Props) {
                     </p>
                   )}
                 </Field>
-                <Field label="Description" htmlFor="pkg-desc">
+                <Field label="Description (optional)" htmlFor="pkg-desc">
                   <Textarea
                     id="pkg-desc"
                     placeholder="Brief description of this package"
@@ -919,8 +935,9 @@ export function CreateEditPlanDialog(props: Props) {
               )}
               <div className="mt-3 grid grid-cols-3 gap-4">
                 <Field
-                  label="Setup Fee (USD, optional)"
+                  label="Setup Fee (USD)"
                   htmlFor="pkg-setup-fee"
+                  required
                   error={errors.setupFee?.message}
                 >
                   <Input
@@ -928,14 +945,14 @@ export function CreateEditPlanDialog(props: Props) {
                     type="number"
                     min={0}
                     step={0.01}
-                    placeholder="e.g. 500"
+                    placeholder="e.g. 500, or 0 for no setup fee"
                     {...register('setupFee')}
                   />
                 </Field>
               </div>
               <p className="mt-1.5 text-xs text-muted-foreground">
                 Charged once alongside the recurring price on a client&apos;s first billing cycle
-                only — never repeated on renewal. Leave blank for no fee.
+                only — never repeated on renewal. Enter 0 for no setup fee.
               </p>
             </section>
 
@@ -953,7 +970,7 @@ export function CreateEditPlanDialog(props: Props) {
               <Select
                 value={watch('status')}
                 onValueChange={(v) => setValue('status', v as FormValues['status'], { shouldValidate: true })}
-                disabled={readOnly}
+                disabled={readOnly || mode === 'create'}
               >
                 <SelectTrigger className="w-48">
                   <SelectValue />

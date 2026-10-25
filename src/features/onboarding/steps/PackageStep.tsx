@@ -264,7 +264,16 @@ export function PackageStep({
   onBack,
   onLiveChange,
 }: PackageStepProps) {
-  const { data: packages = [], isLoading: packagesLoading } = useGetPackagesDropdownQuery();
+  // `refetchOnMountOrArgChange: true` — this step can be re-entered (Back
+  // then forward again) well within the cache's default 5-minute window
+  // (baseApi.ts's `keepUnusedDataFor`), and an admin may have created or
+  // reordered a package in another tab meanwhile; a brand-new package must
+  // show up the moment the admin lands back on this step, not only once the
+  // stale cache entry eventually expires on its own.
+  const { data: packages = [], isLoading: packagesLoading } = useGetPackagesDropdownQuery(
+    undefined,
+    { refetchOnMountOrArgChange: true },
+  );
   const scrollRef = useRef<HTMLDivElement>(null);
   useResetScrollOnResize(scrollRef);
   const { data: packageCategories = [] } = useGetPackageCategoriesDropdownQuery();
@@ -464,7 +473,7 @@ export function PackageStep({
           the wizard's viewport (not a guessed pixel/vh cap, which can't
           account for a given browser's own chrome) and scrolls internally
           only if its own content doesn't fit. */}
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-1">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-1 py-1">
       {packagesLoading ? (
         <div className="space-y-3">
           {[0, 1].map((i) => (
