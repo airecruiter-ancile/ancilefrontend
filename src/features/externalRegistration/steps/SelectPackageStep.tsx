@@ -243,10 +243,22 @@ export function SelectPackageStep({
   onSubmit,
   onBack,
 }: SelectPackageStepProps) {
-  const { data: packages = [], isLoading: packagesLoading } = useGetExternalPackageCatalogQuery();
+  // `refetchOnMountOrArgChange: true` — same fix as the internal wizard's
+  // own PackageStep.tsx (2026-10-25): this step can be re-entered (Back
+  // then forward again) well within the cache's default 5-minute window
+  // (baseApi.ts's `keepUnusedDataFor`), and a package may have been
+  // created/changed by staff meanwhile — it must show up the moment the
+  // registrant lands back on this step, not only once the stale cache
+  // entry eventually expires on its own.
+  const { data: packages = [], isLoading: packagesLoading } = useGetExternalPackageCatalogQuery(
+    undefined,
+    { refetchOnMountOrArgChange: true },
+  );
   const scrollRef = useRef<HTMLDivElement>(null);
   useResetScrollOnResize(scrollRef);
-  const { data: packageCategories = [] } = useGetExternalPackageCategoriesDropdownQuery();
+  const { data: packageCategories = [] } = useGetExternalPackageCategoriesDropdownQuery(undefined, {
+    refetchOnMountOrArgChange: true,
+  });
 
   // Only packages with at least one priced cycle are selectable — one with
   // none has nothing a registrant could actually choose to subscribe to.
