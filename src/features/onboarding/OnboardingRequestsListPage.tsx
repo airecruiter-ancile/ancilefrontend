@@ -1,4 +1,4 @@
-import { ClipboardCheck, Copy, EllipsisVertical } from 'lucide-react';
+import { ClipboardCheck, EllipsisVertical } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
@@ -33,7 +33,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Input } from '@/components/ui/input';
 import {
   Select,
   SelectContent,
@@ -52,7 +51,6 @@ import { WIZARD_STEPS } from '@/features/onboarding/types';
 import { clearStoredWizardDraft, readStoredWizardDraft, type StoredWizardDraft } from '@/features/onboarding/wizardDraftStorage';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { parseApiError } from '@/lib/api/apiError';
-import { copyToClipboard } from '@/lib/clipboard';
 import { formatCurrency, formatDate, formatRelative } from '@/lib/format';
 import type { OnboardingStatus, RegistrationSource } from '@/types/domain';
 
@@ -176,37 +174,26 @@ export default function OnboardingRequestsListPage() {
   // to move the row forward from this list. Mirrors handleRetryActivation's
   // own shape; the dialog below shows the returned URL so staff can click
   // through immediately instead of only relying on the re-sent email.
+  // 2026-10-26, explicit user decision — no link dialog on success; the
+  // email send itself (confirmed via `sentTo`) is the whole action, toast
+  // is enough feedback.
   const [resendResumeLink, { isLoading: isFetchingResumeLink }] =
     useResendOnboardingResumeLinkMutation();
-  const [resumeLinkDialog, setResumeLinkDialog] = useState<{ name: string; url: string } | null>(
-    null,
-  );
 
   const handleFillFormClick = async (id: string, name: string) => {
     try {
-      const { resumeUrl, sentTo } = await resendResumeLink(id).unwrap();
-      setResumeLinkDialog({ name, url: resumeUrl });
+      const { sentTo } = await resendResumeLink(id).unwrap();
       dispatch(
         toastPushed(
           sentTo
             ? { variant: 'success', message: `Form link emailed to ${sentTo}.` }
-            : {
-                variant: 'warning',
-                message: `${name} has no email on file — share the link below directly.`,
-              },
+            : { variant: 'warning', message: `${name} has no email on file.` },
         ),
       );
     } catch (err) {
-      const parsed = parseApiError(err, 'Could not get the form link.');
+      const parsed = parseApiError(err, 'Could not send the form link.');
       dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
     }
-  };
-
-  const handleCopyResumeLink = () => {
-    if (!resumeLinkDialog) return;
-    copyToClipboard(resumeLinkDialog.url)
-      .then(() => dispatch(toastPushed({ variant: 'success', message: 'Link copied.' })))
-      .catch(() => dispatch(toastPushed({ variant: 'destructive', message: "Couldn't copy link." })));
   };
 
   // A leftover same-browser wizard session (page reloaded, tab navigated
@@ -590,40 +577,6 @@ export default function OnboardingRequestsListPage() {
           />
         ) : null}
       </Card>
-
-      <Dialog
-        open={resumeLinkDialog !== null}
-        onOpenChange={(o) => {
-          if (!o) setResumeLinkDialog(null);
-        }}
-      >
-        <DialogContent className="sm:max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Form link — {resumeLinkDialog?.name}</DialogTitle>
-            <DialogDescription>
-              This link was emailed to the client to fill out their onboarding form. You can also
-              open it here to fill it out on their behalf, or copy it to share another way.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex items-center gap-1">
-            <Input readOnly value={resumeLinkDialog?.url ?? ''} className="flex-1 font-mono text-xs" />
-            <Button type="button" size="icon" variant="ghost" onClick={handleCopyResumeLink}>
-              <Copy className="h-4 w-4" />
-              <span className="sr-only">Copy to clipboard</span>
-            </Button>
-          </div>
-          <DialogFooter className="pt-2">
-            <Button type="button" variant="outline" onClick={() => setResumeLinkDialog(null)}>
-              Close
-            </Button>
-            <Button type="button" asChild>
-              <a href={resumeLinkDialog?.url} target="_blank" rel="noopener noreferrer">
-                Open Form
-              </a>
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       <Dialog open={confirmNewOnboardingOpen} onOpenChange={setConfirmNewOnboardingOpen}>
         <DialogContent className="sm:max-w-md">
