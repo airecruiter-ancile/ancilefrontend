@@ -1,7 +1,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { TrendingDown, TrendingUp } from 'lucide-react';
+import { Check, TrendingDown, TrendingUp } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
-import { Controller, useForm, useWatch } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
 
 import { useAppDispatch } from '@/app/hooks';
@@ -16,14 +16,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { useGetPackageCategoriesDropdownQuery } from '@/features/packageCategories/api';
 import { useGetPackagesDropdownQuery } from '@/features/products/api';
 import { useGetUpdatePlanPreviewQuery, useUpdatePlanMutation } from '@/features/subscriptions/api';
@@ -32,6 +24,7 @@ import { OptionCard } from '@/features/subscriptions/OptionCard';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { parseApiError } from '@/lib/api/apiError';
 import { formatCurrency, formatDate } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import type { PriceType, Subscription } from '@/types/domain';
 
 const PRICE_TYPE_LABEL: Record<PriceType, string> = {
@@ -157,47 +150,13 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
 
   const selectedPlanId = useWatch({ control, name: 'planId' });
   const selectedPriceType = useWatch({ control, name: 'priceType' });
-  const selectedPlan = useMemo(
-    () => allPackages.find((p) => p.id === selectedPlanId),
-    [allPackages, selectedPlanId],
-  );
-  // Upgrade/Downgrade billing cycles are Weekly/Monthly only — even for a
-  // plan whose Payment Plan also offers Yearly (e.g. onboarding checkout),
-  // a YEARLY tier must never appear in this dialog's own Billing Cycle
-  // dropdown, since in-life plan changes on an existing subscription are
-  // never yearly here.
-  const availablePriceTypes = useMemo(
-    () =>
-      (selectedPlan?.pricing ?? []).filter((p) => p.priceValue > 0 && p.priceType !== 'YEARLY'),
-    [selectedPlan],
-  );
-
-  // Whatever the user explicitly picked, if it's still valid for the
-  // CURRENTLY selected plan; otherwise the plan's own configured
-  // chargeCycle (Packages page "Charge Cycle" field) when that cycle is
-  // actually offered, else just the first available tier — computed fresh
-  // every render rather than written back into form state via `setValue`.
-  // Confirmed live: forcing the cycle field's value programmatically
-  // (before its own dropdown has ever been opened) gets silently reverted
-  // to '' a render or two later by this Select — a real, observed 400 on
-  // GET .../update-plan-preview from the stale cycle reaching the query,
-  // and (worse) a schema-valid submit becoming impossible once required.
-  // Deriving the effective value here instead — used for the query, the
-  // submit payload, and the displayed label — is correct regardless of
-  // what the Select's own internal value ends up being, and also
-  // naturally covers "plan just changed, old cycle isn't offered anymore"
-  // the same way. chargeCycle itself is purely a default/preselection
-  // hint — Payment Plan's own pricing tiers remain the sole source of
-  // truth for which cycles are selectable at all.
-  const defaultPriceType: PriceType | undefined = availablePriceTypes.some(
-    (p) => p.priceType === selectedPlan?.chargeCycle,
-  )
-    ? selectedPlan?.chargeCycle
-    : availablePriceTypes[0]?.priceType;
-  const effectivePriceType: PriceType | undefined =
-    selectedPriceType && availablePriceTypes.some((p) => p.priceType === selectedPriceType)
-      ? selectedPriceType
-      : defaultPriceType;
+  // 2026-10-26 — plan and cycle are now picked together, by clicking one
+  // specific price row inside a package's own card (see the per-package
+  // card rendering below), so there's no longer an intermediate "plan
+  // picked, cycle still unresolved" state to guess a default for the way
+  // the old standalone Billing Cycle dropdown had to. Whatever cycle the
+  // click set is simply the effective one.
+  const effectivePriceType: PriceType | undefined = selectedPriceType;
 
   const hasPendingPlanChange = !!subscription?.pendingPlanChange;
 
@@ -228,11 +187,6 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
     selectedPlanId && previewQ.data?.kind === intent ? previewQ.data : undefined;
 
   const planLabel = (planId: string) => allPackages.find((p) => p.id === planId)?.name ?? '';
-
-  const cycleLabel = (priceType: PriceType) => {
-    const p = availablePriceTypes.find((pt) => pt.priceType === priceType);
-    return p ? `${formatCurrency(p.priceValue)}${PRICE_TYPE_LABEL[p.priceType]}` : priceType;
-  };
 
   const onSubmit = async (values: Values) => {
     if (!subscription || !effectivePriceType) return;
@@ -329,24 +283,59 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
                   />
                 ) : null}
 
+                {/* 2026-10-26, explicit user decision — each package's own
+                    available billing cycles (Weekly/Monthly, same YEARLY
+                    exclusion the old standalone dropdown already enforced)
+                    are now clickable rows INSIDE that package's own card,
+                    replacing the separate "Billing Cycle" dropdown below it
+                    entirely. Clicking a price picks the plan AND the cycle
+                    together in one action. */}
                 {eligiblePlans.map((p) => {
-                  const planPrice = lowestTierPrice(p.pricing);
+                  const cardPriceTypes = p.pricing.filter(
+                    (pt) => pt.priceValue > 0 && pt.priceType !== 'YEARLY',
+                  );
                   return (
-                    <OptionCard
+                    <div
                       key={p.id}
-                      title={p.name}
-                      description={intent === 'upgrade' ? 'Upgrade package' : 'Downgrade package'}
-                      selected={selectedPlanId === p.id}
-                      onSelect={() => setValue('planId', p.id, { shouldValidate: true })}
-                      rows={[
-                        {
-                          label: 'Price',
-                          value: Number.isFinite(planPrice)
-                            ? `${formatCurrency(planPrice)}/mo`
-                            : '—',
-                        },
-                      ]}
-                    />
+                      className="flex flex-col gap-2 rounded-lg border p-3 text-left text-xs transition-colors border-border"
+                    >
+                      <div className="font-semibold text-foreground">{p.name}</div>
+                      <p className="text-muted-foreground">
+                        {intent === 'upgrade' ? 'Upgrade package' : 'Downgrade package'}
+                      </p>
+                      <div className="mt-auto space-y-1 border-t pt-2">
+                        {cardPriceTypes.length === 0 ? (
+                          <span className="text-muted-foreground">No pricing available</span>
+                        ) : (
+                          cardPriceTypes.map((pt) => {
+                            const isSelected = selectedPlanId === p.id && selectedPriceType === pt.priceType;
+                            return (
+                              <button
+                                key={pt.priceType}
+                                type="button"
+                                onClick={() => {
+                                  setValue('planId', p.id, { shouldValidate: true });
+                                  setValue('priceType', pt.priceType, { shouldValidate: true });
+                                }}
+                                className={cn(
+                                  'flex w-full items-center justify-between gap-2 rounded-md border px-2 py-1 font-semibold transition-colors',
+                                  isSelected
+                                    ? 'border-primary bg-primary/5 text-primary'
+                                    : 'border-transparent hover:border-primary/50',
+                                )}
+                              >
+                                <span>{PRICE_TYPE_LABEL[pt.priceType].replace('/', '')}</span>
+                                <span className="flex items-center gap-1">
+                                  {formatCurrency(pt.priceValue)}
+                                  {PRICE_TYPE_LABEL[pt.priceType]}
+                                  {isSelected ? <Check className="h-3.5 w-3.5" aria-hidden /> : null}
+                                </span>
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                    </div>
                   );
                 })}
               </div>
@@ -358,51 +347,6 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
                 </p>
               ) : null}
               {errors.planId && <p className="text-xs text-destructive">{errors.planId.message}</p>}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="cp-cycle">
-                Billing Cycle <span className="text-destructive">*</span>
-              </Label>
-              <Controller
-                name="priceType"
-                control={control}
-                render={({ field }) => (
-                  <Select
-                    // Radix Select's `value` must never be '' while controlled
-                    // — '' is its own internal sentinel for "nothing
-                    // selected"/placeholder, not a valid controlled value, and
-                    // passing it can desync Radix's internal state from what's
-                    // displayed. Pass `undefined` instead when nothing is
-                    // resolved yet, same as SelectValue's own placeholder path.
-                    value={effectivePriceType}
-                    onValueChange={(value) => {
-                      // Defensive: never let an empty-string change event (if
-                      // Radix ever emits one, e.g. on an internal clear) reach
-                      // react-hook-form — z.enum([...]).optional() only
-                      // tolerates `undefined`, not '', and previously let ''
-                      // through straight to field.onChange, producing the
-                      // "Invalid enum value ... received ''" submit error.
-                      field.onChange(value === '' ? undefined : value);
-                    }}
-                    disabled={availablePriceTypes.length === 0}
-                  >
-                    <SelectTrigger id="cp-cycle">
-                      <SelectValue placeholder="Select billing cycle…">
-                        {effectivePriceType ? cycleLabel(effectivePriceType) : 'Select billing cycle…'}
-                      </SelectValue>
-                    </SelectTrigger>
-                    <SelectContent>
-                      {availablePriceTypes.map((p) => (
-                        <SelectItem key={p.priceType} value={p.priceType}>
-                          {formatCurrency(p.priceValue)}
-                          {PRICE_TYPE_LABEL[p.priceType]}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
               {errors.priceType && (
                 <p className="text-xs text-destructive">{errors.priceType.message}</p>
               )}
