@@ -294,6 +294,13 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
                   const cardPriceTypes = p.pricing.filter(
                     (pt) => pt.priceValue > 0 && pt.priceType !== 'YEARLY',
                   );
+                  // Same "Payment Plan" cue the Packages list page shows
+                  // (PlansPage.tsx's deriveBillingCycle) — so a package
+                  // billed weekly-only, monthly-only, or both reads clearly
+                  // here too, not just as separate price buttons below.
+                  const billingCycleLabel = cardPriceTypes
+                    .map((pt) => PRICE_TYPE_LABEL[pt.priceType].replace('/', '').replace(/^\w/, (c) => c.toUpperCase()))
+                    .join(' / ');
                   return (
                     <div
                       key={p.id}
@@ -302,8 +309,9 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
                       <div className="font-semibold text-foreground">{p.name}</div>
                       <p className="text-muted-foreground">
                         {intent === 'upgrade' ? 'Upgrade package' : 'Downgrade package'}
+                        {billingCycleLabel ? ` · Billed ${billingCycleLabel}` : ''}
                       </p>
-                      <div className="mt-auto space-y-1 border-t pt-2">
+                      <div className="mt-auto flex gap-1.5 border-t pt-2">
                         {cardPriceTypes.length === 0 ? (
                           <span className="text-muted-foreground">No pricing available</span>
                         ) : (
@@ -318,17 +326,19 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
                                   setValue('priceType', pt.priceType, { shouldValidate: true });
                                 }}
                                 className={cn(
-                                  'flex w-full items-center justify-between gap-2 rounded-md border px-2 py-1 font-semibold transition-colors',
+                                  'flex flex-1 flex-col items-center gap-0.5 rounded-md border px-2 py-1.5 font-semibold transition-colors',
                                   isSelected
                                     ? 'border-primary bg-primary/5 text-primary'
                                     : 'border-transparent hover:border-primary/50',
                                 )}
                               >
-                                <span>{PRICE_TYPE_LABEL[pt.priceType].replace('/', '')}</span>
-                                <span className="flex items-center gap-1">
+                                <span className="flex items-center gap-1 text-muted-foreground font-normal">
+                                  {PRICE_TYPE_LABEL[pt.priceType].replace('/', '')}
+                                  {isSelected ? <Check className="h-3.5 w-3.5" aria-hidden /> : null}
+                                </span>
+                                <span>
                                   {formatCurrency(pt.priceValue)}
                                   {PRICE_TYPE_LABEL[pt.priceType]}
-                                  {isSelected ? <Check className="h-3.5 w-3.5" aria-hidden /> : null}
                                 </span>
                               </button>
                             );
@@ -468,6 +478,53 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
                 </div>
                   );
                 })()}
+
+                {/* The gap the surcharge breakdown above never closes: it
+                    shows Current total and New total as two separate
+                    stacks, but never shows how they combine into the
+                    single prorationAmountCents figure on the Save button —
+                    which is NOT newAmountCents-currentAmountCents (that
+                    ignores how much of the current billing period is
+                    already used). Stripe's real proration instead credits
+                    the unused time left on the current plan and charges
+                    for the new plan's remaining time in the same period;
+                    those two time-weighted amounts are what actually net
+                    to the Save-button figure. Optional fields — omitted by
+                    an older/not-yet-redeployed backend — so this section
+                    only renders once they're present. */}
+                {preview.kind === 'upgrade' &&
+                preview.unusedTimeCreditCents !== undefined &&
+                preview.remainingTimeChargeCents !== undefined ? (
+                  <div className="rounded-md border bg-muted/40 px-3 py-2 text-xs">
+                    <p className="mb-1.5 font-semibold text-foreground">
+                      How the {formatCurrency(preview.prorationAmountCents / 100)} charge is calculated
+                    </p>
+                    <div className="space-y-1">
+                      <div className="flex justify-between text-muted-foreground">
+                        <span>Charge for new package (remaining time this period)</span>
+                        <span className="tabular-nums">
+                          {formatCurrency(preview.remainingTimeChargeCents / 100)}
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-muted-foreground">
+                        <span>Credit for unused time on current package</span>
+                        <span className="tabular-nums">
+                          -{formatCurrency(preview.unusedTimeCreditCents / 100)}
+                        </span>
+                      </div>
+                      <div className="flex justify-between border-t pt-1 font-medium text-foreground">
+                        <span>Amount due today</span>
+                        <span className="tabular-nums">
+                          {formatCurrency(preview.prorationAmountCents / 100)}
+                        </span>
+                      </div>
+                    </div>
+                    <p className="mt-1.5 text-muted-foreground">
+                      This is not simply the new package price minus the current package price — it
+                      accounts for the time already used in the current billing period.
+                    </p>
+                  </div>
+                ) : null}
               </div>
             ) : null}
 

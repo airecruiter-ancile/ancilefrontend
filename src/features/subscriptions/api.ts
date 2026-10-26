@@ -168,6 +168,16 @@ export type UpdatePlanPreview =
       currentSurchargeCents?: number;
       newBaseCents?: number;
       newSurchargeCents?: number;
+      /** The two time-weighted components `prorationAmountCents` nets
+       * together: a credit for unused time left on the current plan and a
+       * charge for the new plan's remaining time in the period. Shown so
+       * "Save & bill $X" is never a bare number — $X is NOT
+       * newAmountCents-currentAmountCents (that ignores how much of the
+       * billing period is already used); it's remainingTimeChargeCents
+       * minus unusedTimeCreditCents, both prorated by Stripe. Optional for
+       * the same older-backend reason as the fields above. */
+      unusedTimeCreditCents?: number;
+      remainingTimeChargeCents?: number;
     }
   | {
       kind: 'downgrade';
