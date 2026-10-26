@@ -16,7 +16,10 @@ import { mergeFieldsAcrossProducts } from '@/features/formBuilder/fieldDedup';
 import { FormPageProgressBar } from '@/features/formBuilder/FormPageProgressBar';
 import { groupFieldsIntoRows } from '@/features/formBuilder/formLayout';
 import { buildFormPages } from '@/features/formBuilder/pageFlow';
-import type { AutofillSource } from '@/features/formBuilder/requirementAutofill';
+import {
+  resolveHiddenAlternateContactValue,
+  type AutofillSource,
+} from '@/features/formBuilder/requirementAutofill';
 import { useFormPagination } from '@/features/formBuilder/useFormPagination';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { useResetScrollOnResize } from '@/lib/useResetScrollOnResize';
@@ -267,10 +270,30 @@ export function ProductFormStep({
       }
       // A hidden group's value (react-hook-form still carries its default
       // regardless of visibility) is left out of the submitted payload
-      // entirely, not just skipped in the UI.
+      // entirely, not just skipped in the UI — EXCEPT a hidden "alternate
+      // contact" field (e.g. Recruiting Contact Name/Email/Phone, hidden
+      // because its own "is it the same as billing/AO contact?" trigger
+      // was answered Yes), which submits the already-known billing/AO
+      // contact value instead (2026-10-26) — see
+      // resolveHiddenAlternateContactValue's own doc comment. Every other
+      // kind of hidden field is unaffected.
       const representative = { ...g.field, id: g.key };
-      if (!isFieldVisible(representative, renderFields, values)) continue;
-      const value = values[g.key];
+      let value: unknown;
+      if (isFieldVisible(representative, renderFields, values)) {
+        value = values[g.key];
+      } else {
+        const trigger = representative.dependsOnFieldId
+          ? renderFields.find((f) => f.id === representative.dependsOnFieldId)
+          : undefined;
+        const fallback = resolveHiddenAlternateContactValue(
+          representative,
+          trigger,
+          trigger ? values[trigger.id] : undefined,
+          autofillSource,
+        );
+        if (fallback === undefined) continue;
+        value = fallback;
+      }
       for (const member of g.members) {
         responsesByProduct.get(member.productId)![member.field.id] = value;
       }

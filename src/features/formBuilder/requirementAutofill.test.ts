@@ -4,6 +4,7 @@ import {
   resolveAutofillValue,
   resolveAutofillValueByLabel,
   resolveFieldAutofillValue,
+  resolveHiddenAlternateContactValue,
   type AutofillSource,
 } from './requirementAutofill';
 
@@ -112,5 +113,82 @@ describe('resolveFieldAutofillValue (combined: tags first, label fallback)', () 
         SOURCE,
       ),
     ).toBe('client@example.com');
+  });
+});
+
+// 2026-10-26 — "is recruiting contact the same as billing/AO contact?"
+// fields: when the trigger is answered Yes (hidden the alternate-contact
+// section it guards), the already-known billing/AO contact should be
+// submitted under those hidden fields instead of nothing.
+describe('resolveHiddenAlternateContactValue', () => {
+  const sameAsTrigger = { label: 'Is recruiting contact and billing contact same?', dependsOnValue: undefined };
+
+  it('copies the matching contact field (Name/Email/Phone) when the trigger answered Yes', () => {
+    expect(
+      resolveHiddenAlternateContactValue(
+        { label: 'Recruiting Contact Name' },
+        sameAsTrigger,
+        'Yes',
+        SOURCE,
+      ),
+    ).toBe('Jane Doe');
+    expect(
+      resolveHiddenAlternateContactValue(
+        { label: 'Recruiting Contact Email' },
+        sameAsTrigger,
+        'Yes',
+        SOURCE,
+      ),
+    ).toBe('jane@example.com');
+    expect(
+      resolveHiddenAlternateContactValue(
+        { label: 'Recruiting Contact Phone' },
+        sameAsTrigger,
+        'Yes',
+        SOURCE,
+      ),
+    ).toBe('+1 555 000 1111');
+  });
+
+  it('returns undefined when the trigger value is empty/unanswered — nothing to copy yet', () => {
+    expect(
+      resolveHiddenAlternateContactValue({ label: 'Recruiting Contact Name' }, sameAsTrigger, '', SOURCE),
+    ).toBeUndefined();
+    expect(
+      resolveHiddenAlternateContactValue(
+        { label: 'Recruiting Contact Name' },
+        sameAsTrigger,
+        undefined,
+        SOURCE,
+      ),
+    ).toBeUndefined();
+  });
+
+  it("returns undefined when there's no trigger at all", () => {
+    expect(
+      resolveHiddenAlternateContactValue({ label: 'Recruiting Contact Name' }, undefined, 'Yes', SOURCE),
+    ).toBeUndefined();
+  });
+
+  it('returns undefined when the trigger label does not look like a "same as" question', () => {
+    expect(
+      resolveHiddenAlternateContactValue(
+        { label: 'Recruiting Contact Name' },
+        { label: 'Do you need a terminal address?', dependsOnValue: undefined },
+        'Yes',
+        SOURCE,
+      ),
+    ).toBeUndefined();
+  });
+
+  it('returns undefined when the hidden field label has no recognized Name/Email/Phone suffix', () => {
+    expect(
+      resolveHiddenAlternateContactValue(
+        { label: 'Recruiting Contact Department' },
+        sameAsTrigger,
+        'Yes',
+        SOURCE,
+      ),
+    ).toBeUndefined();
   });
 });

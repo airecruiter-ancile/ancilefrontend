@@ -17,7 +17,11 @@ import { getFieldKind, type FormField } from '@/types/domain';
 
 import { colSpanClass, packFieldOptions } from './formLayout';
 import { headingClassName } from './headingStyle';
-import { resolveFieldAutofillValue, type AutofillSource } from './requirementAutofill';
+import {
+  resolveAutofillValueFromCodes,
+  resolveFieldAutofillValue,
+  type AutofillSource,
+} from './requirementAutofill';
 import { SignaturePad } from './SignaturePad';
 
 /**
@@ -222,7 +226,23 @@ export function dynamicFieldDefault(f: FormField, autofillSource?: AutofillSourc
   // is exactly that failure mode.
   if (f.type === 'signature' || f.type === 'file') return undefined;
   if (autofillSource) {
-    const autofilled = resolveFieldAutofillValue(f, autofillSource);
+    // Bug fix, found live 2026-10-26: a conditionally-visible field
+    // (`dependsOnFieldId` set — e.g. "Recruiting Contact Name/Email/Phone",
+    // only shown when "Is recruiting contact same as billing contact?" is
+    // answered No) used to still match the generic bare-label fallback
+    // table ("Name"/"Email"/"Phone") and silently start pre-filled with the
+    // PRIMARY contact's own info — wrong: that section exists specifically
+    // because this is meant to be a DIFFERENT person, and an admin could
+    // just as easily label it "Billing Contact Name" for a different
+    // alternate-contact block, which the bare-label table would
+    // misattribute to the client's own billing email instead. A
+    // conditional field is unambiguous only via an explicit
+    // admin-set Requirement Code tag — the label-based fallback tier is
+    // skipped for it entirely, so it now starts genuinely blank unless
+    // tagged. Every other (non-conditional) field is unaffected.
+    const autofilled = f.dependsOnFieldId
+      ? resolveAutofillValueFromCodes(f.requirementCodes, autofillSource)
+      : resolveFieldAutofillValue(f, autofillSource);
     if (autofilled !== undefined) return autofilled;
   }
   return '';

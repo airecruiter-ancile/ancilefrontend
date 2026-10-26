@@ -127,3 +127,50 @@ export function resolveFieldAutofillValue(
     resolveAutofillValueByLabel(field.label, source)
   );
 }
+
+// 2026-10-26, explicit user decision — "is <some contact> the same as
+// <billing/AO> contact?" fields (e.g. "Is recruiting contact and billing
+// contact same?"): when answered affirmatively, the alternate-contact
+// section this question guards (e.g. "Recruiting Contact Name/Email/
+// Phone") is hidden and, left alone, never submitted at all — the "AO"/
+// billing contact already captured earlier in the wizard (the same
+// contactName/contactEmail/contactPhone every other autofilled field
+// already uses) is what should be submitted under those hidden field ids
+// instead, not nothing. Matches purely by convention (a trailing "name"/
+// "email"/"phone" word on the hidden field's own label) — there is no
+// Form Builder concept of "this field pairs with that one," so this is
+// intentionally the simplest thing that works, not a general-purpose
+// field-linking feature.
+const SAME_AS_TRIGGER_PATTERN = /\bsame\b/i;
+const HIDDEN_FIELD_SUFFIX_TO_SOURCE_FIELD: Record<string, keyof AutofillSource> = {
+  name: 'contactName',
+  email: 'contactEmail',
+  phone: 'contactPhone',
+};
+
+function lastWord(label: string): string {
+  const words = normalizeLabel(label).split(' ');
+  return words[words.length - 1] ?? '';
+}
+
+/** Only called for a field `isFieldVisible` already said is HIDDEN — not a
+ * replacement for the normal visible-field default, just what a hidden
+ * "alternate contact" field should submit instead of being skipped
+ * entirely. `trigger` is the field `field.dependsOnFieldId` points at;
+ * `triggerValue` is its current live value. Returns undefined for anything
+ * that doesn't look like this specific "same as billing/AO contact"
+ * pattern, so a hidden field for an unrelated reason is left alone. */
+export function resolveHiddenAlternateContactValue(
+  field: { label: string },
+  trigger: { label: string; dependsOnValue?: string | null } | undefined,
+  triggerValue: unknown,
+  source: AutofillSource,
+): string | undefined {
+  if (!trigger || !SAME_AS_TRIGGER_PATTERN.test(trigger.label)) return undefined;
+  // The hidden field's OWN dependsOnValue is the answer that would make it
+  // VISIBLE (e.g. "No") — the opposite answer ("Yes") is what makes it
+  // hidden, and is exactly the "same as billing contact, copy it in" case.
+  if (triggerValue === undefined || triggerValue === '') return undefined;
+  const sourceField = HIDDEN_FIELD_SUFFIX_TO_SOURCE_FIELD[lastWord(field.label)];
+  return sourceField ? source[sourceField] : undefined;
+}
