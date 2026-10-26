@@ -20,7 +20,6 @@ import { useGetPackageCategoriesDropdownQuery } from '@/features/packageCategori
 import { useGetPackagesDropdownQuery } from '@/features/products/api';
 import { useGetUpdatePlanPreviewQuery, useUpdatePlanMutation } from '@/features/subscriptions/api';
 import { LifecycleRuleList } from '@/features/subscriptions/LifecycleRuleList';
-import { OptionCard } from '@/features/subscriptions/OptionCard';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { parseApiError } from '@/lib/api/apiError';
 import { formatCurrency, formatDate } from '@/lib/format';
@@ -275,18 +274,26 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
 
               <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
                 {subscription ? (
-                  <OptionCard
-                    title={`Current — ${subscription.planName}`}
-                    description={`Current package · Billed ${subscription.billingCycle}`}
-                    selected={false}
-                    onSelect={() => {}}
-                    rows={[
-                      {
-                        label: 'Price',
-                        value: `${formatCurrency(subscription.amount)}/${subscription.billingCycle}`,
-                      },
-                    ]}
-                  />
+                  // Plain, non-interactive — this is a reference card, not
+                  // a choice. Deliberately NOT OptionCard (a real <button>,
+                  // shared with CancelSubscriptionDialog's genuinely
+                  // clickable options): that button still took focus/hover
+                  // styling on click even with a no-op onSelect, making the
+                  // current package look selectable when it never was.
+                  <div className="flex cursor-default flex-col gap-2 rounded-lg border bg-muted/40 p-3 text-left text-xs opacity-75">
+                    <div className="font-semibold text-foreground">
+                      Current — {subscription.planName}
+                    </div>
+                    <p className="text-muted-foreground">
+                      Current package · Billed {subscription.billingCycle}
+                    </p>
+                    <div className="mt-auto flex items-center justify-between gap-2 border-t pt-2">
+                      <span className="text-muted-foreground">Price</span>
+                      <span className="font-semibold">
+                        {formatCurrency(subscription.amount)}/{subscription.billingCycle}
+                      </span>
+                    </div>
+                  </div>
                 ) : null}
 
                 {/* 2026-10-26, explicit user decision — each package's own
@@ -329,8 +336,13 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
                                 key={pt.priceType}
                                 type="button"
                                 onClick={() => {
-                                  setValue('planId', p.id, { shouldValidate: true });
-                                  setValue('priceType', pt.priceType, { shouldValidate: true });
+                                  if (isSelected) {
+                                    setValue('planId', '', { shouldValidate: true });
+                                    setValue('priceType', undefined, { shouldValidate: true });
+                                  } else {
+                                    setValue('planId', p.id, { shouldValidate: true });
+                                    setValue('priceType', pt.priceType, { shouldValidate: true });
+                                  }
                                 }}
                                 className={cn(
                                   'flex flex-1 items-center justify-center gap-1 rounded-md border px-2 py-1.5 font-semibold transition-colors',
@@ -503,6 +515,41 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
                     <p className="mb-2 font-semibold text-foreground">
                       How the {formatCurrency(preview.prorationAmountCents / 100)} charge is calculated
                     </p>
+                    {/* 2026-10-26, explicit user ask — spell out the actual
+                        days-remaining math behind each amount (new daily
+                        rate x days remaining = charge, old daily rate x
+                        days remaining = credit) so a non-technical reader
+                        can verify the two circled numbers by hand, not just
+                        see them appear unexplained. Only renders when the
+                        backend's day-count fields are present (older/not-
+                        yet-redeployed backends omit them — the plain +/-
+                        rows above still render either way). */}
+                    {preview.totalDaysInPeriod !== undefined && preview.remainingDays !== undefined ? (
+                      <div className="mb-2 space-y-1 rounded border border-dashed bg-background/60 px-2 py-1.5 text-muted-foreground">
+                        <p>
+                          {preview.remainingDays} of {preview.totalDaysInPeriod} days left in the current
+                          billing period ({formatDate(new Date())} to{' '}
+                          {subscription?.nextBillingDate ? formatDate(subscription.nextBillingDate) : '—'}).
+                        </p>
+                        <p>
+                          New package: {formatCurrency(preview.newAmountCents / 100)} ÷ {preview.totalDaysInPeriod}{' '}
+                          days = {formatCurrency(preview.newAmountCents / 100 / preview.totalDaysInPeriod)}/day ×{' '}
+                          {preview.remainingDays} days remaining ={' '}
+                          <span className="font-medium text-foreground">
+                            {formatCurrency(preview.remainingTimeChargeCents / 100)}
+                          </span>
+                        </p>
+                        <p>
+                          Current package: {formatCurrency(preview.currentAmountCents / 100)} ÷{' '}
+                          {preview.totalDaysInPeriod} days ={' '}
+                          {formatCurrency(preview.currentAmountCents / 100 / preview.totalDaysInPeriod)}/day ×{' '}
+                          {preview.remainingDays} days remaining ={' '}
+                          <span className="font-medium text-foreground">
+                            {formatCurrency(preview.unusedTimeCreditCents / 100)} credit
+                          </span>
+                        </p>
+                      </div>
+                    ) : null}
                     <div className="space-y-1.5">
                       <div className="flex items-baseline justify-between gap-3 text-muted-foreground">
                         <span>Charge for new package (remaining time this period)</span>

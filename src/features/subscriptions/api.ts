@@ -178,6 +178,16 @@ export type UpdatePlanPreview =
        * the same older-backend reason as the fields above. */
       unusedTimeCreditCents?: number;
       remainingTimeChargeCents?: number;
+      /** Day-level derivation of the two fields above, straight off
+       * Stripe's own proration line period — lets the dialog spell out "29
+       * of 31 days remaining" math instead of presenting
+       * unusedTimeCreditCents/remainingTimeChargeCents as unexplained
+       * numbers. Optional for the same older-backend reason as the fields
+       * above, AND because Stripe's own period can in principle be absent
+       * on a proration line — ChangePlanDialog shows the breakdown without
+       * the day-count sentence when either is missing. */
+      totalDaysInPeriod?: number;
+      remainingDays?: number;
     }
   | {
       kind: 'downgrade';
