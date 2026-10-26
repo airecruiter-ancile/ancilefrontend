@@ -33,6 +33,12 @@ const PRICE_TYPE_LABEL: Record<PriceType, string> = {
   YEARLY: '/yr',
 };
 
+const PRICE_TYPE_FULL_LABEL: Record<PriceType, string> = {
+  WEEKLY: 'Weekly',
+  MONTHLY: 'Monthly',
+  YEARLY: 'Yearly',
+};
+
 // Mirrors the backend's own CARD_SURCHARGE_RATE (card-surcharge.ts) — kept
 // as a literal here rather than imported since nothing currently exposes a
 // shared constant across the two apps.
@@ -271,7 +277,7 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
                 {subscription ? (
                   <OptionCard
                     title={`Current — ${subscription.planName}`}
-                    description="Current package"
+                    description={`Current package · Billed ${subscription.billingCycle}`}
                     selected={false}
                     onSelect={() => {}}
                     rows={[
@@ -298,8 +304,10 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
                   // (PlansPage.tsx's deriveBillingCycle) — so a package
                   // billed weekly-only, monthly-only, or both reads clearly
                   // here too, not just as separate price buttons below.
+                  // Replaces the generic "Upgrade/Downgrade package" text
+                  // entirely — the billing cycle is the useful information.
                   const billingCycleLabel = cardPriceTypes
-                    .map((pt) => PRICE_TYPE_LABEL[pt.priceType].replace('/', '').replace(/^\w/, (c) => c.toUpperCase()))
+                    .map((pt) => PRICE_TYPE_FULL_LABEL[pt.priceType])
                     .join(' / ');
                   return (
                     <div
@@ -308,8 +316,7 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
                     >
                       <div className="font-semibold text-foreground">{p.name}</div>
                       <p className="text-muted-foreground">
-                        {intent === 'upgrade' ? 'Upgrade package' : 'Downgrade package'}
-                        {billingCycleLabel ? ` · Billed ${billingCycleLabel}` : ''}
+                        {billingCycleLabel ? `Billed ${billingCycleLabel}` : 'No pricing available'}
                       </p>
                       <div className="mt-auto flex gap-1.5 border-t pt-2">
                         {cardPriceTypes.length === 0 ? (
@@ -326,20 +333,17 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
                                   setValue('priceType', pt.priceType, { shouldValidate: true });
                                 }}
                                 className={cn(
-                                  'flex flex-1 flex-col items-center gap-0.5 rounded-md border px-2 py-1.5 font-semibold transition-colors',
+                                  'flex flex-1 items-center justify-center gap-1 rounded-md border px-2 py-1.5 font-semibold transition-colors',
                                   isSelected
                                     ? 'border-primary bg-primary/5 text-primary'
                                     : 'border-transparent hover:border-primary/50',
                                 )}
                               >
-                                <span className="flex items-center gap-1 text-muted-foreground font-normal">
-                                  {PRICE_TYPE_LABEL[pt.priceType].replace('/', '')}
-                                  {isSelected ? <Check className="h-3.5 w-3.5" aria-hidden /> : null}
-                                </span>
                                 <span>
                                   {formatCurrency(pt.priceValue)}
                                   {PRICE_TYPE_LABEL[pt.priceType]}
                                 </span>
+                                {isSelected ? <Check className="h-3.5 w-3.5" aria-hidden /> : null}
                               </button>
                             );
                           })
@@ -496,25 +500,25 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
                 preview.unusedTimeCreditCents !== undefined &&
                 preview.remainingTimeChargeCents !== undefined ? (
                   <div className="rounded-md border bg-muted/40 px-3 py-2 text-xs">
-                    <p className="mb-1.5 font-semibold text-foreground">
+                    <p className="mb-2 font-semibold text-foreground">
                       How the {formatCurrency(preview.prorationAmountCents / 100)} charge is calculated
                     </p>
-                    <div className="space-y-1">
-                      <div className="flex justify-between text-muted-foreground">
+                    <div className="space-y-1.5">
+                      <div className="flex items-baseline justify-between gap-3 text-muted-foreground">
                         <span>Charge for new package (remaining time this period)</span>
-                        <span className="tabular-nums">
-                          {formatCurrency(preview.remainingTimeChargeCents / 100)}
+                        <span className="shrink-0 tabular-nums text-foreground">
+                          +{formatCurrency(preview.remainingTimeChargeCents / 100)}
                         </span>
                       </div>
-                      <div className="flex justify-between text-muted-foreground">
+                      <div className="flex items-baseline justify-between gap-3 text-muted-foreground">
                         <span>Credit for unused time on current package</span>
-                        <span className="tabular-nums">
+                        <span className="shrink-0 tabular-nums text-foreground">
                           -{formatCurrency(preview.unusedTimeCreditCents / 100)}
                         </span>
                       </div>
-                      <div className="flex justify-between border-t pt-1 font-medium text-foreground">
+                      <div className="flex items-baseline justify-between gap-3 border-t pt-1.5 font-semibold text-foreground">
                         <span>Amount due today</span>
-                        <span className="tabular-nums">
+                        <span className="shrink-0 tabular-nums">
                           {formatCurrency(preview.prorationAmountCents / 100)}
                         </span>
                       </div>
