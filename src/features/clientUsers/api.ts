@@ -172,8 +172,15 @@ const clientUsersApi = baseApi.injectEndpoints({
         /** Only populated for 'different_company' — which real Company/
          * Client(s) this email is already assigned to, so the Retry
          * Onboarding page (2026-10-25) can show staff where to actually
-         * look instead of just "not here." */
-        existingAssignments?: { companyName: string; clientName: string }[];
+         * look (and auto-select it) instead of just "not here." Mirrors
+         * OnboardingRequestService.checkEmailStatus's own return shape. */
+        existingAssignments?: {
+          companyId: number;
+          companyName: string;
+          clientId: number;
+          clientUuid: string;
+          clientName: string;
+        }[];
       },
       { email: string; companyId?: number }
     >({
