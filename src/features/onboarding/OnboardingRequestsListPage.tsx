@@ -1,4 +1,4 @@
-import { ClipboardCheck, EllipsisVertical } from 'lucide-react';
+import { ClipboardCheck, Copy, EllipsisVertical } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
@@ -33,6 +33,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
 import {
   Select,
   SelectContent,
@@ -41,7 +42,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { TableCell, TableHead, TableRow } from '@/components/ui/table';
-import { useGetOnboardingRequestsListQuery } from '@/features/clients/api';
+import { useGetOnboardingRequestsListQuery, useResendOnboardingResumeLinkMutation } from '@/features/clients/api';
 import {
   useActivateOnboardingCustomerMutation,
   useGetOnboardingDraftsQuery,
@@ -51,6 +52,7 @@ import { WIZARD_STEPS } from '@/features/onboarding/types';
 import { clearStoredWizardDraft, readStoredWizardDraft, type StoredWizardDraft } from '@/features/onboarding/wizardDraftStorage';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { parseApiError } from '@/lib/api/apiError';
+import { copyToClipboard } from '@/lib/clipboard';
 import { formatCurrency, formatDate, formatRelative } from '@/lib/format';
 import type { OnboardingStatus, RegistrationSource } from '@/types/domain';
 
@@ -165,6 +167,47 @@ export default function OnboardingRequestsListPage() {
     }
   };
 
+  // A PENDING_FORMS row (self-registered — the dynamic product form is the
+  // only thing left) had no staff-facing action at all, even though the
+  // form itself is just the client's own resume link, already-built by the
+  // backend (OnboardingRequestService.resendClientResumeLink). Staff can
+  // open that same link and fill it in on the client's behalf (e.g. a phone
+  // call where the client reads answers aloud), rather than having no way
+  // to move the row forward from this list. Mirrors handleRetryActivation's
+  // own shape; the dialog below shows the returned URL so staff can click
+  // through immediately instead of only relying on the re-sent email.
+  const [resendResumeLink, { isLoading: isFetchingResumeLink }] =
+    useResendOnboardingResumeLinkMutation();
+  const [resumeLinkDialog, setResumeLinkDialog] = useState<{ name: string; url: string } | null>(
+    null,
+  );
+
+  const handleFillFormClick = async (id: string, name: string) => {
+    try {
+      const { resumeUrl, sentTo } = await resendResumeLink(id).unwrap();
+      setResumeLinkDialog({ name, url: resumeUrl });
+      dispatch(
+        toastPushed(
+          sentTo
+            ? { variant: 'success', message: `Form link emailed to ${sentTo}.` }
+            : {
+                variant: 'warning',
+                message: `${name} has no email on file — share the link below directly.`,
+              },
+        ),
+      );
+    } catch (err) {
+      const parsed = parseApiError(err, 'Could not get the form link.');
+      dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
+    }
+  };
+
+  const handleCopyResumeLink = () => {
+    if (!resumeLinkDialog) return;
+    copyToClipboard(resumeLinkDialog.url)
+      .then(() => dispatch(toastPushed({ variant: 'success', message: 'Link copied.' })))
+      .catch(() => dispatch(toastPushed({ variant: 'destructive', message: "Couldn't copy link." })));
+  };
 
   // A leftover same-browser wizard session (page reloaded, tab navigated
   // away from, or crashed mid-fill) with no real backend row behind it yet —
@@ -477,6 +520,7 @@ export default function OnboardingRequestsListPage() {
                   <TableCell className="text-sm text-muted-foreground">{formatDate(r.createdAt)}</TableCell>
                   <TableCell className="text-right">
                     {r.onboardingStatus !== 'PENDING_ACTIVATION' &&
+                    !(r.onboardingStatus === 'PENDING_FORMS' && r.registrationSource === 'EXTERNAL') &&
                     !r.pendingSubscriptionConflict &&
                     !(r.isStaging && r.stagingRequestId) &&
                     !continueHref ? (
@@ -497,6 +541,16 @@ export default function OnboardingRequestsListPage() {
                               onClick={() => handleRetryActivation(r.id, r.name)}
                             >
                               Retry Activation
+                            </DropdownMenuItem>
+                          ) : null}
+                          {r.onboardingStatus === 'PENDING_FORMS' &&
+                          r.registrationSource === 'EXTERNAL' &&
+                          !r.pendingSubscriptionConflict ? (
+                            <DropdownMenuItem
+                              disabled={isFetchingResumeLink}
+                              onClick={() => handleFillFormClick(r.id, r.name)}
+                            >
+                              Resend Form Email
                             </DropdownMenuItem>
                           ) : null}
                           {r.pendingSubscriptionConflict ? (
@@ -536,6 +590,40 @@ export default function OnboardingRequestsListPage() {
           />
         ) : null}
       </Card>
+
+      <Dialog
+        open={resumeLinkDialog !== null}
+        onOpenChange={(o) => {
+          if (!o) setResumeLinkDialog(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Form link — {resumeLinkDialog?.name}</DialogTitle>
+            <DialogDescription>
+              This link was emailed to the client to fill out their onboarding form. You can also
+              open it here to fill it out on their behalf, or copy it to share another way.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex items-center gap-1">
+            <Input readOnly value={resumeLinkDialog?.url ?? ''} className="flex-1 font-mono text-xs" />
+            <Button type="button" size="icon" variant="ghost" onClick={handleCopyResumeLink}>
+              <Copy className="h-4 w-4" />
+              <span className="sr-only">Copy to clipboard</span>
+            </Button>
+          </div>
+          <DialogFooter className="pt-2">
+            <Button type="button" variant="outline" onClick={() => setResumeLinkDialog(null)}>
+              Close
+            </Button>
+            <Button type="button" asChild>
+              <a href={resumeLinkDialog?.url} target="_blank" rel="noopener noreferrer">
+                Open Form
+              </a>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={confirmNewOnboardingOpen} onOpenChange={setConfirmNewOnboardingOpen}>
         <DialogContent className="sm:max-w-md">
