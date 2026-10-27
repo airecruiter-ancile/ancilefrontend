@@ -64,7 +64,7 @@ export type SubscriptionStatsFilters = Pick<SubscriptionListFilters, 'search' | 
 
 interface PauseArgs {
   id: string;
-  reason: string;
+  reason?: string;
 }
 
 /** subscription-cascading-cancellation.spec.md — which active Add-ons

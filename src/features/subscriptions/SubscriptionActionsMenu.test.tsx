@@ -260,4 +260,78 @@ describe('SubscriptionActionsMenu — gated by granular subscriptions:* permissi
     },
     DROPDOWN_TEST_TIMEOUT_MS,
   );
+
+  // 2026-10-27 — a 'pending' subscription (awaiting its first charge) still
+  // shows Change Billing Date (there's a real nextBillingDate to move), but
+  // both it and Cancel Subscription are DISABLED, not hidden — nothing's
+  // been charged yet, so there's no live commitment to actually cancel or
+  // reschedule a charge for.
+  it(
+    "a 'pending' subscription shows Change Billing Date and Cancel Subscription, both disabled",
+    () => {
+      renderMenu(
+        ['subscriptions:view', ...ALL_SUBSCRIPTION_ACTION_PERMISSIONS],
+        makeSubscription({ status: 'pending' }),
+      );
+
+      openMenu();
+
+      const changeBillingDate = screen.getByText('Change Billing Date').closest('[role="menuitem"]');
+      expect(changeBillingDate).toHaveAttribute('data-disabled');
+      const cancel = screen.getByText('Cancel Subscription').closest('[role="menuitem"]');
+      expect(cancel).toHaveAttribute('data-disabled');
+    },
+    DROPDOWN_TEST_TIMEOUT_MS,
+  );
+
+  // 2026-10-27 — while a pause is already scheduled (BRD pause/resume
+  // revision, deferred to period end), Change Billing Date, Upgrade/
+  // Downgrade, and Cancel Subscription are all hidden entirely — mutating
+  // the plan/price/billing date makes no sense on a subscription about to
+  // stop billing, and cancel() itself rejects outright while a pause is
+  // scheduled (subscription.service.ts's own pauseRequestedAt guard). The
+  // pending-pause indicator row takes their place instead.
+  it(
+    'with a pause already scheduled, Change Billing Date, Upgrade/Downgrade, and Cancel are hidden entirely',
+    () => {
+      renderMenu(
+        ['subscriptions:view', ...ALL_SUBSCRIPTION_ACTION_PERMISSIONS],
+        makeSubscription({
+          pendingPause: { requestedAt: '2026-10-05', finalizeAt: '2026-11-04' },
+        }),
+      );
+
+      openMenu();
+
+      expect(screen.queryByText('Change Billing Date')).not.toBeInTheDocument();
+      expect(screen.queryByText('Upgrade Package')).not.toBeInTheDocument();
+      expect(screen.queryByText('Downgrade Package')).not.toBeInTheDocument();
+      expect(screen.queryByText('Cancel Subscription')).not.toBeInTheDocument();
+      expect(screen.getByText(/Scheduled for pause/)).toBeInTheDocument();
+    },
+    DROPDOWN_TEST_TIMEOUT_MS,
+  );
+
+  // 2026-10-27 — once actually PAUSED, Resume Subscription is the only
+  // action offered — Change Billing Date, Upgrade, Downgrade, Pause, and
+  // Cancel are all hidden, even with full permissions.
+  it(
+    "a 'paused' subscription shows only Resume Subscription, even with full permissions",
+    () => {
+      renderMenu(
+        ['subscriptions:view', ...ALL_SUBSCRIPTION_ACTION_PERMISSIONS],
+        makeSubscription({ status: 'paused' }),
+      );
+
+      openMenu();
+
+      expect(screen.getByText('Resume Subscription')).toBeInTheDocument();
+      expect(screen.queryByText('Change Billing Date')).not.toBeInTheDocument();
+      expect(screen.queryByText('Upgrade Package')).not.toBeInTheDocument();
+      expect(screen.queryByText('Downgrade Package')).not.toBeInTheDocument();
+      expect(screen.queryByText('Pause Subscription')).not.toBeInTheDocument();
+      expect(screen.queryByText('Cancel Subscription')).not.toBeInTheDocument();
+    },
+    DROPDOWN_TEST_TIMEOUT_MS,
+  );
 });

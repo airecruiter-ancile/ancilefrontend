@@ -103,7 +103,16 @@ export function SubscriptionActionsMenu({
   // state, see `disabled={!!changePlanBlockedReason}` below) whenever blocked,
   // with the toast on click as a defensive fallback rather than the primary
   // "explain why" mechanism.
-  const showChangePlan = subscription.isMainPackage === true && !subscription.pendingPlanChange;
+  // 2026-10-27 — also hidden while a pause is already scheduled
+  // (pendingPause): Upgrade/Downgrade mutate the live Plan/price, which
+  // makes no sense to offer on a subscription that's about to stop billing
+  // at period end — same "only one pending lifecycle change at a time"
+  // reasoning hasPendingPlanChange already enforces elsewhere in this file.
+  const showChangePlan =
+    subscription.isMainPackage === true &&
+    !subscription.pendingPlanChange &&
+    !subscription.pendingPause &&
+    subscription.status !== 'paused';
   const changePlanBlockedReason =
     subscription.status !== 'active'
       ? `Only available once the subscription is active (currently ${SUBSCRIPTION_STATUS_LABEL[subscription.status]}).`
@@ -114,11 +123,27 @@ export function SubscriptionActionsMenu({
   // cancellation flow (subscription-cancellation-notice-period.spec.md)
   // can't be re-cancelled — the backend itself rejects it — so Cancel is
   // replaced by the pending-cancellation indicator instead of just
-  // disappearing, so it's clear why it isn't offered here.
-  const canCancel = !isTerminal && !subscription.pendingCancellation && !hasPendingPlanChange;
+  // disappearing, so it's clear why it isn't offered here. Hidden
+  // (not just disabled) once actually 'paused' (Resume Subscription is the
+  // only action offered on a paused row — see the render below) or while a
+  // pause is already scheduled (pendingPause) — cancel() itself rejects the
+  // latter on the backend (subscription.service.ts's own pauseRequestedAt
+  // guard, same reasoning as its pendingPlanChangePlanId guard just above
+  // it there).
+  const showCancel =
+    !isTerminal &&
+    subscription.status !== 'paused' &&
+    !subscription.pendingCancellation &&
+    !subscription.pendingPause &&
+    !hasPendingPlanChange;
+  // 'pending' still SHOWS Cancel (same "don't just disappear the action,
+  // staff should be able to tell it exists but isn't available yet"
+  // reasoning showChangePlan's own comment gives) but DISABLED — nothing's
+  // been charged yet to cancel a real commitment on.
+  const canCancel = showCancel && subscription.status !== 'pending';
   const showPendingPlanChangeIndicator =
     subscription.isMainPackage === true && !!subscription.pendingPlanChange;
-  const showPendingCancellationIndicator = !canCancel && !!subscription.pendingCancellation;
+  const showPendingCancellationIndicator = !showCancel && !!subscription.pendingCancellation;
   // BRD pause/resume revision — pause is deferred to period end, so an
   // ACTIVE subscription can be "pending pause" while still showing Active
   // everywhere else. Surfaced the same disabled-info-row way the
@@ -167,10 +192,17 @@ export function SubscriptionActionsMenu({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          {!hasPendingPlanChange && (
+          {/* 2026-10-27 — hidden entirely once a pause is scheduled or the
+              subscription is already paused (nothing left to bill until it
+              resumes, same reasoning showChangePlan's own doc comment
+              gives); disabled (not hidden) for 'pending' — the row exists
+              and has a real next-billing-date to move, just nothing
+              charged on it yet, same treatment pendingCancellation already
+              gets below. */}
+          {!hasPendingPlanChange && !subscription.pendingPause && subscription.status !== 'paused' && (
             <Can permission="subscriptions:change-billing-date">
               <DropdownMenuItem
-                disabled={!!subscription.pendingCancellation}
+                disabled={!!subscription.pendingCancellation || subscription.status === 'pending'}
                 onClick={() => onEditRequested(subscription)}
               >
                 <CalendarClock className="h-4 w-4" />
@@ -231,9 +263,10 @@ export function SubscriptionActionsMenu({
               </DropdownMenuItem>
             </Can>
           )}
-          {canCancel && (
+          {showCancel && (
             <Can permission="subscriptions:cancel">
               <DropdownMenuItem
+                disabled={!canCancel}
                 className="text-red-600 focus:bg-red-50 focus:text-red-700"
                 onClick={() => onCancelRequested(subscription)}
               >

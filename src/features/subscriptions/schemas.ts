@@ -4,16 +4,18 @@ import { CANCEL_REASONS } from '@/types/domain';
 
 /**
  * Zod schemas for the subscription-actions dialogs.
- * BRD-002: pause and cancel both require a reason. Cancel additionally
- * requires a structured reason code from the enum.
+ * BRD-002 originally required a reason for both pause and cancel. Cancel's
+ * reason became optional on 2026-09-29 (see note below); pause's reason
+ * became optional on 2026-10-27 for the same reason — it's now a collapsed,
+ * opt-in field on the frontend rather than a required one.
  */
 
 export const pauseSubscriptionSchema = z.object({
   reason: z
     .string()
     .trim()
-    .min(6, 'Please give at least a short reason for the pause.')
-    .max(500, 'Keep the reason under 500 characters.'),
+    .max(500, 'Keep the reason under 500 characters.')
+    .optional(),
 });
 export type PauseSubscriptionInput = z.infer<typeof pauseSubscriptionSchema>;
 

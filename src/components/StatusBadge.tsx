@@ -128,25 +128,43 @@ const ONBOARDING_STATUS: Record<
   ACTIVE: { label: 'Active', variant: 'success' },
 };
 
-/** `errorDetail` (OnboardingRequest.lastActivationError) is only ever
- * non-null on a PENDING_ACTIVATION row whose auto-activation attempt
- * (submitForms() -> OnboardingService.activate()) threw — a normal row
- * simply awaiting a manual Activate click has no error, so this only ever
- * changes PENDING_ACTIVATION's own rendering, every other status is
- * unaffected. Same `destructive`-vs-`warning` split StagingRequestBadge
- * above already establishes for "already tried, didn't work" vs. "needs a
- * first look" — the hover tooltip surfaces the actual error message
- * (OnboardingRequestsListPage's own "Retry Activation" action, right next
- * to this badge, is how staff act on it). */
+const FORM_STATUS: Record<
+  'FORM_NOT_FOUND' | 'FORM_PENDING' | 'FORM_SUBMISSION_FAILED',
+  { label: string; variant: StatusVariant }
+> = {
+  FORM_NOT_FOUND: { label: 'Form Not Found', variant: 'muted' },
+  FORM_PENDING: { label: 'Form Pending', variant: 'warning' },
+  FORM_SUBMISSION_FAILED: { label: 'Form Submission Failed', variant: 'destructive' },
+};
+
+/**
+ * `formStatus` (OnboardingRequestListDto.formStatus, derived server-side —
+ * see that field's own doc comment, backend) is only ever non-null on a
+ * PENDING_FORMS/PENDING_ACTIVATION row, so this only ever changes those two
+ * statuses' own rendering, every other status is unaffected. Replaces the
+ * plain "Pending forms"/"Pending activation" label with the finer-grained
+ * reason staff actually need: 'FORM_NOT_FOUND' (no published template for
+ * this product — nothing to click, a Form Builder config gap),
+ * 'FORM_PENDING' (template exists, client hasn't filled it — pair with the
+ * existing "Resend Form Email" action), or 'FORM_SUBMISSION_FAILED' (form
+ * WAS filled, the downstream auto-activation step afterward threw — same
+ * `destructive`-vs-`warning` split StagingRequestBadge below already
+ * establishes for "already tried, didn't work" vs. "needs a first look";
+ * the hover tooltip surfaces `errorDetail`, OnboardingRequest.lastActivation
+ * Error, and pairs with the existing "Retry Activation" action — nothing
+ * wrong with what the client submitted, the backend step just failed).
+ */
 export function OnboardingStatusBadge({
   status,
+  formStatus,
   errorDetail,
 }: {
   status: OnboardingStatus;
+  formStatus?: 'FORM_NOT_FOUND' | 'FORM_PENDING' | 'FORM_SUBMISSION_FAILED' | null;
   errorDetail?: string | null;
 }) {
-  const { label, variant } = ONBOARDING_STATUS[status];
-  if (status === 'PENDING_ACTIVATION' && errorDetail) {
+  const { label, variant } = formStatus ? FORM_STATUS[formStatus] : ONBOARDING_STATUS[status];
+  if (formStatus === 'FORM_SUBMISSION_FAILED' && errorDetail) {
     return (
       <TooltipProvider delayDuration={300}>
         <Tooltip>

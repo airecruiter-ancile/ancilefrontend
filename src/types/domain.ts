@@ -132,6 +132,13 @@ export interface Client {
    * already ACTIVE) — cleared automatically the moment activation next
    * succeeds. List-endpoint only. */
   lastActivationError?: string | null;
+  /** Derived server-side — a finer-grained read on exactly why a row is
+   * stuck at PENDING_FORMS/PENDING_ACTIVATION, for OnboardingStatusBadge.
+   * Null for every other status (DRAFT/PENDING_PAYMENT/ACTIVE). See the
+   * backend's OnboardingRequestListDto.formStatus for the full priority-
+   * order reasoning (FORM_SUBMISSION_FAILED > FORM_NOT_FOUND >
+   * FORM_PENDING). List-endpoint only. */
+  formStatus?: 'FORM_NOT_FOUND' | 'FORM_PENDING' | 'FORM_SUBMISSION_FAILED' | null;
 }
 
 // ------------------------------------------------------------ Product / Plan / Package

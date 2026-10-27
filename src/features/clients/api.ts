@@ -117,6 +117,9 @@ interface BackendCustomer {
   // pendingSubscriptionConflict/conflictReason above. Null on a row simply
   // awaiting a normal manual Activate click (or already ACTIVE).
   lastActivationError?: string | null;
+  // Derived server-side (OnboardingRequestListDto.formStatus) — see
+  // Client.formStatus's own doc comment in types/domain.ts.
+  formStatus?: 'FORM_NOT_FOUND' | 'FORM_PENDING' | 'FORM_SUBMISSION_FAILED' | null;
 }
 
 /** One product's submitted Forms-step answers — `responses` is keyed by that
@@ -337,6 +340,7 @@ function toFrontendClient(c: BackendCustomer | BackendCustomerDetail, subs: Back
     pendingSubscriptionConflict: c.pendingSubscriptionConflict ?? false,
     conflictReason: c.conflictReason ?? null,
     lastActivationError: c.lastActivationError ?? null,
+    formStatus: c.formStatus ?? null,
   };
 }
 

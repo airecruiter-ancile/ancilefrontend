@@ -95,6 +95,10 @@ interface OnboardingListRow {
    * comment for how it's rendered. Null on a row simply awaiting a normal
    * manual Activate click. */
   lastActivationError: string | null;
+  /** Derived server-side — see OnboardingStatusBadge's own doc comment for
+   * how it's rendered and Client.formStatus (types/domain.ts) for the full
+   * priority-order reasoning. Null outside PENDING_FORMS/PENDING_ACTIVATION. */
+  formStatus: 'FORM_NOT_FOUND' | 'FORM_PENDING' | 'FORM_SUBMISSION_FAILED' | null;
   /** True for a row sourced from GET onboarding/staging-requests (a
    * company/client-mismatch deferral, onboarding-staging-review.spec.md) —
    * a THIRD row source alongside real requests and drafts above. No real
@@ -278,6 +282,7 @@ export default function OnboardingRequestsListPage() {
       pendingSubscriptionConflict: c.pendingSubscriptionConflict ?? false,
       conflictReason: c.conflictReason ?? null,
       lastActivationError: c.lastActivationError ?? null,
+      formStatus: c.formStatus ?? null,
       isStaging: false,
     }));
 
@@ -308,6 +313,7 @@ export default function OnboardingRequestsListPage() {
             pendingSubscriptionConflict: false,
             conflictReason: null,
             lastActivationError: null,
+            formStatus: null,
             isStaging: false,
           }))
       : [];
@@ -336,6 +342,7 @@ export default function OnboardingRequestsListPage() {
         pendingSubscriptionConflict: false,
         conflictReason: null,
         lastActivationError: null,
+        formStatus: null,
         isStaging: true,
         stagingRequestId: r.id,
         stagingStatus: r.status === 'ERROR' ? 'ERROR' : 'PENDING',
@@ -504,6 +511,7 @@ export default function OnboardingRequestsListPage() {
                       ) : r.onboardingStatus ? (
                         <OnboardingStatusBadge
                           status={r.onboardingStatus}
+                          formStatus={r.formStatus}
                           errorDetail={r.lastActivationError}
                         />
                       ) : (
@@ -518,7 +526,11 @@ export default function OnboardingRequestsListPage() {
                   <TableCell className="text-sm text-muted-foreground">{formatDate(r.createdAt)}</TableCell>
                   <TableCell className="text-right">
                     {r.onboardingStatus !== 'PENDING_ACTIVATION' &&
-                    !(r.onboardingStatus === 'PENDING_FORMS' && r.registrationSource === 'EXTERNAL') &&
+                    !(
+                      r.onboardingStatus === 'PENDING_FORMS' &&
+                      r.registrationSource === 'EXTERNAL' &&
+                      r.formStatus !== 'FORM_NOT_FOUND'
+                    ) &&
                     !r.pendingSubscriptionConflict &&
                     !(r.isStaging && r.stagingRequestId) &&
                     !continueHref ? (
@@ -543,6 +555,7 @@ export default function OnboardingRequestsListPage() {
                           ) : null}
                           {r.onboardingStatus === 'PENDING_FORMS' &&
                           r.registrationSource === 'EXTERNAL' &&
+                          r.formStatus !== 'FORM_NOT_FOUND' &&
                           !r.pendingSubscriptionConflict ? (
                             <DropdownMenuItem
                               disabled={isFetchingResumeLink}
