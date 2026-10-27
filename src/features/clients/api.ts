@@ -112,6 +112,11 @@ interface BackendCustomer {
   // so both can be shown together.
   pendingSubscriptionConflict?: boolean;
   conflictReason?: string | null;
+  // Set when submitForms()'s auto-activation call threw, leaving this row
+  // stuck at PENDING_ACTIVATION — orthogonal to `status`, same reasoning as
+  // pendingSubscriptionConflict/conflictReason above. Null on a row simply
+  // awaiting a normal manual Activate click (or already ACTIVE).
+  lastActivationError?: string | null;
 }
 
 /** One product's submitted Forms-step answers — `responses` is keyed by that
@@ -331,6 +336,7 @@ function toFrontendClient(c: BackendCustomer | BackendCustomerDetail, subs: Back
     subscriptionSummary: c.subscriptionName ?? undefined,
     pendingSubscriptionConflict: c.pendingSubscriptionConflict ?? false,
     conflictReason: c.conflictReason ?? null,
+    lastActivationError: c.lastActivationError ?? null,
   };
 }
 

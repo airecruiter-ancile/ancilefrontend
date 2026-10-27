@@ -125,6 +125,13 @@ export interface Client {
    * progress axis), so both can be shown together. List-endpoint only. */
   pendingSubscriptionConflict?: boolean;
   conflictReason?: string | null;
+  /** Set when submitForms()'s auto-activation call threw, leaving this row
+   * stuck at PENDING_ACTIVATION — orthogonal to `onboardingStatus`, same
+   * reasoning as `pendingSubscriptionConflict`/`conflictReason` above. Null
+   * on a row that's simply awaiting a normal manual Activate click (or
+   * already ACTIVE) — cleared automatically the moment activation next
+   * succeeds. List-endpoint only. */
+  lastActivationError?: string | null;
 }
 
 // ------------------------------------------------------------ Product / Plan / Package

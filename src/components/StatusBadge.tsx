@@ -1,4 +1,7 @@
+import { AlertTriangle } from 'lucide-react';
+
 import { Badge, type BadgeProps } from '@/components/ui/badge';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { formatDate } from '@/lib/format';
 import type {
   ClientStatus,
@@ -125,8 +128,40 @@ const ONBOARDING_STATUS: Record<
   ACTIVE: { label: 'Active', variant: 'success' },
 };
 
-export function OnboardingStatusBadge({ status }: { status: OnboardingStatus }) {
+/** `errorDetail` (OnboardingRequest.lastActivationError) is only ever
+ * non-null on a PENDING_ACTIVATION row whose auto-activation attempt
+ * (submitForms() -> OnboardingService.activate()) threw — a normal row
+ * simply awaiting a manual Activate click has no error, so this only ever
+ * changes PENDING_ACTIVATION's own rendering, every other status is
+ * unaffected. Same `destructive`-vs-`warning` split StagingRequestBadge
+ * above already establishes for "already tried, didn't work" vs. "needs a
+ * first look" — the hover tooltip surfaces the actual error message
+ * (OnboardingRequestsListPage's own "Retry Activation" action, right next
+ * to this badge, is how staff act on it). */
+export function OnboardingStatusBadge({
+  status,
+  errorDetail,
+}: {
+  status: OnboardingStatus;
+  errorDetail?: string | null;
+}) {
   const { label, variant } = ONBOARDING_STATUS[status];
+  if (status === 'PENDING_ACTIVATION' && errorDetail) {
+    return (
+      <TooltipProvider delayDuration={300}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="inline-flex cursor-default items-center gap-1">
+              <Badge variant="destructive">{label}</Badge>
+              <AlertTriangle className="h-3.5 w-3.5 text-destructive" aria-hidden />
+              <span className="sr-only">Auto-activation failed</span>
+            </span>
+          </TooltipTrigger>
+          <TooltipContent className="max-w-xs whitespace-normal">{errorDetail}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    );
+  }
   return <Badge variant={variant}>{label}</Badge>;
 }
 

@@ -90,6 +90,11 @@ interface OnboardingListRow {
    * comment. Orthogonal to onboardingStatus. */
   pendingSubscriptionConflict: boolean;
   conflictReason: string | null;
+  /** Set when submitForms()'s auto-activation call threw, leaving this row
+   * stuck at PENDING_ACTIVATION — see OnboardingStatusBadge's own doc
+   * comment for how it's rendered. Null on a row simply awaiting a normal
+   * manual Activate click. */
+  lastActivationError: string | null;
   /** True for a row sourced from GET onboarding/staging-requests (a
    * company/client-mismatch deferral, onboarding-staging-review.spec.md) —
    * a THIRD row source alongside real requests and drafts above. No real
@@ -272,6 +277,7 @@ export default function OnboardingRequestsListPage() {
       isDraft: false,
       pendingSubscriptionConflict: c.pendingSubscriptionConflict ?? false,
       conflictReason: c.conflictReason ?? null,
+      lastActivationError: c.lastActivationError ?? null,
       isStaging: false,
     }));
 
@@ -301,6 +307,7 @@ export default function OnboardingRequestsListPage() {
             draftId: d.id,
             pendingSubscriptionConflict: false,
             conflictReason: null,
+            lastActivationError: null,
             isStaging: false,
           }))
       : [];
@@ -328,6 +335,7 @@ export default function OnboardingRequestsListPage() {
         isDraft: false,
         pendingSubscriptionConflict: false,
         conflictReason: null,
+        lastActivationError: null,
         isStaging: true,
         stagingRequestId: r.id,
         stagingStatus: r.status === 'ERROR' ? 'ERROR' : 'PENDING',
@@ -494,7 +502,10 @@ export default function OnboardingRequestsListPage() {
                       ) : r.isStaging ? (
                         <StagingRequestBadge status={r.stagingStatus ?? 'PENDING'} />
                       ) : r.onboardingStatus ? (
-                        <OnboardingStatusBadge status={r.onboardingStatus} />
+                        <OnboardingStatusBadge
+                          status={r.onboardingStatus}
+                          errorDetail={r.lastActivationError}
+                        />
                       ) : (
                         <EmptyValue />
                       )}
