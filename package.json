@@ -5,11 +5,11 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:local": "vite --mode localdev",
+    "dev:dev-server": "vite --mode dev",
     "dev:uat": "vite --mode uat",
     "dev:prod": "vite --mode production",
     "build": "tsc -b && vite build",
-    "build:dev": "tsc -b && vite build --mode development",
+    "build:dev": "tsc -b && vite build --mode dev",
     "build:uat": "tsc -b && vite build --mode uat",
     "build:prod": "tsc -b && vite build --mode production",
     "lint": "eslint .",
