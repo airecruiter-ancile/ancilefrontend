@@ -1,0 +1,14 @@
+# SPA fallback: this is a client-side-routed React app (react-router).
+# Apache has no file at /products, /billing, etc. — only at /index.html — so
+# without this rewrite, a hard refresh or direct link on any in-app route
+# 404s (Apache's default "The requested URL was not found on this server.").
+# Any request that isn't a real file/directory falls back to index.html and
+# react-router takes over client-side, matching the SPA fallback already
+# built into the Nest backend's own main.ts for same-host deployments.
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{REQUEST_FILENAME} -f [OR]
+  RewriteCond %{REQUEST_FILENAME} -d
+  RewriteRule ^ - [L]
+  RewriteRule ^ index.html [L]
+</IfModule>
