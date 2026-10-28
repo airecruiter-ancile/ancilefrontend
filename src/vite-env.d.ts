@@ -5,7 +5,7 @@ interface ImportMetaEnv {
   readonly VITE_AUTH_LOGIN_URL?: string;
   readonly VITE_PUBLIC_APP_NAME?: string;
   readonly VITE_PUBLIC_APP_VERSION?: string;
-  readonly VITE_PUBLIC_ENV?: 'development' | 'staging' | 'production';
+  readonly VITE_PUBLIC_ENV?: 'local' | 'development' | 'uat' | 'production';
 }
 
 interface ImportMeta {
