@@ -73,15 +73,24 @@ function useHideStripeBadge() {
 }
 
 // ── Tab config ─────────────────────────────────────────────────────────────────
-// 2026-09-21 — the fresh-method grid is scoped to a genuinely NEW client
-// only (`company.companyMode === 'new'`): every onboarding always checks
-// Stripe for an existing saved card first (see ExistingMethodPanel below),
-// and for an EXISTING company/client that check is the only Payment UI ever
-// shown — no fresh-entry fallback, even if nothing is found (a data/email
-// mismatch to go fix, not a reason to silently spin up a parallel new
-// card/subscription for someone who should already have one). A brand-new
-// client has no existing Stripe presence to find, so once the check comes
-// back empty, this grid is the fallback (see the render branch below).
+// 2026-09-21 — the fresh-method grid is scoped to a genuinely NEW CLIENT
+// only (`company.existingClientId === undefined`): every onboarding always
+// checks Stripe for an existing saved card first (see ExistingMethodPanel
+// below), and for an EXISTING, already-picked client (existingClientId set)
+// that check is the only Payment UI ever shown — no fresh-entry fallback,
+// even if nothing is found (a data/email mismatch to go fix, not a reason
+// to silently spin up a parallel new card/subscription for someone who
+// should already have one). A brand-new client has no existing Stripe
+// presence to find, so once the check comes back empty, this grid is the
+// fallback (see the render branch below).
+//
+// 2026-10-29 — this was previously keyed off `company.companyMode`
+// ('existing' vs 'new' COMPANY), which conflated company-newness with
+// client-newness: a brand-new client under an ALREADY-EXISTING company
+// still needs this same fresh-entry fallback, and the Company step no
+// longer even offers a "New Company" mode internally (every internal
+// onboarding picks an existing company; `existingClientId` alone decides
+// whether the CLIENT under it is new or already on file).
 type ActiveTab = 'card' | 'ach' | 'link' | 'invoice';
 
 const PAYMENT_TABS: { id: ActiveTab; label: string; desc: string; Icon: LucideIcon }[] = [
@@ -1013,11 +1022,13 @@ export function PaymentStep({
   // grid for a new client); a method = that method's form panel, exclusively
   // — never both on screen at once. Seeded from a resumed draft's
   // already-chosen method — but only for a genuinely new client. An
-  // "Existing Company" pick always forces back through the existing-card
-  // check instead, even if a stale/earlier session had already chosen a
-  // fresh method — an existing client should never land on a raw entry form.
+  // already-picked EXISTING client always forces back through the
+  // existing-card check instead, even if a stale/earlier session had
+  // already chosen a fresh method — an existing client should never land
+  // on a raw entry form. Keyed off `existingClientId`, not `companyMode`
+  // (2026-10-29 — see this file's own "Tab config" doc comment for why).
   const [selectedMethod, setSelectedMethod] = useState<ActiveTab | null>(() =>
-    company.companyMode === 'existing' ? null : paymentMethodToTab(initial?.method),
+    company.existingClientId !== undefined ? null : paymentMethodToTab(initial?.method),
   );
   const [savingGridDraft, setSavingGridDraft] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -1205,8 +1216,10 @@ export function PaymentStep({
   // completed Payment step still shows which card is on file instead of a
   // bare "done" message. What happens when nothing's found and payment
   // ISN'T recorded yet depends on whether this is actually a new client: an
-  // "Existing Company" pick has no fresh-method fallback at all (see
-  // noExistingMethodFoundExisting below); only a genuinely new client falls
+  // already-picked EXISTING client has no fresh-method fallback at all (see
+  // noExistingMethodFoundExistingClient below) — "payment not found" shows
+  // as-is, unchanged (2026-10-29, explicit decision — don't touch this
+  // path); only a genuinely new client (no existingClientId picked) falls
   // through to the method grid. Already-recorded-but-nothing-found (e.g.
   // ACH) falls through to the plain PaymentRecordedSummary instead.
   const checkingExistingMethod = selectedMethod === null && savedMethodsLoading;
@@ -1217,13 +1230,13 @@ export function PaymentStep({
     selectedMethod === null &&
     !savedMethodsLoading &&
     savedMethods.length === 0 &&
-    company.companyMode === 'new';
+    company.existingClientId === undefined;
   const noExistingMethodFoundExistingClient =
     !paymentAlreadyRecorded &&
     selectedMethod === null &&
     !savedMethodsLoading &&
     savedMethods.length === 0 &&
-    company.companyMode === 'existing';
+    company.existingClientId !== undefined;
 
   const handleUseExisting = async (paymentMethodId: string) => {
     if (customerId) {

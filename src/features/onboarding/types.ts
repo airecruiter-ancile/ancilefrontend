@@ -6,14 +6,18 @@
  */
 
 /**
- * `companyMode` decides whether `name` was typed fresh ("new") or copied
- * from a picked `companyId`'s own companyName ("existing") — see
- * `CompanyStep.tsx`. Either way `name` always carries the resolved company
- * name, so every downstream consumer (Customer.name, duplicate-name check,
- * customerCode generation) stays unaware of which mode produced it.
+ * `companyMode` is a fixed literal, not a real choice (2026-10-29, explicit
+ * decision) — internal onboarding no longer offers a "New Company" mode;
+ * every onboarding picks an already-real company (created separately via
+ * the Companies page), so `companyId` is always set once this step is
+ * valid. Kept as a field at all only because downstream consumers
+ * (OnboardingWizardPage's submit translation, PaymentStep) still read it.
+ * `name` still always carries the resolved company name either way, so
+ * those consumers (Customer.name, customerCode generation) stay unaware
+ * this ever had a second mode.
  */
 export interface CompanySection {
-  companyMode: 'existing' | 'new';
+  companyMode: 'existing';
   companyId?: number;
   /** Set only via the "Use an existing client" picker — a Client can hold
    * any number of Subscriptions, so this opens a new one against an

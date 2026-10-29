@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { requiredPhoneSchema } from '@/lib/validation';
+import { requiredMaskedPhoneSchema } from '@/lib/validation';
 
 /**
  * A trimmed-down subset of `onboarding/schemas.ts`'s companySchema, but the
@@ -39,8 +39,10 @@ export const externalCompanySchema = z
     contactEmail: z.string().trim().email('A valid email is required.'),
     // 2026-10-15 — required at the user's explicit request: the Continue
     // button must stay disabled until a phone number is entered, same as
-    // the internal wizard's own Company step.
-    contactPhone: requiredPhoneSchema,
+    // the internal wizard's own Company step. Uses the masked-input-
+    // specific schema (2026-10-29 fix) since this field renders via
+    // PhoneInput — see requiredMaskedPhoneSchema's own doc comment.
+    contactPhone: requiredMaskedPhoneSchema,
   })
   .refine((v) => v.companyMode !== 'existing' || v.companyId !== undefined, {
     message: 'Search for and select a company.',

@@ -22,17 +22,17 @@ import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/li
 import { useResetScrollOnResize } from '@/lib/useResetScrollOnResize';
 import { cn } from '@/lib/utils';
 
-import { useCheckClientEmailAvailableQuery, useCheckCompanyNameAvailableQuery } from '../api';
+import { useCheckClientEmailAvailableQuery } from '../api';
 import { companySchema, type CompanyFormInput } from '../schemas';
 import type { CompanySection } from '../types';
 import { useIsFormValid } from '../useIsFormValid';
 
-/** Debounce for the "new company" name field's live availability check —
- * querying on every keystroke would spam the backend. There is no equivalent
- * check for picking an *existing* company: a Company may hold any number of
- * simultaneously-active Client tenants, so any existing company is always a
- * valid pick. */
-const NEW_NAME_CHECK_DEBOUNCE_MS = 400;
+/** Debounce for this step's live email-availability checks (Client email,
+ * Contact email) — querying on every keystroke would spam the backend.
+ * Picking an *existing* company itself has no equivalent check: a Company
+ * may hold any number of simultaneously-active Client tenants, so any
+ * existing company is always a valid pick. */
+const EMAIL_CHECK_DEBOUNCE_MS = 400;
 
 /** Sentinel value for the "Use an existing client" picker's own built-in
  * clear option — Radix Select has no notion of an empty selection, so
@@ -70,9 +70,10 @@ interface CompanyStepProps {
  * `primaryEmail`/`primaryContactName`/`phone` vs `contactEmail`/`contactName`/
  * `contactPhone` — so a server-reported field name has to be translated
  * before it can be used with `setError`, or the highlight silently lands on
- * nothing. `companyName` is CompanyService's own duplicate-name conflict
- * field (thrown when "new company" collides with an existing one) — it maps
- * to `name`, the only visible input in "new" mode.
+ * nothing. `newCompanyName`/`companyName` map to `name` for compatibility
+ * with the shared backend DTO (still used by external registration's own
+ * "New Company" mode) — 2026-10-29: this form itself can no longer trigger
+ * either, since internal onboarding dropped the "New Company" mode.
  */
 const BACKEND_TO_FORM_FIELD: Record<string, keyof CompanyFormInput> = {
   name: 'name',
@@ -106,13 +107,14 @@ export function CompanyStep({
     resolver: zodResolver(companySchema),
     mode: 'onChange',
     defaultValues: initial ?? {
-      // No mode pre-selected — the admin must explicitly choose Existing or
-      // New before the company field becomes usable. Cast is needed because
-      // the field itself is typed as a required enum; leaving it unset here
-      // is what drives "neither chip selected, field disabled" on first
-      // render, and the schema already fails validation (Next stays
-      // disabled) until a real choice is made.
-      companyMode: undefined as unknown as CompanyFormInput['companyMode'],
+      // Always 'existing' — internal onboarding no longer offers a "New
+      // Company" mode (2026-10-29, explicit decision): every onboarding
+      // picks an already-real company (created separately via the
+      // Companies page). `companyMode` is kept on the schema/payload only
+      // because downstream consumers (OnboardingWizardPage's submit
+      // translation, PaymentStep) still read it — external registration's
+      // own schema is untouched and still supports both modes.
+      companyMode: 'existing',
       companyId: undefined,
       existingClientId: undefined,
       name: '',
@@ -165,14 +167,9 @@ export function CompanyStep({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveValues]);
 
-  const companyMode = useWatch({ control, name: 'companyMode' });
-  const hasChosenMode = companyMode === 'existing' || companyMode === 'new';
   const watchedCompanyId = useWatch({ control, name: 'companyId' });
 
-  const selectedCompanyUuid =
-    companyMode === 'existing'
-      ? companies.find((c) => c.companyId === watchedCompanyId)?.id
-      : undefined;
+  const selectedCompanyUuid = companies.find((c) => c.companyId === watchedCompanyId)?.id;
 
   // A Client can hold any number of Subscriptions — this dropdown lets the
   // admin pick an already-real client of the selected company to open a new
@@ -201,40 +198,6 @@ export function CompanyStep({
 
   const isFormValid = useIsFormValid(control, companySchema);
 
-  // Live "is this name available?" check — only "New Company" mode has an
-  // availability concept (a new company name can already be taken).
-  // Picking an *existing* company has none: a Company may hold any number
-  // of simultaneously-active Client tenants, so any existing company is
-  // always a valid pick — no check needed there.
-  const newNameValue = useWatch({ control, name: 'name' });
-
-  const [debouncedNewName, setDebouncedNewName] = useState('');
-  useEffect(() => {
-    if (companyMode !== 'new') {
-      setDebouncedNewName('');
-      return;
-    }
-    const trimmed = (newNameValue ?? '').trim();
-    const timer = setTimeout(() => setDebouncedNewName(trimmed), NEW_NAME_CHECK_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [newNameValue, companyMode]);
-
-  const { data: newAvailability, isFetching: isCheckingNew } = useCheckCompanyNameAvailableQuery(
-    { newCompanyName: debouncedNewName },
-    { skip: companyMode !== 'new' || debouncedNewName.length === 0 },
-  );
-
-  useEffect(() => {
-    if (companyMode !== 'new') return;
-    if (newAvailability?.available === false) {
-      setError('name', { type: 'server', message: newAvailability.message });
-    } else if (newAvailability?.available === true) {
-      clearErrors('name');
-    }
-  }, [newAvailability, companyMode, setError, clearErrors]);
-
-  const isCompanyAvailable = companyMode === 'new' ? newAvailability?.available !== false : true;
-
   // Live "is this client email available" check — a Client's name may
   // repeat (see BRD/schema doc comment), its email may not. The field
   // itself is optional, so an empty/unfinished value skips the check
@@ -243,7 +206,7 @@ export function CompanyStep({
   const [debouncedClientEmail, setDebouncedClientEmail] = useState('');
   useEffect(() => {
     const trimmed = (clientEmailValue ?? '').trim();
-    const timer = setTimeout(() => setDebouncedClientEmail(trimmed), NEW_NAME_CHECK_DEBOUNCE_MS);
+    const timer = setTimeout(() => setDebouncedClientEmail(trimmed), EMAIL_CHECK_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [clientEmailValue]);
 
@@ -283,7 +246,7 @@ export function CompanyStep({
   const [debouncedContactEmail, setDebouncedContactEmail] = useState('');
   useEffect(() => {
     const trimmed = (contactEmailValue ?? '').trim().toLowerCase();
-    const timer = setTimeout(() => setDebouncedContactEmail(trimmed), NEW_NAME_CHECK_DEBOUNCE_MS);
+    const timer = setTimeout(() => setDebouncedContactEmail(trimmed), EMAIL_CHECK_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [contactEmailValue]);
 
@@ -292,15 +255,15 @@ export function CompanyStep({
   // since staff are already authenticated. Replaces fetching an entire
   // client-user list and re-deriving mapped/different-company client-side —
   // see clientUsers/api.ts's own doc comment on `checkClientUserEmailStatus`.
-  // `companyId` is only passed in "Existing Company" mode — omitting it (see
-  // that endpoint's own doc comment) makes the backend treat any existing
-  // assignment at all as a mismatch, which is exactly right for "new
-  // company" mode: there's no company yet to compare against.
+  // `companyId` is only passed once a company has actually been picked —
+  // omitting it (see that endpoint's own doc comment) makes the backend
+  // treat any existing assignment at all as a mismatch, which is exactly
+  // right before a company pick exists yet to compare against.
   const emailCheckSkip = !EMAIL_SHAPE.test(debouncedContactEmail);
   const { data: rawEmailCheck, isFetching: emailCheckLoading } = useCheckClientUserEmailStatusQuery(
     {
       email: debouncedContactEmail,
-      ...(companyMode === 'existing' && watchedCompanyId !== undefined ? { companyId: watchedCompanyId } : {}),
+      ...(watchedCompanyId !== undefined ? { companyId: watchedCompanyId } : {}),
     },
     { skip: emailCheckSkip },
   );
@@ -348,9 +311,7 @@ export function CompanyStep({
 
   const canSubmit =
     isFormValid &&
-    isCompanyAvailable &&
     isClientEmailAvailable &&
-    !isCheckingNew &&
     !isCheckingClientEmail &&
     !emailCheckLoading &&
     emailCheck?.status !== 'different_company';
@@ -416,95 +377,53 @@ export function CompanyStep({
 
       <div className="space-y-4">
         <div className="space-y-1.5">
-          <Label htmlFor="f-company-mode">Company / Organisation *</Label>
-          <Select
-            value={companyMode ?? undefined}
-            onValueChange={(v) => {
-              const mode = v as CompanyFormInput['companyMode'];
-              // Not validated on selection alone — switching modes shouldn't
-              // flash a "required" error on the field it just revealed
-              // before the admin has had a chance to fill it in. It'll
-              // validate normally once they type, or on Next.
-              setValue('companyMode', mode);
-              setValue('companyId', undefined);
-              setValue('name', '');
-              clearDownstreamOfCompanyChange();
-            }}
-            disabled={isSubmitting}
-          >
-            <SelectTrigger id="f-company-mode">
-              <SelectValue placeholder="Select Existing or New Company" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="existing">Existing Company</SelectItem>
-              <SelectItem value="new">New Company</SelectItem>
-            </SelectContent>
-          </Select>
+          <Label htmlFor="f-company-existing">Select company *</Label>
+          <Controller
+            name="companyId"
+            control={control}
+            render={({ field }) => (
+              <Select
+                value={field.value !== undefined ? String(field.value) : undefined}
+                onValueChange={(v) => {
+                  const id = Number(v);
+                  field.onChange(id);
+                  const picked = companies.find((c) => c.companyId === id);
+                  setValue('name', picked?.companyName ?? '', { shouldValidate: true });
+                  // A different company's client list no longer applies —
+                  // don't leave a stale prior selection (or that prior
+                  // selection's Billing Contact/Email, or whatever the
+                  // admin had typed into Primary User Details for it)
+                  // showing.
+                  clearDownstreamOfCompanyChange();
+                }}
+                disabled={isSubmitting || companiesLoading}
+              >
+                <SelectTrigger id="f-company-existing" aria-invalid={!!errors.companyId}>
+                  <SelectValue
+                    placeholder={companiesLoading ? 'Loading companies…' : 'Select a company'}
+                  />
+                </SelectTrigger>
+                <SelectContent>
+                  {companies.map((c) => (
+                    <SelectItem key={c.companyId} value={String(c.companyId)}>
+                      {c.companyName}
+                    </SelectItem>
+                  ))}
+                  {!companiesLoading && companies.length === 0 ? (
+                    <div className="px-2 py-1.5 text-xs text-muted-foreground">
+                      No companies found. Create the company first from the Companies page.
+                    </div>
+                  ) : null}
+                </SelectContent>
+              </Select>
+            )}
+          />
+          {errors.companyId ? (
+            <p className="text-xs font-medium text-destructive">{errors.companyId.message}</p>
+          ) : null}
         </div>
 
-        {!hasChosenMode ? (
-          <p className="rounded-md border border-dashed border-border bg-muted/30 px-3.5 py-2.5 text-sm text-muted-foreground">
-            Choose "Existing Company" or "New Company" above to continue.
-          </p>
-        ) : companyMode === 'existing' ? (
-          <div className="space-y-1.5">
-            <Label htmlFor="f-company-existing">Select company *</Label>
-            <Controller
-              name="companyId"
-              control={control}
-              render={({ field }) => (
-                <Select
-                  value={field.value !== undefined ? String(field.value) : undefined}
-                  onValueChange={(v) => {
-                    const id = Number(v);
-                    field.onChange(id);
-                    const picked = companies.find((c) => c.companyId === id);
-                    setValue('name', picked?.companyName ?? '', { shouldValidate: true });
-                    // A different company's client list no longer applies —
-                    // don't leave a stale prior selection (or that prior
-                    // selection's Billing Contact/Email, or whatever the
-                    // admin had typed into Primary User Details for it)
-                    // showing.
-                    clearDownstreamOfCompanyChange();
-                  }}
-                  disabled={isSubmitting || companiesLoading}
-                >
-                  <SelectTrigger id="f-company-existing" aria-invalid={!!errors.companyId}>
-                    <SelectValue
-                      placeholder={companiesLoading ? 'Loading companies…' : 'Select a company'}
-                    />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {companies.map((c) => (
-                      <SelectItem key={c.companyId} value={String(c.companyId)}>
-                        {c.companyName}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              )}
-            />
-            {errors.companyId ? (
-              <p className="text-xs font-medium text-destructive">{errors.companyId.message}</p>
-            ) : null}
-          </div>
-        ) : (
-          <div className="space-y-1.5">
-            <Label htmlFor="f-company-new">Company name *</Label>
-            <Input
-              id="f-company-new"
-              placeholder="Legal company name"
-              disabled={isSubmitting}
-              aria-invalid={!!errors.name}
-              {...register('name')}
-            />
-            {errors.name ? (
-              <p className="text-xs font-medium text-destructive">{errors.name.message}</p>
-            ) : null}
-          </div>
-        )}
-
-        {companyMode === 'existing' && selectedCompanyUuid && companyClients.length > 0 ? (
+        {selectedCompanyUuid && companyClients.length > 0 ? (
           <div className="space-y-1.5">
             <Label htmlFor="f-prefill-client">Use an existing client</Label>
             <Select
