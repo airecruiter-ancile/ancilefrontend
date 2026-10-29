@@ -6,8 +6,13 @@ import { companySchema, packageSchema } from './schemas';
 // legitimately be their own primary user (rule removed, see this session's
 // prompt_history.md entry). Kept here as a plain required-field schema test.
 
+// 2026-10-29 — internal onboarding no longer offers a "New Company" mode;
+// companyMode is a fixed literal ('existing') and companyId is always
+// required. Named `validNewCompany` only because it predates that change —
+// kept to avoid a mechanical rename touching every test below.
 const validNewCompany = {
-  companyMode: 'new' as const,
+  companyMode: 'existing' as const,
+  companyId: 1,
   name: 'Acme Corp',
   clientName: 'Acme AO',
   clientEmail: 'ao@acme.com',
@@ -42,6 +47,25 @@ describe('companySchema — clientEmail', () => {
   });
 });
 
+describe('companySchema — companyMode / companyId (2026-10-29, "New Company" removed)', () => {
+  it('rejects a missing companyId — internal onboarding has no "New Company" mode to fall back to', () => {
+    const withoutCompanyId: Record<string, unknown> = { ...validNewCompany };
+    delete withoutCompanyId.companyId;
+    const result = companySchema.safeParse(withoutCompanyId);
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects companyMode: "new" — no longer a valid value', () => {
+    const result = companySchema.safeParse({ ...validNewCompany, companyMode: 'new' });
+    expect(result.success).toBe(false);
+  });
+
+  it('accepts a fully-filled form with a real companyId', () => {
+    const result = companySchema.safeParse(validNewCompany);
+    expect(result.success).toBe(true);
+  });
+});
+
 describe('companySchema — contactPhone', () => {
   it('rejects a missing contactPhone (required field, 2026-10-14 — Next must stay disabled with no phone)', () => {
     const withoutContactPhone: Record<string, unknown> = { ...validNewCompany };
@@ -61,6 +85,20 @@ describe('companySchema — contactPhone', () => {
   // let Continue/Next enable with a genuinely unusable phone number.
   it('rejects an incomplete phone number with too few real digits (e.g. "+1 (888)")', () => {
     const result = companySchema.safeParse({ ...validNewCompany, contactPhone: '+1 (888)' });
+    expect(result.success).toBe(false);
+  });
+
+  // 2026-10-29 bug fix, found live: the generic requiredPhoneSchema counted
+  // every digit in the raw masked string, including the literal "1" in the
+  // PhoneInput mask's own "+1" prefix — so a number with only 6 real
+  // national digits typed ("899999") counted as 7 total (the mask's "1"
+  // plus 6 real ones), clearing the old ">= 7" threshold and letting
+  // Next/Continue enable on a visibly incomplete number. Fixed by switching
+  // this field to requiredMaskedPhoneSchema, which strips the "+1" the same
+  // way the mask itself does before counting, and requires the full 10
+  // national digits the mask always produces once complete.
+  it('rejects an incomplete phone number where the masked "+1" prefix was being miscounted as a real digit (e.g. "+1 (899) 999")', () => {
+    const result = companySchema.safeParse({ ...validNewCompany, contactPhone: '+1 (899) 999' });
     expect(result.success).toBe(false);
   });
 

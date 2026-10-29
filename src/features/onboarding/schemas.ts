@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { displayNameSchema, requiredPhoneSchema } from '@/lib/validation';
+import { displayNameSchema, requiredMaskedPhoneSchema } from '@/lib/validation';
 
 /**
  * Per-step Zod schemas. Each step's form uses its own resolver so the user
@@ -9,13 +9,20 @@ import { displayNameSchema, requiredPhoneSchema } from '@/lib/validation';
 
 export const companySchema = z
   .object({
-    companyMode: z.enum(['existing', 'new']),
-    companyId: z.number().int().positive().optional(),
-    /** Set only via the "Use an existing client" picker (Existing Company
-     * mode) — a Client can hold any number of Subscriptions, so this opens a
-     * new one against an already-real Client instead of creating another.
-     * Client Name/Client Email Address are moot in that case (inherited
-     * from the picked Client, never submitted) — see CompanyStep.tsx. */
+    // Fixed literal, not a real enum (2026-10-29, explicit decision) —
+    // internal onboarding no longer offers a "New Company" mode; every
+    // onboarding picks an already-real company (created separately via the
+    // Companies page). Kept as a field at all only because downstream
+    // consumers (OnboardingWizardPage's submit translation, PaymentStep)
+    // still read it — external registration's own schema is untouched and
+    // still supports both 'existing' and 'new'.
+    companyMode: z.literal('existing'),
+    companyId: z.number().int().positive({ message: 'Select a company.' }),
+    /** Set only via the "Use an existing client" picker — a Client can hold
+     * any number of Subscriptions, so this opens a new one against an
+     * already-real Client instead of creating another. Client Name/Client
+     * Email Address are moot in that case (inherited from the picked
+     * Client, never submitted) — see CompanyStep.tsx. */
     existingClientId: z.string().optional(),
     name: displayNameSchema('Company name is required.', 2),
     clientName: displayNameSchema("AO's name is required.", 2),
@@ -27,17 +34,12 @@ export const companySchema = z
     contactName: displayNameSchema('Contact name is required.', 2),
     contactEmail: z.string().trim().email('A valid email is required.'),
     // 2026-10-14 — required at the user's explicit request: the Next button
-    // must stay disabled until a phone number is entered.
-    contactPhone: requiredPhoneSchema,
-  })
-  // `name` is always required regardless of mode (CompanyStep.tsx keeps it
-  // in sync with the picked company in "existing" mode), but "existing"
-  // mode hides the `name` input in favour of a dropdown — so its own
-  // required-field error has to attach to `companyId` instead, or it would
-  // point at a field the admin can't even see.
-  .refine((v) => v.companyMode !== 'existing' || v.companyId !== undefined, {
-    message: 'Select a company.',
-    path: ['companyId'],
+    // must stay disabled until a phone number is entered. Uses the masked-
+    // input-specific schema (2026-10-29 fix) since this field renders via
+    // PhoneInput, not a plain text field — see requiredMaskedPhoneSchema's
+    // own doc comment for why the generic requiredPhoneSchema let an
+    // incomplete number through here.
+    contactPhone: requiredMaskedPhoneSchema,
   });
 export type CompanyFormInput = z.infer<typeof companySchema>;
 

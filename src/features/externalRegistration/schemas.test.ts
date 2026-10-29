@@ -89,6 +89,18 @@ describe('externalCompanySchema — contactPhone', () => {
     expect(result.success).toBe(false);
   });
 
+  // 2026-10-29 bug fix, found live: the generic requiredPhoneSchema counted
+  // every digit in the raw masked string, including the literal "1" in the
+  // PhoneInput mask's own "+1" prefix — so a number with only 6 real
+  // national digits typed ("899999") counted as 7 total, clearing the old
+  // ">= 7" threshold and letting Continue enable on a visibly incomplete
+  // number. Fixed by switching to requiredMaskedPhoneSchema, which strips
+  // the "+1" the same way the mask itself does before counting.
+  it('rejects an incomplete phone number where the masked "+1" prefix was being miscounted as a real digit (e.g. "+1 (899) 999")', () => {
+    const result = externalCompanySchema.safeParse({ ...baseValid, contactPhone: '+1 (899) 999' });
+    expect(result.success).toBe(false);
+  });
+
   it('accepts a valid contactPhone', () => {
     const result = externalCompanySchema.safeParse({
       ...baseValid,

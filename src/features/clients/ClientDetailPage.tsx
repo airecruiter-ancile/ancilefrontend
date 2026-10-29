@@ -364,6 +364,14 @@ export default function ClientDetailPage() {
             <BreadcrumbLink href="/">Dashboard</BreadcrumbLink>
           </BreadcrumbItem>
           <BreadcrumbSeparator />
+          {/* 2026-09-08 — unconditional, regardless of which of this page's
+              several origins (Companies list, Clients directory,
+              Subscriptions, Audit, Notifications, SuccessStep, Onboarding
+              Requests list) the admin came from. Supersedes an earlier
+              origin-conditional version (see onboarding-internal.spec.md's
+              2026-09-08 addenda) — this page always identifies as a Client
+              in its breadcrumb, even though its own <h1>/"Company Details"
+              card still show Company-sourced fields. */}
           <BreadcrumbItem>
             <BreadcrumbLink href="/client-contacts">Clients</BreadcrumbLink>
           </BreadcrumbItem>

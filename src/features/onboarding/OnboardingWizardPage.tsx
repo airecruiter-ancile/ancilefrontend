@@ -182,7 +182,12 @@ function buildCommitPayload(
 
   return {
     company: {
-      ...(company.companyMode === 'existing' ? { companyId: company.companyId } : { newCompanyName: company.name }),
+      // Internal onboarding no longer offers a "New Company" mode
+      // (2026-10-29) — companyMode is always 'existing' here, so companyId
+      // is always what gets sent (the backend DTO's own `newCompanyName`
+      // branch stays reachable for external registration, just never from
+      // this call site anymore).
+      companyId: company.companyId,
       ...(company.clientName !== undefined && { clientName: company.clientName }),
       ...(company.clientEmail !== undefined && { clientEmail: company.clientEmail }),
       primaryContactName: company.contactName,
@@ -581,9 +586,9 @@ export default function OnboardingWizardPage() {
             ...(company.clientName !== undefined && { clientName: company.clientName }),
             ...(company.clientEmail !== undefined && { clientEmail: company.clientEmail }),
             ...(company.contactPhone !== undefined && { phone: company.contactPhone }),
-            ...(company.companyMode === 'existing'
-              ? { companyId: company.companyId }
-              : { newCompanyName: company.name }),
+            // Internal onboarding no longer offers a "New Company" mode
+            // (2026-10-29) — companyMode is always 'existing' here.
+            companyId: company.companyId,
             ...(stripeCustomerId !== undefined && { stripeCustomerId }),
           }).unwrap();
           setCustomerId(res.id);

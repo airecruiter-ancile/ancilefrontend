@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { displayNameSchema, normalizeDisplayName } from './validation';
+import { displayNameSchema, normalizeDisplayName, requiredMaskedPhoneSchema } from './validation';
 
 describe('normalizeDisplayName', () => {
   it('title-cases a lowercase name', () => {
@@ -50,5 +50,30 @@ describe('displayNameSchema', () => {
     const schema = displayNameSchema('Full name is required', 2);
     expect(schema.safeParse('a').success).toBe(false);
     expect(schema.safeParse('ab').success).toBe(true);
+  });
+});
+
+describe('requiredMaskedPhoneSchema (2026-10-29 bug fix)', () => {
+  it('rejects empty/missing values', () => {
+    expect(requiredMaskedPhoneSchema.safeParse('').success).toBe(false);
+  });
+
+  it('rejects a number with fewer than 10 real national digits, even when the masked "+1" prefix pads the raw digit count past the old threshold', () => {
+    // "899999" = 6 real national digits; the old generic requiredPhoneSchema
+    // counted the mask's own "+1" as a 7th digit and wrongly passed this.
+    expect(requiredMaskedPhoneSchema.safeParse('+1 (899) 999').success).toBe(false);
+  });
+
+  it('rejects a number with only 3 real national digits (e.g. "+1 (888)")', () => {
+    expect(requiredMaskedPhoneSchema.safeParse('+1 (888)').success).toBe(false);
+  });
+
+  it('accepts a complete 10-digit masked number', () => {
+    expect(requiredMaskedPhoneSchema.safeParse('+1 (555) 123-4567').success).toBe(true);
+  });
+
+  it('rejects a value with 10 digits but NOT from the mask prefix stripped correctly (sanity: still requires exactly 10 national digits)', () => {
+    // 9 national digits only — one short of complete.
+    expect(requiredMaskedPhoneSchema.safeParse('+1 (555) 123-456').success).toBe(false);
   });
 });

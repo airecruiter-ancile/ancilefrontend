@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { digitsFromMasked, MAX_PHONE_DIGITS as MASKED_PHONE_NATIONAL_DIGITS } from './phoneMask';
+
 /**
  * Loose international phone shape — optional leading `+`, digits/spaces/
  * dashes/parentheses/dots only, no country-specific prefix rules (BM has no
@@ -39,6 +41,34 @@ export const requiredPhoneSchema = z
   .trim()
   .min(1, 'Phone number is required.')
   .refine(isValidPhone, { message: PHONE_INVALID_MESSAGE });
+
+/**
+ * Required variant for the masked `PhoneInput` component specifically
+ * (lib/phoneMask.ts + components/ui/phone-input.tsx) — NOT a tightened
+ * version of `requiredPhoneSchema` above, which stays intentionally loose
+ * to match the backend's own `IsPhoneNumber` validator (7-14 digits, no
+ * country-specific rule, since BM has no fixed set of client countries).
+ *
+ * `PhoneInput` always displays a literal `+1` prefix regardless of how many
+ * digits the user has actually typed, and `isValidPhone` above counts every
+ * digit character in the raw string — including that `+1`'s own `1`. That
+ * off-by-one let an incomplete number through: "+1 (899) 999" has only 6
+ * real national digits typed, but counts as 7 total once the mask's `1` is
+ * included, which cleared the old `>= 7` threshold (2026-10-29 bug, found
+ * live — the "Next" button stayed enabled on a visibly incomplete number).
+ *
+ * `digitsFromMasked` strips the `+1` prefix the same way `PhoneInput`
+ * itself does before counting, so this requires the field to actually be
+ * complete per its own mask (10 national digits) — not a generic 7+
+ * threshold that happens to undercount a masked value's "free" digit.
+ */
+export const requiredMaskedPhoneSchema = z
+  .string()
+  .trim()
+  .min(1, 'Phone number is required.')
+  .refine((v) => digitsFromMasked(v).length === MASKED_PHONE_NATIONAL_DIGITS, {
+    message: PHONE_INVALID_MESSAGE,
+  });
 
 export const ADDRESS_MAX_LENGTH = 100;
 export const addressMaxLengthMessage = `Address must be at most ${ADDRESS_MAX_LENGTH} characters.`;
