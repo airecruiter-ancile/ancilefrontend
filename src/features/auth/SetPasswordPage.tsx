@@ -194,16 +194,6 @@ export default function SetPasswordPage() {
                   >
                     {submitting ? 'Setting password…' : 'Set password'}
                   </Button>
-                  <button
-                    type="button"
-                    className="block w-full text-center text-sm font-medium text-orange-600 hover:underline"
-                    onClick={() => {
-                      setStep('email');
-                      setError(null);
-                    }}
-                  >
-                    Use a different email
-                  </button>
                 </form>
               ) : null}
 
