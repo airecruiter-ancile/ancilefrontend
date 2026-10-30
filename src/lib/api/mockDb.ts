@@ -317,141 +317,33 @@ export const usageRows: UsageRow[] = [
 
 // ---------------------------------------------------------------- Activity
 
-export const activity: ActivityEntry[] = [
-  {
-    id: 'act-01',
-    timestamp: '2026-08-23T10:42:00Z',
-    actor: 'Priya Shah (Sales)',
-    kind: 'onboarding.completed',
-    targetClientId: 'CL-00186',
-    targetClientName: 'NovaHire Technologies',
-    note: 'NovaHire onboarded successfully',
-  },
-  {
-    id: 'act-02',
-    timestamp: '2026-08-23T09:15:00Z',
-    actor: 'Automated',
-    kind: 'payment.failed',
-    targetClientId: 'CL-00185',
-    targetClientName: 'TalentBridge',
-    note: 'Stripe payment failed — TalentBridge INV-10981',
-  },
-  {
-    id: 'act-03',
-    timestamp: '2026-08-23T08:32:00Z',
-    actor: 'Super Admin',
-    kind: 'role.created',
-    note: 'Role created: Regional Sales Manager',
-  },
-  {
-    id: 'act-04',
-    timestamp: '2026-08-22T16:44:00Z',
-    actor: 'Arjun Mehta',
-    kind: 'subscription.paused',
-    targetClientId: 'CL-00182',
-    targetClientName: 'Acme Corp',
-    note: 'Acme Corp subscription paused',
-  },
-  {
-    id: 'act-05',
-    timestamp: '2026-08-19T12:00:00Z',
-    actor: 'Product Team',
-    kind: 'plan.updated',
-    targetClientName: 'AI Standard',
-    note: 'Plan updated: AI Standard → $2,400/mo',
-  },
-];
+// Empty until backed by a real API — invented entries looked like real
+// activity on a live environment.
+export const activity: ActivityEntry[] = [];
 
 // ---------------------------------------------------------------- Dashboard aggregates
 
+// Zeroed placeholders until the dashboard KPIs are backed by a real API —
+// showing invented figures on a live environment was misleading.
 export const dashboardKpis: DashboardKpis = {
-  activeClients: 186,
-  activeClientsDelta: 3,
-  activeSubscriptions: 214,
-  activeSubscriptionsPaused: 6,
-  activeSubscriptionsPaymentFailed: 2,
-  mrr: 182_400,
-  mrrDelta: 0.042,
-  pendingActions: 13,
-  pendingRegistrations: 8,
-  pendingAccessRequests: 5,
+  activeClients: 0,
+  activeClientsDelta: 0,
+  activeSubscriptions: 0,
+  activeSubscriptionsPaused: 0,
+  activeSubscriptionsPaymentFailed: 0,
+  mrr: 0,
+  mrrDelta: 0,
+  pendingActions: 0,
+  pendingRegistrations: 0,
+  pendingAccessRequests: 0,
 };
 
-export const actionItems: ActionItem[] = [
-  {
-    id: 'act-req-2',
-    title: 'Payment failed — TalentBridge',
-    tone: 'destructive',
-    actionLabel: 'View',
-    actionHref: '/billing',
-  },
-  {
-    id: 'act-req-3',
-    title: 'Acme Corp subscription paused',
-    tone: 'neutral',
-    actionLabel: 'View',
-    actionHref: '/subscriptions',
-  },
-  {
-    id: 'act-req-4',
-    title: 'Usage alert: NovaHire at 82%',
-    tone: 'warning',
-    actionLabel: 'View',
-    actionHref: '/usage',
-  },
-  {
-    id: 'act-req-5',
-    title: '2 role changes awaiting review',
-    tone: 'neutral',
-    actionLabel: 'Review',
-    actionHref: '/roles',
-  },
-];
+// Empty until backed by real APIs — same reason as dashboardKpis above.
+export const actionItems: ActionItem[] = [];
 
-export const systemHealth: SystemHealthEntry[] = [
-  { id: 'sys-1', name: 'ATS API', status: 'healthy' },
-  { id: 'sys-2', name: 'Funnel API', status: 'healthy' },
-  { id: 'sys-3', name: 'Stripe Webhooks', status: 'failed', note: '1 failed' },
-  { id: 'sys-4', name: 'Email Notifications', status: 'healthy' },
-  {
-    id: 'sys-5',
-    name: 'First Advantage (ATS only)',
-    status: 'disconnected',
-    note: 'Not connected to BM',
-  },
-];
+export const systemHealth: SystemHealthEntry[] = [];
 
-export const usageHighlights: UsageHighlight[] = [
-  {
-    id: 'uh-1',
-    clientName: 'NovaHire',
-    productName: 'AI',
-    used: 1640,
-    limit: 2000,
-  },
-  {
-    id: 'uh-2',
-    clientName: 'TalentBridge',
-    productName: 'Video',
-    used: 742,
-    limit: 1000,
-  },
-  {
-    id: 'uh-3',
-    clientName: 'HireMax',
-    productName: 'AI',
-    used: 550,
-    limit: 1000,
-  },
-  {
-    id: 'uh-4',
-    clientName: 'Acme Corp',
-    productName: 'Manual',
-    used: 0,
-    limit: null,
-    paused: true,
-  },
-];
+export const usageHighlights: UsageHighlight[] = [];
 
 // ---------------------------------------------------------------- Billing (webhook events)
 

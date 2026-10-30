@@ -160,7 +160,9 @@ export default function DashboardPage() {
                       <Skeleton className="h-6" />
                     </li>
                   ))
-                : actionsQ.data.map((item) => {
+                : actionsQ.data.length === 0
+                  ? <EmptyListItem className="p-4" text="No actions required." />
+                  : actionsQ.data.map((item) => {
                     const styles = actionToneStyles[item.tone];
                     return (
                       <li
@@ -209,7 +211,9 @@ export default function DashboardPage() {
                       <Skeleton className="h-10" />
                     </li>
                   ))
-                : activityQ.data.map((entry) => (
+                : activityQ.data.length === 0
+                  ? <EmptyListItem text="No recent activity." />
+                  : activityQ.data.map((entry) => (
                     <li key={entry.id} className="flex gap-3">
                       <span
                         className={cn(
@@ -248,7 +252,9 @@ export default function DashboardPage() {
                       <Skeleton className="h-6" />
                     </li>
                   ))
-                : healthQ.data.map((entry) => {
+                : healthQ.data.length === 0
+                  ? <EmptyListItem className="p-4" text="No system health data yet." />
+                  : healthQ.data.map((entry) => {
                     const style = healthStyles[entry.status];
                     return (
                       <li
@@ -289,7 +295,9 @@ export default function DashboardPage() {
                       <Skeleton className="h-10" />
                     </li>
                   ))
-                : usageQ.data.map((row) => <UsageHighlightRow key={row.id} row={row} />)}
+                : usageQ.data.length === 0
+                  ? <EmptyListItem text="No usage data yet." />
+                  : usageQ.data.map((row) => <UsageHighlightRow key={row.id} row={row} />)}
             </ul>
             <div className="mt-5">
               <Button variant="ghost" size="sm" asChild className="p-0 hover:bg-transparent">
@@ -304,6 +312,10 @@ export default function DashboardPage() {
       </div>
     </>
   );
+}
+
+function EmptyListItem({ text, className }: { text: string; className?: string }) {
+  return <li className={cn('text-sm text-muted-foreground', className)}>{text}</li>;
 }
 
 function UsageHighlightRow({ row }: { row: UsageHighlight }) {
