@@ -382,7 +382,13 @@ export function SelectPackageStep({
         packageName: entry.pkg.name,
         billingCycle: cycle,
         price: cycleOpt.price,
-        backendProductIds: entry.pkg.products.map((p) => p.productId),
+        // Required (Main) product first, then the package's own order — the
+        // same order the client resume page gets from the backend
+        // (findRequestPackageProductUuids), so the Forms step shows the same
+        // form whether reached right after payment or via the email link.
+        backendProductIds: [...entry.pkg.products]
+          .sort((a, b) => Number(b.isRequired) - Number(a.isRequired))
+          .map((p) => p.productId),
         isMain: s.isMain,
       });
     }
