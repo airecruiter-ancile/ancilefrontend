@@ -34,11 +34,6 @@ import { useIsFormValid } from '../useIsFormValid';
  * existing company is always a valid pick. */
 const EMAIL_CHECK_DEBOUNCE_MS = 400;
 
-/** Sentinel value for the "Use an existing client" picker's own built-in
- * clear option — Radix Select has no notion of an empty selection, so
- * "not reusing an existing client" has to be a real, selectable item. */
-const NEW_CLIENT_OPTION = '__new__';
-
 /** Loose shape check, not full validation (the zod schema's own `.email()`
  * already owns that) — just enough to avoid firing the live email-check
  * against an obviously-unfinished string while the admin is still typing. */
@@ -427,15 +422,10 @@ export function CompanyStep({
           <div className="space-y-1.5">
             <Label htmlFor="f-prefill-client">Use an existing client</Label>
             <Select
-              value={existingClientId ?? NEW_CLIENT_OPTION}
+              // '' shows the placeholder — no client picked means a new
+              // client is created from the fields below.
+              value={existingClientId ?? ''}
               onValueChange={(v) => {
-                if (v === NEW_CLIENT_OPTION) {
-                  setExistingClientId(undefined);
-                  setValue('existingClientId', undefined, { shouldValidate: true });
-                  setValue('clientName', '', { shouldValidate: true });
-                  setValue('clientEmail', '', { shouldValidate: true });
-                  return;
-                }
                 const picked = companyClients.find((c) => c.id === v);
                 if (!picked) return;
                 // A Client can hold any number of Subscriptions — picking
@@ -460,7 +450,6 @@ export function CompanyStep({
                 />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value={NEW_CLIENT_OPTION}>New client</SelectItem>
                 {companyClients.map((c) => (
                   <SelectItem key={c.id} value={c.id}>
                     {c.clientName}
