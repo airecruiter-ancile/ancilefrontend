@@ -419,6 +419,20 @@ const subscriptionsApi = baseApi.injectEndpoints({
       }),
     }),
 
+    // "Sync with Stripe" — pulls every Stripe-linked subscription's current
+    // status and plan from Stripe and corrects BM. Changes nothing in Stripe.
+    syncSubscriptionsWithStripe: build.mutation<
+      { statusCorrected: number; planCorrected: number },
+      void
+    >({
+      query: () => ({ url: 'subscriptions/sync-stripe', method: 'POST' }),
+      invalidatesTags: [
+        { type: 'Subscription', id: 'LIST' },
+        { type: 'Client', id: 'LIST' },
+        { type: 'Activity', id: 'LIST' },
+      ],
+    }),
+
     pauseSubscription: build.mutation<Subscription, PauseArgs>({
       query: ({ id, reason }) => ({
         url: `subscriptions/${id}/pause`,
@@ -537,6 +551,7 @@ export const {
   useGetSubscriptionsForCountingQuery,
   useGetHasActiveMainPackageQuery,
   useGetCancellationImpactQuery,
+  useSyncSubscriptionsWithStripeMutation,
   usePauseSubscriptionMutation,
   useResumeSubscriptionMutation,
   useCancelSubscriptionMutation,

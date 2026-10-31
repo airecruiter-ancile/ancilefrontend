@@ -8,6 +8,7 @@ import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
 import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
 import { CompanyStatusBadge } from '@/components/StatusBadge';
+import { SyncWithStripeButton } from '@/components/SyncWithStripeButton';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -131,6 +132,9 @@ export default function ClientsPage() {
               </Select>
             }
             count={`${data?.total ?? rows.length} clients`}
+            // Refreshes every client's subscriptions (status and plan) from
+            // Stripe; client contact details stay as entered in BM.
+            actions={<SyncWithStripeButton target="subscriptions" />}
           />
         </CardContent>
       </Card>

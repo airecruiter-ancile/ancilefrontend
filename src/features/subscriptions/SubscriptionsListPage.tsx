@@ -8,6 +8,7 @@ import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFoot
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { StatCard } from '@/components/StatCard';
 import { SubscriptionStatusBadge } from '@/components/StatusBadge';
+import { SyncWithStripeButton } from '@/components/SyncWithStripeButton';
 import { Badge } from '@/components/ui/badge';
 import { EmptyValue } from '@/components/EmptyValue';
 import { Card, CardContent } from '@/components/ui/card';
@@ -206,6 +207,7 @@ export default function SubscriptionsListPage() {
                 </>
               }
               count={`${data?.total ?? rows.length} subscriptions`}
+              actions={<SyncWithStripeButton target="subscriptions" />}
             />
           </CardContent>
         </Card>

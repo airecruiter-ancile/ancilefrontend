@@ -579,6 +579,13 @@ const productsApi = baseApi.injectEndpoints({
       invalidatesTags: [{ type: 'Package', id: 'LIST' }],
     }),
 
+    // "Sync with Stripe" — pulls each linked Stripe Product's name,
+    // description, active state and price states into its Package.
+    syncPackagesWithStripe: build.mutation<{ updated: number; failed: number }, void>({
+      query: () => ({ url: 'packages/sync-stripe', method: 'POST' }),
+      invalidatesTags: [{ type: 'Package', id: 'LIST' }],
+    }),
+
     getPackagesByProducts: build.query<Package[], GetPackagesByProductsArgs>({
       query: ({ productIds, productType }) => ({
         url: 'onboarding/packages',
@@ -731,6 +738,7 @@ export const {
   useGetPackagesDropdownQuery,
   useGetPackagesListQuery,
   useReorderPackagesMutation,
+  useSyncPackagesWithStripeMutation,
   useGetPackagesByProductsQuery,
   useCreatePackageMutation,
   useUpdatePackageMutation,

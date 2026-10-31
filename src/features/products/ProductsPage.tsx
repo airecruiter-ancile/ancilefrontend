@@ -22,6 +22,7 @@ import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
 import { SortableTableRow } from '@/components/SortableTableRow';
+import { SyncWithStripeButton } from '@/components/SyncWithStripeButton';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { PageHeader } from '@/components/PageHeader';
 import { PaginationFooter } from '@/components/PaginationFooter';
@@ -201,6 +202,9 @@ export default function ProductsPage() {
               </Select>
             }
             count={`${productsData?.total ?? filteredProducts.length} ${(productsData?.total ?? filteredProducts.length) === 1 ? 'product' : 'products'}`}
+            // A Product has no Stripe counterpart of its own — this refreshes
+            // the packages built from products.
+            actions={<SyncWithStripeButton target="packages" />}
           />
         </CardContent>
       </Card>

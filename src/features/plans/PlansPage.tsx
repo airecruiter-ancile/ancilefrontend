@@ -20,6 +20,7 @@ import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
 import { SortableTableRow } from '@/components/SortableTableRow';
+import { SyncWithStripeButton } from '@/components/SyncWithStripeButton';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { PageHeader } from '@/components/PageHeader';
 import { PaginationFooter } from '@/components/PaginationFooter';
@@ -279,6 +280,7 @@ export default function PlansPage() {
               </>
             }
             count={`${packagesData?.total ?? packages.length} package${(packagesData?.total ?? packages.length) === 1 ? '' : 's'}`}
+            actions={<SyncWithStripeButton target="packages" />}
           />
         </CardContent>
       </Card>
