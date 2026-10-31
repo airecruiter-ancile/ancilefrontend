@@ -481,6 +481,13 @@ export default function OnboardingRequestsListPage() {
               // still relevant for a draft that somehow carries the flag.
               const continueHref =
                 r.pendingSubscriptionConflict || !r.isDraft ? null : `/onboarding?draftId=${r.draftId}`;
+              // Paid, forms still pending — any source (internal, external
+              // link, remote onboarding), whether or not a form was found.
+              const canResendForm =
+                r.onboardingStatus === 'PENDING_FORMS' &&
+                !r.isDraft &&
+                !r.isStaging &&
+                !r.pendingSubscriptionConflict;
 
               return (
                 <TableRow key={r.id}>
@@ -526,11 +533,7 @@ export default function OnboardingRequestsListPage() {
                   <TableCell className="text-sm text-muted-foreground">{formatDate(r.createdAt)}</TableCell>
                   <TableCell className="text-right">
                     {r.onboardingStatus !== 'PENDING_ACTIVATION' &&
-                    !(
-                      r.onboardingStatus === 'PENDING_FORMS' &&
-                      r.registrationSource === 'EXTERNAL' &&
-                      r.formStatus !== 'FORM_NOT_FOUND'
-                    ) &&
+                    !canResendForm &&
                     !r.pendingSubscriptionConflict &&
                     !(r.isStaging && r.stagingRequestId) &&
                     !continueHref ? (
@@ -553,15 +556,12 @@ export default function OnboardingRequestsListPage() {
                               Retry Activation
                             </DropdownMenuItem>
                           ) : null}
-                          {r.onboardingStatus === 'PENDING_FORMS' &&
-                          r.registrationSource === 'EXTERNAL' &&
-                          r.formStatus !== 'FORM_NOT_FOUND' &&
-                          !r.pendingSubscriptionConflict ? (
+                          {canResendForm ? (
                             <DropdownMenuItem
                               disabled={isFetchingResumeLink}
                               onClick={() => handleFillFormClick(r.id, r.name)}
                             >
-                              Resend Form Email
+                              Resend Form
                             </DropdownMenuItem>
                           ) : null}
                           {r.pendingSubscriptionConflict ? (
