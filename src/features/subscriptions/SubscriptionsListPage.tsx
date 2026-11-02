@@ -181,6 +181,7 @@ export default function SubscriptionsListPage() {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="all">All Cycles</SelectItem>
+                      <SelectItem value="weekly">Weekly</SelectItem>
                       <SelectItem value="monthly">Monthly</SelectItem>
                       <SelectItem value="annual">Annual</SelectItem>
                     </SelectContent>

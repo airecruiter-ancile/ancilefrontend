@@ -264,7 +264,7 @@ const STATUS_MAP: Record<BackendSubscriptionStatus, SubscriptionStatus> = {
 };
 
 const BILLING_CYCLE_MAP: Record<BackendBillingCycle, BillingCycle> = {
-  WEEKLY_ONLY: 'monthly', // no dedicated frontend "weekly" bucket yet — displayed via amount/nextBillingDate regardless
+  WEEKLY_ONLY: 'weekly',
   MONTHLY_ONLY: 'monthly',
   ANNUAL_ONLY: 'annual',
   BOTH: 'monthly',

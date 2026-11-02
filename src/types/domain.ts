@@ -336,7 +336,7 @@ export type SubscriptionStatus =
   | 'cancelled'
   | 'expired';
 
-export type BillingCycle = 'monthly' | 'annual';
+export type BillingCycle = 'weekly' | 'monthly' | 'annual';
 
 export const CANCEL_REASONS = [
   'client_request',
