@@ -60,9 +60,16 @@ export function SyncWithStripeButton({ target }: { target: 'subscriptions' | 'pa
   };
 
   return (
-    <Button variant="outline" size="sm" onClick={handleClick} disabled={isSyncing}>
+    <Button
+      variant="outline"
+      size="icon"
+      className="h-9 w-9"
+      onClick={handleClick}
+      disabled={isSyncing}
+      title={isSyncing ? 'Syncing with Stripe…' : 'Sync with Stripe'}
+      aria-label={isSyncing ? 'Syncing with Stripe' : 'Sync with Stripe'}
+    >
       <RefreshCw className={cn('h-4 w-4', isSyncing && 'animate-spin')} />
-      {isSyncing ? 'Syncing…' : 'Sync with Stripe'}
     </Button>
   );
 }
