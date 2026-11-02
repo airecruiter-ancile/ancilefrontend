@@ -1,6 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
-import { loadStripe } from '@stripe/stripe-js';
 import {
   AlertCircle,
   ArrowLeft,
@@ -25,6 +24,7 @@ import { Label } from '@/components/ui/label';
 import { formatCurrency } from '@/lib/format';
 import { useResetScrollOnResize } from '@/lib/useResetScrollOnResize';
 import { cn } from '@/lib/utils';
+import { getStripePromise } from '@/lib/stripe';
 
 import {
   useGetSavedPaymentMethodsQuery,
@@ -43,7 +43,7 @@ import type {
 import { useIsFormValid } from '../useIsFormValid';
 
 // ── Stripe singleton ───────────────────────────────────────────────────────────
-const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY as string);
+const stripePromise = getStripePromise();
 
 // ── Badge suppression ──────────────────────────────────────────────────────────
 // Stripe injects a fixed-position "Powered by Stripe" badge iframe into <body>.

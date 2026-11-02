@@ -574,8 +574,9 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
     }
   };
 
-  const handleUpdateField = async (patch: Partial<Omit<FormField, 'id'>>) => {
-    if (!selectedField) return;
+  /** Resolves true when the field was saved. */
+  const handleUpdateField = async (patch: Partial<Omit<FormField, 'id'>>): Promise<boolean> => {
+    if (!selectedField) return false;
     try {
       const updated = await updateField({
         formId: form.id,
@@ -583,6 +584,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
         patch,
       }).unwrap();
       onFormUpdated?.(updated);
+      return true;
     } catch {
       dispatch(
         toastPushed({
@@ -590,6 +592,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
           message: 'Could not update field.',
         }),
       );
+      return false;
     }
   };
 
@@ -753,18 +756,6 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
           </Can>
         </div>
       </div>
-
-      {form.status !== 'published' && (
-        <div className="mx-4 mt-4 flex items-start gap-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-          <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
-          <span>
-            <span className="font-medium">This form is not published, so clients won&apos;t see it.</span>{' '}
-            Only the published form for a product appears in the dynamic form step of onboarding — draft and
-            archived forms are never shown.
-            {form.fields.length === 0 && ' Add at least one field to be able to publish it.'}
-          </span>
-        </div>
-      )}
 
       {preFilled && (
         <div className="mx-4 mt-4 flex items-start gap-3 rounded-md border border-primary/20 bg-primary/5 p-3 text-sm">
@@ -1096,6 +1087,15 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                     onApply={(html) => {
                       setDraft((d) => ({ ...d, label: html }));
                       setParagraphEditorOpen(false);
+                      // An existing paragraph is saved straight away — Preview
+                      // and the client form read the saved field, so leaving
+                      // it as an unsaved draft looked like the formatting was
+                      // lost. A brand-new field is still created via Save.
+                      if (!isAddingNew && selectedField) {
+                        void handleUpdateField({ label: html }).then((saved) => {
+                          if (saved) dispatch(toastPushed({ variant: 'success', message: 'Paragraph saved.' }));
+                        });
+                      }
                     }}
                   />
                 </div>

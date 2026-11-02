@@ -15,7 +15,7 @@ export function RichTextContent({ value, className }: { value: string; className
   }
   return (
     <div
-      className={cn('rich-text text-sm text-muted-foreground', className)}
+      className={cn('rich-text text-sm text-foreground', className)}
       // Sanitized against an allowlist in sanitizeRichHtml.
       dangerouslySetInnerHTML={{ __html: html }}
     />

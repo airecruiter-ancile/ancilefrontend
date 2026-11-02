@@ -1,20 +1,24 @@
 import { baseApi, withLatency } from '@/lib/api/baseApi';
 import { mutateSystemSettings, systemSettings } from '@/lib/api/mockDb';
-import type {
-  DateTimeFormatSettings,
-  GeneralSettings,
-  StripeConfig,
-  SystemSettings,
-} from '@/types/domain';
+import type { DateTimeFormatSettings, GeneralSettings, SystemSettings } from '@/types/domain';
 
 /**
- * Settings surface: Azure AD tenants, Stripe config, email config, integration
- * health, general defaults. Stored as one composite `SystemSettings` doc — the
- * V2 prototype expects individual card updates but this is prototype-fidelity
- * only. Individual mutations are stubbed to updateSystemSettings for now.
+ * Settings surface. The integration cards (Azure AD, Stripe, Email, ATS &
+ * Funnel) are real backend endpoints: values come from the server .env file
+ * unless they were saved from Settings, which then override it live. Secrets
+ * are write-only — the API only ever says whether one is set. General
+ * defaults are still the mock `SystemSettings` doc.
  */
 
-export interface AzureAdConfig {
+export type IntegrationGroup = 'AZURE_AD' | 'STRIPE' | 'SMTP' | 'ATS_FUNNEL';
+
+export interface IntegrationSource {
+  /** 'settings' = saved from this page (overrides .env); 'environment' = .env. */
+  source: 'settings' | 'environment';
+  updatedAt: string | null;
+}
+
+export interface AzureAdConfig extends IntegrationSource {
   tenantId: string;
   clientId: string;
   redirectUri: string;
@@ -22,7 +26,52 @@ export interface AzureAdConfig {
   clientSecretConfigured: boolean;
 }
 
-export interface EmailConfig {
+export interface StripeSettingsView extends IntegrationSource {
+  mode: 'live' | 'test';
+  publishableKey: string;
+  secretKeyMasked: string;
+  webhookSecretConfigured: boolean;
+}
+
+export interface AtsFunnelSettingsView extends IntegrationSource {
+  ats: { enabled: boolean; url: string; apiKeyConfigured: boolean };
+  funnel: { enabled: boolean; url: string | null; secretConfigured: boolean };
+}
+
+/** Secret fields: leave empty ('') to keep the current value. */
+export interface UpdateAzureAdInput {
+  tenantId: string;
+  clientId: string;
+  redirectUri: string;
+  clientSecret: string;
+}
+
+export interface UpdateStripeInput {
+  publishableKey: string;
+  secretKey: string;
+  webhookSecret: string;
+}
+
+export interface UpdateEmailInput {
+  host: string;
+  port: number;
+  secure: boolean;
+  fromName: string;
+  fromAddress: string;
+  username: string;
+  password: string;
+}
+
+export interface UpdateAtsFunnelInput {
+  atsEnabled: boolean;
+  atsUrl: string;
+  atsApiKey: string;
+  funnelEnabled: boolean;
+  funnelUrl: string;
+  funnelSecret: string;
+}
+
+export interface EmailConfig extends IntegrationSource {
   /** False when SMTP_HOST is unset — emails are skipped, not sent. */
   configured: boolean;
   host: string | null;
@@ -42,17 +91,6 @@ const settingsApi = baseApi.injectEndpoints({
       providesTags: [{ type: 'Settings', id: 'DOC' }],
     }),
 
-    updateStripeConfig: build.mutation<StripeConfig, Partial<StripeConfig>>({
-      queryFn: (patch) => {
-        const next = mutateSystemSettings((s) => ({
-          ...s,
-          stripe: { ...s.stripe, ...patch },
-        }));
-        return withLatency(next.stripe);
-      },
-      invalidatesTags: [{ type: 'Settings', id: 'DOC' }],
-    }),
-
     updateGeneralSettings: build.mutation<
       GeneralSettings,
       Partial<GeneralSettings>
@@ -64,11 +102,6 @@ const settingsApi = baseApi.injectEndpoints({
         }));
         return withLatency(next.general);
       },
-      invalidatesTags: [{ type: 'Settings', id: 'DOC' }],
-    }),
-
-    triggerIntegrationSync: build.mutation<{ ok: true }, void>({
-      queryFn: () => withLatency({ ok: true as const }),
       invalidatesTags: [{ type: 'Settings', id: 'DOC' }],
     }),
 
@@ -110,16 +143,65 @@ const settingsApi = baseApi.injectEndpoints({
       query: () => 'settings/email',
       providesTags: [{ type: 'Settings', id: 'EMAIL' }],
     }),
+
+    getStripeSettings: build.query<StripeSettingsView, void>({
+      query: () => 'settings/stripe',
+      providesTags: [{ type: 'Settings', id: 'STRIPE' }],
+    }),
+
+    getAtsFunnelSettings: build.query<AtsFunnelSettingsView, void>({
+      query: () => 'settings/ats-funnel',
+      providesTags: [{ type: 'Settings', id: 'ATS_FUNNEL' }],
+    }),
+
+    // Each save is tested against the real service server-side first and
+    // comes back 400 with a readable message if it doesn't work.
+    updateAzureAdSettings: build.mutation<AzureAdConfig, UpdateAzureAdInput>({
+      query: (body) => ({ url: 'settings/azure-ad', method: 'PUT', body }),
+      invalidatesTags: [{ type: 'Settings', id: 'AZURE_AD' }],
+    }),
+
+    updateStripeSettings: build.mutation<StripeSettingsView, UpdateStripeInput>({
+      query: (body) => ({ url: 'settings/stripe', method: 'PUT', body }),
+      // New keys can mean a different Stripe account — its webhook list too.
+      invalidatesTags: [
+        { type: 'Settings', id: 'STRIPE' },
+        { type: 'Settings', id: 'STRIPE_WEBHOOKS' },
+      ],
+    }),
+
+    updateEmailSettings: build.mutation<EmailConfig, UpdateEmailInput>({
+      query: (body) => ({ url: 'settings/email', method: 'PUT', body }),
+      invalidatesTags: [{ type: 'Settings', id: 'EMAIL' }],
+    }),
+
+    updateAtsFunnelSettings: build.mutation<AtsFunnelSettingsView, UpdateAtsFunnelInput>({
+      query: (body) => ({ url: 'settings/ats-funnel', method: 'PUT', body }),
+      invalidatesTags: [{ type: 'Settings', id: 'ATS_FUNNEL' }],
+    }),
+
+    resetIntegrationSettings: build.mutation<void, IntegrationGroup>({
+      query: (group) => ({ url: `settings/integrations/${group}`, method: 'DELETE' }),
+      invalidatesTags: (_r, _e, group) => [
+        { type: 'Settings', id: group === 'SMTP' ? 'EMAIL' : group },
+        ...(group === 'STRIPE' ? [{ type: 'Settings' as const, id: 'STRIPE_WEBHOOKS' }] : []),
+      ],
+    }),
   }),
 });
 
 export const {
   useGetSystemSettingsQuery,
-  useUpdateStripeConfigMutation,
   useUpdateGeneralSettingsMutation,
-  useTriggerIntegrationSyncMutation,
   useGetDateTimeFormatQuery,
   useUpdateDateTimeFormatMutation,
   useGetAzureAdConfigQuery,
   useGetEmailConfigQuery,
+  useGetStripeSettingsQuery,
+  useGetAtsFunnelSettingsQuery,
+  useUpdateAzureAdSettingsMutation,
+  useUpdateStripeSettingsMutation,
+  useUpdateEmailSettingsMutation,
+  useUpdateAtsFunnelSettingsMutation,
+  useResetIntegrationSettingsMutation,
 } = settingsApi;

@@ -1,5 +1,5 @@
-import { Bell, Plus, SquarePen } from "lucide-react";
-import { useState } from "react";
+import { Bell, ChevronDown, Plus, SquarePen } from "lucide-react";
+import { Fragment, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { useAppDispatch } from "@/app/hooks";
@@ -45,6 +45,7 @@ import {
   useUpdateNotificationTriggerRolesMutation,
 } from "@/features/notifications/api";
 import { CATEGORY_ICON, SEVERITY } from "@/features/notifications/notificationVisuals";
+import { groupTriggers } from "@/features/notifications/triggerGroups";
 import { toastPushed } from "@/features/ui/toastSlice";
 import { isDuplicateConflict, parseApiError } from "@/lib/api/apiError";
 import { formatDate } from "@/lib/format";
@@ -95,6 +96,8 @@ export default function NotificationsPage() {
   const [createTrigger, { isLoading: isCreatingTrigger }] =
     useCreateNotificationTriggerMutation();
   const isSavingEdit = isSavingRoles || isSavingDescription || isSavingContent;
+  // Trigger sections the admin has folded away (by group key).
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => new Set());
   const [editTarget, setEditTarget] = useState<NotificationTrigger | null>(
     null,
   );
@@ -331,7 +334,39 @@ export default function NotificationsPage() {
                   className="table-fixed"
                 >
                   <TableBody>
-                    {triggers.map((t) => (
+                    {groupTriggers(triggers).map((group) => {
+                      const collapsed = collapsedGroups.has(group.key);
+                      return (
+                        <Fragment key={group.key}>
+                          <TableRow className="bg-muted/40 hover:bg-muted/40">
+                            <TableCell colSpan={5} className="py-2">
+                              <button
+                                type="button"
+                                className="flex w-full items-center gap-2 text-left"
+                                aria-expanded={!collapsed}
+                                onClick={() =>
+                                  setCollapsedGroups((prev) => {
+                                    const next = new Set(prev);
+                                    if (next.has(group.key)) next.delete(group.key);
+                                    else next.add(group.key);
+                                    return next;
+                                  })
+                                }
+                              >
+                                <ChevronDown
+                                  className={`h-4 w-4 text-muted-foreground transition-transform ${collapsed ? '-rotate-90' : ''}`}
+                                  aria-hidden
+                                />
+                                <span className="text-xs font-semibold uppercase tracking-wide">{group.label}</span>
+                                <span className="text-xs text-muted-foreground">
+                                  {group.items.length} trigger{group.items.length === 1 ? '' : 's'}
+                                  {' · '}
+                                  {group.items.filter((i) => i.enabled).length} enabled
+                                </span>
+                              </button>
+                            </TableCell>
+                          </TableRow>
+                          {!collapsed && group.items.map((t) => (
                       <TableRow key={t.id}>
                         <TableCell className="w-[32%]">
                           <div className="text-sm font-medium">
@@ -407,7 +442,10 @@ export default function NotificationsPage() {
                           </TooltipProvider>
                         </TableCell>
                       </TableRow>
-                    ))}
+                          ))}
+                        </Fragment>
+                      );
+                    })}
                   </TableBody>
                 </Table>
               </>

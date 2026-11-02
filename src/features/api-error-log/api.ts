@@ -36,6 +36,18 @@ export interface ApiErrorLogEntry {
   occurredAt: string;
 }
 
+/** Single-entry view: everything captured for one failed request. Payloads
+ * were redacted server-side (passwords/tokens/card data never stored). */
+export interface ApiErrorLogDetail extends ApiErrorLogEntry {
+  requestQuery: unknown;
+  requestBody: unknown;
+  requestHeaders: Record<string, string> | null;
+  responseBody: unknown;
+  /** The real error behind a generic "Internal server error". */
+  errorDetail: string | null;
+  stack: string | null;
+}
+
 export interface ApiErrorLogPageResult {
   rows: ApiErrorLogEntry[];
   page: number;
@@ -114,7 +126,23 @@ const apiErrorLogApi = baseApi.injectEndpoints({
             ]
           : [{ type: 'ApiErrorLog' as const, id: 'LIST' }],
     }),
+
+    getApiErrorLogDetail: build.query<ApiErrorLogDetail, string>({
+      query: (id) => `api-error-logs/${id}`,
+      transformResponse: (
+        e: BackendApiErrorLogEntry & Omit<ApiErrorLogDetail, keyof ApiErrorLogEntry>,
+      ): ApiErrorLogDetail => ({
+        ...toFrontendEntry(e),
+        requestQuery: e.requestQuery,
+        requestBody: e.requestBody,
+        requestHeaders: e.requestHeaders,
+        responseBody: e.responseBody,
+        errorDetail: e.errorDetail,
+        stack: e.stack,
+      }),
+      providesTags: (_r, _e, id) => [{ type: 'ApiErrorLog' as const, id }],
+    }),
   }),
 });
 
-export const { useGetApiErrorLogsQuery } = apiErrorLogApi;
+export const { useGetApiErrorLogsQuery, useGetApiErrorLogDetailQuery } = apiErrorLogApi;

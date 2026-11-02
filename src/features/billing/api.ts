@@ -220,6 +220,8 @@ const billingApi = baseApi.injectEndpoints({
     // card) — live from Stripe, not stored in BM.
     getStripeWebhookEndpoints: build.query<StripeWebhookEndpoint[], void>({
       query: () => 'billing/webhook-endpoints',
+      // Refetched when the Stripe keys are changed in Settings.
+      providesTags: [{ type: 'Settings', id: 'STRIPE_WEBHOOKS' }],
     }),
 
     refundInvoice: build.mutation<Invoice, RefundArgs>({

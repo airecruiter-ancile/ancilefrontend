@@ -1,4 +1,4 @@
-import { Archive, Copy, EllipsisVertical, Plus, Rss, Settings2, SquarePen } from 'lucide-react';
+import { Archive, Copy, EllipsisVertical, Info, Plus, Rss, Settings2, SquarePen } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { FormTemplate } from '@/types/domain';
 
@@ -141,7 +141,9 @@ export default function FormBuilderPage() {
   };
 
   return (
-    <>
+    // Header + note stay put; everything below scrolls inside the page
+    // (same layout as SettingsPage).
+    <div className="flex h-full flex-col">
       <PageHeader
         title="Form Builder"
         description="Design product-specific onboarding forms for clients. Published forms are versioned — publishing bumps the minor version."
@@ -159,6 +161,15 @@ export default function FormBuilderPage() {
         }
       />
 
+      <div className="mb-4 flex shrink-0 items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+        <Info className="h-3.5 w-3.5 shrink-0" aria-hidden />
+        <span>
+          Only <span className="font-semibold">published</span> forms appear in the onboarding form step —
+          draft and archived forms are never shown to clients.
+        </span>
+      </div>
+
+      <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-1">
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.5fr_1fr]">
         <Card className="flex flex-col">
           <CardHeader>
@@ -326,6 +337,7 @@ export default function FormBuilderPage() {
           />
         </section>
       )}
+      </div>
 
       <NewFormDialog
         open={newFormOpen}
@@ -344,7 +356,7 @@ export default function FormBuilderPage() {
           if (!open) setSettingsTargetId(null);
         }}
       />
-    </>
+    </div>
   );
 }
 

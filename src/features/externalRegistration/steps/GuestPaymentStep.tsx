@@ -1,10 +1,10 @@
 import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
-import { loadStripe } from '@stripe/stripe-js';
 import { AlertCircle, ArrowLeft, Loader2, ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { formatCurrency } from '@/lib/format';
+import { getStripePromise } from '@/lib/stripe';
 
 import {
   useGuestCreateExternalCustomerMutation,
@@ -13,7 +13,7 @@ import {
 import { BillingCycleToBackend, type ExternalCompanyFormInput } from '../schemas';
 import type { PackageSelection } from '../types';
 
-const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY as string);
+const stripePromise = getStripePromise();
 
 /**
  * Deferred-until-payment-succeeds checkout (2026-09-15) — nothing has been

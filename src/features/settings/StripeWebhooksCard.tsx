@@ -95,16 +95,23 @@ function WebhookEndpointBlock({ endpoint }: { endpoint: StripeWebhookEndpoint })
       </div>
 
       {endpoint.isBmEndpoint && endpoint.missingHandledEvents.length > 0 ? (
-        <div className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">
+        <div className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-          <span>
-            Not subscribed to events BM uses — add them in Stripe:{' '}
-            {endpoint.missingHandledEvents.map((type) => (
-              <code key={type} className="mr-1">
-                {type}
-              </code>
-            ))}
-          </span>
+          <div className="space-y-1">
+            <p className="font-medium">
+              {endpoint.missingHandledEvents.length === 1 ? '1 event' : `${endpoint.missingHandledEvents.length} events`}{' '}
+              BM needs {endpoint.missingHandledEvents.length === 1 ? 'is' : 'are'} not selected on this destination
+            </p>
+            <p>
+              Until {endpoint.missingHandledEvents.length === 1 ? 'it is' : 'they are'} added, BM won&apos;t hear about
+              these changes from Stripe. In Stripe → Workbench → Webhooks → this destination → Edit destination, add:{' '}
+              {endpoint.missingHandledEvents.map((type) => (
+                <code key={type} className="mr-1 rounded bg-amber-100 px-1 py-0.5">
+                  {type}
+                </code>
+              ))}
+            </p>
+          </div>
         </div>
       ) : null}
 

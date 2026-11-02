@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 
 import { useAppDispatch } from '@/app/hooks';
 import { PageHeader } from '@/components/PageHeader';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -16,55 +15,36 @@ import {
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
+  AtsFunnelCard,
+  AzureAdCard,
+  EmailCard,
+  StripeConfigCard,
+} from '@/features/settings/IntegrationCards';
 import { StripeWebhooksCard } from '@/features/settings/StripeWebhooksCard';
 import {
-  useGetAzureAdConfigQuery,
   useGetDateTimeFormatQuery,
-  useGetEmailConfigQuery,
   useGetSystemSettingsQuery,
-  useTriggerIntegrationSyncMutation,
   useUpdateDateTimeFormatMutation,
   useUpdateGeneralSettingsMutation,
 } from '@/features/settings/api';
 import { toastPushed } from '@/features/ui/toastSlice';
-import { formatDate } from '@/lib/format';
 import {
   DATE_FORMAT_LABEL,
   TIME_FORMAT_LABEL,
   type DateFormat,
   type DateTimeFormatSettings,
   type GeneralSettings,
-  type IntegrationHealth,
   type TimeFormat,
 } from '@/types/domain';
 
 const DATE_FORMATS: DateFormat[] = ['MM_DD_YYYY', 'DD_MM_YYYY', 'YYYY_MM_DD'];
 const TIME_FORMATS: TimeFormat[] = ['H12', 'H24'];
 
-// Display-only — the underlying status values stay as-is for comparisons
-// (e.g. `i.status === 'healthy'`) above; only the rendered text changes.
-const INTEGRATION_STATUS_LABEL: Record<IntegrationHealth['status'], string> = {
-  healthy: 'Healthy',
-  degraded: 'Degraded',
-  down: 'Down',
-};
-
 export default function SettingsPage() {
   const dispatch = useAppDispatch();
   const settingsQ = useGetSystemSettingsQuery();
-  const [triggerSync, { isLoading: isSyncing }] =
-    useTriggerIntegrationSyncMutation();
   const [updateGeneral, { isLoading: isSavingGeneral }] =
     useUpdateGeneralSettingsMutation();
-  const azureAdQ = useGetAzureAdConfigQuery();
-  const emailQ = useGetEmailConfigQuery();
 
   const [general, setGeneral] = useState<GeneralSettings | null>(null);
   useEffect(() => {
@@ -83,25 +63,6 @@ export default function SettingsPage() {
   useEffect(() => {
     if (dateTimeFormatQ.data && !dateTimeFormat) setDateTimeFormat(dateTimeFormatQ.data);
   }, [dateTimeFormatQ.data, dateTimeFormat]);
-
-  const handleTriggerSync = async () => {
-    try {
-      await triggerSync().unwrap();
-      dispatch(
-        toastPushed({
-          variant: 'success',
-          message: 'Manual sync triggered — ATS and Funnel will refresh shortly.',
-        }),
-      );
-    } catch {
-      dispatch(
-        toastPushed({
-          variant: 'destructive',
-          message: 'Sync could not be triggered.',
-        }),
-      );
-    }
-  };
 
   const handleSaveGeneral = async () => {
     if (!general) return;
@@ -190,183 +151,15 @@ export default function SettingsPage() {
 
       <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-1">
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {/* Azure AD */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Azure AD / SSO configuration</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <p className="text-xs text-muted-foreground">
-              The single Azure AD (Entra ID) tenant and app registration staff
-              sign in through. Set in the server environment — read-only here.
-            </p>
-            {azureAdQ.isLoading ? (
-              <Skeleton className="h-36" />
-            ) : azureAdQ.data ? (
-              <div>
-                <SettingRow label="Status">
-                  <Badge variant="success">Active</Badge>
-                </SettingRow>
-                <SettingRow label="Tenant ID">
-                  <code className="font-mono text-xs">{azureAdQ.data.tenantId}</code>
-                </SettingRow>
-                <SettingRow label="Client (application) ID">
-                  <code className="font-mono text-xs">{azureAdQ.data.clientId}</code>
-                </SettingRow>
-                <SettingRow label="Redirect URI">
-                  <code className="break-all font-mono text-xs">{azureAdQ.data.redirectUri}</code>
-                </SettingRow>
-                <SettingRow label="Client secret">
-                  {azureAdQ.data.clientSecretConfigured ? (
-                    <code className="font-mono text-xs">••••••••••</code>
-                  ) : (
-                    <Badge variant="destructive">Not set</Badge>
-                  )}
-                </SettingRow>
-              </div>
-            ) : (
-              <p className="text-sm text-destructive">Could not load the Azure AD configuration.</p>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Stripe */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Stripe configuration</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 text-sm">
-            <SettingRow label="Stripe mode">
-              <Badge variant={s.stripe.mode === 'live' ? 'success' : 'warning'}>
-                {s.stripe.mode === 'live' ? 'Live' : 'Test'}
-              </Badge>
-            </SettingRow>
-            <SettingRow label="Publishable key">
-              <code className="text-xs">{s.stripe.publishableKeyMasked}</code>
-            </SettingRow>
-            <SettingRow label="Secret key">
-              <code className="text-xs">{s.stripe.secretKeyMasked}</code>
-            </SettingRow>
-            <Button
-              variant="outline"
-              className="mt-2"
-              onClick={() =>
-                dispatch(
-                  toastPushed({
-                    variant: 'info',
-                    message: 'Key rotation is handled via Stripe dashboard.',
-                  }),
-                )
-              }
-            >
-              Update Stripe keys
-            </Button>
-          </CardContent>
-        </Card>
+        {/* Integration cards — values in use, each with Add/Update (settings:edit) */}
+        <AzureAdCard />
+        <StripeConfigCard />
 
         {/* Stripe webhooks — full width, live from Stripe */}
         <StripeWebhooksCard />
 
-        {/* Email */}
-        <Card>
-          <CardHeader>
-            <CardTitle>Email (notifications)</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3 text-sm">
-            <p className="text-xs text-muted-foreground">
-              Notification emails are sent over SMTP using the server&apos;s environment
-              configuration. Changes are made in the deployment env, not here.
-            </p>
-            {emailQ.isLoading ? (
-              <Skeleton className="h-48" />
-            ) : emailQ.data ? (
-              <div>
-                <SettingRow label="Status">
-                  {emailQ.data.configured ? (
-                    <Badge variant="success">Active</Badge>
-                  ) : (
-                    <Badge variant="destructive">Not configured — emails are skipped</Badge>
-                  )}
-                </SettingRow>
-                <SettingRow label="Provider">
-                  <span className="font-medium">SMTP</span>
-                </SettingRow>
-                <SettingRow label="SMTP host">
-                  <code className="break-all font-mono text-xs">
-                    {emailQ.data.host ?? '—'}
-                  </code>
-                </SettingRow>
-                <SettingRow label="Port / security">
-                  <span>
-                    {emailQ.data.port} · {emailQ.data.secure ? 'SSL/TLS' : 'STARTTLS'}
-                  </span>
-                </SettingRow>
-                <SettingRow label="From name">{emailQ.data.fromName ?? '—'}</SettingRow>
-                <SettingRow label="From address">{emailQ.data.fromAddress}</SettingRow>
-                <SettingRow label="Username">{emailQ.data.username ?? '—'}</SettingRow>
-                <SettingRow label="Password">
-                  {emailQ.data.passwordConfigured ? (
-                    <code className="font-mono text-xs">••••••••••</code>
-                  ) : (
-                    <Badge variant="destructive">Not set</Badge>
-                  )}
-                </SettingRow>
-              </div>
-            ) : (
-              <p className="text-sm text-destructive">Could not load the email configuration.</p>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* ATS / Funnel integration */}
-        <Card>
-          <CardHeader>
-            <CardTitle>ATS & Funnel integration</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <div className="rounded-md border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>System</TableHead>
-                    <TableHead>Endpoint</TableHead>
-                    <TableHead>Last sync</TableHead>
-                    <TableHead className="text-center">Status</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {s.integrations.map((i) => (
-                    <TableRow key={i.system}>
-                      <TableCell className="font-medium">{i.system}</TableCell>
-                      <TableCell className="font-mono text-[11px]">
-                        {i.endpoint}
-                      </TableCell>
-                      <TableCell className="text-xs">
-                        {formatDate(i.lastSyncAt, 'MM-dd · HH:mm')}
-                      </TableCell>
-                      <TableCell className="text-center">
-                        <Badge
-                          variant={
-                            i.status === 'healthy' ? 'success' : 'destructive'
-                          }
-                        >
-                          {INTEGRATION_STATUS_LABEL[i.status]}
-                        </Badge>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-            <Button
-              variant="outline"
-              onClick={handleTriggerSync}
-              disabled={isSyncing}
-            >
-              {isSyncing ? 'Syncing…' : 'Trigger manual sync'}
-            </Button>
-          </CardContent>
-        </Card>
+        <EmailCard />
+        <AtsFunnelCard />
 
         {/* General */}
         <Card className="lg:col-span-2">
@@ -501,21 +294,6 @@ export default function SettingsPage() {
       </div>
       </div>
 
-    </div>
-  );
-}
-
-function SettingRow({
-  label,
-  children,
-}: {
-  label: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex items-center justify-between border-b py-2 last:border-0">
-      <span className="text-xs text-muted-foreground">{label}</span>
-      <span className="text-sm">{children}</span>
     </div>
   );
 }

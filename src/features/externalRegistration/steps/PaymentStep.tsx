@@ -1,14 +1,14 @@
 import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
-import { loadStripe } from '@stripe/stripe-js';
 import { AlertCircle, ArrowLeft, Loader2, ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { formatCurrency } from '@/lib/format';
+import { getStripePromise } from '@/lib/stripe';
 
 import { useCreateExternalPaymentIntentMutation, useCreateExternalSetupIntentMutation } from '../api';
 
-const stripePromise = loadStripe(import.meta.env.VITE_STRIPE_PUBLISHABLE_KEY as string);
+const stripePromise = getStripePromise();
 
 /** Real-`customerId` payment step — used only by `ClientResumePage.tsx` to
  * finish paying on an already-persisted `PENDING_PAYMENT` record reached via
