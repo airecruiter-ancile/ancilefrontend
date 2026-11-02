@@ -8,18 +8,14 @@ describe('pauseSubscriptionSchema', () => {
     expect(result.success).toBe(true);
   });
 
-  // 2026-10-27, explicit user decision — reason became optional (dropped
-  // the mandatory-reason banner + min(6) requirement), mirroring
-  // CancelSubscriptionDto's own reason field going optional on 2026-09-29.
-  // See schemas.ts's own doc comment.
-  it('accepts a short reason — no minimum length anymore', () => {
+  it('accepts a short reason — no minimum length beyond non-empty', () => {
     const result = pauseSubscriptionSchema.safeParse({ reason: 'no' });
     expect(result.success).toBe(true);
   });
 
-  it('accepts a missing reason — optional field', () => {
-    const result = pauseSubscriptionSchema.safeParse({});
-    expect(result.success).toBe(true);
+  // 2026-11-02, explicit user decision — the reason is required again.
+  it.each([{}, { reason: '' }, { reason: '   ' }])('rejects a missing or blank reason (%j)', (input) => {
+    expect(pauseSubscriptionSchema.safeParse(input).success).toBe(false);
   });
 
   it('rejects a reason over 500 characters', () => {

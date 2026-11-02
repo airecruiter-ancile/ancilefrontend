@@ -123,11 +123,14 @@ export function PauseSubscriptionDialog({
           />
 
           <div className="space-y-1.5">
-            <Label htmlFor="pause-reason">Reason for pause (optional)</Label>
+            <Label htmlFor="pause-reason">
+              Reason for pause <span className="text-destructive">*</span>
+            </Label>
             <Textarea
               id="pause-reason"
               rows={4}
               placeholder="e.g. Client requested pause for Q4 hiring freeze"
+              aria-required="true"
               aria-invalid={Boolean(errors.reason)}
               aria-describedby={errors.reason ? 'pause-reason-error' : undefined}
               {...register('reason')}

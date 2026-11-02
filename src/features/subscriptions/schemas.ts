@@ -5,17 +5,17 @@ import { CANCEL_REASONS } from '@/types/domain';
 /**
  * Zod schemas for the subscription-actions dialogs.
  * BRD-002 originally required a reason for both pause and cancel. Cancel's
- * reason became optional on 2026-09-29 (see note below); pause's reason
- * became optional on 2026-10-27 for the same reason — it's now a collapsed,
- * opt-in field on the frontend rather than a required one.
+ * reason became optional on 2026-09-29 (see note below). Pause's reason was
+ * optional from 2026-10-27 and is required again from 2026-11-02 (explicit
+ * user request) — the backend enforces the same rule.
  */
 
 export const pauseSubscriptionSchema = z.object({
   reason: z
     .string()
     .trim()
-    .max(500, 'Keep the reason under 500 characters.')
-    .optional(),
+    .min(1, 'Enter a reason for pausing this subscription.')
+    .max(500, 'Keep the reason under 500 characters.'),
 });
 export type PauseSubscriptionInput = z.infer<typeof pauseSubscriptionSchema>;
 
