@@ -52,14 +52,17 @@ describe('dynamicFieldDefault', () => {
       expect(dynamicFieldDefault(field, SOURCE)).toBe('');
     });
 
-    it('still autofills from an explicit requirement tag', () => {
+    // 2026-11-02 — tags no longer autofill a conditional field either: the
+    // "No" branch of "Is recruiting contact same as billing contact?" was
+    // opening pre-filled with the billing contact via CONTACT_* tags.
+    it('does NOT autofill from a requirement tag either', () => {
       const field = textField({
-        label: 'Recruiting Contact Email',
+        label: 'Name',
         dependsOnFieldId: 'trigger-1',
         dependsOnValue: 'No',
-        requirementCodes: ['CLIENT_EMAIL'],
+        requirementCodes: ['CONTACT_NAME'],
       });
-      expect(dynamicFieldDefault(field, SOURCE)).toBe('client@example.com');
+      expect(dynamicFieldDefault(field, SOURCE)).toBe('');
     });
 
     it('a non-conditional sibling field with the exact same label is unaffected', () => {

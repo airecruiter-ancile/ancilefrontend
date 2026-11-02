@@ -6,6 +6,7 @@ import { DirectionBadge } from '@/components/DirectionBadge';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
 import { HttpStatusBadge } from '@/components/HttpStatusBadge';
+import { LOG_DETAIL_DIALOG_CLASS, LogPayloadSection } from '@/components/LogPayloadSection';
 import { PageHeader } from '@/components/PageHeader';
 import { PaginationFooter } from '@/components/PaginationFooter';
 import { TableEmpty, TableError } from '@/components/TableStates';
@@ -25,6 +26,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
 import { TableCell, TableHead, TableRow } from '@/components/ui/table';
 import {
   API_INTEGRATION_LOG_DEFAULT_PAGE_SIZE,
@@ -276,39 +278,55 @@ function ApiIntegrationLogDetailDialog({
 }) {
   const detailQ = useGetApiIntegrationLogByIdQuery(id ?? '', { skip: id === null });
 
+  const entry = detailQ.data;
+
   return (
     <Dialog open={id !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className={LOG_DETAIL_DIALOG_CLASS}>
         <DialogHeader>
           <DialogTitle>Sync log entry</DialogTitle>
         </DialogHeader>
         {detailQ.isLoading ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
-        ) : detailQ.data ? (
-          <div className="max-h-[70vh] space-y-4 overflow-y-auto">
-            <div>
-              <h3 className="mb-1 text-xs font-semibold uppercase text-muted-foreground">
-                Request body
-              </h3>
-              <pre className="overflow-x-auto rounded-md bg-muted p-3 text-[12px]">
-                {JSON.stringify(detailQ.data.requestBody, null, 2)}
-              </pre>
-            </div>
-            <div>
-              <h3 className="mb-1 text-xs font-semibold uppercase text-muted-foreground">
-                Response body
-              </h3>
-              <pre className="overflow-x-auto rounded-md bg-muted p-3 text-[12px]">
-                {detailQ.data.responseBody !== null
-                  ? JSON.stringify(detailQ.data.responseBody, null, 2)
-                  : '—'}
-              </pre>
-            </div>
+          <Skeleton className="h-40" />
+        ) : entry ? (
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto pr-1">
+            <dl className="grid grid-cols-1 gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
+              <LogDetailRow
+                label="Date / Time"
+                value={`${formatDate(entry.occurredAt)} ${formatDate(entry.occurredAt, 'hh:mm a')}`}
+              />
+              <LogDetailRow
+                label="Status"
+                value={entry.statusCode !== null ? <HttpStatusBadge statusCode={entry.statusCode} /> : '—'}
+              />
+              <LogDetailRow label="Direction" value={<DirectionBadge direction={entry.direction} />} />
+              <LogDetailRow label="Method" value={entry.method} />
+              <div className="sm:col-span-2">
+                <LogDetailRow label="URL" value={entry.url} mono />
+              </div>
+              <LogDetailRow label="Attempt" value={entry.attemptNumber ?? '—'} />
+              <LogDetailRow label="Duration" value={entry.durationMs !== null ? `${entry.durationMs} ms` : '—'} />
+              {entry.errorCode ? <LogDetailRow label="Error code" value={entry.errorCode} mono /> : null}
+            </dl>
+            {entry.errorMessage ? (
+              <LogPayloadSection title="Error" value={entry.errorMessage} tone="error" />
+            ) : null}
+            <LogPayloadSection title="Request body" value={entry.requestBody} />
+            <LogPayloadSection title="Response body" value={entry.responseBody} />
           </div>
         ) : (
           <p className="text-sm text-destructive">Could not load this entry.</p>
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+function LogDetailRow({ label, value, mono = false }: { label: string; value: React.ReactNode; mono?: boolean }) {
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <dt className="shrink-0 text-xs font-semibold uppercase text-muted-foreground">{label}</dt>
+      <dd className={`break-all text-right ${mono ? 'font-mono text-[12px]' : ''}`}>{value}</dd>
+    </div>
   );
 }

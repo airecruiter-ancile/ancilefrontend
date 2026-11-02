@@ -75,7 +75,10 @@ function WebhookEndpointBlock({ endpoint }: { endpoint: StripeWebhookEndpoint })
             <span className="font-medium">{endpoint.description ?? endpoint.id}</span>
             {endpoint.isBmEndpoint ? <Badge variant="info">BM endpoint</Badge> : null}
           </div>
-          <code className="block break-all text-xs text-muted-foreground">{endpoint.url}</code>
+          <div className="flex flex-wrap items-baseline gap-x-2 text-xs">
+            <span className="text-muted-foreground">Webhook endpoint:</span>
+            <code className="break-all text-foreground">{endpoint.url}</code>
+          </div>
         </div>
         <Badge variant={endpoint.status === 'enabled' ? 'success' : 'muted'}>
           {endpoint.status === 'enabled' ? 'Enabled' : 'Disabled'}

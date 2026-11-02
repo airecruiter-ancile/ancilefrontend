@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { z } from 'zod';
@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { completeClientPasswordReset } from '@/features/clientAuth/api';
+import { completeClientPasswordReset, getSetPasswordLinkStatus } from '@/features/clientAuth/api';
 
 /**
  * Public, unauthenticated — same tier as /login, /register, /resume/:token
@@ -31,6 +31,15 @@ import { completeClientPasswordReset } from '@/features/clientAuth/api';
  * step is by actually completing the step before it in this same session.
  */
 type Step = 'email' | 'password';
+
+/**
+ * 2026-11-02 — the welcome email's link carries a one-time `token`. While
+ * it's unused the page goes straight to the password step for that email;
+ * once the user has set their own password the same link only shows
+ * "already set — sign in". Without a token (LoginPage's "Forgot
+ * password?") the page works as before.
+ */
+type LinkState = 'none' | 'checking' | 'valid' | 'used' | 'invalid';
 
 const emailSchema = z.object({
   email: z.string().trim().email('Enter a valid email address.'),
@@ -57,6 +66,8 @@ export default function SetPasswordPage() {
   // locked/read-only), since LoginPage.tsx's "Forgot password?" link has no
   // email to prefill with at all.
   const prefillEmail = searchParams.get('email') ?? '';
+  const linkToken = searchParams.get('token');
+  const [linkState, setLinkState] = useState<LinkState>(linkToken ? 'checking' : 'none');
 
   const [step, setStep] = useState<Step>('email');
   const [email, setEmail] = useState(prefillEmail);
@@ -73,6 +84,30 @@ export default function SetPasswordPage() {
     defaultValues: { newPassword: '', confirmPassword: '' },
   });
 
+  useEffect(() => {
+    if (!linkToken) return;
+    let cancelled = false;
+    getSetPasswordLinkStatus(linkToken)
+      .then((link) => {
+        if (cancelled) return;
+        setLinkState(link.status);
+        if (link.status !== 'invalid') {
+          setEmail(link.email);
+        }
+        if (link.status === 'valid') {
+          setStep('password');
+        }
+      })
+      .catch(() => {
+        // Couldn't check (network) — fall back to the normal flow; the
+        // server still refuses a link that was already used.
+        if (!cancelled) setLinkState('none');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [linkToken]);
+
   const onEmailSubmit = (values: EmailFormInput) => {
     setEmail(values.email);
     setError(null);
@@ -83,10 +118,20 @@ export default function SetPasswordPage() {
     setSubmitting(true);
     setError(null);
     try {
-      await completeClientPasswordReset(email, values.newPassword, values.confirmPassword);
+      await completeClientPasswordReset(
+        email,
+        values.newPassword,
+        values.confirmPassword,
+        linkState === 'valid' && linkToken ? linkToken : undefined,
+      );
       setDone(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not set your password.');
+      const message = err instanceof Error ? err.message : 'Could not set your password.';
+      if (linkState === 'valid' && /already been used/i.test(message)) {
+        setLinkState('used');
+      } else {
+        setError(message);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -103,15 +148,49 @@ export default function SetPasswordPage() {
             Ancile · Business Manager
           </div>
           <h1 className="mt-3 text-3xl font-bold">
-            {done ? 'Password set' : 'Set your password'}
+            {done
+              ? 'Password set'
+              : linkState === 'used'
+                ? 'Password already set'
+                : linkState === 'invalid'
+                  ? 'Link not valid'
+                  : 'Set your password'}
           </h1>
           <p className="mt-2 text-sm text-slate-300">
-            {done ? 'You can now sign in with your new password.' : 'Enter your email to get started.'}
+            {done
+              ? 'You can now sign in with your new password.'
+              : linkState === 'used' || linkState === 'invalid'
+                ? 'This link can no longer be used.'
+                : step === 'password'
+                  ? 'Choose a password for your account.'
+                  : 'Enter your email to get started.'}
           </p>
         </div>
 
         <div className="space-y-6 px-8 py-8">
-          {done ? (
+          {!done && linkState === 'checking' ? (
+            <p className="text-center text-sm text-slate-600">Checking your link…</p>
+          ) : !done && (linkState === 'used' || linkState === 'invalid') ? (
+            <div className="space-y-6 text-center">
+              <p className="text-sm text-slate-600">
+                {linkState === 'used' ? (
+                  <>
+                    The password for <strong>{email}</strong> has already been set using this link,
+                    so it can't be used again. Sign in with your password.
+                  </>
+                ) : (
+                  <>This set-password link isn't valid. Sign in with your password instead.</>
+                )}
+              </p>
+              <Button
+                type="button"
+                className="w-full bg-orange-600 text-white hover:bg-orange-700"
+                onClick={() => navigate('/login?portal=client')}
+              >
+                Go to sign in
+              </Button>
+            </div>
+          ) : done ? (
             <div className="space-y-6 text-center">
               <p className="text-sm text-slate-600">
                 A confirmation email is on its way to <strong>{email}</strong>.

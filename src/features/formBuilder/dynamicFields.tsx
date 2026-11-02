@@ -18,11 +18,7 @@ import { getFieldKind, type FormField } from '@/types/domain';
 
 import { colSpanClass, packFieldOptions } from './formLayout';
 import { headingClassName } from './headingStyle';
-import {
-  resolveAutofillValueFromCodes,
-  resolveFieldAutofillValue,
-  type AutofillSource,
-} from './requirementAutofill';
+import { resolveFieldAutofillValue, type AutofillSource } from './requirementAutofill';
 import { SignaturePad } from './SignaturePad';
 
 /**
@@ -237,13 +233,16 @@ export function dynamicFieldDefault(f: FormField, autofillSource?: AutofillSourc
     // just as easily label it "Billing Contact Name" for a different
     // alternate-contact block, which the bare-label table would
     // misattribute to the client's own billing email instead. A
-    // conditional field is unambiguous only via an explicit
-    // admin-set Requirement Code tag — the label-based fallback tier is
-    // skipped for it entirely, so it now starts genuinely blank unless
-    // tagged. Every other (non-conditional) field is unaffected.
-    const autofilled = f.dependsOnFieldId
-      ? resolveAutofillValueFromCodes(f.requirementCodes, autofillSource)
-      : resolveFieldAutofillValue(f, autofillSource);
+    // conditional field was then still autofilled from its Requirement
+    // Code tags — but those tags (CONTACT_NAME/EMAIL/PHONE) describe what the
+    // answer MEANS for the data mapping, not that it's the same person
+    // (2026-11-02, found live: the "No" branch of "Is recruiting contact
+    // and billing contact same?" opened pre-filled with the billing
+    // contact). A conditional field is never autofilled now; the "Yes"
+    // branch still copies the billing contact in at submit time
+    // (resolveHiddenAlternateContactValue). Every other field is unaffected.
+    if (f.dependsOnFieldId) return '';
+    const autofilled = resolveFieldAutofillValue(f, autofillSource);
     if (autofilled !== undefined) return autofilled;
   }
   return '';

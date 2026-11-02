@@ -1,16 +1,18 @@
-import { Bot, Download, FileText, User } from 'lucide-react';
+import { Bot, Download, Eye, FileText, User } from 'lucide-react';
 import { useState } from 'react';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
+import { LOG_DETAIL_DIALOG_CLASS, LogPayloadSection } from '@/components/LogPayloadSection';
 import { PageHeader } from '@/components/PageHeader';
 import { PaginationFooter } from '@/components/PaginationFooter';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -111,6 +113,7 @@ export default function AuditLogPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(AUDIT_LOG_DEFAULT_PAGE_SIZE);
   const [isExporting, setIsExporting] = useState(false);
+  const [detailEntry, setDetailEntry] = useState<AuditLogEntry | null>(null);
 
   // Any filter (or page size) change re-queries page 1 — a stale page 3 for
   // an old filter set / page size would otherwise silently show "no
@@ -267,9 +270,10 @@ export default function AuditLogPage() {
               <TableRow>
                 <TableHead className="w-[14%]">User</TableHead>
                 <TableHead className="w-[12%]">Action</TableHead>
-                <TableHead className="w-[24%]">Summary</TableHead>
-                <TableHead className="w-[34%]">Changes</TableHead>
-                <TableHead className="w-[16%]">Updated At</TableHead>
+                <TableHead className="w-[23%]">Summary</TableHead>
+                <TableHead className="w-[31%]">Changes</TableHead>
+                <TableHead className="w-[13%]">Updated At</TableHead>
+                <TableHead className="w-[7%] text-right">View</TableHead>
               </TableRow>
             }
             isLoading={auditQ.isLoading}
@@ -281,7 +285,7 @@ export default function AuditLogPage() {
             hideScrollbar={false}
           >
             {rows.map((entry) => (
-              <AuditTableRow key={entry.id} entry={entry} />
+              <AuditTableRow key={entry.id} entry={entry} onViewDetail={() => setDetailEntry(entry)} />
             ))}
           </DataTable>
         </CardContent>
@@ -297,6 +301,8 @@ export default function AuditLogPage() {
           />
         ) : null}
       </Card>
+
+      <AuditLogDetailDialog entry={detailEntry} onOpenChange={(open) => !open && setDetailEntry(null)} />
     </>
   );
 }
@@ -338,7 +344,7 @@ function ChangesCell({ entry }: { entry: AuditLogEntry }) {
   );
 }
 
-function AuditTableRow({ entry }: { entry: AuditLogEntry }) {
+function AuditTableRow({ entry, onViewDetail }: { entry: AuditLogEntry; onViewDetail: () => void }) {
   const ActorIcon = ACTOR_ICON[entry.actorKind];
   return (
     <TableRow>
@@ -367,6 +373,113 @@ function AuditTableRow({ entry }: { entry: AuditLogEntry }) {
         <div className="text-[13px]">{formatDate(entry.occurredAt)}</div>
         <div className="text-[11px]">{formatDate(entry.occurredAt, 'hh:mm a')}</div>
       </TableCell>
+      <TableCell className="text-right">
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-8 w-8"
+          onClick={onViewDetail}
+          aria-label="View audit entry details"
+        >
+          <Eye className="h-4 w-4" />
+        </Button>
+      </TableCell>
     </TableRow>
+  );
+}
+
+/** before/after arrive as JSON strings (features/audit/api.ts) — shown pretty. */
+function parseJson(value: string | undefined): unknown {
+  if (value === undefined) return null;
+  try {
+    return JSON.parse(value) as unknown;
+  } catch {
+    return value;
+  }
+}
+
+function AuditLogDetailDialog({
+  entry,
+  onOpenChange,
+}: {
+  entry: AuditLogEntry | null;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <Dialog open={entry !== null} onOpenChange={onOpenChange}>
+      <DialogContent className={LOG_DETAIL_DIALOG_CLASS}>
+        <DialogHeader>
+          <DialogTitle>Audit log entry</DialogTitle>
+        </DialogHeader>
+        {entry ? (
+          <div className="min-h-0 flex-1 space-y-5 overflow-y-auto pr-1">
+            <dl className="grid grid-cols-1 gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
+              <AuditDetailRow
+                label="Date / Time"
+                value={`${formatDate(entry.occurredAt)} ${formatDate(entry.occurredAt, 'hh:mm a')}`}
+              />
+              <AuditDetailRow label="Action" value={entry.actionLabel ?? entry.action} />
+              <AuditDetailRow label="User" value={entry.actor} />
+              <AuditDetailRow label="Actor type" value={<span className="capitalize">{entry.actorKind}</span>} />
+              <AuditDetailRow
+                label="Entity"
+                value={<span className="capitalize">{entry.entity}{entry.entityId ? ` #${entry.entityId}` : ''}</span>}
+              />
+              <AuditDetailRow label="IP" value={entry.ip ?? '—'} mono />
+              {entry.clientName ? <AuditDetailRow label="Client" value={entry.clientName} /> : null}
+            </dl>
+            <section className="space-y-1.5">
+              <h4 className="text-xs font-semibold uppercase text-muted-foreground">Summary</h4>
+              <p className="text-sm">{entry.summary}</p>
+            </section>
+            {entry.changes && entry.changes.length > 0 ? (
+              <section className="space-y-1.5">
+                <h4 className="text-xs font-semibold uppercase text-muted-foreground">Changes</h4>
+                <table className="w-full text-[12px]">
+                  <tbody>
+                    {entry.changes.map((change) => (
+                      <tr key={change.field} className="border-b last:border-0">
+                        <td className="py-1.5 pr-3 align-top font-medium">{change.field}</td>
+                        <td className="py-1.5 align-top">
+                          {change.type === 'list' ? (
+                            <>
+                              {change.added && change.added.length > 0 ? (
+                                <div className="text-emerald-600">+ {change.added.join(', ')}</div>
+                              ) : null}
+                              {change.removed && change.removed.length > 0 ? (
+                                <div className="text-red-600">− {change.removed.join(', ')}</div>
+                              ) : null}
+                            </>
+                          ) : change.before !== undefined ? (
+                            <>
+                              <span className="text-muted-foreground line-through">{change.before}</span>
+                              <span className="mx-1.5 text-muted-foreground">→</span>
+                              {change.after}
+                            </>
+                          ) : (
+                            change.after
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </section>
+            ) : null}
+            <LogPayloadSection title="Before" value={parseJson(entry.before)} />
+            <LogPayloadSection title="After" value={parseJson(entry.after)} />
+          </div>
+        ) : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function AuditDetailRow({ label, value, mono = false }: { label: string; value: React.ReactNode; mono?: boolean }) {
+  return (
+    <div className="flex items-start justify-between gap-4">
+      <dt className="shrink-0 text-xs font-semibold uppercase text-muted-foreground">{label}</dt>
+      <dd className={`break-all text-right ${mono ? 'font-mono text-[12px]' : ''}`}>{value}</dd>
+    </div>
   );
 }

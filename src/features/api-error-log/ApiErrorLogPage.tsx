@@ -1,10 +1,11 @@
-import { Check, Copy, Eye } from 'lucide-react';
+import { Eye } from 'lucide-react';
 import { useState } from 'react';
 
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
 import { HttpStatusBadge } from '@/components/HttpStatusBadge';
+import { LOG_DETAIL_DIALOG_CLASS, LogPayloadSection } from '@/components/LogPayloadSection';
 import { PageHeader } from '@/components/PageHeader';
 import { PaginationFooter } from '@/components/PaginationFooter';
 import { TableEmpty, TableError } from '@/components/TableStates';
@@ -295,7 +296,9 @@ function ApiErrorLogDetailDialog({
 
   return (
     <Dialog open={entry !== null} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[90vh] flex-col sm:max-w-3xl">
+      {/* Fixed height whatever the entry holds — a 404 with no payload and a
+          500 with a long stack open at the same size; the body scrolls. */}
+      <DialogContent className={LOG_DETAIL_DIALOG_CLASS}>
         <DialogHeader>
           <DialogTitle>Error log entry</DialogTitle>
         </DialogHeader>
@@ -329,13 +332,13 @@ function ApiErrorLogDetailDialog({
             ) : (
               <>
                 {detail.errorDetail && detail.errorDetail !== entry.message ? (
-                  <PayloadSection title="Actual error" value={detail.errorDetail} tone="error" />
+                  <LogPayloadSection title="Actual error" value={detail.errorDetail} tone="error" />
                 ) : null}
-                <PayloadSection title="Request body" value={detail.requestBody} />
-                <PayloadSection title="Query parameters" value={detail.requestQuery} />
-                <PayloadSection title="Response sent" value={detail.responseBody} />
-                <PayloadSection title="Request headers" value={detail.requestHeaders} />
-                {detail.stack ? <PayloadSection title="Stack trace" value={detail.stack} tone="error" /> : null}
+                <LogPayloadSection title="Request body" value={detail.requestBody} />
+                <LogPayloadSection title="Query parameters" value={detail.requestQuery} />
+                <LogPayloadSection title="Response sent" value={detail.responseBody} />
+                <LogPayloadSection title="Request headers" value={detail.requestHeaders} />
+                {detail.stack ? <LogPayloadSection title="Stack trace" value={detail.stack} tone="error" /> : null}
                 <p className="text-[11px] text-muted-foreground">
                   Passwords, tokens, API keys and card data are removed before anything is stored; very long values
                   (such as signature images) are shortened.
@@ -349,55 +352,6 @@ function ApiErrorLogDetailDialog({
   );
 }
 
-function PayloadSection({
-  title,
-  value,
-  tone = 'default',
-}: {
-  title: string;
-  value: unknown;
-  tone?: 'default' | 'error';
-}) {
-  const [copied, setCopied] = useState(false);
-  const empty = value === null || value === undefined || value === '';
-  const text = typeof value === 'string' ? value : JSON.stringify(value, null, 2);
-
-  return (
-    <section className="space-y-1.5">
-      <div className="flex items-center justify-between">
-        <h4 className="text-xs font-semibold uppercase text-muted-foreground">{title}</h4>
-        {!empty ? (
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            className="h-7 px-2 text-xs"
-            onClick={() => {
-              void navigator.clipboard.writeText(text).then(() => {
-                setCopied(true);
-                setTimeout(() => setCopied(false), 1500);
-              });
-            }}
-          >
-            {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-            {copied ? 'Copied' : 'Copy'}
-          </Button>
-        ) : null}
-      </div>
-      {empty ? (
-        <p className="text-xs text-muted-foreground">None</p>
-      ) : (
-        <pre
-          className={`max-h-72 overflow-auto whitespace-pre-wrap break-all rounded-md border p-3 font-mono text-[11px] leading-relaxed ${
-            tone === 'error' ? 'border-destructive/30 bg-destructive/5 text-destructive' : 'bg-muted/40'
-          }`}
-        >
-          {text}
-        </pre>
-      )}
-    </section>
-  );
-}
 
 function DetailRow({
   label,
