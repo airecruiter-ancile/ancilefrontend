@@ -1,6 +1,7 @@
 import { Controller, type Control, type FieldValues, type UseFormRegister } from 'react-hook-form';
 import { z } from 'zod';
 
+import { RichTextContent } from '@/components/RichTextContent';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { MultiSelect } from '@/components/ui/multi-select';
@@ -545,6 +546,6 @@ function DisplayField({ field }: { field: FormField }) {
       return <h4 className={headingClassName(field)}>{field.label}</h4>;
     case 'paragraph':
     default:
-      return <p className="text-sm text-muted-foreground">{field.label}</p>;
+      return <RichTextContent value={field.label} />;
   }
 }

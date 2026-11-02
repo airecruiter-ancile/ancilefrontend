@@ -73,10 +73,12 @@ describe('resolveAutofillValueByLabel (untagged fallback)', () => {
     expect(resolveAutofillValueByLabel(label, SOURCE)).toBe(expected);
   });
 
-  it('a bare "Name" label is deliberately left unmapped (ambiguous: client vs contact)', () => {
-    expect(resolveAutofillValueByLabel('Name', SOURCE)).toBeUndefined();
-    expect(resolveAutofillValueByLabel('Contact Name', SOURCE)).toBeUndefined();
-  });
+  it.each(['Name', 'Full Name', 'Contact Name', 'Primary Contact Name', 'AO Contact Name'])(
+    'maps the person-name label %s to the primary contact',
+    (label) => {
+      expect(resolveAutofillValueByLabel(label, SOURCE)).toBe('Jane Doe');
+    },
+  );
 
   it('is normalized the same way as fieldDedup (case/punctuation/whitespace insensitive)', () => {
     expect(resolveAutofillValueByLabel('  COMPANY   NAME! ', SOURCE)).toBe('Acme Corp');
@@ -104,6 +106,19 @@ describe('resolveFieldAutofillValue (combined: tags first, label fallback)', () 
     expect(
       resolveFieldAutofillValue({ requirementCodes: ['UNKNOWN'], label: 'Favorite Color' }, SOURCE),
     ).toBeUndefined();
+  });
+
+  it('fills an untagged "Name" from the client name when there is no separate contact name', () => {
+    const websiteCheckout: AutofillSource = { clientName: 'Salem Testing', contactName: '' };
+    expect(resolveFieldAutofillValue({ requirementCodes: [], label: 'Name' }, websiteCheckout)).toBe(
+      'Salem Testing',
+    );
+  });
+
+  it('falls back to the label when the field carries an unrecognized tag', () => {
+    expect(resolveFieldAutofillValue({ requirementCodes: ['AO_NAME'], label: 'Name' }, SOURCE)).toBe(
+      'Jane Doe',
+    );
   });
 
   it('tries each tag in order and uses the first that matches', () => {

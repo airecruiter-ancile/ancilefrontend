@@ -86,12 +86,23 @@ export function resolveAutofillValueFromCodes(
   return undefined;
 }
 
-// Tier-2 fallback (no Requirement tag needed) — deliberately does NOT
-// include bare "name"/"contact name" here: an untagged field just labeled
-// "Name" is ambiguous between the client's own name and the primary
-// contact's, so it's left unmapped rather than guessed. "Client Name" and
-// "Company Name"/"Company"/"Organisation" are unambiguous and safe to map.
+// Tier-2 fallback (no Requirement tag needed). A bare "Name" (and its
+// person-name variants) resolves to the primary contact — the person
+// actually filling in the form, the same way a bare "Email"/"Mobile" already
+// does (2026-11-02: untagged "AO Contact → Name" was the one blank field
+// next to an auto-filled Email/Mobile). "Client Name" and "Company Name"/
+// "Company"/"Organisation" stay mapped to their own, more specific fields.
 const LABEL_TO_SOURCE_FIELD: Record<string, keyof AutofillSource> = {
+  name: 'contactName',
+  'full name': 'contactName',
+  'your name': 'contactName',
+  'contact name': 'contactName',
+  'contact person': 'contactName',
+  'primary contact': 'contactName',
+  'primary contact name': 'contactName',
+  'ao name': 'contactName',
+  'ao contact name': 'contactName',
+  'user name': 'contactName',
   'company name': 'companyName',
   company: 'companyName',
   organisation: 'companyName',
@@ -122,10 +133,19 @@ export function resolveFieldAutofillValue(
   field: { requirementCodes?: string[] | null; label: string },
   source: AutofillSource,
 ): string | undefined {
+  const withFallbacks = withContactNameFallback(source);
   return (
-    resolveAutofillValueFromCodes(field.requirementCodes, source) ??
-    resolveAutofillValueByLabel(field.label, source)
+    resolveAutofillValueFromCodes(field.requirementCodes, withFallbacks) ??
+    resolveAutofillValueByLabel(field.label, withFallbacks)
   );
+}
+
+/** A request with no separate contact name (e.g. a website checkout that
+ * only sent `clientName`) still has a person's name to offer — the client
+ * name is what that person typed as their own. */
+function withContactNameFallback(source: AutofillSource): AutofillSource {
+  if (source.contactName?.trim() || !source.clientName?.trim()) return source;
+  return { ...source, contactName: source.clientName };
 }
 
 // 2026-10-26, explicit user decision — "is <some contact> the same as

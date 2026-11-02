@@ -1,4 +1,3 @@
-import { Plus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { useAppDispatch } from '@/app/hooks';
@@ -24,9 +23,11 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { AddTenantDialog } from '@/features/settings/AddTenantDialog';
+import { StripeWebhooksCard } from '@/features/settings/StripeWebhooksCard';
 import {
+  useGetAzureAdConfigQuery,
   useGetDateTimeFormatQuery,
+  useGetEmailConfigQuery,
   useGetSystemSettingsQuery,
   useTriggerIntegrationSyncMutation,
   useUpdateDateTimeFormatMutation,
@@ -62,7 +63,8 @@ export default function SettingsPage() {
     useTriggerIntegrationSyncMutation();
   const [updateGeneral, { isLoading: isSavingGeneral }] =
     useUpdateGeneralSettingsMutation();
-  const [addTenantOpen, setAddTenantOpen] = useState(false);
+  const azureAdQ = useGetAzureAdConfigQuery();
+  const emailQ = useGetEmailConfigQuery();
 
   const [general, setGeneral] = useState<GeneralSettings | null>(null);
   useEffect(() => {
@@ -151,7 +153,7 @@ export default function SettingsPage() {
 
   if (settingsQ.isLoading || !settingsQ.data) {
     return (
-      <>
+      <div className="flex h-full flex-col">
         <PageHeader
           title="System Settings"
           description="Platform configuration and integrations."
@@ -160,19 +162,23 @@ export default function SettingsPage() {
             { label: 'Settings' },
           ]}
         />
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-52" />
-          ))}
+        <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-1">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            {Array.from({ length: 4 }).map((_, i) => (
+              <Skeleton key={i} className="h-52" />
+            ))}
+          </div>
         </div>
-      </>
+      </div>
     );
   }
 
   const s = settingsQ.data;
 
   return (
-    <>
+    // Header stays put; only the settings cards below scroll (fills
+    // <main>'s height, same layout as SubscriptionsListPage).
+    <div className="flex h-full flex-col">
       <PageHeader
         title="System Settings"
         description="Platform configuration and integrations."
@@ -182,6 +188,7 @@ export default function SettingsPage() {
         ]}
       />
 
+      <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-1">
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Azure AD */}
         <Card>
@@ -190,56 +197,36 @@ export default function SettingsPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <p className="text-xs text-muted-foreground">
-              Registered Azure AD tenants for Microsoft SSO. Multiple tenants
-              supported — each tenant maps to a separate Entra directory.
+              The single Azure AD (Entra ID) tenant and app registration staff
+              sign in through. Set in the server environment — read-only here.
             </p>
-            <div className="rounded-md border">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Tenant</TableHead>
-                    <TableHead>Tenant ID</TableHead>
-                    <TableHead>Domain</TableHead>
-                    <TableHead className="text-center">Status</TableHead>
-                    <TableHead className="text-right">Actions</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {s.azureAdTenants.map((t) => (
-                    <TableRow key={t.id}>
-                      <TableCell className="font-medium">{t.name}</TableCell>
-                      <TableCell className="font-mono text-xs">
-                        {t.tenantId.slice(0, 8)}…
-                      </TableCell>
-                      <TableCell className="text-xs">{t.domain}</TableCell>
-                      <TableCell className="text-center">
-                        <Badge variant="success">Active</Badge>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() =>
-                            dispatch(
-                              toastPushed({
-                                variant: 'info',
-                                message: `Config for ${t.name} opens in a future spec.`,
-                              }),
-                            )
-                          }
-                        >
-                          Config
-                        </Button>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-            <Button onClick={() => setAddTenantOpen(true)}>
-              <Plus className="h-4 w-4" aria-hidden />
-              Register AD tenant
-            </Button>
+            {azureAdQ.isLoading ? (
+              <Skeleton className="h-36" />
+            ) : azureAdQ.data ? (
+              <div>
+                <SettingRow label="Status">
+                  <Badge variant="success">Active</Badge>
+                </SettingRow>
+                <SettingRow label="Tenant ID">
+                  <code className="font-mono text-xs">{azureAdQ.data.tenantId}</code>
+                </SettingRow>
+                <SettingRow label="Client (application) ID">
+                  <code className="font-mono text-xs">{azureAdQ.data.clientId}</code>
+                </SettingRow>
+                <SettingRow label="Redirect URI">
+                  <code className="break-all font-mono text-xs">{azureAdQ.data.redirectUri}</code>
+                </SettingRow>
+                <SettingRow label="Client secret">
+                  {azureAdQ.data.clientSecretConfigured ? (
+                    <code className="font-mono text-xs">••••••••••</code>
+                  ) : (
+                    <Badge variant="destructive">Not set</Badge>
+                  )}
+                </SettingRow>
+              </div>
+            ) : (
+              <p className="text-sm text-destructive">Could not load the Azure AD configuration.</p>
+            )}
           </CardContent>
         </Card>
 
@@ -260,21 +247,6 @@ export default function SettingsPage() {
             <SettingRow label="Secret key">
               <code className="text-xs">{s.stripe.secretKeyMasked}</code>
             </SettingRow>
-            <SettingRow label="Webhook endpoint">
-              <code className="text-xs">{s.stripe.webhookEndpoint}</code>
-            </SettingRow>
-            <SettingRow label="Last webhook">
-              <Badge
-                variant={
-                  s.stripe.lastWebhookStatus === 'succeeded'
-                    ? 'success'
-                    : 'destructive'
-                }
-              >
-                {s.stripe.lastWebhookStatus === 'succeeded' ? 'Succeeded' : 'Failed'} ·{' '}
-                {formatDate(s.stripe.lastWebhookAt, 'MM-dd')}
-              </Badge>
-            </SettingRow>
             <Button
               variant="outline"
               className="mt-2"
@@ -292,34 +264,57 @@ export default function SettingsPage() {
           </CardContent>
         </Card>
 
+        {/* Stripe webhooks — full width, live from Stripe */}
+        <StripeWebhooksCard />
+
         {/* Email */}
         <Card>
           <CardHeader>
             <CardTitle>Email (notifications)</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
-            <SettingRow label="Provider">
-              <span className="font-medium">{s.email.provider}</span>
-            </SettingRow>
-            <SettingRow label="From address">{s.email.fromAddress}</SettingRow>
-            <SettingRow label="From name">{s.email.fromName}</SettingRow>
-            <SettingRow label="API key">
-              <code className="text-xs">{s.email.apiKeyMasked}</code>
-            </SettingRow>
-            <Button
-              variant="outline"
-              className="mt-2"
-              onClick={() =>
-                dispatch(
-                  toastPushed({
-                    variant: 'info',
-                    message: 'Email provider settings saved.',
-                  }),
-                )
-              }
-            >
-              Update email config
-            </Button>
+            <p className="text-xs text-muted-foreground">
+              Notification emails are sent over SMTP using the server&apos;s environment
+              configuration. Changes are made in the deployment env, not here.
+            </p>
+            {emailQ.isLoading ? (
+              <Skeleton className="h-48" />
+            ) : emailQ.data ? (
+              <div>
+                <SettingRow label="Status">
+                  {emailQ.data.configured ? (
+                    <Badge variant="success">Active</Badge>
+                  ) : (
+                    <Badge variant="destructive">Not configured — emails are skipped</Badge>
+                  )}
+                </SettingRow>
+                <SettingRow label="Provider">
+                  <span className="font-medium">SMTP</span>
+                </SettingRow>
+                <SettingRow label="SMTP host">
+                  <code className="break-all font-mono text-xs">
+                    {emailQ.data.host ?? '—'}
+                  </code>
+                </SettingRow>
+                <SettingRow label="Port / security">
+                  <span>
+                    {emailQ.data.port} · {emailQ.data.secure ? 'SSL/TLS' : 'STARTTLS'}
+                  </span>
+                </SettingRow>
+                <SettingRow label="From name">{emailQ.data.fromName ?? '—'}</SettingRow>
+                <SettingRow label="From address">{emailQ.data.fromAddress}</SettingRow>
+                <SettingRow label="Username">{emailQ.data.username ?? '—'}</SettingRow>
+                <SettingRow label="Password">
+                  {emailQ.data.passwordConfigured ? (
+                    <code className="font-mono text-xs">••••••••••</code>
+                  ) : (
+                    <Badge variant="destructive">Not set</Badge>
+                  )}
+                </SettingRow>
+              </div>
+            ) : (
+              <p className="text-sm text-destructive">Could not load the email configuration.</p>
+            )}
           </CardContent>
         </Card>
 
@@ -504,9 +499,9 @@ export default function SettingsPage() {
           </CardContent>
         </Card>
       </div>
+      </div>
 
-      <AddTenantDialog open={addTenantOpen} onOpenChange={setAddTenantOpen} />
-    </>
+    </div>
   );
 }
 

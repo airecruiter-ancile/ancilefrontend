@@ -259,9 +259,12 @@ export default function FormBuilderPage() {
                           <>
                             {f.status === 'draft' && (
                               <Can permission="forms:edit">
-                                <DropdownMenuItem onClick={() => handlePublish(f.id)}>
+                                <DropdownMenuItem
+                                  disabled={f.fields.length === 0}
+                                  onClick={() => handlePublish(f.id)}
+                                >
                                   <Rss className="h-4 w-4" />
-                                  Publish
+                                  {f.fields.length === 0 ? 'Publish (add a field first)' : 'Publish'}
                                 </DropdownMenuItem>
                               </Can>
                             )}

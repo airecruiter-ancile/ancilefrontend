@@ -1,11 +1,6 @@
 import { baseApi, withLatency } from '@/lib/api/baseApi';
-import {
-  addAzureAdTenant,
-  mutateSystemSettings,
-  systemSettings,
-} from '@/lib/api/mockDb';
+import { mutateSystemSettings, systemSettings } from '@/lib/api/mockDb';
 import type {
-  AzureAdTenant,
   DateTimeFormatSettings,
   GeneralSettings,
   StripeConfig,
@@ -19,10 +14,25 @@ import type {
  * only. Individual mutations are stubbed to updateSystemSettings for now.
  */
 
-interface AddTenantArgs {
-  name: string;
+export interface AzureAdConfig {
   tenantId: string;
-  domain: string;
+  clientId: string;
+  redirectUri: string;
+  authority: string;
+  clientSecretConfigured: boolean;
+}
+
+export interface EmailConfig {
+  /** False when SMTP_HOST is unset — emails are skipped, not sent. */
+  configured: boolean;
+  host: string | null;
+  port: number;
+  /** True = implicit TLS; false = STARTTLS. */
+  secure: boolean;
+  fromName: string | null;
+  fromAddress: string;
+  username: string | null;
+  passwordConfigured: boolean;
 }
 
 const settingsApi = baseApi.injectEndpoints({
@@ -30,21 +40,6 @@ const settingsApi = baseApi.injectEndpoints({
     getSystemSettings: build.query<SystemSettings, void>({
       queryFn: () => withLatency(structuredClone(systemSettings)),
       providesTags: [{ type: 'Settings', id: 'DOC' }],
-    }),
-
-    addAzureAdTenant: build.mutation<AzureAdTenant, AddTenantArgs>({
-      queryFn: ({ name, tenantId, domain }) => {
-        const tenant: AzureAdTenant = {
-          id: `AAD-${systemSettings.azureAdTenants.length + 1}`,
-          name,
-          tenantId,
-          domain,
-          status: 'active',
-        };
-        addAzureAdTenant(tenant);
-        return withLatency(tenant);
-      },
-      invalidatesTags: [{ type: 'Settings', id: 'DOC' }],
     }),
 
     updateStripeConfig: build.mutation<StripeConfig, Partial<StripeConfig>>({
@@ -101,15 +96,30 @@ const settingsApi = baseApi.injectEndpoints({
       query: (body) => ({ url: 'settings', method: 'PATCH', body }),
       invalidatesTags: [{ type: 'Settings', id: 'DATETIME' }],
     }),
+
+    // Real backend: the one Azure AD tenant/app registration staff SSO uses,
+    // read-only from env (single-org setup). Never includes the secret.
+    getAzureAdConfig: build.query<AzureAdConfig, void>({
+      query: () => 'settings/azure-ad',
+      providesTags: [{ type: 'Settings', id: 'AZURE_AD' }],
+    }),
+
+    // Real backend: the SMTP account notification emails go out through,
+    // read-only from env. Never includes the password.
+    getEmailConfig: build.query<EmailConfig, void>({
+      query: () => 'settings/email',
+      providesTags: [{ type: 'Settings', id: 'EMAIL' }],
+    }),
   }),
 });
 
 export const {
   useGetSystemSettingsQuery,
-  useAddAzureAdTenantMutation,
   useUpdateStripeConfigMutation,
   useUpdateGeneralSettingsMutation,
   useTriggerIntegrationSyncMutation,
   useGetDateTimeFormatQuery,
   useUpdateDateTimeFormatMutation,
+  useGetAzureAdConfigQuery,
+  useGetEmailConfigQuery,
 } = settingsApi;

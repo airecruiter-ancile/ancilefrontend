@@ -36,6 +36,7 @@ import {
   X,
   type LucideIcon,
 } from 'lucide-react';
+import { RichTextContent } from '@/components/RichTextContent';
 import { FORM_TEMPLATE_STATUS } from '@/components/StatusBadge';
 import {
   Dialog,
@@ -79,11 +80,13 @@ import {
 import { EditFormSettingsDialog } from '@/features/formBuilder/EditFormSettingsDialog';
 import { FormAppearanceDialog } from '@/features/formBuilder/FormAppearanceDialog';
 import { FormPageProgressBar } from '@/features/formBuilder/FormPageProgressBar';
+import { ParagraphContentDialog } from '@/features/formBuilder/ParagraphContentDialog';
 import { groupFieldsIntoRows, packFieldOptions } from '@/features/formBuilder/formLayout';
 import { headingClassName } from '@/features/formBuilder/headingStyle';
 import { buildFormPages } from '@/features/formBuilder/pageFlow';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatDate } from '@/lib/format';
+import { richTextToPlain } from '@/lib/richText';
 import { getFieldKind, type DataRequirement, type FormField, type FormFieldType, type FormTemplate } from '@/types/domain';
 
 // Keywords added to supplement code/name matching for specific requirements
@@ -162,6 +165,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
   );
 
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [paragraphEditorOpen, setParagraphEditorOpen] = useState(false);
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [selectedFieldId, setSelectedFieldId] = useState<string | null>(null);
@@ -726,12 +730,41 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
             </Button>
           </Can>
           <Can permission="forms:edit">
-            <Button size="sm" onClick={handlePublish} disabled={isPublishing}>
-              {isPublishing ? 'Publishing…' : 'Publish new version'}
-            </Button>
+            {form.fields.length === 0 ? (
+              // Disabled buttons swallow pointer events, so the tooltip
+              // hangs off a wrapper span instead.
+              <TooltipProvider delayDuration={200}>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span tabIndex={0} className="inline-flex">
+                      <Button size="sm" disabled className="pointer-events-none">
+                        Publish new version
+                      </Button>
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent>Add at least one field before publishing.</TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            ) : (
+              <Button size="sm" onClick={handlePublish} disabled={isPublishing}>
+                {isPublishing ? 'Publishing…' : 'Publish new version'}
+              </Button>
+            )}
           </Can>
         </div>
       </div>
+
+      {form.status !== 'published' && (
+        <div className="mx-4 mt-4 flex items-start gap-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+          <span>
+            <span className="font-medium">This form is not published, so clients won&apos;t see it.</span>{' '}
+            Only the published form for a product appears in the dynamic form step of onboarding — draft and
+            archived forms are never shown.
+            {form.fields.length === 0 && ' Add at least one field to be able to publish it.'}
+          </span>
+        </div>
+      )}
 
       {preFilled && (
         <div className="mx-4 mt-4 flex items-start gap-3 rounded-md border border-primary/20 bg-primary/5 p-3 text-sm">
@@ -862,7 +895,8 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                     {FIELD_TYPES.find((ft) => ft.type === draft.type)?.label ?? draft.type}
                   </div>
                   <div className="text-sm italic text-muted-foreground">
-                    {draft.label || 'New field — fill in properties and save'}
+                    {(draft.type === 'paragraph' ? richTextToPlain(draft.label) : draft.label) ||
+                      'New field — fill in properties and save'}
                   </div>
                 </div>
               )}
@@ -1032,12 +1066,37 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
               )}
               {visibleControls.text && (
                 <div className="space-y-1.5">
-                  <Label htmlFor="fld-text">Text</Label>
-                  <Textarea
-                    id="fld-text"
-                    rows={3}
+                  <Label>Text</Label>
+                  <button
+                    type="button"
+                    onClick={() => setParagraphEditorOpen(true)}
+                    className="block max-h-48 w-full overflow-hidden rounded-md border bg-background p-2 text-left hover:border-primary/50"
+                    aria-label="Edit paragraph content"
+                  >
+                    {draft.label ? (
+                      <RichTextContent value={draft.label} className="text-xs" />
+                    ) : (
+                      <span className="text-xs italic text-muted-foreground">No content yet</span>
+                    )}
+                  </button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="w-full"
+                    onClick={() => setParagraphEditorOpen(true)}
+                  >
+                    <SquarePen className="h-3.5 w-3.5" />
+                    Edit content / upload HTML
+                  </Button>
+                  <ParagraphContentDialog
+                    open={paragraphEditorOpen}
+                    onOpenChange={setParagraphEditorOpen}
                     value={draft.label}
-                    onChange={(e) => setDraft((d) => ({ ...d, label: e.target.value }))}
+                    onApply={(html) => {
+                      setDraft((d) => ({ ...d, label: html }));
+                      setParagraphEditorOpen(false);
+                    }}
                   />
                 </div>
               )}
@@ -1722,7 +1781,9 @@ function SortableFieldCard({
               {isTypePending ? pendingType : field.type}
               {isTypePending && ' · unsaved'}
             </div>
-            <div className="truncate text-sm font-medium">{field.label}</div>
+            <div className="truncate text-sm font-medium">
+              {field.type === 'paragraph' ? richTextToPlain(field.label) : field.label}
+            </div>
           </button>
           <FieldWidthSelect value={field.colSpan} onChange={onWidthChange} />
         </div>
@@ -1786,7 +1847,7 @@ function PreviewDisplayField({ field }: { field: FormField }) {
       return <h4 className={headingClassName(field)}>{field.label}</h4>;
     case 'paragraph':
     default:
-      return <p className="text-sm text-muted-foreground">{field.label}</p>;
+      return <RichTextContent value={field.label} />;
   }
 }
 

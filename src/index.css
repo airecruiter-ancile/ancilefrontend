@@ -131,6 +131,32 @@
   .detail-value { @apply text-[13px] font-semibold text-foreground; }
 }
 
+/* ── Rich text (Form Builder Paragraph field) ─────────────────────────────
+ * Preflight strips list markers, heading sizes and margins; this restores
+ * them for HTML rendered from a Paragraph field (RichTextContent) and for
+ * the editor itself (RichTextEditor), so both look the same.
+ * ─────────────────────────────────────────────────────────────────────── */
+@layer components {
+  .rich-text > * + * { @apply mt-2; }
+  .rich-text h1 { @apply text-xl font-bold text-foreground; }
+  .rich-text h2 { @apply text-lg font-bold text-foreground; }
+  .rich-text h3 { @apply text-base font-semibold text-foreground; }
+  .rich-text h4 { @apply text-sm font-semibold text-foreground; }
+  .rich-text strong,
+  .rich-text b { @apply font-semibold text-foreground; }
+  .rich-text u { @apply underline; }
+  .rich-text a { @apply text-primary underline underline-offset-2; }
+  .rich-text ol { @apply list-decimal space-y-1 pl-6; }
+  .rich-text ul { @apply list-disc space-y-1 pl-6; }
+  .rich-text ol ol { list-style-type: lower-alpha; }
+  .rich-text ol ol ol { list-style-type: lower-roman; }
+  .rich-text li > * + * { @apply mt-1; }
+  .rich-text li::marker { @apply font-semibold text-foreground; }
+  .rich-text blockquote { @apply border-l-2 pl-3 italic; }
+  .rich-text hr { @apply my-3 border-t; }
+  .rich-text p:empty::before { content: '\200b'; }
+}
+
 /* ── Stripe badge ─────────────────────────────────────────────────────────
  * Stripe injects a fixed-position "Powered by Stripe" pill into <body>
  * as a direct-child <iframe> with a name starting with __privateStripeFrame

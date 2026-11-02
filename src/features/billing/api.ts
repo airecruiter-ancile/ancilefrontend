@@ -44,6 +44,20 @@ export interface WebhookEventFilters {
   limit?: number;
 }
 
+export interface StripeWebhookEndpoint {
+  id: string;
+  url: string;
+  description: string | null;
+  status: 'enabled' | 'disabled';
+  apiVersion: string | null;
+  /** `['*']` means every event. */
+  enabledEvents: string[];
+  /** Posts to BM's own webhook receiver. */
+  isBmEndpoint: boolean;
+  /** Events BM handles that this destination isn't subscribed to. */
+  missingHandledEvents: string[];
+}
+
 interface RefundArgs {
   invoiceId: string;
   amount: number;
@@ -202,6 +216,12 @@ const billingApi = baseApi.injectEndpoints({
           : [{ type: 'WebhookEvent' as const, id: 'LIST' }],
     }),
 
+    // Webhook destinations configured in Stripe (Settings' "Stripe webhooks"
+    // card) — live from Stripe, not stored in BM.
+    getStripeWebhookEndpoints: build.query<StripeWebhookEndpoint[], void>({
+      query: () => 'billing/webhook-endpoints',
+    }),
+
     refundInvoice: build.mutation<Invoice, RefundArgs>({
       query: ({ invoiceId, amount, reason, notes }) => ({
         url: `billing/invoices/${invoiceId}/refund`,
@@ -279,6 +299,7 @@ export const {
   useGetBillingKpisQuery,
   useGetInvoicesQuery,
   useGetWebhookEventsQuery,
+  useGetStripeWebhookEndpointsQuery,
   useRefundInvoiceMutation,
   useRetryFailedPaymentMutation,
   useRetryWebhookDeliveryMutation,
