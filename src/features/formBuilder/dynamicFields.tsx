@@ -71,7 +71,8 @@ export function isFieldVisible(
 }
 
 function isEmptyValue(value: unknown): boolean {
-  if (value === undefined || value === null || value === '') return true;
+  // `false` too — a required single checkbox ("I agree") must be ticked.
+  if (value === undefined || value === null || value === '' || value === false) return true;
   return Array.isArray(value) && value.length === 0;
 }
 
@@ -172,14 +173,23 @@ export function buildDynamicFormSchema(fields: FormField[]): z.ZodTypeAny {
     if (getFieldKind(f.type) === 'display') {
       continue;
     }
+    // Choice and file fields honour "required" as well (previously only
+    // text-like fields did, so e.g. a required "I Agree" radio could be
+    // submitted unanswered). A conditionally-visible one is enforced by the
+    // superRefine below instead, only while it's shown.
+    const enforceRequired = f.required && !f.dependsOnFieldId;
+    const requiredMessage =
+      f.type === 'checkbox' ? `${f.label} must be checked` : `${f.label} is required`;
+    const requireValue = (schema: z.ZodTypeAny): z.ZodTypeAny =>
+      enforceRequired ? schema.refine((v) => !isEmptyValue(v), requiredMessage) : schema;
     if (f.type === 'multicheckbox' || f.type === 'multiselect') {
-      shape[f.id] = z.array(z.string()).optional();
+      shape[f.id] = requireValue(z.array(z.string()).optional());
     } else if (isCheckboxRadioGroup(f)) {
-      shape[f.id] = z.string().optional();
+      shape[f.id] = requireValue(z.string().optional());
     } else if (f.type === 'checkbox') {
-      shape[f.id] = z.boolean().optional();
+      shape[f.id] = requireValue(z.boolean().optional());
     } else if (f.type === 'file') {
-      shape[f.id] = z.any().optional();
+      shape[f.id] = requireValue(z.any().optional());
     } else {
       shape[f.id] = textFieldValidator(f);
     }

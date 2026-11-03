@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { FormField } from '@/types/domain';
 
-import { dynamicFieldDefault } from './dynamicFields';
+import { buildDynamicFormSchema, dynamicFieldDefault } from './dynamicFields';
 import type { AutofillSource } from './requirementAutofill';
 
 const SOURCE: AutofillSource = {
@@ -76,5 +76,31 @@ describe('dynamicFieldDefault', () => {
   it('never autofills a signature or file field, conditional or not', () => {
     expect(dynamicFieldDefault(textField({ type: 'signature', label: 'Email' }), SOURCE)).toBeUndefined();
     expect(dynamicFieldDefault(textField({ type: 'file', label: 'Email' }), SOURCE)).toBeUndefined();
+  });
+});
+
+// 2026-11-03 bug fix, found live: a required "I Agree" radio (checkbox with
+// options) could be submitted unanswered — only text-like fields honoured
+// `required`.
+describe('buildDynamicFormSchema — required choice fields', () => {
+  const agree = textField({ id: 'agree', type: 'checkbox', label: 'Agreement', required: true, options: ['I Agree'] });
+  const tick = textField({ id: 'tick', type: 'checkbox', label: 'Terms', required: true });
+  const multi = textField({ id: 'multi', type: 'multicheckbox', label: 'Regions', required: true, options: ['A', 'B'] });
+  const schema = buildDynamicFormSchema([agree, tick, multi]);
+
+  it('rejects them when left empty', () => {
+    const result = schema.safeParse({ agree: undefined, tick: false, multi: [] });
+    expect(result.success).toBe(false);
+    const paths = result.success ? [] : result.error.issues.map((i) => i.path[0]);
+    expect(paths).toEqual(expect.arrayContaining(['agree', 'tick', 'multi']));
+  });
+
+  it('accepts them once answered', () => {
+    expect(schema.safeParse({ agree: 'I Agree', tick: true, multi: ['A'] }).success).toBe(true);
+  });
+
+  it('leaves the same field types optional when not required', () => {
+    const optional = buildDynamicFormSchema([{ ...agree, required: false }, { ...tick, required: false }]);
+    expect(optional.safeParse({ agree: undefined, tick: false }).success).toBe(true);
   });
 });
