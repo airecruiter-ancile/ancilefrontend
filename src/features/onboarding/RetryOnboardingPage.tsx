@@ -6,7 +6,6 @@ import { AppAlert } from '@/components/AppAlert';
 import { PageHeader } from '@/components/PageHeader';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -41,6 +40,21 @@ const BACKEND_TO_CYCLE: Record<'WEEKLY' | 'MONTHLY' | 'ANNUAL', 'WEEKLY' | 'MONT
   MONTHLY: 'MONTHLY',
   ANNUAL: 'YEARLY',
 };
+
+const CYCLE_LABEL: Record<'WEEKLY' | 'MONTHLY' | 'YEARLY', string> = {
+  WEEKLY: 'Weekly',
+  MONTHLY: 'Monthly',
+  YEARLY: 'Annual',
+};
+
+function ReadOnlyField({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="space-y-0.5">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="font-medium text-foreground">{value.trim() !== '' ? value : '—'}</dd>
+    </div>
+  );
+}
 
 /**
  * Full-page "Retry Onboarding" — replaces the old `ResolveStagingRequestDialog`
@@ -78,6 +92,8 @@ export default function RetryOnboardingPage() {
   const [primaryContactName, setPrimaryContactName] = useState('');
   const [primaryEmail, setPrimaryEmail] = useState('');
   const [phone, setPhone] = useState('');
+  // Display/submit-only now — the Retry page changes the company, nothing
+  // else (2026-11-03): contacts and the paid package are sent as staged.
   const [packageId, setPackageId] = useState<string | undefined>(undefined);
   const [billingCycle, setBillingCycle] = useState<'WEEKLY' | 'MONTHLY' | 'YEARLY'>('MONTHLY');
   const [isMain, setIsMain] = useState(true);
@@ -220,7 +236,7 @@ export default function RetryOnboardingPage() {
       dispatch(
         toastPushed({
           variant: 'success',
-          message: `${clientName}'s onboarding mapped and activated.`,
+          message: `${clientName}'s onboarding mapped — the forms link was sent to the client.`,
         }),
       );
       navigate('/onboarding-requests');
@@ -236,7 +252,6 @@ export default function RetryOnboardingPage() {
     <div className="space-y-4">
       <PageHeader
         title="Retry onboarding"
-        onBack={() => navigate('/onboarding-requests')}
         description={
           row.errorNotes ??
           `${row.clientEmail} already belongs to a different company than "${row.attemptedCompanyName || 'the one submitted'}". Map it to the real company (and client, if known) below — every field is pre-filled from the original submission and can be edited before confirming.`
@@ -320,117 +335,43 @@ export default function RetryOnboardingPage() {
 
           <Separator />
 
+          {/* Only the company (and optionally an existing client under it)
+              changes here — everything below is what the client submitted
+              and already paid for, shown for reference and sent unchanged. */}
           <div>
             <h3 className="mb-1 text-sm font-semibold text-foreground">Contact details</h3>
             <p className="mb-3 text-xs text-muted-foreground">
               {isExistingClient
-                ? "Mapped to an existing client — that client's own details are used as-is; the fields below are disabled."
-                : 'Pre-filled from the original submission. Edit anything before confirming to create the new client.'}
+                ? "Mapped to an existing client — that client's own details are used."
+                : 'As submitted by the client.'}
             </p>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="retry-client-name">Client name *</Label>
-                <Input
-                  id="retry-client-name"
-                  value={clientName}
-                  onChange={(e) => setClientName(e.target.value)}
-                  disabled={isResolving || isExistingClient}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="retry-client-email">Client email *</Label>
-                <Input
-                  id="retry-client-email"
-                  type="email"
-                  value={clientEmail}
-                  onChange={(e) => setClientEmail(e.target.value)}
-                  disabled={isResolving || isExistingClient}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="retry-contact-name">Primary contact name *</Label>
-                <Input
-                  id="retry-contact-name"
-                  value={primaryContactName}
-                  onChange={(e) => setPrimaryContactName(e.target.value)}
-                  disabled={isResolving || isExistingClient}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="retry-contact-email">Primary contact email *</Label>
-                <Input
-                  id="retry-contact-email"
-                  type="email"
-                  value={primaryEmail}
-                  onChange={(e) => setPrimaryEmail(e.target.value)}
-                  disabled={isResolving || isExistingClient}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="retry-phone">Phone</Label>
-                <Input
-                  id="retry-phone"
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  disabled={isResolving || isExistingClient}
-                />
-              </div>
-            </div>
+            <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+              <ReadOnlyField label="Client name" value={clientName} />
+              <ReadOnlyField label="Client email" value={clientEmail} />
+              <ReadOnlyField label="Primary contact name" value={primaryContactName} />
+              <ReadOnlyField label="Primary contact email" value={primaryEmail} />
+              <ReadOnlyField label="Phone" value={phone} />
+            </dl>
           </div>
 
           {needsPackageStep ? (
             <>
               <Separator />
               <div>
-                <h3 className="mb-3 text-sm font-semibold text-foreground">Package &amp; billing</h3>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="retry-package">Package</Label>
-                    <Select value={packageId} onValueChange={setPackageId} disabled={isResolving || packagesLoading}>
-                      <SelectTrigger id="retry-package">
-                        <SelectValue placeholder={packagesLoading ? 'Loading packages…' : 'Select a package'} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {packages.map((p) => (
-                          <SelectItem key={p.id} value={p.id}>
-                            {p.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label htmlFor="retry-cycle">Billing cycle</Label>
-                    <Select
-                      value={billingCycle}
-                      onValueChange={(v) => setBillingCycle(v as typeof billingCycle)}
-                      disabled={isResolving}
-                    >
-                      <SelectTrigger id="retry-cycle">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="WEEKLY">Weekly</SelectItem>
-                        <SelectItem value="MONTHLY">Monthly</SelectItem>
-                        <SelectItem value="YEARLY">Annual</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label htmlFor="retry-ismain">Package type</Label>
-                    <Select value={isMain ? 'main' : 'addon'} onValueChange={(v) => setIsMain(v === 'main')} disabled={isResolving}>
-                      <SelectTrigger id="retry-ismain">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="main">Main package</SelectItem>
-                        <SelectItem value="addon">Add-on package</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
+                <h3 className="mb-1 text-sm font-semibold text-foreground">Package &amp; billing</h3>
+                <p className="mb-3 text-xs text-muted-foreground">Already paid by the client.</p>
+                <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
+                  <ReadOnlyField
+                    label="Package"
+                    value={
+                      packagesLoading
+                        ? 'Loading…'
+                        : (packages.find((p) => p.id === packageId)?.name ?? '')
+                    }
+                  />
+                  <ReadOnlyField label="Billing cycle" value={CYCLE_LABEL[billingCycle]} />
+                  <ReadOnlyField label="Package type" value={isMain ? 'Main package' : 'Add-on package'} />
+                </dl>
               </div>
             </>
           ) : null}

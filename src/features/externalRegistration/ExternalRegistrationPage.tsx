@@ -397,6 +397,11 @@ export default function ExternalRegistrationPage() {
                   primaryEmail: company.contactEmail,
                   ...(company.contactPhone !== undefined && { phone: company.contactPhone }),
                   stripeCustomerId,
+                  // Only kept if this gets staged for review — lets staff
+                  // resolve it straight to the forms (no package re-pick).
+                  subscriptions: buildSubscriptionArgs(pkg, billing),
+                  ...(paymentMethodId !== undefined && { paymentMethodId }),
+                  ...(stripeInvoiceId !== undefined && { stripeInvoiceId }),
                 }).unwrap();
 
                 // Company/client identity mismatch — staged for staff review

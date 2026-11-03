@@ -26,6 +26,8 @@ const DETAIL_PAGE_PATTERNS = ['/clients/:clientId', '/companies/:companyId'];
  */
 const BACK_TO_LIST_ROUTES: Record<string, string> = {
   '/onboarding': '/onboarding-requests',
+  '/onboarding-requests/staging/:stagingRequestId/retry': '/onboarding-requests',
+  '/onboarding-requests/:id/resolve-conflict': '/onboarding-requests',
 };
 
 export function TopBar() {
@@ -34,7 +36,9 @@ export function TopBar() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  const backToListTarget = BACK_TO_LIST_ROUTES[location.pathname];
+  const backToListTarget = Object.entries(BACK_TO_LIST_ROUTES).find(
+    ([pattern]) => matchPath(pattern, location.pathname) !== null,
+  )?.[1];
   const isDetailPage =
     backToListTarget !== undefined ||
     DETAIL_PAGE_PATTERNS.some((pattern) => matchPath(pattern, location.pathname) !== null);

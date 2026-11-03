@@ -59,6 +59,12 @@ export interface CreateExternalCustomerArgs {
    * below), already charged before this call is made. Attached to the new
    * Client immediately so no second Stripe round-trip is needed. */
   stripeCustomerId?: string;
+  /** The packages, invoice and card from this already-paid checkout. Kept
+   * by the backend only if this registration gets staged for review, so
+   * staff resolving it can go straight to the forms. */
+  subscriptions?: SubmitExternalPlanSubscriptionArgs[];
+  stripeInvoiceId?: string;
+  paymentMethodId?: string;
 }
 
 export interface GuestCustomerResult {

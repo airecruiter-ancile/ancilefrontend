@@ -198,6 +198,9 @@ interface BackendStagingRow {
   errorNotes: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Catalog price of the packages this staged checkout paid for; null when
+   * the row doesn't record them. Every staged row is already paid. */
+  amountPaid?: number | null;
   payload: {
     attemptedCompany: { companyId?: number; newCompanyName?: string };
     clientName?: string;
@@ -218,6 +221,7 @@ export interface StagingRequestRow {
   errorNotes: string | null;
   createdAt: string;
   updatedAt: string;
+  amountPaid: number | null;
   /** The company id originally attempted, when the mismatch was against an
    * EXISTING company — lets the Retry Onboarding page pre-select that same
    * company in its dropdown, same "pre-fill from what's already known"
@@ -259,6 +263,7 @@ function toFrontendStagingRow(r: BackendStagingRow): StagingRequestRow {
     errorNotes: r.errorNotes,
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
+    amountPaid: r.amountPaid ?? null,
     ...(r.payload.attemptedCompany.companyId !== undefined && {
       attemptedCompanyId: r.payload.attemptedCompany.companyId,
     }),

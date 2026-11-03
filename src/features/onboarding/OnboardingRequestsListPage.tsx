@@ -340,8 +340,9 @@ export default function OnboardingRequestsListPage() {
         contactName: r.clientName,
         contactEmail: r.clientEmail,
         productNames: [],
-        paid: false,
-        amount: null,
+        // Staged only after the client's payment went through.
+        paid: true,
+        amount: r.amountPaid,
         registrationSource: r.registrationSource,
         createdByName: null,
         createdAt: r.createdAt,
@@ -514,7 +515,9 @@ export default function OnboardingRequestsListPage() {
                   <TableCell>{formatProducts(r.productNames)}</TableCell>
                   <TableCell>
                     {r.paid ? (
-                      <Badge variant="success">Paid {formatCurrency(r.amount ?? 0)}</Badge>
+                      <Badge variant="success">
+                        Paid{r.amount !== null ? ` ${formatCurrency(r.amount)}` : ''}
+                      </Badge>
                     ) : r.isDraft ? (
                       <EmptyValue />
                     ) : (

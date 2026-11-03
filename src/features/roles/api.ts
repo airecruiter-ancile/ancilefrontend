@@ -3,6 +3,7 @@ import { baseApi } from '@/lib/api/baseApi';
 import {
   PERMISSION_MODULE_KEYS,
   SUBSCRIPTION_ACTION_KEYS,
+  SUBSCRIPTION_ACTION_LABEL,
   type PermissionModuleKey,
   type Role,
   type RoleActionKey,
@@ -117,6 +118,19 @@ export function resolvePermissionIds(
     }
   }
   return permissionIds;
+}
+
+/** Checked subscription actions with no matching permission in the catalog
+ * (a server whose catalog predates them) — saving would silently drop
+ * them, so the save is refused instead. */
+export function unresolvedSubscriptionActions(
+  catalog: readonly BackendPermission[],
+  subscriptionActions: Record<SubscriptionActionKey, boolean>,
+): SubscriptionActionKey[] {
+  const known = new Set(catalog.map((p) => `${p.resource}:${p.action}`));
+  return SUBSCRIPTION_ACTION_KEYS.filter(
+    (action) => subscriptionActions[action] && !known.has(`subscriptions:${action}`),
+  );
 }
 
 // Roles seeded by seed-rbac.ts's DEFAULT_ROLE_GRANTS — everything else
@@ -386,11 +400,21 @@ const rolesApi = baseApi.injectEndpoints({
           const catalogResult = await fetchWithBQ('permissions/dropdown');
           if (catalogResult.error) return { error: catalogResult.error };
           const catalog = catalogResult.data as BackendPermission[];
-          const permissionIds = resolvePermissionIds(
-            permissions,
-            catalog,
-            subscriptionActions ?? emptySubscriptionActions(),
-          );
+          const actions = subscriptionActions ?? emptySubscriptionActions();
+          const unresolved = unresolvedSubscriptionActions(catalog, actions);
+          if (unresolved.length > 0) {
+            return {
+              error: {
+                status: 400,
+                data: {
+                  message: `These subscription permissions aren't set up on the server yet: ${unresolved
+                    .map((a) => SUBSCRIPTION_ACTION_LABEL[a])
+                    .join(', ')}. Restart the backend to add them, then save again.`,
+                },
+              },
+            };
+          }
+          const permissionIds = resolvePermissionIds(permissions, catalog, actions);
 
           const putResult = await fetchWithBQ({
             url: `roles/${id}/permissions`,

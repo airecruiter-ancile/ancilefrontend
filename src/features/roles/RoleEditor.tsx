@@ -15,7 +15,7 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
-import { GripVertical } from 'lucide-react';
+import { ChevronDown, GripVertical } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
@@ -40,6 +40,7 @@ import {
   useUpdateRoleMutation,
 } from '@/features/roles/api';
 import { toastPushed } from '@/features/ui/toastSlice';
+import { parseApiError } from '@/lib/api/apiError';
 import { cn } from '@/lib/utils';
 import {
   PERMISSION_MODULE_KEYS,
@@ -76,9 +77,15 @@ function allFalse(): RolePermissionMatrix {
   return out;
 }
 
+// `subscriptions:edit` is skipped — it isn't a real grant (the arrow in that
+// cell only expands the subscription actions), and the server drops it on
+// save, so comparing it would leave the form looking changed after a save.
 function matrixEqual(a: RolePermissionMatrix, b: RolePermissionMatrix): boolean {
   return PERMISSION_MODULE_KEYS.every((module) =>
-    ACTIONS.every((action) => a[module][action] === b[module][action]),
+    ACTIONS.every(
+      (action) =>
+        (module === 'subscriptions' && action === 'edit') || a[module][action] === b[module][action],
+    ),
   );
 }
 
@@ -236,28 +243,35 @@ export function RoleEditor({ role }: RoleEditorProps) {
 
   const readOnly = role.type === 'system';
 
-  // The list-row `role.permissions`/`role.subscriptionActions` props are
-  // always empty (rbac-admin.spec.md AC28) — the real saved values only
-  // exist once `detailQ` loads, exactly like `handleReset` already accounts
-  // for below.
-  const baselineMatrix = detailQ.data?.permissions ?? role.permissions;
-  const baselineSubscriptionActions =
-    detailQ.data?.subscriptionActions ?? role.subscriptionActions;
+  // What's saved on the server — the form is "changed" only when it differs
+  // from this. Loaded from the detail query (the list-row `role` props carry
+  // empty grants, rbac-admin.spec.md AC28) and replaced by the role the save
+  // itself returns, so Save/Reset disable the moment a save succeeds rather
+  // than depending on when the refetches land.
+  const [baseline, setBaseline] = useState<Role>(role);
   const isDirty =
-    name !== role.name ||
-    description !== role.description ||
-    !matrixEqual(matrix, baselineMatrix) ||
-    !subscriptionActionsEqual(subscriptionActions, baselineSubscriptionActions);
+    name !== baseline.name ||
+    description !== baseline.description ||
+    !matrixEqual(matrix, baseline.permissions) ||
+    !subscriptionActionsEqual(subscriptionActions, baseline.subscriptionActions);
+
+  const applySaved = (saved: Role) => {
+    setBaseline(saved);
+    setName(saved.name);
+    setDescription(saved.description);
+    setMatrix(saved.permissions);
+    setSubscriptionActions(saved.subscriptionActions);
+  };
 
   useEffect(() => {
     setName(role.name);
     setDescription(role.description);
+    setBaseline((prev) => ({ ...prev, name: role.name, description: role.description }));
   }, [role]);
 
   useEffect(() => {
     if (detailQ.data) {
-      setMatrix(detailQ.data.permissions);
-      setSubscriptionActions(detailQ.data.subscriptionActions);
+      applySaved(detailQ.data);
     }
   }, [detailQ.data]);
 
@@ -319,7 +333,7 @@ export function RoleEditor({ role }: RoleEditorProps) {
     savingRef.current = true;
     setSaving(true);
     try {
-      await updateRole({
+      const saved = await updateRole({
         id: role.id,
         name,
         description,
@@ -327,17 +341,18 @@ export function RoleEditor({ role }: RoleEditorProps) {
         subscriptionActions,
         actor: session?.displayName ?? 'Unknown user',
       }).unwrap();
+      applySaved(saved);
       dispatch(
         toastPushed({
           variant: 'success',
           message: `Role "${name}" saved.`,
         }),
       );
-    } catch {
+    } catch (err) {
       dispatch(
         toastPushed({
           variant: 'destructive',
-          message: 'Could not save role.',
+          message: parseApiError(err, 'Could not save role.').message,
         }),
       );
     } finally {
@@ -347,13 +362,7 @@ export function RoleEditor({ role }: RoleEditorProps) {
   };
 
   const handleReset = () => {
-    setName(role.name);
-    setDescription(role.description);
-    // `role.permissions`/`role.subscriptionActions` (the list-row props) are
-    // always empty — the real saved values only exist on the detail query's
-    // data.
-    setMatrix(detailQ.data?.permissions ?? role.permissions);
-    setSubscriptionActions(detailQ.data?.subscriptionActions ?? role.subscriptionActions);
+    applySaved(baseline);
     dispatch(
       toastPushed({
         variant: 'info',
@@ -466,10 +475,9 @@ export function RoleEditor({ role }: RoleEditorProps) {
                         // `subscriptions:edit` no longer exists server-side
                         // (2026-10-05) — replaced by the 6 granular actions
                         // rendered in an expandable row directly below this
-                        // one. Stays a checkbox visually (matching every
-                        // other cell in the grid), but acts as an
-                        // expand/collapse toggle rather than a grant/deny
-                        // control — checked means "expanded", not "granted".
+                        // one. This cell is an arrow that shows/hides them,
+                        // not a grant — available for every role, Super
+                        // Admin included (its actions show read-only).
                         if (module === 'subscriptions' && action === 'edit') {
                           return (
                             <TableCell
@@ -477,28 +485,27 @@ export function RoleEditor({ role }: RoleEditorProps) {
                               className="text-center"
                               onClick={(e) => e.stopPropagation()}
                             >
-                              <input
-                                type="checkbox"
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="icon"
+                                className="h-7 w-7"
                                 aria-label={
                                   subscriptionActionsExpanded
-                                    ? 'Collapse subscription actions'
-                                    : 'Expand subscription actions'
+                                    ? 'Hide subscription actions'
+                                    : 'Show subscription actions'
                                 }
                                 aria-expanded={subscriptionActionsExpanded}
-                                className="h-4 w-4 accent-primary disabled:cursor-not-allowed"
-                                // Super Admin (readOnly) displays every cell
-                                // as checked (fullMatrix(), see roles/api.ts)
-                                // since it bypasses RBAC entirely rather than
-                                // holding real per-cell grants — this one
-                                // cell isn't a real grant at all (it's the
-                                // expand toggle), so it mirrors that same
-                                // all-checked convention here instead of
-                                // tracking expand state, to stay visually
-                                // consistent with the rest of the row.
-                                checked={readOnly ? true : subscriptionActionsExpanded}
-                                disabled={readOnly}
-                                onChange={() => setSubscriptionActionsExpanded((v) => !v)}
-                              />
+                                onClick={() => setSubscriptionActionsExpanded((v) => !v)}
+                              >
+                                <ChevronDown
+                                  className={cn(
+                                    'h-4 w-4 transition-transform',
+                                    subscriptionActionsExpanded && 'rotate-180',
+                                  )}
+                                  aria-hidden
+                                />
+                              </Button>
                             </TableCell>
                           );
                         }
