@@ -154,6 +154,13 @@ export function CancelSubscriptionDialog({
       ? addDaysLocal(new Date(), NOTICE_PERIOD_DAYS)
       : new Date(subscription.nextBillingDate);
 
+  // The cancellation date shown for "Approve Cancellation": the end of the
+  // required notice period counted from today (e.g. requested 11-03 →
+  // 11-13). Service still runs until `deferFinalizeDate` (the paid-through
+  // next billing date, or this same date when that's sooner), with no
+  // further charge.
+  const noticeEndDate = addDaysLocal(new Date(), NOTICE_PERIOD_DAYS);
+
   // "Credit and Cancel" default, mirroring the same backend branch: sufficient
   // notice -> nextBillingDate + CHARGE_AND_CREDIT_DAYS (the final cycle
   // bills, then 30 more days' credited access); insufficient notice ->
@@ -363,9 +370,9 @@ export function CancelSubscriptionDialog({
                   selected={selectedAction === 'defer'}
                   onSelect={() => setSelectedAction('defer')}
                   rows={[
-                    { label: 'Next renewal', value: 'Blocked' },
+                    { label: 'Cancellation date', value: formatDate(noticeEndDate) },
                     { label: 'Access until', value: formatDate(deferFinalizeDate) },
-                    { label: 'Charge today', value: 'None' },
+                    { label: 'Next renewal', value: 'Not charged' },
                   ]}
                 />
 
@@ -391,6 +398,34 @@ export function CancelSubscriptionDialog({
                   ]}
                 />
               </div>
+
+              {selectedAction === 'defer' ? (
+                <div className="space-y-2 rounded-lg border border-primary/30 bg-primary/5 p-3">
+                  <p className="text-xs font-semibold text-foreground">Approve Cancellation — details</p>
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className="space-y-1.5">
+                      <Label>Cancellation date</Label>
+                      <div className="flex h-9 items-center rounded-md border bg-muted/40 px-3 text-sm">
+                        {formatDate(noticeEndDate)}
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        Today + the required {NOTICE_PERIOD_DAYS}-day notice period.
+                      </p>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label>Access until</Label>
+                      <div className="flex h-9 items-center rounded-md border bg-muted/40 px-3 text-sm">
+                        {formatDate(deferFinalizeDate)}
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {withinNoticeWindow
+                          ? 'The next billing date falls inside the notice period, so access runs to the end of the notice period instead. Nothing more is charged.'
+                          : 'The client keeps using the already-paid-for period. The next renewal is not charged, and the subscription ends on this date.'}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              ) : null}
 
               {selectedAction === 'charge_and_credit' && subscription.nextBillingDate ? (
                 <div className="space-y-2 rounded-lg border border-primary/30 bg-primary/5 p-3">
