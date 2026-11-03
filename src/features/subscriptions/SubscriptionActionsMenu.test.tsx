@@ -49,7 +49,11 @@ function makeSubscription(overrides: Partial<Subscription> = {}): Subscription {
   };
 }
 
-function renderMenu(permissions: Permission[], subscription: Subscription = makeSubscription()) {
+function renderMenu(
+  permissions: Permission[],
+  subscription: Subscription = makeSubscription(),
+  onSwitchToAchRequested?: (s: Subscription) => void,
+) {
   const session: BmSession = {
     userId: 'usr-1',
     displayName: 'Test User',
@@ -72,6 +76,7 @@ function renderMenu(permissions: Permission[], subscription: Subscription = make
         onResumeRequested={vi.fn()}
         onCancelRequested={vi.fn()}
         onChangePlanRequested={vi.fn()}
+        onSwitchToAchRequested={onSwitchToAchRequested}
       />
     </Provider>,
   );
@@ -331,6 +336,37 @@ describe('SubscriptionActionsMenu — gated by granular subscriptions:* permissi
       expect(screen.queryByText('Downgrade Package')).not.toBeInTheDocument();
       expect(screen.queryByText('Pause Subscription')).not.toBeInTheDocument();
       expect(screen.queryByText('Cancel Subscription')).not.toBeInTheDocument();
+    },
+    DROPDOWN_TEST_TIMEOUT_MS,
+  );
+});
+
+describe('SubscriptionActionsMenu — Switch to ACH', () => {
+  it(
+    'offers Switch to ACH on a card-billed row and opens the dialog',
+    () => {
+      const onSwitch = vi.fn();
+      const sub = makeSubscription({ paymentMethod: { type: 'card', label: null } });
+      renderMenu(['subscriptions:change-payment-method'], sub, onSwitch);
+
+      openMenu();
+      fireEvent.click(screen.getByText('Switch to ACH'));
+
+      expect(onSwitch).toHaveBeenCalledWith(sub);
+    },
+    DROPDOWN_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'hides Switch to ACH for a row already on ACH, or without the permission',
+    () => {
+      renderMenu(
+        ['subscriptions:change-payment-method', 'subscriptions:cancel'],
+        makeSubscription({ paymentMethod: { type: 'ach', label: 'ACH •••6789 (checking)' } }),
+        vi.fn(),
+      );
+      openMenu();
+      expect(screen.queryByText('Switch to ACH')).not.toBeInTheDocument();
     },
     DROPDOWN_TEST_TIMEOUT_MS,
   );

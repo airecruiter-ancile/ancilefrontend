@@ -15,7 +15,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { DatePicker } from '@/components/ui/date-picker';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -444,36 +443,13 @@ export function CancelSubscriptionDialog({
                       </p>
                     </div>
                     <div className="space-y-1.5">
-                      <Label htmlFor="cancel-renew-cancel-date">Access until</Label>
-                      <DatePicker
-                        id="cancel-renew-cancel-date"
-                        min={minFinalizeDate}
-                        value={customFinalizeDate}
-                        aria-invalid={isCreditAndCancelDateInvalid}
-                        onChange={setCustomFinalizeDate}
-                      />
-                      {isCreditAndCancelDateInvalid ? (
-                        <p className="text-xs font-medium text-destructive">
-                          {withinNoticeWindow
-                            ? `Must be after ${minFinalizeDate ? formatDate(minFinalizeDate) : 'the required notice period'}.`
-                            : `Must be after the next billing date (${formatDate(subscription.nextBillingDate)}).`}
-                        </p>
-                      ) : (
-                        <p className="text-xs text-muted-foreground">
-                          {withinNoticeWindow
-                            ? `Defaults to ${NOTICE_PERIOD_DAYS} days from today.`
-                            : `Defaults to ${CHARGE_AND_CREDIT_DAYS} days after the renewal bills.`}
-                        </p>
-                      )}
-                    </div>
-                    <div className="space-y-1.5 sm:col-span-2">
                       <Label>Refund treatment</Label>
                       <div className="flex h-9 items-center rounded-md border bg-muted/40 px-3 text-sm">
                         No refund — credited as access
                       </div>
                       <p className="text-xs text-muted-foreground">
                         The next renewal is billed in full; the client is credited with
-                        access through the Access until date above instead of a refund.
+                        access through the Access until date instead of a refund.
                       </p>
                     </div>
                   </div>

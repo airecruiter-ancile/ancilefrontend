@@ -143,6 +143,7 @@ describe('toFrontendSubscriptionActions (2026-10-05 — subscriptions:edit repla
       pause: true,
       resume: false,
       cancel: true,
+      'change-payment-method': false,
     });
   });
 
@@ -154,6 +155,7 @@ describe('toFrontendSubscriptionActions (2026-10-05 — subscriptions:edit repla
       pause: false,
       resume: false,
       cancel: false,
+      'change-payment-method': false,
     });
   });
 });
@@ -173,6 +175,7 @@ describe('resolvePermissionIds — subscriptionActions parameter', () => {
       pause: true,
       resume: false,
       cancel: true,
+      'change-payment-method': false,
     });
 
     expect(ids).toEqual(expect.arrayContaining(['sub-pause', 'sub-cancel', 'sub-upgrade']));

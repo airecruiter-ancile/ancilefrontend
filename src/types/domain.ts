@@ -395,6 +395,10 @@ export interface Subscription {
   currentBillingDate: string | null;
   nextBillingDate: string | null;
   stripeSubscriptionId?: string;
+  /** How renewals are paid — `card`: auto-charged by Stripe; `ach`: offline
+   * ACH (`label` is the masked bank account); `other`: manual invoice /
+   * payment link, or not paid yet. Only from the Subscriptions endpoints. */
+  paymentMethod?: { type: 'card' | 'ach' | 'other'; label: string | null };
   pauseReason?: string;
   /** The OnboardingRequest this package was selected under (2026-09-28) —
    * a client can hold several onboardings, and one onboarding can now hold
@@ -896,7 +900,8 @@ export type SubscriptionActionKey =
   | 'downgrade'
   | 'pause'
   | 'resume'
-  | 'cancel';
+  | 'cancel'
+  | 'change-payment-method';
 
 export const SUBSCRIPTION_ACTION_KEYS: readonly SubscriptionActionKey[] = [
   'change-billing-date',
@@ -905,6 +910,7 @@ export const SUBSCRIPTION_ACTION_KEYS: readonly SubscriptionActionKey[] = [
   'pause',
   'resume',
   'cancel',
+  'change-payment-method',
 ];
 
 export const SUBSCRIPTION_ACTION_LABEL: Record<SubscriptionActionKey, string> = {
@@ -914,6 +920,7 @@ export const SUBSCRIPTION_ACTION_LABEL: Record<SubscriptionActionKey, string> = 
   pause: 'Pause Subscription',
   resume: 'Resume Subscription',
   cancel: 'Cancel Subscription',
+  'change-payment-method': 'Change Payment Method',
 };
 
 export interface Role {

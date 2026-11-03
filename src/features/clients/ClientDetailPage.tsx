@@ -56,6 +56,7 @@ import { CancelSubscriptionDialog } from '@/features/subscriptions/CancelSubscri
 import { ChangeNextBillingDateDialog } from '@/features/subscriptions/ChangeNextBillingDateDialog';
 import { ChangePlanDialog, type ChangePlanIntent } from '@/features/subscriptions/ChangePlanDialog';
 import { PauseSubscriptionDialog } from '@/features/subscriptions/PauseSubscriptionDialog';
+import { SwitchToAchDialog } from '@/features/subscriptions/SwitchToAchDialog';
 import { ResumeSubscriptionDialog } from '@/features/subscriptions/ResumeSubscriptionDialog';
 import { SubscriptionActionsMenu } from '@/features/subscriptions/SubscriptionActionsMenu';
 import { useAppDispatch } from '@/app/hooks';
@@ -107,6 +108,7 @@ export default function ClientDetailPage() {
   const [changePlanTarget, setChangePlanTarget] = useState<Subscription | null>(null);
   const [changePlanIntent, setChangePlanIntent] = useState<ChangePlanIntent>('upgrade');
   const [pauseTarget, setPauseTarget] = useState<Subscription | null>(null);
+  const [switchToAchTarget, setSwitchToAchTarget] = useState<Subscription | null>(null);
   const [resumeTarget, setResumeTarget] = useState<Subscription | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Subscription | null>(null);
   const [signaturePreview, setSignaturePreview] = useState<{ label: string; src: string } | null>(null);
@@ -325,6 +327,11 @@ export default function ClientDetailPage() {
       subscription={pauseTarget}
       open={pauseTarget !== null}
       onOpenChange={(open) => { if (!open) setPauseTarget(null); }}
+    />
+    <SwitchToAchDialog
+      subscription={switchToAchTarget}
+      open={switchToAchTarget !== null}
+      onOpenChange={(open) => { if (!open) setSwitchToAchTarget(null); }}
     />
     <ResumeSubscriptionDialog
       subscription={resumeTarget}
@@ -652,6 +659,7 @@ export default function ClientDetailPage() {
                               setChangePlanIntent(intent);
                               setChangePlanTarget(target);
                             }}
+                            onSwitchToAchRequested={setSwitchToAchTarget}
                           />
                         </TableCell>
                           </TableRow>
