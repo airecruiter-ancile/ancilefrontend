@@ -134,7 +134,7 @@ export function CreateEditProductDialog({ open, onOpenChange, product, readOnly 
         const result = await createProduct({
           name: values.name,
           description: values.description,
-          status: values.status,
+          status: 'ACTIVE',
           productCategoryId: Number(values.categoryId),
         }).unwrap();
         dispatch(
@@ -234,18 +234,22 @@ export function CreateEditProductDialog({ open, onOpenChange, product, readOnly 
                 )}
               </div>
 
-              <div className="space-y-1.5">
-                <Label htmlFor="prod-status">Status</Label>
-                <select
-                  id="prod-status"
-                  className={selectClass}
-                  disabled={readOnly}
-                  {...register('status')}
-                >
-                  <option value="ACTIVE">Active</option>
-                  <option value="INACTIVE">Inactive</option>
-                </select>
-              </div>
+              {/* A new product is always registered Active (form default);
+                  Active/Inactive can only be switched when editing. */}
+              {isEdit ? (
+                <div className="space-y-1.5">
+                  <Label htmlFor="prod-status">Status</Label>
+                  <select
+                    id="prod-status"
+                    className={selectClass}
+                    disabled={readOnly}
+                    {...register('status')}
+                  >
+                    <option value="ACTIVE">Active</option>
+                    <option value="INACTIVE">Inactive</option>
+                  </select>
+                </div>
+              ) : null}
             </section>
 
             {/* Features + Data Requirements — edit mode, two collapsible card sections */}

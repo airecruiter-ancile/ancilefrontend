@@ -14,6 +14,7 @@ import {
   useGetExternalResumeInfoQuery,
   useRecordExternalPaymentMutation,
   useSubmitExternalFormsMutation,
+  useSubmitExternalPlanMutation,
   useSubmitExternalResumePlanMutation,
   type ResumeOnboardingStatus,
 } from './api';
@@ -68,6 +69,7 @@ export default function ClientResumePage() {
   const [recordPayment] = useRecordExternalPaymentMutation();
   const [submitForms] = useSubmitExternalFormsMutation();
   const [submitResumePlan] = useSubmitExternalResumePlanMutation();
+  const [submitPlan] = useSubmitExternalPlanMutation();
 
   // Advances forward locally once a step completes, without waiting on a
   // refetch — the same "act sets state, then keep it moving" pattern
@@ -80,16 +82,15 @@ export default function ClientResumePage() {
   // "your account is active" next.
   const [advancedTo, setAdvancedTo] = useState<'forms' | ResumeOnboardingStatus | null>(null);
 
-  // Only reachable via `needsPackageSelection` (onboarding-staging-review.spec.md
-  // Addendum 1/3) — a staging row resolved to companyId/clientId with no
-  // package chosen yet. 'package' advances to 'billing' locally the same way
-  // ExternalRegistrationPage's own wizard state does. Submits via
-  // submitResumePlan (PUT external/:customerId/resume-billing) — a DEDICATED
-  // endpoint, never the plain submitExternalPlan/billing one a fresh
-  // registration uses: this client's card was already charged once before
-  // staging, so this call advances straight to PENDING_FORMS on success (no
-  // second payment collected) and defers instead of 400ing if the mapped
-  // client already has another active Main package (Addendum 3).
+  // Only reachable via `needsPackageSelection` — a DRAFT request with no
+  // package chosen yet (a resolved staging row, or a self-registration left
+  // in Draft). 'package' advances to 'billing' locally the same way
+  // ExternalRegistrationPage's own wizard state does. On submit:
+  // - `paymentCollected` (card already charged for this onboarding) →
+  //   submitResumePlan (PUT external/:customerId/resume-billing), which
+  //   advances straight to PENDING_FORMS with no second charge and defers
+  //   instead of 400ing on a Main-package conflict (Addendum 3).
+  // - otherwise → submitExternalPlan, then the Payment step, then Forms.
   const [packageSubStep, setPackageSubStep] = useState<'package' | 'billing'>('package');
   const [pendingPackage, setPendingPackage] = useState<PackageSelection | null>(null);
   const [packageDone, setPackageDone] = useState(false);
@@ -181,9 +182,19 @@ export default function ClientResumePage() {
           onBack={() => setPackageSubStep('package')}
           onSubmit={async (billing) => {
             try {
+              const subscriptions = buildSubscriptionArgs(pendingPackage!, billing);
+              // Not charged yet — save the package, then collect payment
+              // before the form, same order as a fresh registration.
+              if (!info.paymentCollected) {
+                await submitPlan({ customerId: info.customerId, subscriptions }).unwrap();
+                setAdvancedTo('PENDING_PAYMENT');
+                setPackageDone(true);
+                return;
+              }
               const result = await submitResumePlan({
                 customerId: info.customerId,
-                subscriptions: buildSubscriptionArgs(pendingPackage!, billing),
+                subscriptions,
+                ...(info.paidInvoiceId && { stripeInvoiceId: info.paidInvoiceId }),
               }).unwrap();
               if (result.pendingSubscriptionConflict) {
                 setPackagePendingReview(true);

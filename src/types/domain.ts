@@ -94,6 +94,8 @@ export interface Client {
   usagePct: number;
   nextBillingDate: string | null;
   createdAt: string;
+  /** Full ISO timestamp (not date-only) so lists can order by it. */
+  updatedAt?: string;
   /** Resolved server-side from the raw creating-staff-user id — null when unresolvable. Never render a raw uuid in the UI. */
   createdByName: string | null;
   companyLegalName?: string;

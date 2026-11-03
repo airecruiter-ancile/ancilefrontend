@@ -329,6 +329,7 @@ function toFrontendClient(c: BackendCustomer | BackendCustomerDetail, subs: Back
     usagePct: 0,
     nextBillingDate: nextBillingDate ? nextBillingDate.slice(0, 10) : null,
     createdAt: c.createdAt.slice(0, 10),
+    updatedAt: c.updatedAt,
     createdByName: c.createdByName ?? null,
     stripeCustomerId: (hasDetail ? c.client.stripeCustomerId : undefined) ?? undefined,
     clientEmail: (hasDetail ? c.client.email : undefined) ?? undefined,

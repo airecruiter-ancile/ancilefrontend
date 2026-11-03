@@ -236,6 +236,7 @@ export default function RetryOnboardingPage() {
     <div className="space-y-4">
       <PageHeader
         title="Retry onboarding"
+        onBack={() => navigate('/onboarding-requests')}
         description={
           row.errorNotes ??
           `${row.clientEmail} already belongs to a different company than "${row.attemptedCompanyName || 'the one submitted'}". Map it to the real company (and client, if known) below — every field is pre-filled from the original submission and can be edited before confirming.`

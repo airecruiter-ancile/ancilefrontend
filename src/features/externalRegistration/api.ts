@@ -170,6 +170,14 @@ export interface ExternalResumeInfo {
    * decision: the form must render regardless of the conflict's own
    * resolution status). */
   pendingSubscriptionConflict: boolean;
+  /** Only meaningful with `needsPackageSelection`. True when this client was
+   * already charged for the onboarding (a resolved staging row, or a guest
+   * checkout whose follow-up save failed) — the page then skips Payment.
+   * False: Package → Billing → Payment → Forms. */
+  paymentCollected: boolean;
+  /** The already-paid invoice to record against the new subscriptions when
+   * `paymentCollected` is true; null otherwise. */
+  paidInvoiceId: string | null;
 }
 
 const externalRegistrationApi = baseApi.injectEndpoints({

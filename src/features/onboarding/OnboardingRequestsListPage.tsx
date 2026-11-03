@@ -83,6 +83,8 @@ interface OnboardingListRow {
   registrationSource: RegistrationSource;
   createdByName: string | null;
   createdAt: string;
+  /** Full timestamp — rows are ordered by it, most recently changed first. */
+  updatedAt: string;
   isDraft: boolean;
   draftId?: string;
   /** Set by external-admin onboarding when the mapped client already had
@@ -189,18 +191,21 @@ export default function OnboardingRequestsListPage() {
   const [resendResumeLink, { isLoading: isFetchingResumeLink }] =
     useResendOnboardingResumeLinkMutation();
 
-  const handleFillFormClick = async (id: string, name: string) => {
+  // `linkLabel` — the same resume link serves both "Resend Form" (forms
+  // left) and "Continue" (a self-registered Draft / Pending Payment row:
+  // the link reopens at Package or Payment, wherever the client left off).
+  const handleFillFormClick = async (id: string, name: string, linkLabel = 'Form link') => {
     try {
       const { sentTo } = await resendResumeLink(id).unwrap();
       dispatch(
         toastPushed(
           sentTo
-            ? { variant: 'success', message: `Form link emailed to ${sentTo}.` }
+            ? { variant: 'success', message: `${linkLabel} emailed to ${sentTo}.` }
             : { variant: 'warning', message: `${name} has no email on file.` },
         ),
       );
     } catch (err) {
-      const parsed = parseApiError(err, 'Could not send the form link.');
+      const parsed = parseApiError(err, `Could not send the ${linkLabel.toLowerCase()}.`);
       dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
     }
   };
@@ -278,6 +283,7 @@ export default function OnboardingRequestsListPage() {
       registrationSource: c.registrationSource,
       createdByName: c.createdByName,
       createdAt: c.createdAt,
+      updatedAt: c.updatedAt ?? c.createdAt,
       isDraft: false,
       pendingSubscriptionConflict: c.pendingSubscriptionConflict ?? false,
       conflictReason: c.conflictReason ?? null,
@@ -308,6 +314,7 @@ export default function OnboardingRequestsListPage() {
             registrationSource: 'INTERNAL' as const,
             createdByName: d.createdByName,
             createdAt: d.createdAt,
+            updatedAt: d.updatedAt,
             isDraft: true,
             draftId: d.id,
             pendingSubscriptionConflict: false,
@@ -338,6 +345,7 @@ export default function OnboardingRequestsListPage() {
         registrationSource: r.registrationSource,
         createdByName: null,
         createdAt: r.createdAt,
+        updatedAt: r.updatedAt,
         isDraft: false,
         pendingSubscriptionConflict: false,
         conflictReason: null,
@@ -348,21 +356,24 @@ export default function OnboardingRequestsListPage() {
         stagingStatus: r.status === 'ERROR' ? 'ERROR' : 'PENDING',
       }));
 
+    // Most recently changed first — a just-completed or just-resolved
+    // request comes back to the top.
     return [...realRows, ...draftRows, ...stagingRows].sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+      (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
     );
   }, [data, drafts, stagingData, statusFilter, search]);
 
   const tableHeader = (
     <TableRow>
       <TableHead className="w-[11%]">Company</TableHead>
-      <TableHead className="w-[18%]">Product selected</TableHead>
+      <TableHead className="w-[17%]">Product selected</TableHead>
       <TableHead className="w-[10%]">Payment</TableHead>
-      <TableHead className="w-[12%]">Status</TableHead>
-      <TableHead className="w-[16%]">Source</TableHead>
+      <TableHead className="w-[11%]">Status</TableHead>
+      <TableHead className="w-[13%]">Source</TableHead>
       <TableHead className="w-[10%]">Created by</TableHead>
       <TableHead className="w-[9%]">Created on</TableHead>
-      <TableHead className="w-[14%] text-right">Action</TableHead>
+      <TableHead className="w-[9%]">Updated on</TableHead>
+      <TableHead className="w-[10%] text-right">Action</TableHead>
     </TableRow>
   );
 
@@ -488,6 +499,14 @@ export default function OnboardingRequestsListPage() {
                 !r.isDraft &&
                 !r.isStaging &&
                 !r.pendingSubscriptionConflict;
+              // Self-registered and stopped before paying — the client's own
+              // resume link picks up at Package (no package yet) or Payment.
+              const canSendContinueLink =
+                r.registrationSource === 'EXTERNAL' &&
+                (r.onboardingStatus === 'DRAFT' || r.onboardingStatus === 'PENDING_PAYMENT') &&
+                !r.isDraft &&
+                !r.isStaging &&
+                !r.pendingSubscriptionConflict;
 
               return (
                 <TableRow key={r.id}>
@@ -531,9 +550,11 @@ export default function OnboardingRequestsListPage() {
                   </TableCell>
                   <TableCell>{r.createdByName ?? <EmptyValue />}</TableCell>
                   <TableCell className="text-sm text-muted-foreground">{formatDate(r.createdAt)}</TableCell>
+                  <TableCell className="text-sm text-muted-foreground">{formatDate(r.updatedAt)}</TableCell>
                   <TableCell className="text-right">
                     {r.onboardingStatus !== 'PENDING_ACTIVATION' &&
                     !canResendForm &&
+                    !canSendContinueLink &&
                     !r.pendingSubscriptionConflict &&
                     !(r.isStaging && r.stagingRequestId) &&
                     !continueHref ? (
@@ -562,6 +583,14 @@ export default function OnboardingRequestsListPage() {
                               onClick={() => handleFillFormClick(r.id, r.name)}
                             >
                               Resend Form
+                            </DropdownMenuItem>
+                          ) : null}
+                          {canSendContinueLink ? (
+                            <DropdownMenuItem
+                              disabled={isFetchingResumeLink}
+                              onClick={() => handleFillFormClick(r.id, r.name, 'Continue link')}
+                            >
+                              Continue (email link)
                             </DropdownMenuItem>
                           ) : null}
                           {r.pendingSubscriptionConflict ? (

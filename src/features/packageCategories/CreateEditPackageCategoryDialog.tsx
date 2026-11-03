@@ -89,7 +89,7 @@ export function CreateEditPackageCategoryDialog({ open, onOpenChange, category }
           name: values.name,
           code: values.code,
           isPrimary: values.isPrimary,
-          isActive: values.isActive,
+          isActive: true,
         }).unwrap();
         dispatch(
           toastPushed({ variant: 'success', message: `Package category "${values.name}" created.` }),
@@ -163,21 +163,25 @@ export function CreateEditPackageCategoryDialog({ open, onOpenChange, category }
             />
           </div>
 
-          <div className="flex items-center justify-between rounded-md border p-3">
-            <div>
-              <Label htmlFor="pkg-cat-active">Active</Label>
-              <p className="text-xs text-muted-foreground">
-                Inactive categories are hidden from picker dropdowns.
-              </p>
+          {/* A new category is always created Active; it can only be made
+              inactive when editing. */}
+          {isEdit ? (
+            <div className="flex items-center justify-between rounded-md border p-3">
+              <div>
+                <Label htmlFor="pkg-cat-active">Active</Label>
+                <p className="text-xs text-muted-foreground">
+                  Inactive categories are hidden from picker dropdowns.
+                </p>
+              </div>
+              <Controller
+                name="isActive"
+                control={control}
+                render={({ field }) => (
+                  <Switch id="pkg-cat-active" checked={field.value} onCheckedChange={field.onChange} />
+                )}
+              />
             </div>
-            <Controller
-              name="isActive"
-              control={control}
-              render={({ field }) => (
-                <Switch id="pkg-cat-active" checked={field.value} onCheckedChange={field.onChange} />
-              )}
-            />
-          </div>
+          ) : null}
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

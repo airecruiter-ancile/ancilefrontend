@@ -105,6 +105,7 @@ export interface OnboardingDraftListItem {
   createdBy: string;
   createdByName: string | null;
   createdAt: string;
+  updatedAt: string;
 }
 
 export interface SubmitPlanArgs {
@@ -196,6 +197,7 @@ interface BackendStagingRow {
   status: StagingRequestStatus;
   errorNotes: string | null;
   createdAt: string;
+  updatedAt: string;
   payload: {
     attemptedCompany: { companyId?: number; newCompanyName?: string };
     clientName?: string;
@@ -215,6 +217,7 @@ export interface StagingRequestRow {
   status: StagingRequestStatus;
   errorNotes: string | null;
   createdAt: string;
+  updatedAt: string;
   /** The company id originally attempted, when the mismatch was against an
    * EXISTING company — lets the Retry Onboarding page pre-select that same
    * company in its dropdown, same "pre-fill from what's already known"
@@ -255,6 +258,7 @@ function toFrontendStagingRow(r: BackendStagingRow): StagingRequestRow {
     status: r.status,
     errorNotes: r.errorNotes,
     createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
     ...(r.payload.attemptedCompany.companyId !== undefined && {
       attemptedCompanyId: r.payload.attemptedCompany.companyId,
     }),

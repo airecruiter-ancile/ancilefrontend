@@ -293,6 +293,11 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
   // useFormPagination's per-page validity gating; it just paginates for
   // display, with every page freely clickable (nothing to "complete" here).
   const [previewPageIndex, setPreviewPageIndex] = useState(0);
+  // Each preview page opens at its top, same as the real form.
+  const previewScrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    previewScrollRef.current?.scrollTo({ top: 0 });
+  }, [previewPageIndex]);
   const previewPages = useMemo(() => buildFormPages(form.fields), [form.fields]);
   const previewFields = previewPages ? previewPages[previewPageIndex].fields : form.fields;
   const previewRows = useMemo(() => groupFieldsIntoRows(previewFields), [previewFields]);
@@ -1517,6 +1522,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
             />
           )}
           <div
+            ref={previewScrollRef}
             className={cn(
               'max-h-[65vh] overflow-y-auto space-y-5 rounded-md p-4',
               form.borderWidth === 'thin' && 'border',
