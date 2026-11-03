@@ -376,7 +376,18 @@ export interface Subscription {
    * SubscriptionsListPage's own endpoint surfaces it today (matches
    * `onboardingRequestId`'s own precedent). */
   packageCategoryName?: string | null;
+  /** The package's list price for its cycle (before any card fee). */
   amount: number;
+  /** What the client is actually billed, matching Stripe — only from the
+   * Subscriptions list endpoint. */
+  amountBreakdown?: {
+    packagePrice: number;
+    cardFee: number;
+    recurringTotal: number;
+    cardFeePercent: number | null;
+    setupFee: number;
+    firstPaymentTotal: number;
+  };
   billingCycle: BillingCycle;
   status: SubscriptionStatus;
   /** When the current billing period started (the most recent charge) —

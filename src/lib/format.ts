@@ -78,6 +78,19 @@ export function formatCurrency(amount: number, opts?: { compact?: boolean }): st
   return (opts?.compact ? USD_COMPACT : USD).format(amount);
 }
 
+const USD_EXACT = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+/** Always to the cent ($1,749.97) — for amounts that must match a Stripe
+ * charge exactly (`formatCurrency` rounds to whole dollars). */
+export function formatCurrencyExact(amount: number): string {
+  return USD_EXACT.format(amount);
+}
+
 export function formatPercent(value: number): string {
   return PCT.format(value);
 }

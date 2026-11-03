@@ -30,9 +30,10 @@ import { ChangePlanDialog, type ChangePlanIntent } from '@/features/subscription
 import { PauseSubscriptionDialog } from '@/features/subscriptions/PauseSubscriptionDialog';
 import { ResumeSubscriptionDialog } from '@/features/subscriptions/ResumeSubscriptionDialog';
 import { SubscriptionActionsMenu } from '@/features/subscriptions/SubscriptionActionsMenu';
+import { SubscriptionAmount } from '@/features/subscriptions/SubscriptionAmount';
 import { useGetSubscriptionsQuery, useGetSubscriptionStatsQuery } from '@/features/subscriptions/api';
 import { useGetPackageCategoriesDropdownQuery } from '@/features/packageCategories/api';
-import { formatCurrency, formatDate } from '@/lib/format';
+import { formatDate } from '@/lib/format';
 import type { BillingCycle, Subscription, SubscriptionStatus } from '@/types/domain';
 
 export default function SubscriptionsListPage() {
@@ -255,7 +256,7 @@ export default function SubscriptionsListPage() {
                     )}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {formatCurrency(s.amount)}
+                    <SubscriptionAmount subscription={s} />
                   </TableCell>
                   <TableCell className="capitalize">{s.billingCycle}</TableCell>
                   <TableCell className="text-center">

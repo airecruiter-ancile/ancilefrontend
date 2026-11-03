@@ -224,6 +224,7 @@ interface BackendSubscriptionDto {
   packageCategoryName: string | null;
   isMainPackage: boolean;
   amount: number;
+  amountBreakdown?: Subscription['amountBreakdown'];
   billingCycle: BackendBillingCycle;
   status: BackendSubscriptionStatus;
   currentBillingDate: string | null;
@@ -304,6 +305,7 @@ function toFrontendSubscription(s: BackendSubscriptionDto): Subscription {
     packageCategoryName: s.packageCategoryName,
     isMainPackage: s.isMainPackage,
     amount: s.amount,
+    ...(s.amountBreakdown && { amountBreakdown: s.amountBreakdown }),
     billingCycle: BILLING_CYCLE_MAP[s.billingCycle],
     status: STATUS_MAP[s.status] ?? 'pending',
     currentBillingDate: s.currentBillingDate ? s.currentBillingDate.slice(0, 10) : null,
