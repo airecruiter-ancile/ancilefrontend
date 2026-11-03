@@ -23,6 +23,7 @@ import {
 import { useFormPagination } from '@/features/formBuilder/useFormPagination';
 import { useIsFormValid } from '@/features/onboarding/useIsFormValid';
 import { toastPushed } from '@/features/ui/toastSlice';
+import { resetScrollChain } from '@/lib/resetScrollChain';
 import { useResetScrollOnResize } from '@/lib/useResetScrollOnResize';
 import { cn } from '@/lib/utils';
 import { getFieldKind } from '@/types/domain';
@@ -65,6 +66,9 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
   const [isSubmitting, setIsSubmitting] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   useResetScrollOnResize(scrollRef);
+  // The form's own box — scrolls by itself when the template has a fixed
+  // height (Form Builder's height setting).
+  const fieldsBoxRef = useRef<HTMLDivElement>(null);
 
   // The first product (in package order — `results` is built from
   // `backendProductIds` in that same order, see api.ts) that has a
@@ -251,13 +255,22 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
   const [isNavigating, setIsNavigating] = useState(false);
   const [navCooldown, setNavCooldown] = useState(false);
   useEffect(() => {
-    // Every page opens at its top — the field area is its own scroll
-    // container and otherwise kept the previous page's scroll position,
-    // landing the next page somewhere in the middle.
-    scrollRef.current?.scrollTo({ top: 0 });
+    // Every page opens at its top. Not just the field area: a form with a
+    // fixed height (Form Builder) scrolls inside its own box, and an earlier
+    // "jump to the missing field" scrollIntoView also shifts the outer card/
+    // page boxes, which have no scrollbar to undo it — the emailed resume
+    // link's page in particular. Reset the whole chain, again after paint so
+    // nothing late (layout, focus) pushes it back down.
+    resetScrollChain(fieldsBoxRef.current, scrollRef.current);
+    const frame = requestAnimationFrame(() =>
+      resetScrollChain(fieldsBoxRef.current, scrollRef.current),
+    );
     setNavCooldown(true);
     const timer = setTimeout(() => setNavCooldown(false), 400);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      cancelAnimationFrame(frame);
+    };
   }, [currentIndex]);
 
   return (
@@ -335,6 +348,7 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
 
           {renderFields.length > 0 ? (
             <div
+              ref={fieldsBoxRef}
               className={cn(
                 'space-y-4 rounded-md',
                 winningTemplate?.borderWidth === 'thin' && 'border p-3',

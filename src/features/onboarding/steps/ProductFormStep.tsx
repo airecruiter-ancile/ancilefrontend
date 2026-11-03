@@ -22,6 +22,7 @@ import {
 } from '@/features/formBuilder/requirementAutofill';
 import { useFormPagination } from '@/features/formBuilder/useFormPagination';
 import { toastPushed } from '@/features/ui/toastSlice';
+import { resetScrollChain } from '@/lib/resetScrollChain';
 import { useResetScrollOnResize } from '@/lib/useResetScrollOnResize';
 import { cn } from '@/lib/utils';
 import { getFieldKind } from '@/types/domain';
@@ -384,13 +385,17 @@ export function ProductFormStep({
   const [isNavigating, setIsNavigating] = useState(false);
   const [navCooldown, setNavCooldown] = useState(false);
   useEffect(() => {
-    // Every page opens at its top — the field area is its own scroll
-    // container and otherwise kept the previous page's scroll position,
-    // landing the next page somewhere in the middle.
-    scrollRef.current?.scrollTo({ top: 0 });
+    // Every page opens at its top — the field area and every box around it
+    // (an earlier jump-to-missing-field scrollIntoView can shift those too),
+    // again after paint so nothing late pushes it back down.
+    resetScrollChain(scrollRef.current);
+    const frame = requestAnimationFrame(() => resetScrollChain(scrollRef.current));
     setNavCooldown(true);
     const timer = setTimeout(() => setNavCooldown(false), 400);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      cancelAnimationFrame(frame);
+    };
   }, [currentIndex]);
 
   return (
