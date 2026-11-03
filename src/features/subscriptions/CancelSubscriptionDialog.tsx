@@ -383,12 +383,13 @@ export function CancelSubscriptionDialog({
                   selected={selectedAction === 'charge_and_credit'}
                   onSelect={() => setSelectedAction('charge_and_credit')}
                   rows={[
+                    { label: 'Cancellation date', value: formatDate(noticeEndDate) },
                     {
                       label: 'Next renewal',
                       value: subscription ? `${formatCurrency(subscription.amount)} (billed)` : '—',
                     },
                     {
-                      label: 'Then cancels',
+                      label: 'Access until',
                       value: customFinalizeDate
                         ? formatDate(customFinalizeDate)
                         : defaultFinalizeDate
@@ -434,7 +435,16 @@ export function CancelSubscriptionDialog({
                   </p>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <div className="space-y-1.5">
-                      <Label htmlFor="cancel-renew-cancel-date">Cancellation date</Label>
+                      <Label>Cancellation date</Label>
+                      <div className="flex h-9 items-center rounded-md border bg-muted/40 px-3 text-sm">
+                        {formatDate(noticeEndDate)}
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        Today + the required {NOTICE_PERIOD_DAYS}-day notice period.
+                      </p>
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="cancel-renew-cancel-date">Access until</Label>
                       <DatePicker
                         id="cancel-renew-cancel-date"
                         min={minFinalizeDate}
@@ -456,14 +466,14 @@ export function CancelSubscriptionDialog({
                         </p>
                       )}
                     </div>
-                    <div className="space-y-1.5">
+                    <div className="space-y-1.5 sm:col-span-2">
                       <Label>Refund treatment</Label>
                       <div className="flex h-9 items-center rounded-md border bg-muted/40 px-3 text-sm">
                         No refund — credited as access
                       </div>
                       <p className="text-xs text-muted-foreground">
                         The next renewal is billed in full; the client is credited with
-                        access through the cancellation date above instead of a refund.
+                        access through the Access until date above instead of a refund.
                       </p>
                     </div>
                   </div>
@@ -543,7 +553,7 @@ export function CancelSubscriptionDialog({
                 rows={[
                   { label: 'Every cancellation', value: `Finalizes after a ${NOTICE_PERIOD_DAYS}-day notice period` },
                   { label: 'Approve cancellation', value: 'No upcoming renewal' },
-                  { label: 'Credit and Cancel', value: 'Renew once, then cancel on selected date' },
+                  { label: 'Credit and Cancel', value: 'Renew once, access until selected date' },
                 ]}
               />
             </div>
