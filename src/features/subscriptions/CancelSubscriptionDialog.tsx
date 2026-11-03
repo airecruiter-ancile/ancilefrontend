@@ -52,6 +52,16 @@ function addDaysLocal(value: string | Date, days: number): Date {
   return d;
 }
 
+/** yyyy-MM-dd of the LOCAL calendar day (what the native date input and
+ * the admin see). `toISOString().slice(0, 10)` gave the UTC day instead —
+ * east of UTC (e.g. IST) local midnight is still the previous day in UTC,
+ * so every default/min date came out one day early (found live
+ * 2026-11-03: a Dec 3 + 30-day "Credit and Cancel" showed Jan 1, not Jan 2). */
+function toLocalDateInputValue(d: Date): string {
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
 /** Requirement: cancelling with fewer than this many days' notice before the
  * next charge forces an explicit Yes/No choice instead of cancelling
  * outright — subscription-cancellation-notice-period.spec.md. Mirrors the
@@ -152,24 +162,22 @@ export function CancelSubscriptionDialog({
   // Recomputed fresh whenever "Credit and Cancel" is selected and no custom
   // date has been typed yet, so the field never opens blank.
   const defaultFinalizeDate = subscription?.nextBillingDate
-    ? (withinNoticeWindow
-        ? addDaysLocal(new Date(), NOTICE_PERIOD_DAYS)
-        : addDaysLocal(subscription.nextBillingDate, CHARGE_AND_CREDIT_DAYS)
+    ? toLocalDateInputValue(
+        withinNoticeWindow
+          ? addDaysLocal(new Date(), NOTICE_PERIOD_DAYS)
+          : addDaysLocal(subscription.nextBillingDate, CHARGE_AND_CREDIT_DAYS),
       )
-        .toISOString()
-        .slice(0, 10)
     : '';
   // The floor the backend will actually validate a custom date against —
   // must mirror cancel()'s own validation exactly so the date picker's `min`
   // (and isCreditAndCancelDateInvalid below) never disagree with what the
   // backend will accept.
   const minFinalizeDate = subscription?.nextBillingDate
-    ? (withinNoticeWindow
-        ? addDaysLocal(new Date(), NOTICE_PERIOD_DAYS)
-        : addDaysLocal(subscription.nextBillingDate, 1)
+    ? toLocalDateInputValue(
+        withinNoticeWindow
+          ? addDaysLocal(new Date(), NOTICE_PERIOD_DAYS)
+          : addDaysLocal(subscription.nextBillingDate, 1),
       )
-        .toISOString()
-        .slice(0, 10)
     : undefined;
   useEffect(() => {
     if (selectedAction === 'charge_and_credit' && !customFinalizeDate && defaultFinalizeDate) {

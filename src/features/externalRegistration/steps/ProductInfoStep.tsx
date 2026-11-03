@@ -142,6 +142,19 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
     goBack,
     goToPage,
   } = useFormPagination(pages, control);
+  // The first required field still missing anywhere in the form, and the
+  // page it's on — explains a disabled Submit (see the note above the footer).
+  const firstMissingField = useMemo(() => {
+    if (isFormValid) return null;
+    const result = schema.safeParse(watchedValues);
+    if (result.success) return null;
+    const fieldId = result.error.issues[0]?.path[0];
+    const field = renderFields.find((f) => f.id === fieldId);
+    if (!field) return null;
+    const pageIndex = pages ? pages.findIndex((p) => p.fields.some((f) => f.id === field.id)) : -1;
+    return { label: field.label, pageIndex };
+  }, [isFormValid, schema, watchedValues, renderFields, pages]);
+
   const fieldsToRender = useMemo(
     () =>
       (isPaginated && currentPage ? currentPage.fields : renderFields).filter((f) =>
@@ -394,6 +407,26 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
             />
           ) : null}
           </div>
+
+          {/* Submit stays disabled while any required field — on ANY page —
+              is empty. Without this, going back, clearing a field and
+              returning left a dead Submit button with no reason given. */}
+          {isLastPage && !isFormValid && firstMissingField ? (
+            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
+              <span>
+                Complete the required field <strong>{firstMissingField.label}</strong>
+                {firstMissingField.pageIndex >= 0 && isPaginated
+                  ? ` on page ${firstMissingField.pageIndex + 1}`
+                  : ''}{' '}
+                to submit.
+              </span>
+              {isPaginated && firstMissingField.pageIndex >= 0 && firstMissingField.pageIndex !== currentIndex ? (
+                <Button type="button" size="sm" variant="outline" onClick={() => goToPage(firstMissingField.pageIndex)}>
+                  Go to that field
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
 
           <div className="flex shrink-0 justify-between pt-2">
             {/* At page 1 (or unpaginated), Back leaves this step entirely

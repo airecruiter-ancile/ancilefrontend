@@ -54,35 +54,53 @@ export async function changeClientPassword(accessToken: string, newPassword: str
 }
 
 /**
- * Sets a ClientUser's password directly from their email — no code/token
- * verification step (2026-10-16, explicit product decision: SetPasswordPage.tsx's
- * prior 3-step email -> emailed code -> new password flow was collapsed to
- * email -> new password).
+ * "Forgot password?" — asks the backend to email a one-time reset link
+ * (valid once, for 1 hour). Resolves the same way whether or not the email
+ * has an account, so the page can't reveal which emails exist.
+ */
+export async function requestClientPasswordReset(email: string): Promise<void> {
+  const res = await fetch(`${BASE}/auth/client-password/forgot`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  });
+  if (!res.ok) {
+    throw new Error(await readErrorMessage(res, 'Could not send the reset link. Try again.'));
+  }
+}
+
+/**
+ * Sets a ClientUser's password through a one-time link token — the welcome
+ * email's "Set your password" link or a "Forgot password?" email
+ * (2026-11-03: a password can no longer be set from an email address alone).
+ * The token decides whose password changes.
  */
 export async function completeClientPasswordReset(
-  email: string,
+  token: string,
   newPassword: string,
   confirmPassword: string,
-  /** The welcome email link's one-time token, when the page was opened from it. */
-  token?: string,
 ): Promise<void> {
   const res = await fetch(`${BASE}/auth/client-password/complete`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, newPassword, confirmPassword, ...(token && { token }) }),
+    body: JSON.stringify({ token, newPassword, confirmPassword }),
   });
   if (!res.ok) {
     throw new Error(await readErrorMessage(res, 'Could not set your password.'));
   }
 }
 
+export type PasswordLinkKind = 'welcome' | 'reset';
+
 export type SetPasswordLinkStatus =
-  | { status: 'valid'; email: string }
-  | { status: 'used'; email: string }
+  | { status: 'valid'; email: string; kind: PasswordLinkKind }
+  | { status: 'used'; email: string; kind: PasswordLinkKind }
+  | { status: 'expired'; email: string; kind: 'reset' }
   | { status: 'invalid' };
 
-/** Whether the welcome email's one-time "Set your password" link can still
- * be used — 'used' once the user has already set their own password. */
+/** Whether a one-time password link (welcome or reset) can still be used —
+ * 'used' once a password has been set through it, 'expired' for an
+ * old reset link. */
 export async function getSetPasswordLinkStatus(token: string): Promise<SetPasswordLinkStatus> {
   const res = await fetch(
     `${BASE}/auth/client-password/link-status?token=${encodeURIComponent(token)}`,

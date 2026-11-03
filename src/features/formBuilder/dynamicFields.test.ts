@@ -104,3 +104,38 @@ describe('buildDynamicFormSchema — required choice fields', () => {
     expect(optional.safeParse({ agree: undefined, tick: false }).success).toBe(true);
   });
 });
+
+// 2026-11-03 — zod skipped the conditional-required check whenever ANY
+// field failed (always true on page 1 of a paginated form, since later
+// pages are still empty), so a visible required conditional field could be
+// left blank and Next would still advance.
+describe('buildDynamicFormSchema — required conditional fields', () => {
+  const trigger = textField({ id: 'same', type: 'dropdown', label: 'Same as billing?', options: ['Yes', 'No'] });
+  const conditional = textField({
+    id: 'contact',
+    label: 'Recruiting contact',
+    required: true,
+    dependsOnFieldId: 'same',
+    dependsOnValue: 'No',
+  });
+  const laterPage = textField({ id: 'later', label: 'Page 2 field', required: true });
+  const schema = buildDynamicFormSchema([trigger, conditional, laterPage]);
+
+  it('reports a shown, empty required conditional field even while other fields are still empty', () => {
+    const result = schema.safeParse({ same: 'No', contact: '', later: '' });
+    expect(result.success).toBe(false);
+    const paths = result.success ? [] : result.error.issues.map((i) => i.path[0]);
+    expect(paths).toEqual(expect.arrayContaining(['contact', 'later']));
+  });
+
+  it('does not require it while it is hidden', () => {
+    expect(schema.safeParse({ same: 'Yes', contact: '', later: 'filled' }).success).toBe(true);
+  });
+
+  it('still returns the cleaned (trimmed) values when valid', () => {
+    const result = schema.safeParse({ same: 'No', contact: '  Jane  ', later: ' x ' });
+    expect(result.success && result.data).toEqual(
+      expect.objectContaining({ contact: 'Jane', later: 'x' }),
+    );
+  });
+});

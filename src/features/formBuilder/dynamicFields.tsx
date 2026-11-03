@@ -204,13 +204,35 @@ export function buildDynamicFormSchema(fields: FormField[]): z.ZodTypeAny {
   if (conditionalRequired.length === 0) {
     return objectSchema;
   }
-  return objectSchema.superRefine((data, ctx) => {
+  // Not `objectSchema.superRefine(...)`: zod skips an object's refinements
+  // whenever ANY of its fields fails — and on a paginated form the
+  // still-empty required fields of later pages always fail, so a visible
+  // required conditional field on the current page was never enforced by
+  // that page's Next (2026-11-03). Running both checks independently means
+  // every visible required field is always reported.
+  return z.custom<Record<string, unknown>>().superRefine((raw, ctx) => {
+    const data = (raw ?? {}) as Record<string, unknown>;
+    const parsed = objectSchema.safeParse(data);
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) {
+        ctx.addIssue({ ...issue, code: z.ZodIssueCode.custom, message: issue.message });
+      }
+    }
     for (const f of conditionalRequired) {
       if (!isFieldVisible(f, fields, data)) continue;
       if (isEmptyValue(data[f.id])) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [f.id], message: `${f.label} is required` });
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [f.id],
+          message: f.type === 'checkbox' ? `${f.label} must be checked` : `${f.label} is required`,
+        });
       }
     }
+  }).transform((raw) => {
+    // Hand the form the same cleaned values (trimmed strings etc.) the
+    // object schema produces.
+    const parsed = objectSchema.safeParse(raw);
+    return parsed.success ? (parsed.data as Record<string, unknown>) : raw;
   });
 }
 
