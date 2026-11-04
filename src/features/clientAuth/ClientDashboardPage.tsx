@@ -3,7 +3,6 @@ import {
   ArrowRight,
   Check,
   CreditCard,
-  ExternalLink,
   Landmark,
   Loader2,
   LogOut,
@@ -46,7 +45,7 @@ function greeting(now: Date): string {
  * as Stripe has it on file — with "Manage payment method" to change it on
  * Stripe's hosted pages (ManageCardDialog), and the member/security cards.
  * This page finishes the switch when Stripe sends them back (?card= /
- * ?ach=). The header's "Recruiting dashboard" link is the BM -> Funnel SSO
+ * ?ach=). The "Go" button under "Manage payment method" is the BM -> Funnel SSO
  * handoff (funnel-sso.spec.md).
  */
 export default function ClientDashboardPage() {
@@ -199,20 +198,6 @@ export default function ClientDashboardPage() {
             </span>
           </div>
           <div className="flex items-center gap-2 sm:gap-4">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleOpenFunnel}
-              disabled={openingFunnel}
-              className="hidden text-slate-600 md:inline-flex"
-            >
-              {openingFunnel ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <ExternalLink className="h-4 w-4" />
-              )}
-              Recruiting dashboard
-            </Button>
             <div className="hidden items-center gap-2.5 sm:flex">
               <span className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-sm font-semibold text-blue-600">
                 {initial}
@@ -309,6 +294,8 @@ export default function ClientDashboardPage() {
                   email={session.email}
                   showAccountName={cardAccounts.length > 1}
                   onManage={() => setManageFor(account.clientId)}
+                  onGo={handleOpenFunnel}
+                  opening={openingFunnel}
                   verificationSlot={
                     account.achVerification ? (
                       <AchVerificationPanel
@@ -367,15 +354,6 @@ export default function ClientDashboardPage() {
               </div>
             </section>
 
-            <Button
-              variant="outline"
-              className="w-full bg-white md:hidden"
-              onClick={handleOpenFunnel}
-              disabled={openingFunnel}
-            >
-              <ExternalLink className="h-4 w-4" />
-              Recruiting dashboard
-            </Button>
           </div>
         </div>
 
@@ -415,6 +393,8 @@ function PaymentMethodPanel({
   email,
   showAccountName,
   onManage,
+  onGo,
+  opening,
   verificationSlot,
 }: {
   account: ClientCardAccount;
@@ -422,6 +402,9 @@ function PaymentMethodPanel({
   email: string;
   showAccountName: boolean;
   onManage: () => void;
+  /** "Go" — signs the user in to the recruiting dashboard (Funnel SSO). */
+  onGo: () => void;
+  opening: boolean;
   /** Microdeposit verification form, when a bank account awaits it. */
   verificationSlot?: React.ReactNode;
 }) {
@@ -551,6 +534,18 @@ function PaymentMethodPanel({
           <Button onClick={onManage} className="group mt-4 h-10 w-full shadow-md shadow-blue-600/20">
             Manage payment method
             <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+          </Button>
+          <Button
+            variant="outline"
+            onClick={onGo}
+            disabled={opening}
+            className="group mt-3 h-10 w-full"
+          >
+            {opening ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+            Go
+            {opening ? null : (
+              <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+            )}
           </Button>
         </div>
       </div>
