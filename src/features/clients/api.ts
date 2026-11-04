@@ -173,7 +173,7 @@ interface BackendSubscription {
   billingCycle: 'WEEKLY_ONLY' | 'MONTHLY_ONLY' | 'ANNUAL_ONLY' | 'BOTH';
   billingEmail: string;
   firstBillingDate: string;
-  status: 'PENDING' | 'ACTIVE' | 'PAUSED' | 'SUSPENDED' | 'CANCELLED' | 'EXPIRED';
+  status: 'PENDING' | 'ACTIVE' | 'PAST_DUE' | 'PAUSED' | 'SUSPENDED' | 'CANCELLED' | 'EXPIRED';
   planNotes: string | null;
   billingNotes: string | null;
   stripeSubscriptionId: string | null;
@@ -206,6 +206,7 @@ const COMPANY_STATUS_MAP: Record<'ACTIVE' | 'INACTIVE', CompanyStatus> = {
 const SUBSCRIPTION_STATUS_MAP: Record<BackendSubscription['status'], SubscriptionStatus> = {
   PENDING: 'pending',
   ACTIVE: 'active',
+  PAST_DUE: 'payment_failed',
   PAUSED: 'paused',
   SUSPENDED: 'suspended',
   CANCELLED: 'cancelled',

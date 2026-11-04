@@ -135,6 +135,89 @@ export interface ClientCardAccount {
     expYear: number | null;
     bankName: string | null;
   };
+  /** A bank account awaiting microdeposit verification, or null. */
+  achVerification: {
+    /** What to enter: the two deposit amounts, or a 6-character code starting "SM". */
+    microdepositType: 'amounts' | 'descriptor_code';
+    arrivalDate: string | null;
+    hostedVerificationUrl: string | null;
+  } | null;
+  /** Failed card renewals waiting to be paid (the past-due banner). */
+  pastDueInvoices: ClientPastDueInvoice[];
+}
+
+/** A card renewal that failed (declined, expired, insufficient funds…). */
+export interface ClientPastDueInvoice {
+  /** Stripe invoice id — what "Retry payment" sends back. */
+  invoiceId: string;
+  subscriptionId: number;
+  planName: string;
+  amountCents: number;
+  currency: string;
+  /** PAST_DUE while Stripe still retries; SUSPENDED once it stopped. */
+  subscriptionStatus: 'PAST_DUE' | 'SUSPENDED';
+  /** The card's decline reason from the last attempt. */
+  failureMessage: string | null;
+  /** Stripe's own payment page for this invoice (fallback). */
+  hostedInvoiceUrl: string | null;
+  periodStart: string;
+  periodEnd: string;
+}
+
+export type RepaymentOutcome =
+  | { status: 'succeeded'; invoiceId: string; amountCents: number; currency: string }
+  | { status: 'requires_action'; invoiceId: string; clientSecret: string }
+  | { status: 'failed'; invoiceId: string; code: string | null; declineCode: string | null; message: string };
+
+/** Pays a failed invoice now — with the card on file, or `paymentMethodId`
+ * (a card just added with Stripe Elements, which then also pays renewals). */
+export async function payPastDueInvoice(
+  accessToken: string,
+  input: { clientId: string; invoiceId: string; paymentMethodId?: string },
+): Promise<RepaymentOutcome> {
+  const res = await fetch(`${BASE}/subscriptions/pay-invoice`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) {
+    throw new Error(await readErrorMessage(res, 'Could not take the payment. Please try again.'));
+  }
+  const body = (await res.json()) as { data: RepaymentOutcome };
+  return body.data;
+}
+
+/** A SetupIntent client secret for adding a new card (Stripe Elements). */
+export async function startRepaymentCardSetup(accessToken: string, clientId: string): Promise<string> {
+  const res = await fetch(`${BASE}/subscriptions/pay-invoice/card-setup`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify({ clientId }),
+  });
+  if (!res.ok) {
+    throw new Error(await readErrorMessage(res, 'Could not start adding a new card.'));
+  }
+  const body = (await res.json()) as { data: { clientSecret: string } };
+  return body.data.clientSecret;
+}
+
+/** Confirms a bank account with the two microdeposit amounts (cents) or the
+ * descriptor code from the bank statement. */
+export async function verifyAchMicrodeposits(
+  accessToken: string,
+  clientId: string,
+  input: { amounts: [number, number] } | { descriptorCode: string },
+): Promise<AchSetupOutcome> {
+  const res = await fetch(`${BASE}/auth/client-me/ach-verify`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify({ clientId, ...input }),
+  });
+  if (!res.ok) {
+    throw new Error(await readErrorMessage(res, 'Those values did not match. Please try again.'));
+  }
+  const body = (await res.json()) as { data: AchSetupOutcome };
+  return body.data;
 }
 
 /** URL of Stripe's hosted page where the client links a bank account for

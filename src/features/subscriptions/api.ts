@@ -26,14 +26,15 @@ export interface SubscriptionListFilters {
   pageSize?: number;
 }
 
-/** Inverse of STATUS_MAP below — 'payment_failed' has no backend equivalent
- * (STATUS_MAP never actually produces it from real data either) and is
- * deliberately left unmapped: sending it as-is would 400 against the
- * backend's `@IsEnum(SubscriptionStatus)` validator, so it's simply omitted
+/** Inverse of STATUS_MAP below — 'payment_failed' is the backend's PAST_DUE
+ * (a card renewal failed and Stripe is still retrying). Any status without a
+ * backend equivalent would 400 against the backend's
+ * `@IsEnum(SubscriptionStatus)` validator, so it's simply omitted
  * from the request rather than filtered at all. */
 const STATUS_TO_BACKEND: Partial<Record<SubscriptionStatus, string>> = {
   pending: 'PENDING',
   active: 'ACTIVE',
+  payment_failed: 'PAST_DUE',
   paused: 'PAUSED',
   suspended: 'SUSPENDED',
   cancelled: 'CANCELLED',
@@ -209,7 +210,14 @@ interface PaginatedResponse<T> {
   totalPages: number;
 }
 
-type BackendSubscriptionStatus = 'PENDING' | 'ACTIVE' | 'PAUSED' | 'SUSPENDED' | 'CANCELLED' | 'EXPIRED';
+type BackendSubscriptionStatus =
+  | 'PENDING'
+  | 'ACTIVE'
+  | 'PAST_DUE'
+  | 'PAUSED'
+  | 'SUSPENDED'
+  | 'CANCELLED'
+  | 'EXPIRED';
 type BackendBillingCycle = 'WEEKLY_ONLY' | 'MONTHLY_ONLY' | 'ANNUAL_ONLY' | 'BOTH';
 type BackendCancelReason = 'CLIENT_REQUEST' | 'NON_PAYMENT' | 'BREACH_OF_TERMS' | 'OTHER';
 
@@ -259,6 +267,7 @@ interface BackendCancellationImpact {
 const STATUS_MAP: Record<BackendSubscriptionStatus, SubscriptionStatus> = {
   PENDING: 'pending',
   ACTIVE: 'active',
+  PAST_DUE: 'payment_failed',
   PAUSED: 'paused',
   SUSPENDED: 'suspended',
   CANCELLED: 'cancelled',

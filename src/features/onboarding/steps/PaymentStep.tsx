@@ -262,15 +262,23 @@ export function CardForm({
     setSubmitting(true);
     setError(null);
     try {
-      const { error: chargeError, paymentIntent } = await stripe.confirmPayment({
+      const { error: chargeError, paymentIntent: confirmedIntent } = await stripe.confirmPayment({
         elements,
         confirmParams: { return_url: window.location.href },
         redirect: 'if_required',
       });
-      if (chargeError) {
+      // Already paid by an earlier click: Stripe refuses to confirm again but
+      // returns the succeeded payment — carry on with it, never charge twice.
+      const alreadyPaid =
+        chargeError?.code === 'payment_intent_unexpected_state' &&
+        chargeError.payment_intent?.status === 'succeeded'
+          ? chargeError.payment_intent
+          : null;
+      if (chargeError && !alreadyPaid) {
         setError(`${chargeError.message ?? 'Payment failed.'} Please try again.`);
         return;
       }
+      const paymentIntent = alreadyPaid ?? confirmedIntent;
       const pmId = typeof paymentIntent?.payment_method === 'string' ? paymentIntent.payment_method : undefined;
       if (!pmId) {
         setError('Payment succeeded but no payment method was returned. Please contact support.');

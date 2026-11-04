@@ -37,3 +37,10 @@ export function paymentMethodSummary(pm: PaymentMethod): string {
     .filter(Boolean)
     .join(' · ');
 }
+
+/** 10300, 'usd' → "$103.00". */
+export function formatMoney(cents: number, currency: string): string {
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency: currency.toUpperCase() }).format(
+    cents / 100,
+  );
+}

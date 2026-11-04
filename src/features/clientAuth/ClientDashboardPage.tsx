@@ -1,4 +1,5 @@
 import {
+  AlertTriangle,
   ArrowRight,
   Check,
   CreditCard,
@@ -21,8 +22,12 @@ import {
   getFunnelSsoRedirectUrl,
   syncClientCard,
   type ClientCardAccount,
+  type ClientPastDueInvoice,
 } from '@/features/clientAuth/api';
+import { AchVerificationPanel } from '@/features/clientAuth/AchVerificationPanel';
 import { ManageCardDialog } from '@/features/clientAuth/ManageCardDialog';
+import { PastDueBanner } from '@/features/clientAuth/PastDueBanner';
+import { RepaymentDialog } from '@/features/clientAuth/RepaymentDialog';
 import { cardBrandName, cardExpiry } from '@/features/clientAuth/paymentMethodDisplay';
 import { useClientSession } from '@/features/clientAuth/RequireClientAuth';
 import { clearStoredClientToken } from '@/features/clientAuth/clientTokenStorage';
@@ -52,6 +57,12 @@ export default function ClientDashboardPage() {
   const [openingFunnel, setOpeningFunnel] = useState(false);
   const [cardAccounts, setCardAccounts] = useState<ClientCardAccount[] | null>(null);
   const [manageFor, setManageFor] = useState<string | null>(null);
+  // The failed invoice "Update Payment Method & Pay Now" is open for — a
+  // snapshot, so the success screen stays up after the reload drops it.
+  const [repay, setRepay] = useState<{
+    account: ClientCardAccount;
+    invoice: ClientPastDueInvoice;
+  } | null>(null);
 
   const loadCardAccounts = useCallback(() => {
     getClientCardAccounts(accessToken)
@@ -165,6 +176,9 @@ export default function ClientDashboardPage() {
     navigate('/login');
   };
 
+  const pastDue = (cardAccounts ?? []).flatMap((a) => a.pastDueInvoices);
+  const suspended = pastDue.some((invoice) => invoice.subscriptionStatus === 'SUSPENDED');
+
   const firstName = session.name.trim().split(/\s+/)[0] ?? session.name;
   const initial = (session.name.trim()[0] ?? '?').toUpperCase();
 
@@ -237,23 +251,46 @@ export default function ClientDashboardPage() {
               {greeting(new Date())}, {firstName}
             </h1>
             <p className="mt-2 text-sm text-white/75 sm:text-base">
-              Everything looks good. Your account is active and payment details are up to date.
+              {pastDue.length > 0
+                ? 'Your latest payment did not go through. Update your payment method and pay now to keep your account active.'
+                : 'Everything looks good. Your account is active and payment details are up to date.'}
             </p>
           </div>
-          <div className="flex items-center gap-3">
-            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-400/15 text-emerald-300 ring-1 ring-emerald-400/30">
-              <Check className="h-4 w-4" />
-            </span>
-            <span className="leading-tight">
-              <span className="block text-xs font-semibold">Account active</span>
-              <span className="block text-[11px] text-white/60">All systems operational</span>
-            </span>
-          </div>
+          {pastDue.length > 0 ? (
+            <div className="flex items-center gap-3">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-amber-400/15 text-amber-300 ring-1 ring-amber-400/30">
+                <AlertTriangle className="h-4 w-4" />
+              </span>
+              <span className="leading-tight">
+                <span className="block text-xs font-semibold">
+                  {suspended ? 'Account suspended' : 'Payment overdue'}
+                </span>
+                <span className="block text-[11px] text-white/60">Action needed</span>
+              </span>
+            </div>
+          ) : (
+            <div className="flex items-center gap-3">
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-400/15 text-emerald-300 ring-1 ring-emerald-400/30">
+                <Check className="h-4 w-4" />
+              </span>
+              <span className="leading-tight">
+                <span className="block text-xs font-semibold">Account active</span>
+                <span className="block text-[11px] text-white/60">All systems operational</span>
+              </span>
+            </div>
+          )}
         </div>
       </section>
 
       {/* -- Cards (overlapping the band) -------------------------------- */}
-      <main className="relative mx-auto -mt-20 w-full max-w-6xl flex-1 px-4 pb-10 sm:px-6">
+      <main className="relative mx-auto -mt-20 w-full max-w-6xl flex-1 space-y-5 px-4 pb-10 sm:px-6">
+        {cardAccounts ? (
+          <PastDueBanner
+            accounts={cardAccounts}
+            showAccountName={cardAccounts.length > 1}
+            onPay={(account, invoice) => setRepay({ account, invoice })}
+          />
+        ) : null}
         <div className="grid gap-5 lg:grid-cols-3">
           <div className="space-y-5 lg:col-span-2">
             {cardAccounts === null ? (
@@ -272,6 +309,16 @@ export default function ClientDashboardPage() {
                   email={session.email}
                   showAccountName={cardAccounts.length > 1}
                   onManage={() => setManageFor(account.clientId)}
+                  verificationSlot={
+                    account.achVerification ? (
+                      <AchVerificationPanel
+                        accessToken={accessToken}
+                        account={account}
+                        verification={account.achVerification}
+                        onVerified={loadCardAccounts}
+                      />
+                    ) : null
+                  }
                 />
               ))
             )}
@@ -347,6 +394,17 @@ export default function ClientDashboardPage() {
           if (!open) setManageFor(null);
         }}
       />
+      {repay ? (
+        <RepaymentDialog
+          accessToken={accessToken}
+          account={repay.account}
+          invoice={repay.invoice}
+          onOpenChange={(open) => {
+            if (!open) setRepay(null);
+          }}
+          onPaid={loadCardAccounts}
+        />
+      ) : null}
     </div>
   );
 }
@@ -357,12 +415,15 @@ function PaymentMethodPanel({
   email,
   showAccountName,
   onManage,
+  verificationSlot,
 }: {
   account: ClientCardAccount;
   holderName: string;
   email: string;
   showAccountName: boolean;
   onManage: () => void;
+  /** Microdeposit verification form, when a bank account awaits it. */
+  verificationSlot?: React.ReactNode;
 }) {
   const pm = account.paymentMethod;
   const ach = pm.type === 'ach';
@@ -493,6 +554,7 @@ function PaymentMethodPanel({
           </Button>
         </div>
       </div>
+      {verificationSlot}
     </section>
   );
 }

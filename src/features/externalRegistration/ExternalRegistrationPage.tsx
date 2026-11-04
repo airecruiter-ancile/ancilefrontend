@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { FormThankYouScreen } from '@/features/formBuilder/FormThankYouScreen';
 import { toastPushed } from '@/features/ui/toastSlice';
-import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
+import { parseApiError } from '@/lib/api/apiError';
 import { cn } from '@/lib/utils';
 
 import {
@@ -433,10 +433,16 @@ export default function ExternalRegistrationPage() {
                 // advances to Forms either way.
                 goToStep('forms');
               } catch (err) {
+                // The payment step has no form fields to attach a duplicate or
+                // validation error to, so it is always shown — silently
+                // swallowing it left a charged registrant with no feedback.
                 const parsed = parseApiError(err, 'Failed to complete your registration. Please try again.');
-                if (!isDuplicateConflict(parsed) && !isFieldValidationError(parsed)) {
-                  dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
-                }
+                dispatch(
+                  toastPushed({
+                    variant: 'destructive',
+                    message: `Your payment was received, but we couldn't finish your registration: ${parsed.message} Please try again.`,
+                  }),
+                );
               }
             }}
             onBack={() => goBack('payment')}

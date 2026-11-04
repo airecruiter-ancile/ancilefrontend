@@ -357,20 +357,44 @@ function CardForm({
   // against the same still-open invoice PaymentIntent — there's no
   // separately-saved card to remember across a retry anymore. 3DS/SCA is
   // still handled entirely inline by Stripe.js via `redirect: 'if_required'`.
+  // Set once the charge has gone through. If finishing the registration
+  // afterwards fails, "Pay & Continue" retries only that step — the invoice's
+  // PaymentIntent has already succeeded and can't be confirmed (or charged)
+  // a second time.
+  const [paidPmId, setPaidPmId] = useState<string | null>(null);
+
   const handleSubmit = async () => {
+    if (paidPmId) {
+      setSubmitting(true);
+      setError(null);
+      try {
+        await onSubmit(paidPmId);
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
     if (!stripe || !elements) return;
     setSubmitting(true);
     setError(null);
     try {
-      const { error: chargeError, paymentIntent } = await stripe.confirmPayment({
+      const { error: chargeError, paymentIntent: confirmedIntent } = await stripe.confirmPayment({
         elements,
         confirmParams: { return_url: window.location.href },
         redirect: 'if_required',
       });
-      if (chargeError) {
+      // Already paid by an earlier click (e.g. the page lost track of it):
+      // Stripe refuses to confirm again but returns the succeeded payment.
+      const alreadyPaid =
+        chargeError?.code === 'payment_intent_unexpected_state' &&
+        chargeError.payment_intent?.status === 'succeeded'
+          ? chargeError.payment_intent
+          : null;
+      if (chargeError && !alreadyPaid) {
         setError(chargeError.message ?? 'Payment failed. Please try again.');
         return;
       }
+      const paymentIntent = alreadyPaid ?? confirmedIntent;
       // A card is charged on the spot (`succeeded`). A bank debit (ACH) is
       // authorized now and settles in a few business days (`processing`),
       // or waits for the two small verification deposits when the bank
@@ -389,6 +413,7 @@ function CardForm({
         setError('Payment succeeded but no payment method was returned. Please contact support.');
         return;
       }
+      setPaidPmId(pmId);
       await onSubmit(pmId);
     } finally {
       setSubmitting(false);
@@ -398,7 +423,13 @@ function CardForm({
   return (
     <div className="space-y-4">
       <PaymentElement
-        options={{ layout: 'tabs', wallets: { link: 'never', applePay: 'never', googlePay: 'never' } }}
+        // `terms.usBankAccount: 'always'` — the NACHA debit authorization
+        // (mandate) text is always shown for a bank account, never hidden.
+        options={{
+          layout: 'tabs',
+          wallets: { link: 'never', applePay: 'never', googlePay: 'never' },
+          terms: { usBankAccount: 'always' },
+        }}
         // Stripe's own "card number is incomplete" message is set once, on a
         // failed submit attempt — it never clears itself as the registrant
         // keeps typing, so a user who clicked Pay too early and then
@@ -418,6 +449,13 @@ function CardForm({
         </div>
       ) : null}
 
+      {paidPmId && !submitting ? (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
+          Your payment has been received — you won&apos;t be charged again. Click &quot;Finish registration&quot; to
+          complete your registration.
+        </div>
+      ) : null}
+
       <div className="flex justify-end">
         <Button type="button" onClick={handleSubmit} disabled={submitting || !stripe || !elements}>
           {submitting ? (
@@ -428,7 +466,11 @@ function CardForm({
           ) : (
             <>
               <ShieldCheck className="h-4 w-4" />
-              {method === 'ach' ? 'Authorize bank payment & Continue' : 'Pay & Continue'}
+              {paidPmId
+                ? 'Finish registration'
+                : method === 'ach'
+                  ? 'Authorize bank payment & Continue'
+                  : 'Pay & Continue'}
             </>
           )}
         </Button>
