@@ -508,6 +508,26 @@ export interface UpdateFormResponsePayload {
 
 // ---- API slice --------------------------------------------------------------
 
+/** One credit from a Credit and Cancel cancellation. */
+export interface ClientCredit {
+  id: string;
+  amountCents: number;
+  currency: string;
+  /** AVAILABLE — can still be spent; APPLIED — used on a later charge. */
+  status: 'AVAILABLE' | 'APPLIED' | 'VOIDED';
+  source: string;
+  createdAt: string;
+  appliedAt: string | null;
+}
+
+/** A client's credit balance (Credit and Cancel). */
+export interface ClientCredits {
+  availableCents: number;
+  appliedCents: number;
+  currency: string;
+  credits: ClientCredit[];
+}
+
 const clientsApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     getClients: build.query<Client[], ClientListFilters | void>({
@@ -569,6 +589,14 @@ const clientsApi = baseApi.injectEndpoints({
               { type: 'Client' as const, id: 'LIST' },
             ]
           : [{ type: 'Client' as const, id: 'LIST' }],
+    }),
+
+    // By the Client's own UUID (`client.realClientId`), not the onboarding
+    // request id the client page is keyed on. Refreshed with the
+    // subscription list, since a Credit and Cancel creates the credit.
+    getClientCredits: build.query<ClientCredits, string>({
+      query: (clientUuid) => `billing/clients/${clientUuid}/credits`,
+      providesTags: [{ type: 'Subscription', id: 'LIST' }],
     }),
 
     getClientById: build.query<ClientDetailBundle, string>({
@@ -702,6 +730,7 @@ export const {
   useGetOnboardingRequestsListQuery,
   useResendOnboardingResumeLinkMutation,
   useGetClientByIdQuery,
+  useGetClientCreditsQuery,
   useAddClientUserMutation,
   useCreateSubscriptionMutation,
   useUpdateFormResponseMutation,

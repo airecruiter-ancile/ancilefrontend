@@ -32,7 +32,7 @@ export function ClientOpsHeader({ isDark, onToggleDark }: ClientOpsHeaderProps) 
 /** Abstract brand mark — an orange rounded square with a white corner
  * notch. Hand-authored inline SVG since no logo asset exists yet and this
  * isn't a standard icon lucide-react would have. */
-function ClientOpsLogoMark() {
+export function ClientOpsLogoMark() {
   return (
     <svg viewBox="0 0 30 30" fill="none" aria-hidden="true" className="h-[26px] w-[26px] sm:h-[30px] sm:w-[30px]">
       <rect width="30" height="30" rx="7" fill="hsl(var(--primary))" />

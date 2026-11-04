@@ -31,7 +31,8 @@ export function SyncWithStripeButton({ target }: { target: 'subscriptions' | 'pa
       let failed = 0;
       if (target === 'subscriptions') {
         const result = await syncSubscriptions().unwrap();
-        updated = result.statusCorrected + result.planCorrected;
+        updated =
+          result.statusCorrected + result.planCorrected + (result.paymentMethodCorrected ?? 0);
       } else {
         ({ updated, failed } = await syncPackages().unwrap());
       }

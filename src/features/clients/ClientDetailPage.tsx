@@ -45,7 +45,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AddClientUserDialog } from '@/features/clients/AddClientUserDialog';
 import { AddSubscriptionDialog } from '@/features/clients/AddSubscriptionDialog';
-import { useGetClientByIdQuery } from '@/features/clients/api';
+import { useGetClientByIdQuery, useGetClientCreditsQuery } from '@/features/clients/api';
 import {
   useDeactivateClientUserMutation,
   useReactivateClientUserMutation,
@@ -61,7 +61,7 @@ import { SubscriptionActionsMenu } from '@/features/subscriptions/SubscriptionAc
 import { useAppDispatch } from '@/app/hooks';
 import type { Subscription } from '@/types/domain';
 import { toastPushed } from '@/features/ui/toastSlice';
-import { formatCurrency, formatDate } from '@/lib/format';
+import { formatCurrency, formatCurrencyExact, formatDate } from '@/lib/format';
 
 function extractErrorMessage(err: unknown, fallback: string): string {
   if (err && typeof err === 'object' && 'message' in err) {
@@ -99,6 +99,11 @@ export default function ClientDetailPage() {
   const formResponseProductIds = data?.formResponseGroups.map((g) => g.productId) ?? [];
   const { data: formTemplateResults = [] } = useGetFormTemplatesByProductsQuery(formResponseProductIds, {
     skip: formResponseProductIds.length === 0,
+  });
+  // Credit from "Credit and Cancel" — keyed on the Client's own UUID.
+  const realClientId = data?.client.realClientId;
+  const { data: credits } = useGetClientCreditsQuery(realClientId ?? '', {
+    skip: !realClientId,
   });
   const dispatch = useAppDispatch();
   const [addUserOpen, setAddUserOpen] = useState(false);
@@ -475,6 +480,22 @@ export default function ClientDetailPage() {
                   value={<span className="font-mono text-xs">{client.stripeCustomerId ?? <EmptyValue />}</span>}
                 />
                 <DefRow
+                  label="Available Credit"
+                  value={
+                    credits ? (
+                      <span
+                        className={
+                          credits.availableCents > 0 ? 'font-semibold text-emerald-600' : undefined
+                        }
+                      >
+                        {formatCurrencyExact(credits.availableCents / 100)}
+                      </span>
+                    ) : (
+                      <EmptyValue />
+                    )
+                  }
+                />
+                <DefRow
                   label="Total Paid (Lifetime)"
                   value={client.totalPaidLifetime !== undefined ? formatCurrency(client.totalPaidLifetime) : <EmptyValue />}
                 />
@@ -521,6 +542,86 @@ export default function ClientDetailPage() {
                   label="Active Funnel Users"
                   value={(client.activeFunnelUsers ?? 0).toString()}
                 />
+              </CardContent>
+            </Card>
+
+            {/* Credits — full width: what "Credit and Cancel" credited this
+                client, how much is still available, and what's been used. */}
+            <Card className="lg:col-span-12">
+              <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
+                <div>
+                  <CardTitle>Credits</CardTitle>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    From Credit and Cancel — the final renewal is billed and credited back instead
+                    of refunded. Available credit is applied automatically to the client&apos;s
+                    next upgrade charge.
+                  </p>
+                </div>
+                <div className="flex shrink-0 gap-6 text-right">
+                  <div>
+                    <p className="detail-label">Available</p>
+                    <p className="text-lg font-semibold text-emerald-600">
+                      {formatCurrencyExact((credits?.availableCents ?? 0) / 100)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="detail-label">Used</p>
+                    <p className="text-lg font-semibold">
+                      {formatCurrencyExact((credits?.appliedCents ?? 0) / 100)}
+                    </p>
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent>
+                {!credits || credits.credits.length === 0 ? (
+                  <p className="rounded-md border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
+                    No credits yet. A credit appears here when a subscription is cancelled with
+                    Credit and Cancel and its final renewal is paid.
+                  </p>
+                ) : (
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Source</TableHead>
+                        <TableHead>Credited on</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead>Used on</TableHead>
+                        <TableHead className="text-right">Amount</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {credits.credits.map((credit) => (
+                        <TableRow key={credit.id}>
+                          <TableCell>{credit.source}</TableCell>
+                          <TableCell>{formatDate(credit.createdAt)}</TableCell>
+                          <TableCell>
+                            <Badge
+                              variant={
+                                credit.status === 'AVAILABLE'
+                                  ? 'success'
+                                  : credit.status === 'APPLIED'
+                                    ? 'info'
+                                    : 'muted'
+                              }
+                            >
+                              {credit.status === 'AVAILABLE'
+                                ? 'Available'
+                                : credit.status === 'APPLIED'
+                                  ? 'Used'
+                                  : 'Voided'}
+                            </Badge>
+                          </TableCell>
+                          <TableCell>
+                            {credit.appliedAt ? formatDate(credit.appliedAt) : <EmptyValue />}
+                          </TableCell>
+                          <TableCell className="text-right font-medium tabular-nums">
+                            {formatCurrencyExact(credit.amountCents / 100)}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                )}
               </CardContent>
             </Card>
 

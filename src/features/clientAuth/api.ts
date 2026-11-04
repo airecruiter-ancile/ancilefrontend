@@ -125,7 +125,16 @@ export interface ClientCardAccount {
   /** Subscriptions Stripe bills automatically (by card or ACH). */
   billedSubscriptions: number;
   /** How they pay now — `label` is the bank account ("•••6789 — Bank") for ACH. */
-  paymentMethod: { type: 'card' | 'ach'; label: string | null };
+  paymentMethod: {
+    type: 'card' | 'ach';
+    label: string | null;
+    /** The saved card / bank account as Stripe has it (null when unknown). */
+    brand: string | null;
+    last4: string | null;
+    expMonth: number | null;
+    expYear: number | null;
+    bankName: string | null;
+  };
 }
 
 /** URL of Stripe's hosted page where the client links a bank account for
