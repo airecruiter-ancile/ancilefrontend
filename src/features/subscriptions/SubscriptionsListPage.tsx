@@ -257,11 +257,13 @@ export default function SubscriptionsListPage() {
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
                     <SubscriptionAmount subscription={s} />
-                    {s.paymentMethod && s.paymentMethod.type !== 'other' ? (
+                    {s.paymentMethod && (s.paymentMethod.type !== 'other' || s.paymentMethod.label) ? (
                       <div className="text-[10px] text-muted-foreground">
                         {s.paymentMethod.type === 'card'
                           ? 'Card'
-                          : (s.paymentMethod.label?.split(' — ')[0] ?? 'ACH')}
+                          : s.paymentMethod.type === 'ach'
+                            ? (s.paymentMethod.label?.split(' — ')[0] ?? 'ACH')
+                            : s.paymentMethod.label}
                       </div>
                     ) : null}
                   </TableCell>
