@@ -1,6 +1,5 @@
 import {
   Ban,
-  Building2,
   CalendarClock,
   EllipsisVertical,
   Pause,
@@ -39,8 +38,6 @@ interface SubscriptionActionsMenuProps {
   onResumeRequested: (s: Subscription) => void;
   onCancelRequested: (s: Subscription) => void;
   onChangePlanRequested: (s: Subscription, intent: ChangePlanIntent) => void;
-  /** Opens SwitchToAchDialog — omitted where the page doesn't offer it. */
-  onSwitchToAchRequested?: (s: Subscription) => void;
 }
 
 /**
@@ -67,7 +64,6 @@ export function SubscriptionActionsMenu({
   onResumeRequested,
   onCancelRequested,
   onChangePlanRequested,
-  onSwitchToAchRequested,
 }: SubscriptionActionsMenuProps) {
   const dispatch = useAppDispatch();
   const [revertScheduledDowngrade, { isLoading: revertingDowngrade }] =
@@ -155,20 +151,6 @@ export function SubscriptionActionsMenu({
   // without it looking like the row is simply missing the action.
   const showPendingPauseIndicator =
     subscription.status === 'active' && !!subscription.pendingPause;
-  // Card -> ACH: only for a card-billed row. Shown but disabled (with the
-  // reason as a toast) while the backend would reject it — not ACTIVE, or a
-  // pause/cancellation/plan change already scheduled on the Stripe
-  // subscription the switch cancels.
-  const showSwitchToAch =
-    onSwitchToAchRequested !== undefined && subscription.paymentMethod?.type === 'card';
-  const switchToAchBlockedReason =
-    subscription.status !== 'active'
-      ? `Only available while the subscription is active (currently ${SUBSCRIPTION_STATUS_LABEL[subscription.status]}).`
-      : subscription.pendingPause ||
-          subscription.pendingCancellation ||
-          subscription.pendingPlanChange
-        ? 'A pause, cancellation or plan change is scheduled for this subscription.'
-        : null;
 
   // BRD §7.2 — cancel an already-scheduled downgrade before its effective
   // date; current plan/price continue unchanged (backend releases the
@@ -278,23 +260,6 @@ export function SubscriptionActionsMenu({
               <DropdownMenuItem onClick={() => onResumeRequested(subscription)}>
                 <Play className="h-4 w-4" />
                 Resume Subscription
-              </DropdownMenuItem>
-            </Can>
-          )}
-          {showSwitchToAch && (
-            <Can permission="subscriptions:change-payment-method">
-              <DropdownMenuItem
-                disabled={!!switchToAchBlockedReason}
-                onClick={() => {
-                  if (switchToAchBlockedReason) {
-                    dispatch(toastPushed({ variant: 'info', message: switchToAchBlockedReason }));
-                    return;
-                  }
-                  onSwitchToAchRequested?.(subscription);
-                }}
-              >
-                <Building2 className="h-4 w-4" />
-                Switch to ACH
               </DropdownMenuItem>
             </Can>
           )}

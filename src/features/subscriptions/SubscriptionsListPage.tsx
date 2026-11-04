@@ -31,7 +31,6 @@ import { PauseSubscriptionDialog } from '@/features/subscriptions/PauseSubscript
 import { ResumeSubscriptionDialog } from '@/features/subscriptions/ResumeSubscriptionDialog';
 import { SubscriptionActionsMenu } from '@/features/subscriptions/SubscriptionActionsMenu';
 import { SubscriptionAmount } from '@/features/subscriptions/SubscriptionAmount';
-import { SwitchToAchDialog } from '@/features/subscriptions/SwitchToAchDialog';
 import { useGetSubscriptionsQuery, useGetSubscriptionStatsQuery } from '@/features/subscriptions/api';
 import { useGetPackageCategoriesDropdownQuery } from '@/features/packageCategories/api';
 import { formatDate } from '@/lib/format';
@@ -75,7 +74,6 @@ export default function SubscriptionsListPage() {
   const [cancelTarget, setCancelTarget] = useState<Subscription | null>(null);
   const [changePlanTarget, setChangePlanTarget] = useState<Subscription | null>(null);
   const [changePlanIntent, setChangePlanIntent] = useState<ChangePlanIntent>('upgrade');
-  const [switchToAchTarget, setSwitchToAchTarget] = useState<Subscription | null>(null);
 
   const rows = useMemo(() => data?.rows ?? [], [data]);
 
@@ -288,7 +286,6 @@ export default function SubscriptionsListPage() {
                         setChangePlanIntent(intent);
                         setChangePlanTarget(target);
                       }}
-                      onSwitchToAchRequested={setSwitchToAchTarget}
                     />
                   </TableCell>
                 </TableRow>
@@ -320,13 +317,6 @@ export default function SubscriptionsListPage() {
         open={pauseTarget !== null}
         onOpenChange={(open) => {
           if (!open) setPauseTarget(null);
-        }}
-      />
-      <SwitchToAchDialog
-        subscription={switchToAchTarget}
-        open={switchToAchTarget !== null}
-        onOpenChange={(open) => {
-          if (!open) setSwitchToAchTarget(null);
         }}
       />
       <ResumeSubscriptionDialog

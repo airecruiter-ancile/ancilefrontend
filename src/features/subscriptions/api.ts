@@ -110,14 +110,6 @@ interface ChangeNextBillingDateArgs {
   nextBillingDate: string;
 }
 
-export interface SwitchToAchArgs {
-  id: string;
-  accountHolderName: string;
-  routingNumber: string;
-  accountNumber: string;
-  accountType: 'checking' | 'savings';
-}
-
 /** Mirrors `CreateSubscriptionPayload`'s own PriceType→raw-BillingCycle
  * mapping (`clients/api.ts`, not exported from there) — deliberately
  * duplicated rather than imported across features, same small-duplication
@@ -506,24 +498,6 @@ const subscriptionsApi = baseApi.injectEndpoints({
       ],
     }),
 
-    // Card -> offline ACH for every card-billed subscription of the client
-    // (backend: subscription.service.ts changePaymentMethodToAch). The bank
-    // numbers are sent once and never stored — only a masked descriptor.
-    switchToAch: build.mutation<Subscription, SwitchToAchArgs>({
-      query: ({ id, ...bank }) => ({
-        url: `subscriptions/${id}/payment-method`,
-        method: 'PATCH',
-        body: { method: 'ach', ...bank },
-      }),
-      transformResponse: (raw: BackendSubscriptionDto) => toFrontendSubscription(raw),
-      invalidatesTags: (_r, _e, arg) => [
-        { type: 'Subscription', id: arg.id },
-        { type: 'Subscription', id: 'LIST' },
-        { type: 'Client', id: 'LIST' },
-        { type: 'Activity', id: 'LIST' },
-      ],
-    }),
-
     // Fetched fresh every time the Change Plan dialog opens or its plan/cycle
     // selection changes — mirrors getPausePreview's own "never cached"
     // convention. Commits nothing on Stripe.
@@ -586,7 +560,6 @@ export const {
   useResumeSubscriptionMutation,
   useCancelSubscriptionMutation,
   useChangeNextBillingDateMutation,
-  useSwitchToAchMutation,
   useGetUpdatePlanPreviewQuery,
   useUpdatePlanMutation,
   useRevertScheduledDowngradeMutation,

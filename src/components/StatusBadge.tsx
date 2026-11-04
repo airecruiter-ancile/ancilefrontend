@@ -96,6 +96,8 @@ const INVOICE_STATUS: Record<
   failed: { label: 'Failed', variant: 'destructive' },
   refunded: { label: 'Refunded', variant: 'purple' },
   void: { label: 'Void', variant: 'muted' },
+  // ACH bank debit started, settling (3-5 business days).
+  pending_ach: { label: 'ACH processing', variant: 'warning' },
 };
 
 export function InvoiceStatusBadge({ status }: { status: InvoiceStatus }) {

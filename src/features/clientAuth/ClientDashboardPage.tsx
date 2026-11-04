@@ -1,38 +1,125 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { CreditCard } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { useAppDispatch } from '@/app/hooks';
 import { Button } from '@/components/ui/button';
 import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { changeClientPassword, getFunnelSsoRedirectUrl } from '@/features/clientAuth/api';
+  completeAchSetup,
+  getClientCardAccounts,
+  getFunnelSsoRedirectUrl,
+  syncClientCard,
+  type ClientCardAccount,
+} from '@/features/clientAuth/api';
+import { ManageCardDialog } from '@/features/clientAuth/ManageCardDialog';
 import { useClientSession } from '@/features/clientAuth/RequireClientAuth';
 import { clearStoredClientToken } from '@/features/clientAuth/clientTokenStorage';
 import { toastPushed } from '@/features/ui/toastSlice';
 
 /**
  * The ClientUser dashboard (2026-09-10) — deliberately minimal: two actions.
- * "Reset Password" is the one real, working piece; "Go" (2026-09-23) is the
- * BM -> Funnel SSO handoff (funnel-sso.spec.md) — was a placeholder
- * (`google.com`) until the backend endpoint existed to fill it.
+ * "Manage Card" (2026-11-04, replacing "Reset Password" — that stays
+ * available through "Forgot password?" on the login page) lets the client
+ * pay by card or by bank account (ACH) on Stripe's hosted pages — see
+ * ManageCardDialog; this page finishes the switch when Stripe sends them back. "Go" (2026-09-23) is the BM -> Funnel SSO
+ * handoff (funnel-sso.spec.md).
  */
 export default function ClientDashboardPage() {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { session, accessToken } = useClientSession();
-  const [resetOpen, setResetOpen] = useState(false);
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
   const [openingFunnel, setOpeningFunnel] = useState(false);
+  const [cardAccounts, setCardAccounts] = useState<ClientCardAccount[] | null>(null);
+  const [manageCardOpen, setManageCardOpen] = useState(false);
+
+  const loadCardAccounts = useCallback(() => {
+    getClientCardAccounts(accessToken)
+      .then(setCardAccounts)
+      .catch(() => setCardAccounts([]));
+  }, [accessToken]);
+
+  useEffect(() => {
+    loadCardAccounts();
+  }, [loadCardAccounts]);
+
+  // Back from Stripe's card page (?card=<clientId>): move the subscriptions
+  // onto the card now set as default, so the next renewal charges it.
+  const returnedFromCardFor = searchParams.get('card');
+  useEffect(() => {
+    if (!returnedFromCardFor) return;
+    setSearchParams({}, { replace: true });
+    syncClientCard(accessToken, returnedFromCardFor)
+      .then((updated) => {
+        if (updated > 0) {
+          dispatch(
+            toastPushed({
+              variant: 'success',
+              message: 'Your card is updated — your subscriptions will be charged to it from now on.',
+            }),
+          );
+        }
+      })
+      .catch((err: unknown) => {
+        dispatch(
+          toastPushed({
+            variant: 'destructive',
+            message: err instanceof Error ? err.message : 'Could not update your subscriptions to the new card.',
+          }),
+        );
+      });
+  }, [accessToken, dispatch, returnedFromCardFor, setSearchParams]);
+
+  // Back from Stripe's ACH page (?ach=<checkout session id>&account=<clientId>).
+  const returnedFromAchSession = searchParams.get('ach');
+  const returnedFromAchAccount = searchParams.get('account');
+  useEffect(() => {
+    if (!returnedFromAchSession || !returnedFromAchAccount) return;
+    setSearchParams({}, { replace: true });
+    completeAchSetup(accessToken, returnedFromAchAccount, returnedFromAchSession)
+      .then((outcome) => {
+        if (outcome.status === 'active') {
+          dispatch(
+            toastPushed({
+              variant: 'success',
+              message: `You now pay by bank account${outcome.last4 ? ` ending ${outcome.last4}` : ''} — no card processing fee from your next billing date.`,
+            }),
+          );
+        } else if (outcome.status === 'pending_verification') {
+          dispatch(
+            toastPushed({
+              variant: 'info',
+              message:
+                "Almost done — Stripe is sending two small deposits to your bank account. Confirm them using the link in Stripe's email and we'll switch you to bank payment automatically.",
+            }),
+          );
+        } else {
+          dispatch(
+            toastPushed({
+              variant: 'destructive',
+              message: 'Your bank account could not be linked. Please try again.',
+            }),
+          );
+        }
+        loadCardAccounts();
+      })
+      .catch((err: unknown) => {
+        dispatch(
+          toastPushed({
+            variant: 'destructive',
+            message:
+              err instanceof Error ? err.message : 'Could not finish switching to bank payment (ACH).',
+          }),
+        );
+      });
+  }, [
+    accessToken,
+    dispatch,
+    loadCardAccounts,
+    returnedFromAchAccount,
+    returnedFromAchSession,
+    setSearchParams,
+  ]);
 
   const handleOpenFunnel = async () => {
     setOpeningFunnel(true);
@@ -57,37 +144,7 @@ export default function ClientDashboardPage() {
     navigate('/login');
   };
 
-  const openReset = () => {
-    setNewPassword('');
-    setConfirmPassword('');
-    setError(null);
-    setResetOpen(true);
-  };
-
-  const handleReset = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-
-    if (newPassword.length < 6) {
-      setError('Password must be at least 6 characters.');
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setError('Passwords do not match.');
-      return;
-    }
-
-    setSaving(true);
-    try {
-      await changeClientPassword(accessToken, newPassword);
-      dispatch(toastPushed({ variant: 'success', message: 'Password updated.' }));
-      setResetOpen(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not update your password.');
-    } finally {
-      setSaving(false);
-    }
-  };
+  const noCardAccount = cardAccounts !== null && cardAccounts.length === 0;
 
   return (
     <div className="min-h-screen bg-slate-50">
@@ -106,9 +163,19 @@ export default function ClientDashboardPage() {
           </div>
 
           <div className="space-y-3">
-            <Button className="w-full" onClick={openReset}>
-              Reset Password
+            <Button
+              className="w-full"
+              onClick={() => setManageCardOpen(true)}
+              disabled={cardAccounts === null || noCardAccount}
+            >
+              <CreditCard className="h-4 w-4" />
+              Manage Card
             </Button>
+            {noCardAccount ? (
+              <p className="text-center text-xs text-muted-foreground">
+                No card on file to manage. Only the account&apos;s primary contact can manage its card.
+              </p>
+            ) : null}
             <Button
               variant="outline"
               className="w-full"
@@ -121,51 +188,12 @@ export default function ClientDashboardPage() {
         </div>
       </div>
 
-      <Dialog open={resetOpen} onOpenChange={setResetOpen}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>Reset Password</DialogTitle>
-          </DialogHeader>
-
-          <form onSubmit={handleReset} className="space-y-4 pt-1">
-            <div className="space-y-1.5">
-              <Label htmlFor="reset-new-password">New Password</Label>
-              <Input
-                id="reset-new-password"
-                type="password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                autoFocus
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="reset-confirm-password">Confirm Password</Label>
-              <Input
-                id="reset-confirm-password"
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-              />
-            </div>
-
-            {error && <p className="text-sm text-destructive">{error}</p>}
-
-            <DialogFooter className="pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setResetOpen(false)}
-                disabled={saving}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" disabled={saving}>
-                {saving ? 'Saving…' : 'Save'}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <ManageCardDialog
+        accessToken={accessToken}
+        accounts={cardAccounts ?? []}
+        open={manageCardOpen}
+        onOpenChange={setManageCardOpen}
+      />
     </div>
   );
 }

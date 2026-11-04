@@ -118,6 +118,97 @@ export async function getSetPasswordLinkStatus(token: string): Promise<SetPasswo
  * returns Funnel's own `?token=<jwt>` URL; this never sees or holds a key,
  * it just navigates the browser there.
  */
+/** One account whose payment card the signed-in user can manage. */
+export interface ClientCardAccount {
+  clientId: string;
+  clientName: string;
+  /** Subscriptions Stripe bills automatically (by card or ACH). */
+  billedSubscriptions: number;
+  /** How they pay now — `label` is the bank account ("•••6789 — Bank") for ACH. */
+  paymentMethod: { type: 'card' | 'ach'; label: string | null };
+}
+
+/** URL of Stripe's hosted page where the client links a bank account for
+ * ACH (instant bank login, or microdeposits). */
+export async function getAchSetupUrl(accessToken: string, clientId: string): Promise<string> {
+  const res = await fetch(`${BASE}/auth/client-me/ach-session`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify({ clientId }),
+  });
+  if (!res.ok) {
+    throw new Error(await readErrorMessage(res, 'Could not open the bank account page.'));
+  }
+  const body = (await res.json()) as { data: { url: string } };
+  return body.data.url;
+}
+
+export type AchSetupOutcome =
+  | { status: 'active'; last4: string | null; bankName: string | null; subscriptionsUpdated: number }
+  | { status: 'pending_verification' }
+  | { status: 'failed' };
+
+/** Back from Stripe's ACH page — finishes the switch when the bank account
+ * is verified, or reports that microdeposits are still pending. */
+export async function completeAchSetup(
+  accessToken: string,
+  clientId: string,
+  sessionId: string,
+): Promise<AchSetupOutcome> {
+  const res = await fetch(`${BASE}/auth/client-me/ach-complete`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify({ clientId, sessionId }),
+  });
+  if (!res.ok) {
+    throw new Error(await readErrorMessage(res, 'Could not finish switching to bank payment (ACH).'));
+  }
+  const body = (await res.json()) as { data: AchSetupOutcome };
+  return body.data;
+}
+
+/** Accounts "Manage Card" can open — clients this user is the primary
+ * contact of that pay by card. */
+export async function getClientCardAccounts(accessToken: string): Promise<ClientCardAccount[]> {
+  const res = await fetch(`${BASE}/auth/client-me/card-accounts`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) {
+    throw new Error(await readErrorMessage(res, 'Could not load your billing accounts.'));
+  }
+  const body = (await res.json()) as { data: ClientCardAccount[] };
+  return body.data;
+}
+
+/** URL of Stripe's hosted page for managing this account's card. */
+export async function getCardPortalUrl(accessToken: string, clientId: string): Promise<string> {
+  const res = await fetch(`${BASE}/auth/client-me/card-portal`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify({ clientId }),
+  });
+  if (!res.ok) {
+    throw new Error(await readErrorMessage(res, 'Could not open the card management page.'));
+  }
+  const body = (await res.json()) as { data: { url: string } };
+  return body.data.url;
+}
+
+/** Back from Stripe's page — moves the account's subscriptions onto its
+ * current default card. Returns how many changed. */
+export async function syncClientCard(accessToken: string, clientId: string): Promise<number> {
+  const res = await fetch(`${BASE}/auth/client-me/card-sync`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify({ clientId }),
+  });
+  if (!res.ok) {
+    throw new Error(await readErrorMessage(res, 'Could not update your subscriptions to the new card.'));
+  }
+  const body = (await res.json()) as { data: { subscriptionsUpdated: number } };
+  return body.data.subscriptionsUpdated;
+}
+
 export async function getFunnelSsoRedirectUrl(accessToken: string): Promise<string> {
   const res = await fetch(`${BASE}/auth/client-funnel-sso`, {
     headers: { Authorization: `Bearer ${accessToken}` },

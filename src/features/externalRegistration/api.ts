@@ -77,6 +77,10 @@ export interface GuestPaymentIntentArgs {
    * internal wizard) — each keeps its own independent billingCycle, no
    * shared-cycle requirement. */
   selections: { planId: string; billingCycle: 'WEEKLY' | 'MONTHLY' | 'ANNUAL' }[];
+  /** Card adds the 3% card processing fee; ACH (US bank debit) doesn't. */
+  paymentMethodType?: 'card' | 'ach';
+  /** The invoice made earlier in this checkout for the other method — voided. */
+  replacesInvoiceId?: string;
 }
 
 export type EmailCheckStatus = 'new' | 'mapped' | 'different_company';

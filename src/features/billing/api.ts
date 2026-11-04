@@ -68,7 +68,7 @@ interface RefundArgs {
 
 // ---- Backend response shapes ------------------------------------------------
 
-type BackendInvoiceStatus = 'PAID' | 'FAILED' | 'OPEN' | 'VOID' | 'REFUNDED';
+type BackendInvoiceStatus = 'PAID' | 'FAILED' | 'OPEN' | 'VOID' | 'REFUNDED' | 'PENDING_ACH';
 
 interface BackendInvoiceRefund {
   amountCents: number;
@@ -120,6 +120,7 @@ const INVOICE_STATUS_MAP: Record<BackendInvoiceStatus, InvoiceStatus> = {
   OPEN: 'open',
   VOID: 'void',
   REFUNDED: 'refunded',
+  PENDING_ACH: 'pending_ach',
 };
 
 const INVOICE_STATUS_TO_BACKEND: Record<InvoiceStatus, BackendInvoiceStatus> = {
@@ -128,6 +129,7 @@ const INVOICE_STATUS_TO_BACKEND: Record<InvoiceStatus, BackendInvoiceStatus> = {
   open: 'OPEN',
   void: 'VOID',
   refunded: 'REFUNDED',
+  pending_ach: 'PENDING_ACH',
 };
 
 /** Only 'duplicate' has a real backend/Stripe equivalent — the rest are business-only reasons the backend simply doesn't forward to Stripe. */

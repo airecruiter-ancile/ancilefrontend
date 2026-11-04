@@ -468,7 +468,7 @@ export interface UsageRow {
 
 // ------------------------------------------------------------ Billing (invoices + Stripe webhook events)
 
-export type InvoiceStatus = 'paid' | 'open' | 'failed' | 'refunded' | 'void';
+export type InvoiceStatus = 'paid' | 'open' | 'failed' | 'refunded' | 'void' | 'pending_ach';
 
 export const REFUND_REASONS = [
   'duplicate',
@@ -900,8 +900,7 @@ export type SubscriptionActionKey =
   | 'downgrade'
   | 'pause'
   | 'resume'
-  | 'cancel'
-  | 'change-payment-method';
+  | 'cancel';
 
 export const SUBSCRIPTION_ACTION_KEYS: readonly SubscriptionActionKey[] = [
   'change-billing-date',
@@ -910,7 +909,6 @@ export const SUBSCRIPTION_ACTION_KEYS: readonly SubscriptionActionKey[] = [
   'pause',
   'resume',
   'cancel',
-  'change-payment-method',
 ];
 
 export const SUBSCRIPTION_ACTION_LABEL: Record<SubscriptionActionKey, string> = {
@@ -920,7 +918,6 @@ export const SUBSCRIPTION_ACTION_LABEL: Record<SubscriptionActionKey, string> = 
   pause: 'Pause Subscription',
   resume: 'Resume Subscription',
   cancel: 'Cancel Subscription',
-  'change-payment-method': 'Change Payment Method',
 };
 
 export interface Role {

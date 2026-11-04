@@ -1,9 +1,10 @@
 import { Elements, PaymentElement, useElements, useStripe } from '@stripe/react-stripe-js';
-import { AlertCircle, ArrowLeft, Loader2, ShieldCheck } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Building2, CreditCard, Loader2, ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { formatCurrency } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import { getStripePromise } from '@/lib/stripe';
 
 import {
@@ -14,6 +15,18 @@ import { BillingCycleToBackend, type ExternalCompanyFormInput } from '../schemas
 import type { PackageSelection } from '../types';
 
 const stripePromise = getStripePromise();
+
+type PayMethod = 'card' | 'ach';
+
+const PAY_METHODS: {
+  id: PayMethod;
+  label: string;
+  hint: string;
+  Icon: typeof CreditCard;
+}[] = [
+  { id: 'card', label: 'Card', hint: 'Includes a 3% card processing fee', Icon: CreditCard },
+  { id: 'ach', label: 'Bank account (ACH)', hint: 'No card processing fee', Icon: Building2 },
+];
 
 /**
  * Deferred-until-payment-succeeds checkout (2026-09-15) — nothing has been
@@ -70,10 +83,17 @@ function PriceBreakdown({
           <span>{formatCurrency(setupFeeCents / 100)}</span>
         </div>
       )}
-      <div className="flex justify-between text-slate-600">
-        <span>Card processing fee (3%)</span>
-        <span>{formatCurrency(surchargeCents / 100)}</span>
-      </div>
+      {surchargeCents > 0 ? (
+        <div className="flex justify-between text-slate-600">
+          <span>Card processing fee (3%)</span>
+          <span>{formatCurrency(surchargeCents / 100)}</span>
+        </div>
+      ) : (
+        <div className="flex justify-between text-slate-600">
+          <span>Card processing fee</span>
+          <span>Not charged for bank payment</span>
+        </div>
+      )}
       <div className="flex justify-between border-t border-slate-200 pt-1 font-semibold text-slate-900">
         <span>Total</span>
         <span>{formatCurrency(totalCents / 100)}</span>
@@ -117,6 +137,54 @@ export function GuestPaymentStep({ company, pkg, onSubmit, onBack }: GuestPaymen
   // network calls themselves, so it did nothing to prevent the duplicate
   // Stripe objects.
   const bootstrapStarted = useRef(false);
+  // 2026-11-04 — Card or US bank account (ACH). Each method gets its own
+  // cycle-1 invoice (ACH has no 3% card fee, so the totals differ, and the
+  // invoice only accepts that one method); switching voids the previous one.
+  const [method, setMethod] = useState<PayMethod>('card');
+  const [switching, setSwitching] = useState(false);
+
+  const selectionsArg = () =>
+    (pkg.selections ?? []).map((s) => ({
+      planId: s.packageId,
+      billingCycle: BillingCycleToBackend[s.billingCycle],
+    }));
+
+  const applyIntent = (pi: {
+    clientSecret: string | null;
+    invoiceId: string | null;
+    chargeRequired: boolean;
+    baseCents: number;
+    setupFeeCents: number;
+    surchargeCents: number;
+  }) => {
+    setPaymentClientSecret(pi.clientSecret);
+    setInvoiceId(pi.invoiceId);
+    setChargeRequired(pi.chargeRequired);
+    setPriceBreakdown({
+      baseCents: pi.baseCents,
+      setupFeeCents: pi.setupFeeCents,
+      surchargeCents: pi.surchargeCents,
+    });
+  };
+
+  const switchMethod = async (next: PayMethod) => {
+    if (next === method || !stripeCustomerId || switching) return;
+    setSwitching(true);
+    try {
+      const pi = await guestCreateIntent({
+        stripeCustomerId,
+        selections: selectionsArg(),
+        paymentMethodType: next,
+        ...(invoiceId && { replacesInvoiceId: invoiceId }),
+      }).unwrap();
+      setMethod(next);
+      applyIntent(pi);
+    } catch {
+      // surfaced below via intentError
+    } finally {
+      setSwitching(false);
+    }
+  };
 
   useEffect(() => {
     // `bootstrapStarted` alone already guarantees the real, billable Stripe
@@ -150,19 +218,10 @@ export function GuestPaymentStep({ company, pkg, onSubmit, onBack }: GuestPaymen
 
         const pi = await guestCreateIntent({
           stripeCustomerId: cust.stripeCustomerId,
-          selections: (pkg.selections ?? []).map((s) => ({
-            planId: s.packageId,
-            billingCycle: BillingCycleToBackend[s.billingCycle],
-          })),
+          selections: selectionsArg(),
+          paymentMethodType: 'card',
         }).unwrap();
-        setPaymentClientSecret(pi.clientSecret);
-        setInvoiceId(pi.invoiceId);
-        setChargeRequired(pi.chargeRequired);
-        setPriceBreakdown({
-          baseCents: pi.baseCents,
-          setupFeeCents: pi.setupFeeCents,
-          surchargeCents: pi.surchargeCents,
-        });
+        applyIntent(pi);
       } catch {
         // surfaced below via customerError/intentError
       }
@@ -176,7 +235,8 @@ export function GuestPaymentStep({ company, pkg, onSubmit, onBack }: GuestPaymen
         <p className="text-[11px] font-bold uppercase tracking-wider text-primary sm:text-xs">Payment details</p>
         <h2 className="client-ops-heading mt-1 text-lg font-bold text-foreground sm:text-2xl">Complete your payment</h2>
         <p className="mt-1 text-[13px] text-muted-foreground sm:text-sm">
-          Your card is charged once, securely, to activate this registration.
+          Pay by card, or by bank account (ACH) with no card processing fee. Your renewals are
+          paid the same way.
         </p>
       </div>
 
@@ -216,18 +276,53 @@ export function GuestPaymentStep({ company, pkg, onSubmit, onBack }: GuestPaymen
           ) : (
             <div className="space-y-4">
               {priceBreakdown && <PriceBreakdown {...priceBreakdown} />}
-              <Elements stripe={stripePromise} options={{ clientSecret: paymentClientSecret, appearance: { theme: 'stripe' } }}>
-                <CardForm
-                  onSubmit={(paymentMethodId) => onSubmit(stripeCustomerId, paymentMethodId, invoiceId)}
-                />
-              </Elements>
+              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Payment method">
+                {PAY_METHODS.map(({ id, label, hint, Icon }) => (
+                  <button
+                    key={id}
+                    type="button"
+                    role="radio"
+                    aria-checked={method === id}
+                    disabled={switching}
+                    onClick={() => void switchMethod(id)}
+                    className={cn(
+                      'flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-left text-sm transition-colors',
+                      method === id
+                        ? 'border-primary bg-primary/5 text-primary'
+                        : 'border-slate-200 text-slate-700 hover:bg-slate-50',
+                    )}
+                  >
+                    <Icon className="mt-0.5 h-4 w-4 shrink-0" />
+                    <span className="flex flex-col">
+                      <span className="font-medium">{label}</span>
+                      <span className="text-xs text-muted-foreground">{hint}</span>
+                    </span>
+                  </button>
+                ))}
+              </div>
+              {switching ? (
+                <div className="flex h-24 items-center justify-center">
+                  <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
+                </div>
+              ) : (
+                <Elements
+                  key={paymentClientSecret}
+                  stripe={stripePromise}
+                  options={{ clientSecret: paymentClientSecret, appearance: { theme: 'stripe' } }}
+                >
+                  <CardForm
+                    method={method}
+                    onSubmit={(paymentMethodId) => onSubmit(stripeCustomerId, paymentMethodId, invoiceId)}
+                  />
+                </Elements>
+              )}
             </div>
           )}
         </div>
       </div>
 
       <div className="flex items-center gap-2 rounded-lg border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-blue-800">
-        🔒 Card details are processed securely by Stripe. Ancile does not store your payment information.
+        🔒 Card and bank details are processed securely by Stripe. Ancile does not store your payment information.
       </div>
 
       <div className="flex justify-start pt-1">
@@ -241,8 +336,10 @@ export function GuestPaymentStep({ company, pkg, onSubmit, onBack }: GuestPaymen
 }
 
 function CardForm({
+  method,
   onSubmit,
 }: {
+  method: PayMethod;
   onSubmit: (paymentMethodId: string) => Promise<void>;
 }) {
   const stripe = useStripe();
@@ -272,6 +369,19 @@ function CardForm({
       });
       if (chargeError) {
         setError(chargeError.message ?? 'Payment failed. Please try again.');
+        return;
+      }
+      // A card is charged on the spot (`succeeded`). A bank debit (ACH) is
+      // authorized now and settles in a few business days (`processing`),
+      // or waits for the two small verification deposits when the bank
+      // couldn't be verified instantly (`requires_action`) — both are a
+      // completed checkout from the client's side.
+      const accepted =
+        paymentIntent?.status === 'succeeded' ||
+        (method === 'ach' &&
+          (paymentIntent?.status === 'processing' || paymentIntent?.status === 'requires_action'));
+      if (!accepted) {
+        setError('The payment was not completed. Please try again.');
         return;
       }
       const pmId = typeof paymentIntent?.payment_method === 'string' ? paymentIntent.payment_method : undefined;
@@ -318,7 +428,7 @@ function CardForm({
           ) : (
             <>
               <ShieldCheck className="h-4 w-4" />
-              Pay &amp; Continue
+              {method === 'ach' ? 'Authorize bank payment & Continue' : 'Pay & Continue'}
             </>
           )}
         </Button>

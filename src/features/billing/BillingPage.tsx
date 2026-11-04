@@ -39,6 +39,7 @@ const STATUS_TABS: { value: InvoiceStatus | 'all'; label: string }[] = [
   { value: 'paid', label: 'Paid' },
   { value: 'failed', label: 'Failed' },
   { value: 'refunded', label: 'Refunded' },
+  { value: 'pending_ach', label: 'ACH processing' },
 ];
 
 export default function BillingPage() {
