@@ -288,20 +288,22 @@ export default function PlansPage() {
       <Card className="flex h-[calc(100vh-20rem)] flex-col">
         <CardContent className="flex-1 overflow-hidden p-0">
           <DataTable
-            className="table-fixed"
+            // A floor width: on a narrow window / high browser zoom the table
+            // scrolls sideways instead of squeezing columns into each other.
+            className="min-w-[1180px] table-fixed"
             header={
               <TableRow>
-                <TableHead className="w-8" />
-                <TableHead className="w-[13%]">Name</TableHead>
-                <TableHead className="w-[14%]">Products</TableHead>
-                <TableHead className="w-[11%]">Package Category</TableHead>
+                <TableHead className="w-10" />
+                <TableHead className="w-[17%]">Name</TableHead>
+                <TableHead className="w-[18%]">Products</TableHead>
+                <TableHead className="w-[13%]">Package Category</TableHead>
                 <TableHead className="w-[8%] text-center">Payment Plan</TableHead>
                 <TableHead className="w-[7%] text-center">Weekly</TableHead>
                 <TableHead className="w-[7%] text-center">Monthly</TableHead>
                 <TableHead className="w-[7%] text-center">Yearly</TableHead>
-                <TableHead className="w-[9%] text-center">Status</TableHead>
-                <TableHead className="w-[9%]">Created</TableHead>
-                <TableHead className="w-[9%] text-center">Actions</TableHead>
+                <TableHead className="w-[8%] text-center">Status</TableHead>
+                <TableHead className="w-[8%]">Created</TableHead>
+                <TableHead className="w-[7%] text-center">Actions</TableHead>
               </TableRow>
             }
             isLoading={isLoading}
@@ -352,18 +354,22 @@ export default function PlansPage() {
                   disabled={!canReorder}
                 >
                   <TableCell className="font-medium">
-                    <div>{pkg.name}</div>
-                    <div className="text-xs font-normal text-muted-foreground">{pkg.code}</div>
+                    <div className="break-words">{pkg.name}</div>
+                    {/* Codes have no spaces (ROUTE_DRIVER_STAFFING_ECONOMIC) —
+                        allowed to break anywhere so they stay in this column. */}
+                    <div className="mt-0.5 text-xs font-normal text-muted-foreground [overflow-wrap:anywhere]">
+                      {pkg.code}
+                    </div>
                   </TableCell>
                   <TableCell>
-                    <div className="flex flex-col gap-1">
+                    <div className="flex min-w-0 flex-col items-start gap-1.5">
                       {pkg.products.length === 0
                         ? <EmptyValue />
                         : pkg.products.map((pp) => (
                           <Badge
                             key={pp.productId}
                             variant={pp.isRequired ? 'info' : 'secondary'}
-                            className="w-fit max-w-full whitespace-normal break-words text-xs font-normal"
+                            className="w-fit max-w-full whitespace-normal text-left text-xs font-normal leading-snug [overflow-wrap:anywhere]"
                           >
                             {productNameByUuid[pp.productId] ?? pp.productId}
                             {pp.isRequired ? ' · Main' : ' · Add-on'}
@@ -374,7 +380,7 @@ export default function PlansPage() {
                   <TableCell className="text-sm">
                     {pkg.packageCategoryId != null && packageCategoryById[pkg.packageCategoryId] ? (
                       <div className="space-y-1">
-                        <div>{packageCategoryById[pkg.packageCategoryId]!.name}</div>
+                        <div className="break-words">{packageCategoryById[pkg.packageCategoryId]!.name}</div>
                         <Badge
                           variant={packageCategoryById[pkg.packageCategoryId]!.isPrimary ? 'info' : 'muted'}
                           className="text-[10px]"

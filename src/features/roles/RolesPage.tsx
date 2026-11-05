@@ -28,6 +28,7 @@ import {
   useGetRolesQuery,
 } from '@/features/roles/api';
 import { toastPushed } from '@/features/ui/toastSlice';
+import { cn } from '@/lib/utils';
 import type { Role, RoleType } from '@/types/domain';
 
 // Display-only labels — r.type/r.status themselves stay their raw lowercase
@@ -128,21 +129,29 @@ export default function RolesPage() {
         />
       </div>
 
+      {/* Roles list ~40%, editor the rest (side by side from xl up). */}
       <div className="flex min-h-0 flex-1 flex-col gap-4 xl:flex-row">
-        <Card className="flex min-h-0 flex-1 flex-col">
-          <CardHeader className="shrink-0">
-            <CardTitle>Roles</CardTitle>
+        <Card className="flex min-h-0 flex-1 flex-col xl:w-[40%] xl:flex-none">
+          <CardHeader className="shrink-0 pb-4">
+            <CardTitle className="flex items-center gap-2">
+              Roles
+              {rolesQ.data ? (
+                <Badge variant="muted" className="px-2 text-[11px]">
+                  {rolesQ.data.total}
+                </Badge>
+              ) : null}
+            </CardTitle>
           </CardHeader>
           <CardContent className="min-h-0 flex-1 p-0">
             <DataTable
               className="table-fixed"
               header={
                 <TableRow>
-                  <TableHead className="w-[51%]">Role</TableHead>
-                  <TableHead className="w-[14%] text-center">Type</TableHead>
-                  <TableHead className="w-[12%] text-right">Users</TableHead>
-                  <TableHead className="w-[14%] text-center">Status</TableHead>
-                  <TableHead className="w-[9%] text-right">Actions</TableHead>
+                  <TableHead className="w-[44%]">Role</TableHead>
+                  <TableHead className="w-[17%] text-center">Type</TableHead>
+                  <TableHead className="w-[11%] text-center">Users</TableHead>
+                  <TableHead className="w-[17%] text-center">Status</TableHead>
+                  <TableHead className="w-[11%] text-right">Actions</TableHead>
                 </TableRow>
               }
               isLoading={rolesQ.isLoading}
@@ -155,15 +164,28 @@ export default function RolesPage() {
                 <TableRow
                   key={r.id}
                   data-state={r.id === selectedRoleId ? 'selected' : undefined}
-                  className={
-                    r.id === selectedRoleId ? 'bg-muted/40' : undefined
-                  }
+                  onClick={() => setSelectedRoleId(r.id)}
+                  className={cn(
+                    'cursor-pointer',
+                    // Selected: blue left edge + tint, as in the design.
+                    r.id === selectedRoleId &&
+                      'bg-blue-50/70 shadow-[inset_3px_0_0_hsl(var(--primary))] hover:bg-blue-50/70 dark:bg-blue-950/20',
+                  )}
                 >
                   <TableCell>
-                    <div className="font-medium">{r.name}</div>
-                    <div className="text-xs text-muted-foreground">
-                      {r.description}
+                    <div
+                      className={cn(
+                        'font-medium',
+                        r.id === selectedRoleId && 'text-primary',
+                      )}
+                    >
+                      {r.name}
                     </div>
+                    {r.description ? (
+                      <div className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">
+                        {r.description}
+                      </div>
+                    ) : null}
                   </TableCell>
                   <TableCell className="text-center">
                     <Badge
@@ -178,7 +200,7 @@ export default function RolesPage() {
                       {ROLE_TYPE_LABEL[r.type]}
                     </Badge>
                   </TableCell>
-                  <TableCell className="text-right tabular-nums">
+                  <TableCell className="text-center tabular-nums">
                     {r.userCount}
                   </TableCell>
                   <TableCell className="text-center">
@@ -188,7 +210,7 @@ export default function RolesPage() {
                       {r.status === 'active' ? 'Active' : 'Inactive'}
                     </Badge>
                   </TableCell>
-                  <TableCell className="text-right">
+                  <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button

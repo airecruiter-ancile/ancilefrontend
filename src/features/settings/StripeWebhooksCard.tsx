@@ -100,20 +100,24 @@ function WebhookEndpointBlock({ endpoint }: { endpoint: StripeWebhookEndpoint })
       {endpoint.isBmEndpoint && endpoint.missingHandledEvents.length > 0 ? (
         <div className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-          <div className="space-y-1">
+          <div className="min-w-0 flex-1 space-y-1">
             <p className="font-medium">
               {endpoint.missingHandledEvents.length === 1 ? '1 event' : `${endpoint.missingHandledEvents.length} events`}{' '}
               BM needs {endpoint.missingHandledEvents.length === 1 ? 'is' : 'are'} not selected on this destination
             </p>
             <p>
               Until {endpoint.missingHandledEvents.length === 1 ? 'it is' : 'they are'} added, BM won&apos;t hear about
-              these changes from Stripe. In Stripe → Workbench → Webhooks → this destination → Edit destination, add:{' '}
+              these changes from Stripe. In Stripe → Workbench → Webhooks → this destination → Edit destination, add:
+            </p>
+            {/* Wrapping chips — back-to-back inline codes with no space
+                between them read as one unbreakable word and ran off the card. */}
+            <div className="flex flex-wrap gap-1.5 pt-0.5">
               {endpoint.missingHandledEvents.map((type) => (
-                <code key={type} className="mr-1 rounded bg-amber-100 px-1 py-0.5">
+                <code key={type} className="max-w-full break-all rounded bg-amber-100 px-1.5 py-0.5">
                   {type}
                 </code>
               ))}
-            </p>
+            </div>
           </div>
         </div>
       ) : null}
@@ -121,7 +125,7 @@ function WebhookEndpointBlock({ endpoint }: { endpoint: StripeWebhookEndpoint })
       {!subscribesToAll ? (
         <div className="flex flex-wrap gap-1.5">
           {endpoint.enabledEvents.map((type) => (
-            <code key={type} className="rounded border bg-muted/50 px-1.5 py-0.5 text-[11px]">
+            <code key={type} className="max-w-full break-all rounded border bg-muted/50 px-1.5 py-0.5 text-[11px]">
               {type}
             </code>
           ))}

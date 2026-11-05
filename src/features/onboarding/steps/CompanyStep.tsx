@@ -74,8 +74,11 @@ const BACKEND_TO_FORM_FIELD: Record<string, keyof CompanyFormInput> = {
   name: 'name',
   clientName: 'clientName',
   clientEmail: 'clientEmail',
-  primaryContactName: 'contactName',
-  primaryEmail: 'contactEmail',
+  // The billing contact IS the primary client user (no separate fields) —
+  // a problem with the primary user's name/email lands on the billing ones.
+  primaryContactName: 'clientName',
+  primaryEmail: 'clientEmail',
+  email: 'clientEmail',
   phone: 'contactPhone',
   newCompanyName: 'name',
   companyName: 'name',
@@ -230,6 +233,17 @@ export function CompanyStep({
 
   const isClientEmailAvailable = existingClientId !== undefined || clientEmailAvailability?.available !== false;
 
+  // The Billing Contact is the primary client user: its name and email are
+  // copied into the primary-user fields (contactName/contactEmail), which
+  // the rest of the wizard and the API still read — no separate inputs.
+  const billingName = useWatch({ control, name: 'clientName' });
+  useEffect(() => {
+    setValue('contactName', billingName ?? '', { shouldValidate: true });
+  }, [billingName, setValue]);
+  useEffect(() => {
+    setValue('contactEmail', clientEmailValue ?? '', { shouldValidate: true });
+  }, [clientEmailValue, setValue]);
+
   // Live email check — same debounce pattern as the name-availability check
   // above, watching contactEmail instead. Runs for BOTH company modes: a
   // brand-new company has no assignments of its own, but the real question
@@ -321,7 +335,7 @@ export function CompanyStep({
   const buildSubmitHandler = (cb: (values: CompanyFormInput) => Promise<void>) =>
     handleSubmit(async (values) => {
       try {
-        await cb(values);
+        await cb({ ...values, contactName: values.clientName, contactEmail: values.clientEmail });
       } catch (err) {
         const parsed = parseApiError(err, 'Failed to create client record.');
 
@@ -386,9 +400,7 @@ export function CompanyStep({
                   setValue('name', picked?.companyName ?? '', { shouldValidate: true });
                   // A different company's client list no longer applies —
                   // don't leave a stale prior selection (or that prior
-                  // selection's Billing Contact/Email, or whatever the
-                  // admin had typed into Primary User Details for it)
-                  // showing.
+                  // selection's Billing Contact/Email/Phone) showing.
                   clearDownstreamOfCompanyChange();
                 }}
                 disabled={isSubmitting || companiesLoading}
@@ -486,52 +498,19 @@ export function CompanyStep({
           />
         </FieldRow>
         <CrossFieldAlert message={crossFieldAlertMessage(errors.clientEmail)} />
-      </div>
 
-      <div>
-        <h2 className="text-base font-semibold">Primary User Details</h2>
-        <p className="text-sm text-muted-foreground">
-          The main contact for this client — seeded as the primary client
-          user on activation.
-        </p>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-        <FieldRow label="User Name *" error={errors.contactName?.message}>
-          <Input
-            placeholder="Full name"
-            disabled={isSubmitting}
-            aria-invalid={!!errors.contactName}
-            {...register('contactName')}
-          />
-        </FieldRow>
-        <FieldRow label="User Email *" error={captionError(errors.contactEmail)}>
-          <Input
-            type="email"
-            placeholder="name@company.com"
-            disabled={isSubmitting}
-            aria-invalid={!!errors.contactEmail}
-            {...register('contactEmail')}
-          />
-        </FieldRow>
-        <CrossFieldAlert message={crossFieldAlertMessage(errors.contactEmail)} className="md:col-start-2" />
-
-        {/* No picker/checkbox list — the email itself is live-checked
-            (debounced, via a backend lookup) as it's typed, only while an
-            existing company is selected: a brand-new company can't already
-            have anyone on it. */}
-        {emailCheck?.status === 'mapped' ? (
-          <p className="md:col-start-2 text-xs font-medium text-emerald-700">
+        {/* The billing contact becomes the primary client user — its email
+            is live-checked against existing people (debounced backend
+            lookup), only once it's a complete address. */}
+        {existingClientId === undefined && emailCheck?.status === 'mapped' ? (
+          <p className="text-xs font-medium text-emerald-700">
             Existing user — {emailCheck.fullName ?? 'this person'} will be mapped to this client too.
           </p>
         ) : emailCheck?.status === 'different_company' ? (
-          <CrossFieldAlert
-            message="This email already belongs to a person in a different company and can't be added here."
-            className="md:col-start-2"
-          />
+          <CrossFieldAlert message="This email already belongs to a person in a different company and can't be added here." />
         ) : null}
 
-        <FieldRow className="md:col-span-2" label="User Phone Number *" error={errors.contactPhone?.message}>
+        <FieldRow label="Billing Phone Number *" error={errors.contactPhone?.message}>
           <PhoneInput
             placeholder="+1 (555) 000-0000"
             disabled={isSubmitting}
@@ -539,6 +518,10 @@ export function CompanyStep({
             {...register('contactPhone')}
           />
         </FieldRow>
+
+        <p className="text-xs text-muted-foreground">
+          The billing contact is set up as this client&apos;s primary user and receives the dashboard login.
+        </p>
       </div>
       </div>
 

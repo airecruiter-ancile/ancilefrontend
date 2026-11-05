@@ -422,8 +422,11 @@ export default function ClientDetailPage() {
           ))}
         </TabsList>
 
+        {/* Breadcrumb, title, badges and tabs stay put; each tab panel scrolls
+            on its own (min-h-0/flex-1/overflow only — no display utility on
+            TabsContent, see the Subscriptions tab note below). */}
         {/* OVERVIEW TAB */}
-        <TabsContent value="overview" className="mt-4">
+        <TabsContent value="overview" className="mt-4 min-h-0 flex-1 overflow-y-auto scrollbar-thin pb-2">
           {/*
            * Cards sit directly in the 12-col grid — no column wrapper divs.
            * CSS grid auto-row stretches paired cards to the same height.
@@ -718,9 +721,8 @@ export default function ClientDetailPage() {
                           {sub.onboardingRequestId !== undefined ? `REQ-${sub.onboardingRequestId}` : <EmptyValue />}
                         </TableCell>
                         <TableCell>
-                          {sub.productOrPackage}
                           {sub.isMainPackage !== undefined ? (
-                            <Badge variant={sub.isMainPackage ? 'default' : 'muted'} className="ml-2 align-middle">
+                            <Badge variant={sub.isMainPackage ? 'default' : 'muted'} className="align-middle">
                               {sub.isMainPackage ? 'Main' : 'Add-on'}
                             </Badge>
                           ) : null}
@@ -781,7 +783,7 @@ export default function ClientDetailPage() {
         </TabsContent>
 
         {/* USERS TAB */}
-        <TabsContent value="users" className="mt-4">
+        <TabsContent value="users" className="mt-4 min-h-0 flex-1 overflow-y-auto scrollbar-thin pb-2">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-0">
               <CardTitle>Users</CardTitle>
@@ -884,7 +886,7 @@ export default function ClientDetailPage() {
         </TabsContent>
 
         {/* FORM DATA TAB */}
-        <TabsContent value="formdata" className="mt-4">
+        <TabsContent value="formdata" className="mt-4 min-h-0 flex-1 overflow-y-auto scrollbar-thin pb-2">
           {resolvedFormData.length === 0 ? (
             <Card>
               <CardContent className="py-12 text-center text-sm text-muted-foreground">
@@ -919,7 +921,7 @@ export default function ClientDetailPage() {
         </TabsContent>
 
         {/* PAYMENTS TAB */}
-        <TabsContent value="payments" className="mt-4">
+        <TabsContent value="payments" className="mt-4 min-h-0 flex-1 overflow-y-auto scrollbar-thin pb-2">
           <Card>
             <CardHeader>
               <CardTitle>Payments</CardTitle>

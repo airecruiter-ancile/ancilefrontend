@@ -8,7 +8,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PhoneInput } from '@/components/ui/phone-input';
-import { Separator } from '@/components/ui/separator';
 
 import { useIsFormValid } from '@/features/onboarding/useIsFormValid';
 import { toastPushed } from '@/features/ui/toastSlice';
@@ -45,13 +44,15 @@ const BACKEND_TO_FORM_FIELD: Record<string, keyof ExternalCompanyFormInput> = {
   companyId: 'companyId',
   clientName: 'clientName',
   clientEmail: 'clientEmail',
-  primaryContactName: 'contactName',
-  primaryEmail: 'contactEmail',
+  // The billing contact IS the primary client user (no separate fields) —
+  // a problem with the primary user's name/email lands on the billing ones.
+  primaryContactName: 'clientName',
+  primaryEmail: 'clientEmail',
   // userAlreadyExistsException() (backend) sets field: 'email', not
   // 'primaryEmail' — the "this email is already registered" duplicate
   // conflict needs its own entry here or it silently falls through to a
   // toast-only error with no field highlighted.
-  email: 'contactEmail',
+  email: 'clientEmail',
   phone: 'contactPhone',
 };
 
@@ -84,6 +85,18 @@ export function CompanyDetailsStep({
     },
   });
   const isFormValid = useIsFormValid(control, externalCompanySchema);
+
+  // The Billing Contact is the primary client user: its name and email are
+  // copied into the primary-user fields (contactName/contactEmail), which
+  // everything downstream still reads — no separate inputs for them.
+  const billingName = useWatch({ control, name: 'clientName' });
+  const billingEmail = useWatch({ control, name: 'clientEmail' });
+  useEffect(() => {
+    setValue('contactName', billingName ?? '', { shouldValidate: true });
+  }, [billingName, setValue]);
+  useEffect(() => {
+    setValue('contactEmail', billingEmail ?? '', { shouldValidate: true });
+  }, [billingEmail, setValue]);
 
   const companyMode = useWatch({ control, name: 'companyMode' });
   const watchedCompanyId = useWatch({ control, name: 'companyId' });
@@ -172,13 +185,12 @@ export function CompanyDetailsStep({
   // staff data — this hits the external/users/check-email route and never
   // learns a matched person's name (see checkEmailStatus's own doc comment,
   // backend).
-  const contactEmailValue = useWatch({ control, name: 'contactEmail' });
   const [debouncedEmail, setDebouncedEmail] = useState('');
   useEffect(() => {
-    const trimmed = (contactEmailValue ?? '').trim().toLowerCase();
+    const trimmed = (billingEmail ?? '').trim().toLowerCase();
     const timer = setTimeout(() => setDebouncedEmail(trimmed), DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [contactEmailValue]);
+  }, [billingEmail]);
 
   // `emailStatus` itself is intentionally unused below — this live,
   // pre-submit check used to block Continue / show a red error for
@@ -207,7 +219,7 @@ export function CompanyDetailsStep({
   // calls one, so a rejected submission leaves everything typed as-is.
   const handleFormSubmit = handleSubmit(async (values) => {
     try {
-      await onSubmit(values);
+      await onSubmit({ ...values, contactName: values.clientName, contactEmail: values.clientEmail });
     } catch (err) {
       const parsed = parseApiError(err, 'Failed to create your registration. Please try again.');
 
@@ -295,39 +307,7 @@ export function CompanyDetailsStep({
         />
       </Field>
 
-      <Separator />
-
-      <div>
-        <h2 className="text-base font-semibold">Primary User Details</h2>
-        <p className="text-[13px] text-muted-foreground sm:text-sm">
-          <span className="sm:hidden">The main contact for this client.</span>
-          <span className="hidden sm:inline">
-            The main contact for this client — seeded as the primary client user on activation.
-          </span>
-        </p>
-      </div>
-
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field label="User Name" required error={errors.contactName?.message}>
-          <Input
-            placeholder="Full name"
-            disabled={fieldsDisabled}
-            aria-invalid={!!errors.contactName}
-            {...register('contactName')}
-          />
-        </Field>
-        <Field label="User Email" required error={errors.contactEmail?.message}>
-          <Input
-            type="email"
-            placeholder="name@company.com"
-            disabled={fieldsDisabled}
-            aria-invalid={!!errors.contactEmail}
-            {...register('contactEmail')}
-          />
-        </Field>
-      </div>
-
-      <Field label="User Phone Number" required error={errors.contactPhone?.message}>
+      <Field label="Billing Phone Number" required error={errors.contactPhone?.message}>
         <PhoneInput
           placeholder="+1 (555) 000-0000"
           disabled={fieldsDisabled}

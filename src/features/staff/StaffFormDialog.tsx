@@ -191,7 +191,9 @@ export function StaffFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl">
+      {/* Header and footer stay put; only the fields scroll — so at higher
+          browser zoom / small screens the title and buttons never go off-screen. */}
+      <DialogContent className="flex flex-col overflow-hidden sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>
             {isEdit ? 'Edit staff member' : 'Add staff member'}
@@ -202,7 +204,8 @@ export function StaffFormDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
+        <form onSubmit={handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col gap-4">
+          <div className="-mx-1 min-h-0 flex-1 space-y-3 overflow-y-auto px-1">
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="staff-name">Full name</Label>
@@ -345,6 +348,7 @@ export function StaffFormDialog({
                 </ul>
               )}
             </div>
+          </div>
           </div>
 
           <DialogFooter>

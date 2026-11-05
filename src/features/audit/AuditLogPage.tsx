@@ -3,7 +3,6 @@ import { useState } from 'react';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
-import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
 import { LOG_DETAIL_DIALOG_CLASS, LogPayloadSection } from '@/components/LogPayloadSection';
 import { PageHeader } from '@/components/PageHeader';
@@ -268,12 +267,11 @@ export default function AuditLogPage() {
             className="table-fixed"
             header={
               <TableRow>
-                <TableHead className="w-[14%]">User</TableHead>
-                <TableHead className="w-[12%]">Action</TableHead>
-                <TableHead className="w-[23%]">Summary</TableHead>
-                <TableHead className="w-[31%]">Changes</TableHead>
-                <TableHead className="w-[13%]">Updated At</TableHead>
-                <TableHead className="w-[7%] text-right">View</TableHead>
+                <TableHead className="w-[17%]">User</TableHead>
+                <TableHead className="w-[16%]">Action</TableHead>
+                <TableHead className="w-[45%]">Summary</TableHead>
+                <TableHead className="w-[14%]">Updated At</TableHead>
+                <TableHead className="w-[8%] text-right">View</TableHead>
               </TableRow>
             }
             isLoading={auditQ.isLoading}
@@ -307,43 +305,6 @@ export default function AuditLogPage() {
   );
 }
 
-// entry.changes is already computed server-side (ancilebackend's
-// AuditService.toView() / computeChanges()) — this just renders it, no
-// JSON parsing or diffing on the frontend.
-function ChangesCell({ entry }: { entry: AuditLogEntry }) {
-  const changes = entry.changes ?? [];
-  if (changes.length === 0) {
-    return <TableCell className="text-muted-foreground"><EmptyValue /></TableCell>;
-  }
-
-  return (
-    <TableCell className="max-w-[320px] text-[12px]">
-      {changes.map((change) => (
-        <div key={change.field}>
-          <span className="font-medium">{change.field}:</span>{' '}
-          {change.type === 'list' ? (
-            <>
-              {change.added && change.added.length > 0 && (
-                <span className="text-emerald-600">+{change.added.join(', ')}</span>
-              )}
-              {change.added && change.added.length > 0 && change.removed && change.removed.length > 0 && ' '}
-              {change.removed && change.removed.length > 0 && (
-                <span className="text-red-600">−{change.removed.join(', ')}</span>
-              )}
-            </>
-          ) : change.before !== undefined ? (
-            <>
-              {change.before} <span className="text-muted-foreground">→</span> {change.after}
-            </>
-          ) : (
-            change.after
-          )}
-        </div>
-      ))}
-    </TableCell>
-  );
-}
-
 function AuditTableRow({ entry, onViewDetail }: { entry: AuditLogEntry; onViewDetail: () => void }) {
   const ActorIcon = ACTOR_ICON[entry.actorKind];
   return (
@@ -368,7 +329,6 @@ function AuditTableRow({ entry, onViewDetail }: { entry: AuditLogEntry; onViewDe
         <div className="text-[11px] capitalize text-muted-foreground">{entry.entity}</div>
       </TableCell>
       <TableCell className="text-[13px]">{entry.summary}</TableCell>
-      <ChangesCell entry={entry} />
       <TableCell className="whitespace-nowrap text-muted-foreground">
         <div className="text-[13px]">{formatDate(entry.occurredAt)}</div>
         <div className="text-[11px]">{formatDate(entry.occurredAt, 'hh:mm a')}</div>
@@ -386,6 +346,18 @@ function AuditTableRow({ entry, onViewDetail }: { entry: AuditLogEntry; onViewDe
       </TableCell>
     </TableRow>
   );
+}
+
+/** One added/removed list item, readable — an object (e.g. one package of a
+ * Credit Breakdown) reads "planName: P&D Pro, amountCents: 61800", not
+ * "[object Object]". */
+function formatChangeItem(item: unknown): string {
+  if (item !== null && typeof item === 'object') {
+    return Object.entries(item as Record<string, unknown>)
+      .map(([key, value]) => `${key}: ${value === null ? '—' : String(value)}`)
+      .join(', ');
+  }
+  return String(item);
 }
 
 /** before/after arrive as JSON strings (features/audit/api.ts) — shown pretty. */
@@ -444,10 +416,10 @@ function AuditLogDetailDialog({
                           {change.type === 'list' ? (
                             <>
                               {change.added && change.added.length > 0 ? (
-                                <div className="text-emerald-600">+ {change.added.join(', ')}</div>
+                                <div className="text-emerald-600">+ {change.added.map(formatChangeItem).join('; ')}</div>
                               ) : null}
                               {change.removed && change.removed.length > 0 ? (
-                                <div className="text-red-600">− {change.removed.join(', ')}</div>
+                                <div className="text-red-600">− {change.removed.map(formatChangeItem).join('; ')}</div>
                               ) : null}
                             </>
                           ) : change.before !== undefined ? (
