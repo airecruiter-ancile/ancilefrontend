@@ -4,21 +4,54 @@
 // API client, and there's no shared cache/invalidation need for a 1-page flow.
 //
 // The session lives in the backend's signed httpOnly cookie (set by
-// client-login) — no token in a response, in storage, or in a header. Every
-// call sends that cookie with `credentials: 'include'`.
+// client/login) — no token in a response, in storage, or in a header. Every
+// call sends that cookie with `credentials: 'include'`. Who signed in (id,
+// name, email from the login response) is kept in localStorage for the
+// dashboard; a 401 from any signed-in call clears it and returns to /login.
 
 import { encryptForLogin } from './loginEncryption';
 
 const BASE = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
+const SESSION_KEY = 'bm_client_user';
 
-function clientFetch(path: string, init: RequestInit = {}): Promise<Response> {
-  return fetch(`${BASE}${path}`, { ...init, credentials: 'include' });
-}
+/** Calls where a 401 means "wrong credentials or link", not "signed out". */
+const SIGNED_OUT_CALLS = ['/auth/client/login', '/auth/client-password/'];
 
 export interface ClientSession {
   id: string;
   email: string;
   name: string;
+}
+
+function storeSession(session: ClientSession | null): void {
+  try {
+    if (session === null) localStorage.removeItem(SESSION_KEY);
+    else localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  } catch {
+    // Storage blocked (private mode etc.) — the user just signs in again.
+  }
+}
+
+function readSession(): ClientSession | null {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    return raw === null ? null : (JSON.parse(raw) as ClientSession);
+  } catch {
+    return null;
+  }
+}
+
+async function clientFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  const res = await fetch(`${BASE}${path}`, { ...init, credentials: 'include' });
+  if (
+    res.status === 401 &&
+    readSession() !== null &&
+    !SIGNED_OUT_CALLS.some((prefix) => path.startsWith(prefix))
+  ) {
+    storeSession(null);
+    window.location.assign('/login');
+  }
+  return res;
 }
 
 async function readErrorMessage(res: Response, fallback: string): Promise<string> {
@@ -83,33 +116,21 @@ export async function clientLogin(email: string, password: string): Promise<Clie
     throw new Error(await readErrorMessage(res, 'Invalid email or password.'));
   }
   const body = (await res.json()) as { data: ClientLoginResult };
+  const { user } = body.data;
+  storeSession({ id: user.user_id, name: user.name, email: user.email });
   return body.data;
 }
 
 /** Ends the session (the backend clears the cookie). */
 export async function clientLogout(): Promise<void> {
+  storeSession(null);
   await clientFetch('/auth/client-logout', { method: 'POST' }).catch(() => undefined);
 }
 
-export async function getClientSession(): Promise<ClientSession | null> {
-  const res = await clientFetch('/auth/client-me');
-  if (res.status === 401) return null;
-  if (!res.ok) throw new Error('Session check failed');
-  const body = (await res.json()) as { data: ClientSession };
-  return body.data;
-}
-
-export async function changeClientPassword(newPassword: string): Promise<void> {
-  const res = await clientFetch('/auth/client-me/password', {
-    method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ newPassword }),
-  });
-  if (!res.ok) {
-    throw new Error(await readErrorMessage(res, 'Could not update your password.'));
-  }
+/** Who signed in on this browser, or null. An expired cookie is caught by the
+ * dashboard's next call (401 → back to /login). */
+export function getClientSession(): ClientSession | null {
+  return readSession();
 }
 
 /**

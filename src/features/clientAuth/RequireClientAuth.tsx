@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useState } from 'react';
 import { Navigate } from 'react-router-dom';
 
 import { getClientSession, type ClientSession } from '@/features/clientAuth/api';
@@ -29,26 +29,13 @@ interface RequireClientAuthProps {
 /**
  * Session guard for the ClientUser dashboard — parallel to `RequireAuth`
  * (staff) but independent: the session is the backend's httpOnly cookie
- * (set by client-login), so this just asks `GET auth/client-me` who is
- * signed in and redirects to `/login` (which lands on the same User tab)
- * when nobody is, rather than establishing any Redux session.
+ * (set by client/login), and who signed in is what the login response
+ * returned (`getClientSession`). Nobody signed in → `/login` (which lands on
+ * the same User tab). An expired cookie surfaces as a 401 on the dashboard's
+ * own calls, which sends the user back to `/login` (see clientAuth/api.ts).
  */
 export function RequireClientAuth({ children }: RequireClientAuthProps) {
-  const checked = useRef(false);
-  const [session, setSession] = useState<ClientSession | null>(null);
-  const [ready, setReady] = useState(false);
-
-  useEffect(() => {
-    if (checked.current) return;
-    checked.current = true;
-
-    getClientSession()
-      .then(setSession)
-      .catch(() => setSession(null))
-      .finally(() => setReady(true));
-  }, []);
-
-  if (!ready) return null;
+  const [session] = useState<ClientSession | null>(getClientSession);
 
   if (!session) {
     return <Navigate to="/login" replace />;
