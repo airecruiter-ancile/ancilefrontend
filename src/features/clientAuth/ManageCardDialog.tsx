@@ -20,7 +20,6 @@ import { toastPushed } from '@/features/ui/toastSlice';
 import { cn } from '@/lib/utils';
 
 interface ManageCardDialogProps {
-  accessToken: string;
   accounts: ClientCardAccount[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -39,7 +38,6 @@ type Choice = 'card' | 'ach';
  * selection. Card and bank details are only ever entered on Stripe's pages.
  */
 export function ManageCardDialog({
-  accessToken,
   accounts,
   open,
   onOpenChange,
@@ -73,8 +71,8 @@ export function ManageCardDialog({
     try {
       window.location.href =
         choice === 'card'
-          ? await getCardPortalUrl(accessToken, account.clientId)
-          : await getAchSetupUrl(accessToken, account.clientId);
+          ? await getCardPortalUrl(account.clientId)
+          : await getAchSetupUrl(account.clientId);
     } catch (err) {
       dispatch(
         toastPushed({

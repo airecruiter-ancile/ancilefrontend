@@ -21,7 +21,8 @@ import { Controller, useForm, useWatch } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatCurrency } from '@/lib/format';
+import { parseApiError } from '@/lib/api/apiError';
+import { formatCurrency, formatCurrencyExact } from '@/lib/format';
 import { useResetScrollOnResize } from '@/lib/useResetScrollOnResize';
 import { cn } from '@/lib/utils';
 import { getStripePromise } from '@/lib/stripe';
@@ -32,6 +33,7 @@ import {
   useGuestCreatePaymentIntentMutation,
   useLookupPaymentMethodsByEmailQuery,
 } from '../api';
+import { usePreviewExistingMethodPaymentMutation, type ExistingMethodPaymentQuote } from '../api';
 import { achSchema, type AchFormInput } from '../schemas';
 import type {
   CompanySection,
@@ -169,6 +171,47 @@ function CardHeader() {
 // Card payments carry a 3% processing surcharge (not ACH/Payment Link/Manual
 // Invoice) — shown here so the client sees why the charged total is higher
 // than the package price, rather than a silently-inflated amount.
+/** An existing client's first payment: package subtotal, setup fee, card
+ * fee, the account credit taken off, and the total due now. */
+function CreditPaymentBreakdown({ quote }: { quote: ExistingMethodPaymentQuote }) {
+  const money = (cents: number) => formatCurrencyExact(cents / 100);
+  return (
+    <div className="space-y-1.5 rounded-lg border border-slate-200 bg-white px-4 py-3 text-sm">
+      <div className="flex justify-between text-slate-600">
+        <span>Package subtotal</span>
+        <span className="tabular-nums">{money(quote.packageSubtotalCents)}</span>
+      </div>
+      {quote.setupFeeCents > 0 ? (
+        <div className="flex justify-between text-slate-600">
+          <span>Setup fee</span>
+          <span className="tabular-nums">{money(quote.setupFeeCents)}</span>
+        </div>
+      ) : null}
+      {quote.cardFeeCents > 0 ? (
+        <div className="flex justify-between text-slate-600">
+          <span>Card processing fee (3%)</span>
+          <span className="tabular-nums">{money(quote.cardFeeCents)}</span>
+        </div>
+      ) : null}
+      {quote.creditAppliedCents > 0 ? (
+        <div className="flex justify-between font-medium text-emerald-700">
+          <span>Applied account credit</span>
+          <span className="tabular-nums">−{money(quote.creditAppliedCents)}</span>
+        </div>
+      ) : null}
+      <div className="flex justify-between border-t border-slate-200 pt-1.5 font-semibold text-slate-900">
+        <span>Total amount due now</span>
+        <span className="tabular-nums">{money(quote.totalDueCents)}</span>
+      </div>
+      {quote.creditAppliedCents > 0 && quote.remainingCreditCents > 0 ? (
+        <p className="pt-0.5 text-xs text-slate-500">
+          {money(quote.remainingCreditCents)} of account credit stays available for later.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 function PriceBreakdown({
   baseCents,
   setupFeeCents,
@@ -822,6 +865,7 @@ function PaymentRecordedSummary({
 function ExistingMethodPanel({
   methods,
   onUse,
+  quoteFor,
   onSaveDraft,
   onContinue,
   onBack,
@@ -829,6 +873,10 @@ function ExistingMethodPanel({
 }: {
   methods: SavedPaymentMethod[];
   onUse: (paymentMethodId: string) => void | Promise<void>;
+  /** Existing client: "Use this card" first shows the first payment's
+   * breakdown (account credit taken off) and asks to confirm; `onUse` then
+   * takes the payment. Omitted: `onUse` runs straight away, as before. */
+  quoteFor?: (paymentMethodId: string) => Promise<ExistingMethodPaymentQuote>;
   /** Not-yet-recorded case: nothing to save but the grid-level draft. */
   onSaveDraft?: () => void | Promise<void>;
   /** Already-recorded case: this is just a review of which card is on
@@ -848,13 +896,23 @@ function ExistingMethodPanel({
 }) {
   const [submittingId, setSubmittingId] = useState<string | null>(null);
   const [savingDraft, setSavingDraft] = useState(false);
+  const [quoted, setQuoted] = useState<{ id: string; quote: ExistingMethodPaymentQuote } | null>(null);
+  const [quoteError, setQuoteError] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   useResetScrollOnResize(scrollRef);
 
   const handleUse = async (id: string) => {
     setSubmittingId(id);
+    setQuoteError(null);
     try {
+      if (quoteFor && quoted?.id !== id) {
+        // First click: show what will be charged, with credit taken off.
+        setQuoted({ id, quote: await quoteFor(id) });
+        return;
+      }
       await onUse(id);
+    } catch (err) {
+      setQuoteError(parseApiError(err, 'Could not work out the payment. Please try again.').message);
     } finally {
       setSubmittingId(null);
     }
@@ -887,14 +945,13 @@ function ExistingMethodPanel({
         ) : (
           <>
             <p className="text-sm text-slate-600">
-              This client already has a payment method on file with Stripe. Selecting one marks it as the
-              default — it will be charged automatically when the subscription is activated.
+              {quoteFor
+                ? "This client already has a payment method on file with Stripe. The first payment is taken from the one you choose, with any account credit taken off first — it's also used for renewals."
+                : 'This client already has a payment method on file with Stripe. Selecting one marks it as the default — it will be charged automatically when the subscription is activated.'}
             </p>
             {methods.map((m) => (
-              <div
-                key={m.id}
-                className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/60 p-3"
-              >
+              <div key={m.id} className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/60 p-3">
+              <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                   <CreditCard className="h-4 w-4 shrink-0 text-slate-400" />
                   <div>
@@ -906,12 +963,37 @@ function ExistingMethodPanel({
                     </p>
                   </div>
                 </div>
-                <Button type="button" size="sm" disabled={busy} onClick={() => void handleUse(m.id)}>
-                  {submittingId === m.id ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  Use this card
-                </Button>
+                {quoted?.id === m.id ? (
+                  <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setQuoted(null)}>
+                    Cancel
+                  </Button>
+                ) : (
+                  <Button type="button" size="sm" disabled={busy} onClick={() => void handleUse(m.id)}>
+                    {submittingId === m.id ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                    Use this card
+                  </Button>
+                )}
+              </div>
+              {quoted?.id === m.id ? (
+                <div className="space-y-3">
+                  <CreditPaymentBreakdown quote={quoted.quote} />
+                  {quoted.quote.totalDueCents === 0 ? (
+                    <p className="text-xs text-emerald-700">
+                      Fully covered by account credit — nothing will be charged now. The card stays on file for
+                      future renewals.
+                    </p>
+                  ) : null}
+                  <Button type="button" className="w-full" disabled={busy} onClick={() => void handleUse(m.id)}>
+                    {submittingId === m.id ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                    {quoted.quote.totalDueCents === 0
+                      ? 'Continue — covered by credit'
+                      : `Pay ${formatCurrencyExact(quoted.quote.totalDueCents / 100)} & continue`}
+                  </Button>
+                </div>
+              ) : null}
               </div>
             ))}
+            {quoteError ? <p className="text-sm font-medium text-red-600">{quoteError}</p> : null}
           </>
         )}
       </div>
@@ -1083,6 +1165,20 @@ export function PaymentStep({
       setSavingGridDraft(false);
     }
   };
+  const [previewExistingMethodPayment] = usePreviewExistingMethodPaymentMutation();
+  // An existing client's first payment, priced before it's taken — account
+  // credit taken off (see ExistingMethodPanel's quote step).
+  const quoteExistingMethod = customerId
+    ? (paymentMethodId: string) =>
+        previewExistingMethodPayment({
+          customerId,
+          paymentMethodId,
+          selections: pkg.selections.map((s) => ({
+            planId: s.planId,
+            billingCycle: planTypeToBillingCycle(s.planType),
+          })),
+        }).unwrap()
+    : undefined;
   const [guestCreateCustomer] = useGuestCreateCustomerMutation();
   const [guestCreatePaymentIntent] = useGuestCreatePaymentIntentMutation();
   const [stripeCustomerId, setStripeCustomerId] = useState<string | null>(null);
@@ -1271,6 +1367,7 @@ export function PaymentStep({
         <ExistingMethodPanel
           methods={savedMethods}
           onUse={handleUseExisting}
+          quoteFor={paymentAlreadyRecorded ? undefined : quoteExistingMethod}
           onSaveDraft={paymentAlreadyRecorded ? undefined : handleGridSaveDraft}
           onContinue={paymentAlreadyRecorded ? onContinue : undefined}
           onBack={paymentAlreadyRecorded ? undefined : onBack}

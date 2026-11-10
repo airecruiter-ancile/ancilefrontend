@@ -23,6 +23,7 @@ import {
   useCreateOnboardingForExistingClientMutation,
   useGetOnboardingDraftQuery,
   useRecordOnboardingPaymentMutation,
+  useChargeExistingMethodMutation,
   useSendPaymentLinkMutation,
   useSendResumeEmailForDraftMutation,
   useSubmitOnboardingFormsMutation,
@@ -210,6 +211,7 @@ export default function OnboardingWizardPage() {
     useCreateOnboardingForExistingClientMutation();
   const [submitPlan, { isLoading: isSubmittingPlan }] = useSubmitOnboardingPlanMutation();
   const [recordPayment] = useRecordOnboardingPaymentMutation();
+  const [chargeExistingMethod] = useChargeExistingMethodMutation();
   const [sendPaymentLink] = useSendPaymentLinkMutation();
   const [submitForms] = useSubmitOnboardingFormsMutation();
   const [activateCustomer] = useActivateOnboardingCustomerMutation();
@@ -828,16 +830,34 @@ export default function OnboardingWizardPage() {
         dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to save billing details.') }));
         return;
       }
+      // The first payment is taken now on the saved method, with the
+      // client's account credit taken off first (nothing charged when it
+      // covers everything) — and recorded in the same call.
       try {
-        await recordPayment({ customerId, paymentMethodId }).unwrap();
+        const charged = await chargeExistingMethod({ customerId, paymentMethodId }).unwrap();
+        const money = (cents: number) =>
+          new Intl.NumberFormat('en-US', { style: 'currency', currency: charged.currency.toUpperCase() }).format(
+            cents / 100,
+          );
+        dispatch(
+          toastPushed({
+            variant: 'success',
+            message:
+              charged.creditAppliedCents > 0
+                ? charged.totalDueCents === 0
+                  ? `Paid in full with account credit (${money(charged.creditAppliedCents)}) — nothing charged.`
+                  : `${money(charged.creditAppliedCents)} account credit applied — ${money(charged.totalDueCents)} ${charged.status === 'processing' ? 'bank debit started' : 'charged'}.`
+                : `${money(charged.totalDueCents)} ${charged.status === 'processing' ? 'bank debit started' : 'charged'}.`,
+          }),
+        );
       } catch (err) {
-        dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'Failed to use the existing payment method.') }));
+        dispatch(toastPushed({ variant: 'destructive', message: extractErrorMessage(err, 'The payment did not go through.') }));
         return;
       }
       setDraft((d) => ({ ...d, payment: { method: 'card' } }));
       goNext('payment');
     },
-    [customerId, dispatch, draft, goNext, recordPayment, submitPlan],
+    [chargeExistingMethod, customerId, dispatch, draft, goNext, submitPlan],
   );
 
   const resetWizard = useCallback(() => {

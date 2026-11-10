@@ -45,6 +45,11 @@ interface ClientOpsShellProps {
    * full height (e.g. ClientResumePage's own package-selection sub-steps,
    * which pass `compact={false}`/omit it). */
   compact?: boolean;
+  /** With the step list shown: size the card to its content (a short form
+   * like Company details) instead of stretching it to the full height —
+   * still capped at the available height, scrolling beyond that. Steps with
+   * long lists (packages, forms) leave it off so their footer stays pinned. */
+  fitContent?: boolean;
   children: React.ReactNode;
 }
 
@@ -93,6 +98,7 @@ export function ClientOpsShell({
   disabledSteps,
   hideStepList,
   compact = false,
+  fitContent = false,
   children,
 }: ClientOpsShellProps) {
   const stepIndex = steps.findIndex((s) => s.key === currentStep);
@@ -158,7 +164,12 @@ export function ClientOpsShell({
 
               <div
                 ref={cardScrollRef}
-                className="relative min-h-0 min-w-0 flex-1 overflow-y-auto rounded-2xl bg-card p-4 shadow-sm sm:p-8"
+                className={cn(
+                  'relative min-h-0 min-w-0 overflow-y-auto rounded-2xl bg-card p-4 shadow-sm sm:p-8',
+                  // Desktop (row): full width, height follows content. Phone
+                  // (column): full width, height follows content.
+                  fitContent ? 'max-h-full flex-none lg:flex-1 lg:self-start' : 'flex-1',
+                )}
               >
                 {children}
               </div>

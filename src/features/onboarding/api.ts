@@ -43,6 +43,21 @@ export interface GuestCustomerResult {
  * (2026-09-28) — no shared-cycle requirement, so pricing is resolved per
  * plan against its own entry's cycle before summing into one combined
  * cycle-1 charge. */
+/** An existing client's first payment (cents): what it's made of, the
+ * account credit taken off, and what's due now. */
+export interface ExistingMethodPaymentQuote {
+  currency: string;
+  paymentMethodType: 'card' | 'us_bank_account';
+  packageSubtotalCents: number;
+  setupFeeCents: number;
+  cardFeeCents: number;
+  subtotalCents: number;
+  creditAvailableCents: number;
+  creditAppliedCents: number;
+  totalDueCents: number;
+  remainingCreditCents: number;
+}
+
 export interface GuestPaymentIntentArgs {
   stripeCustomerId: string;
   selections: { planId: string; billingCycle: 'WEEKLY' | 'MONTHLY' | 'ANNUAL' }[];
@@ -442,6 +457,40 @@ const onboardingApi = baseApi.injectEndpoints({
         paymentMethodId ? [{ type: 'Client' as const, id: `pm-${customerId}` }] : [],
     }),
 
+    /** Existing client, saved card / bank account: the first payment's
+     * breakdown — account credit taken off — before it's taken. */
+    previewExistingMethodPayment: build.mutation<
+      ExistingMethodPaymentQuote,
+      {
+        customerId: string;
+        paymentMethodId: string;
+        selections: { planId: string; billingCycle: 'WEEKLY' | 'MONTHLY' | 'ANNUAL' }[];
+      }
+    >({
+      query: ({ customerId, ...body }) => ({
+        url: `onboarding/${customerId}/existing-method-preview`,
+        method: 'POST',
+        body,
+      }),
+    }),
+
+    /** Existing client, saved card / bank account: takes the first payment
+     * now (credit first — nothing charged when it covers everything) and
+     * records it. The plan must already be saved. */
+    chargeExistingMethod: build.mutation<
+      ExistingMethodPaymentQuote & { status: 'paid' | 'processing'; invoiceId: string },
+      { customerId: string; paymentMethodId: string }
+    >({
+      query: ({ customerId, paymentMethodId }) => ({
+        url: `onboarding/${customerId}/existing-method-charge`,
+        method: 'POST',
+        body: { paymentMethodId },
+      }),
+      invalidatesTags: (_result, _error, { customerId }) => [
+        { type: 'Client' as const, id: `pm-${customerId}` },
+      ],
+    }),
+
     /** Step 5a — creates a Stripe PaymentIntent; returns clientSecret for Stripe.js. */
     createPaymentIntent: build.mutation<PaymentIntentResult, { customerId: string }>({
       query: ({ customerId }) => ({
@@ -666,6 +715,8 @@ export const {
   useSubmitOnboardingPlanMutation,
   useSubmitOnboardingBillingMutation,
   useRecordOnboardingPaymentMutation,
+  usePreviewExistingMethodPaymentMutation,
+  useChargeExistingMethodMutation,
   useSubmitOnboardingFormsMutation,
   useSubmitOnboardingUsersMutation,
   useAddOnboardingUserMutation,

@@ -29,16 +29,7 @@ import {
 } from '@/features/roles/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { cn } from '@/lib/utils';
-import type { Role, RoleType } from '@/types/domain';
-
-// Display-only labels — r.type/r.status themselves stay their raw lowercase
-// values (compared against elsewhere, e.g. `role.type === 'system'`); only
-// how they're rendered here changes.
-const ROLE_TYPE_LABEL: Record<RoleType, string> = {
-  system: 'System',
-  standard: 'Standard',
-  custom: 'Custom',
-};
+import type { Role } from '@/types/domain';
 
 export default function RolesPage() {
   const dispatch = useAppDispatch();
@@ -147,11 +138,10 @@ export default function RolesPage() {
               className="table-fixed"
               header={
                 <TableRow>
-                  <TableHead className="w-[44%]">Role</TableHead>
-                  <TableHead className="w-[17%] text-center">Type</TableHead>
-                  <TableHead className="w-[11%] text-center">Users</TableHead>
-                  <TableHead className="w-[17%] text-center">Status</TableHead>
-                  <TableHead className="w-[11%] text-right">Actions</TableHead>
+                  <TableHead className="w-[56%]">Role</TableHead>
+                  <TableHead className="w-[13%] text-center">Users</TableHead>
+                  <TableHead className="w-[19%] text-center">Status</TableHead>
+                  <TableHead className="w-[12%] text-right">Actions</TableHead>
                 </TableRow>
               }
               isLoading={rolesQ.isLoading}
@@ -186,19 +176,6 @@ export default function RolesPage() {
                         {r.description}
                       </div>
                     ) : null}
-                  </TableCell>
-                  <TableCell className="text-center">
-                    <Badge
-                      variant={
-                        r.type === 'system'
-                          ? 'purple'
-                          : r.type === 'custom'
-                            ? 'info'
-                            : 'muted'
-                      }
-                    >
-                      {ROLE_TYPE_LABEL[r.type]}
-                    </Badge>
                   </TableCell>
                   <TableCell className="text-center tabular-nums">
                     {r.userCount}

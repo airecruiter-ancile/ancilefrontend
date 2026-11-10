@@ -257,7 +257,7 @@ export function CompanyDetailsStep({
     // the header and the Back/Continue footer stay fixed in place, and only
     // the field list (the part that can grow long depending on breakpoint/
     // company-match state) scrolls, in its own bounded region below.
-    <form onSubmit={handleFormSubmit} className="flex h-full min-h-0 flex-col gap-4 sm:gap-5">
+    <form onSubmit={handleFormSubmit} className="flex min-h-0 flex-col gap-4 sm:gap-6">
       <div className="shrink-0">
         <p className="text-[11px] font-bold uppercase tracking-wider text-primary sm:text-xs">Company details</p>
         <h2 className="client-ops-heading mt-1 text-lg font-bold text-foreground sm:text-2xl">Tell us about the company</h2>
@@ -277,12 +277,13 @@ export function CompanyDetailsStep({
           the CSS spec, clipping the ring on that axis as well. Same fix
           already applied to the internal onboarding wizard's own step
           components (CompanyStep.tsx et al.). */}
-      <div ref={scrollRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-1 sm:space-y-5">
+      <div ref={scrollRef} className="min-h-0 space-y-4 overflow-y-auto px-1 sm:space-y-5">
       <Field label="Company / Organisation" required error={errors.name?.message ?? errors.companyId?.message}>
         <Input
           value={companyText}
           onChange={(e) => handleCompanyTextChange(e.target.value)}
           placeholder="Your company or organisation's name"
+          className="h-11"
           disabled={fieldsDisabled}
           aria-invalid={!!errors.name || !!errors.companyId}
         />
@@ -291,6 +292,7 @@ export function CompanyDetailsStep({
       <Field label="Billing Contact" required error={errors.clientName?.message}>
         <Input
           placeholder="John Smith"
+          className="h-11"
           disabled={fieldsDisabled}
           aria-invalid={!!errors.clientName}
           {...register('clientName')}
@@ -301,6 +303,7 @@ export function CompanyDetailsStep({
         <Input
           type="email"
           placeholder="client@company.com"
+          className="h-11"
           disabled={fieldsDisabled}
           aria-invalid={!!errors.clientEmail}
           {...register('clientEmail')}
@@ -310,6 +313,7 @@ export function CompanyDetailsStep({
       <Field label="Billing Phone Number" required error={errors.contactPhone?.message}>
         <PhoneInput
           placeholder="+1 (555) 000-0000"
+          className="h-11"
           disabled={fieldsDisabled}
           aria-invalid={!!errors.contactPhone}
           {...register('contactPhone')}
@@ -317,12 +321,12 @@ export function CompanyDetailsStep({
       </Field>
       </div>
 
-      <div className="flex shrink-0 justify-between pt-2">
-        <Button type="button" variant="outline" onClick={onBack} disabled={isSubmitting}>
+      <div className="flex shrink-0 justify-between border-t border-border pt-5">
+        <Button type="button" variant="outline" className="h-11 px-5" onClick={onBack} disabled={isSubmitting}>
           <ArrowLeft className="h-4 w-4" />
           Back
         </Button>
-        <Button type="submit" disabled={fieldsDisabled || !isFormValid}>
+        <Button type="submit" className="h-11 px-6" disabled={fieldsDisabled || !isFormValid}>
           {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
           Continue
           <ArrowRight className="h-4 w-4" />

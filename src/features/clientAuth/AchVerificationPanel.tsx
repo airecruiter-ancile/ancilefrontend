@@ -9,7 +9,6 @@ import { verifyAchMicrodeposits, type ClientCardAccount } from '@/features/clien
 import { toastPushed } from '@/features/ui/toastSlice';
 
 interface AchVerificationPanelProps {
-  accessToken: string;
   account: ClientCardAccount;
   verification: NonNullable<ClientCardAccount['achVerification']>;
   onVerified: () => void;
@@ -22,7 +21,6 @@ interface AchVerificationPanelProps {
  * here to activate their ACH debit authorization.
  */
 export function AchVerificationPanel({
-  accessToken,
   account,
   verification,
   onVerified,
@@ -50,7 +48,6 @@ export function AchVerificationPanel({
     setSubmitting(true);
     try {
       const outcome = await verifyAchMicrodeposits(
-        accessToken,
         account.clientId,
         byCode
           ? { descriptorCode: code.trim().toUpperCase() }

@@ -16,6 +16,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useAppDispatch } from '@/app/hooks';
 import { Button } from '@/components/ui/button';
 import {
+  clientLogout,
   completeAchSetup,
   getClientCardAccounts,
   getFunnelSsoRedirectUrl,
@@ -29,7 +30,6 @@ import { PastDueBanner } from '@/features/clientAuth/PastDueBanner';
 import { RepaymentDialog } from '@/features/clientAuth/RepaymentDialog';
 import { cardBrandName, cardExpiry } from '@/features/clientAuth/paymentMethodDisplay';
 import { useClientSession } from '@/features/clientAuth/RequireClientAuth';
-import { clearStoredClientToken } from '@/features/clientAuth/clientTokenStorage';
 import { toastPushed } from '@/features/ui/toastSlice';
 
 function greeting(now: Date): string {
@@ -52,7 +52,7 @@ export default function ClientDashboardPage() {
   const dispatch = useAppDispatch();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { session, accessToken } = useClientSession();
+  const { session } = useClientSession();
   const [openingFunnel, setOpeningFunnel] = useState(false);
   const [cardAccounts, setCardAccounts] = useState<ClientCardAccount[] | null>(null);
   const [manageFor, setManageFor] = useState<string | null>(null);
@@ -64,10 +64,10 @@ export default function ClientDashboardPage() {
   } | null>(null);
 
   const loadCardAccounts = useCallback(() => {
-    getClientCardAccounts(accessToken)
+    getClientCardAccounts()
       .then(setCardAccounts)
       .catch(() => setCardAccounts([]));
-  }, [accessToken]);
+  }, []);
 
   useEffect(() => {
     loadCardAccounts();
@@ -79,7 +79,7 @@ export default function ClientDashboardPage() {
   useEffect(() => {
     if (!returnedFromCardFor) return;
     setSearchParams({}, { replace: true });
-    syncClientCard(accessToken, returnedFromCardFor)
+    syncClientCard(returnedFromCardFor)
       .then((updated) => {
         if (updated > 0) {
           dispatch(
@@ -99,7 +99,7 @@ export default function ClientDashboardPage() {
           }),
         );
       });
-  }, [accessToken, dispatch, loadCardAccounts, returnedFromCardFor, setSearchParams]);
+  }, [dispatch, loadCardAccounts, returnedFromCardFor, setSearchParams]);
 
   // Back from Stripe's ACH page (?ach=<checkout session id>&account=<clientId>).
   const returnedFromAchSession = searchParams.get('ach');
@@ -107,7 +107,7 @@ export default function ClientDashboardPage() {
   useEffect(() => {
     if (!returnedFromAchSession || !returnedFromAchAccount) return;
     setSearchParams({}, { replace: true });
-    completeAchSetup(accessToken, returnedFromAchAccount, returnedFromAchSession)
+    completeAchSetup(returnedFromAchAccount, returnedFromAchSession)
       .then((outcome) => {
         if (outcome.status === 'active') {
           dispatch(
@@ -144,7 +144,6 @@ export default function ClientDashboardPage() {
         );
       });
   }, [
-    accessToken,
     dispatch,
     loadCardAccounts,
     returnedFromAchAccount,
@@ -155,7 +154,7 @@ export default function ClientDashboardPage() {
   const handleOpenFunnel = async () => {
     setOpeningFunnel(true);
     try {
-      const redirectUrl = await getFunnelSsoRedirectUrl(accessToken);
+      const redirectUrl = await getFunnelSsoRedirectUrl();
       // The token is only valid for a few seconds (funnel-sso.spec.md) —
       // navigate immediately rather than doing anything else with it.
       window.location.href = redirectUrl;
@@ -170,8 +169,8 @@ export default function ClientDashboardPage() {
     }
   };
 
-  const handleLogout = () => {
-    clearStoredClientToken();
+  const handleLogout = async () => {
+    await clientLogout();
     navigate('/login');
   };
 
@@ -208,7 +207,7 @@ export default function ClientDashboardPage() {
               </span>
             </div>
             <span className="hidden h-8 w-px bg-slate-200 sm:block" aria-hidden />
-            <Button variant="outline" size="sm" onClick={handleLogout} className="rounded-lg">
+            <Button variant="outline" size="sm" onClick={() => void handleLogout()} className="rounded-lg">
               Log out
               <LogOut className="h-3.5 w-3.5" />
             </Button>
@@ -299,8 +298,7 @@ export default function ClientDashboardPage() {
                   verificationSlot={
                     account.achVerification ? (
                       <AchVerificationPanel
-                        accessToken={accessToken}
-                        account={account}
+                                                account={account}
                         verification={account.achVerification}
                         onVerified={loadCardAccounts}
                       />
@@ -364,8 +362,7 @@ export default function ClientDashboardPage() {
       </main>
 
       <ManageCardDialog
-        accessToken={accessToken}
-        accounts={cardAccounts ?? []}
+                accounts={cardAccounts ?? []}
         open={manageFor !== null}
         initialClientId={manageFor ?? undefined}
         onOpenChange={(open) => {
@@ -374,8 +371,7 @@ export default function ClientDashboardPage() {
       />
       {repay ? (
         <RepaymentDialog
-          accessToken={accessToken}
-          account={repay.account}
+                    account={repay.account}
           invoice={repay.invoice}
           onOpenChange={(open) => {
             if (!open) setRepay(null);

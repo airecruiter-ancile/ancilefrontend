@@ -10,7 +10,6 @@ import { devLogin, getAuthorizationUrl, getSession } from '@/features/auth/api';
 import { storeToken } from '@/features/auth/RequireAuth';
 import { accessTokenSet, selectIsAuthenticated, sessionEstablished } from '@/features/auth/authSlice';
 import { clientLogin } from '@/features/clientAuth/api';
-import { storeClientToken } from '@/features/clientAuth/clientTokenStorage';
 import { toastPushed } from '@/features/ui/toastSlice';
 
 const AUTH_PENDING_KEY = 'ancile_auth_pending';
@@ -326,8 +325,8 @@ function ClientLoginForm() {
     setLoading(true);
     setError(null);
     try {
-      const accessToken = await clientLogin(email, password);
-      storeClientToken(accessToken);
+      // The session is the httpOnly cookie this response sets.
+      await clientLogin(email, password);
       navigate('/client/dashboard');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Sign-in failed');

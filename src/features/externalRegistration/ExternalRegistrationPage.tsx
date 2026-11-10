@@ -540,6 +540,7 @@ export default function ExternalRegistrationPage() {
           disabledSteps={customerId ? EXTERNAL_STEPS.slice(0, -1).map((s) => s.key) : undefined}
           onStepClick={(key) => goToStep(key as ExternalStepKey)}
           hideStepList={isComplete}
+          fitContent={currentStep === 'company'}
         >
           {body}
         </ClientOpsShell>

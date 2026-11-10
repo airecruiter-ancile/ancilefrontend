@@ -37,7 +37,6 @@ type Mode = 'existing' | 'new';
 type Failure = { message: string; hint: string | null };
 
 interface RepaymentDialogProps {
-  accessToken: string;
   account: ClientCardAccount;
   invoice: ClientPastDueInvoice | null;
   onOpenChange: (open: boolean) => void;
@@ -54,7 +53,7 @@ interface RepaymentDialogProps {
  * in the browser, then confirmed with the server. Stripe's own hosted
  * invoice page is offered as an alternative way to pay.
  */
-export function RepaymentDialog({ accessToken, account, invoice, onOpenChange, onPaid }: RepaymentDialogProps) {
+export function RepaymentDialog({ account, invoice, onOpenChange, onPaid }: RepaymentDialogProps) {
   const hasCard = account.paymentMethod.type === 'card' && account.paymentMethod.last4 !== null;
   const [mode, setMode] = useState<Mode>(hasCard ? 'existing' : 'new');
   const [paying, setPaying] = useState(false);
@@ -78,7 +77,7 @@ export function RepaymentDialog({ accessToken, account, invoice, onOpenChange, o
   useEffect(() => {
     if (!open || mode !== 'new' || setupSecret) return;
     let cancelled = false;
-    startRepaymentCardSetup(accessToken, account.clientId)
+    startRepaymentCardSetup(account.clientId)
       .then((secret) => {
         if (!cancelled) setSetupSecret(secret);
       })
@@ -88,7 +87,7 @@ export function RepaymentDialog({ accessToken, account, invoice, onOpenChange, o
     return () => {
       cancelled = true;
     };
-  }, [open, mode, setupSecret, accessToken, account.clientId]);
+  }, [open, mode, setupSecret, account.clientId]);
 
   if (!invoice) {
     return null;
@@ -99,7 +98,7 @@ export function RepaymentDialog({ accessToken, account, invoice, onOpenChange, o
     setPaying(true);
     setFailure(null);
     try {
-      let outcome: RepaymentOutcome = await payPastDueInvoice(accessToken, {
+      let outcome: RepaymentOutcome = await payPastDueInvoice({
         clientId: account.clientId,
         invoiceId: invoice.invoiceId,
         ...(paymentMethodId && { paymentMethodId }),
@@ -114,7 +113,7 @@ export function RepaymentDialog({ accessToken, account, invoice, onOpenChange, o
           });
           return;
         }
-        outcome = await payPastDueInvoice(accessToken, {
+        outcome = await payPastDueInvoice({
           clientId: account.clientId,
           invoiceId: invoice.invoiceId,
         });

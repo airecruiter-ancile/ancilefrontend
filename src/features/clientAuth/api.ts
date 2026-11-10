@@ -2,8 +2,16 @@
 // helpers, not RTK Query's baseApi — same reasoning as features/auth/api.ts's
 // devLogin/getSession: this session is independent of the staff-authenticated
 // API client, and there's no shared cache/invalidation need for a 1-page flow.
+//
+// The session lives in the backend's signed httpOnly cookie (set by
+// client-login) — no token in a response, in storage, or in a header. Every
+// call sends that cookie with `credentials: 'include'`.
 
 const BASE = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
+
+function clientFetch(path: string, init: RequestInit = {}): Promise<Response> {
+  return fetch(`${BASE}${path}`, { ...init, credentials: 'include' });
+}
 
 export interface ClientSession {
   id: string;
@@ -16,8 +24,14 @@ async function readErrorMessage(res: Response, fallback: string): Promise<string
   return body?.message ?? fallback;
 }
 
-export async function clientLogin(email: string, password: string): Promise<string> {
-  const res = await fetch(`${BASE}/auth/client-login`, {
+/** Who signed in — the session itself is the cookie the response sets. */
+export interface ClientLoginResult {
+  id: string;
+  clientId: string | null;
+}
+
+export async function clientLogin(email: string, password: string): Promise<ClientLoginResult> {
+  const res = await clientFetch('/auth/client-login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password }),
@@ -25,26 +39,28 @@ export async function clientLogin(email: string, password: string): Promise<stri
   if (!res.ok) {
     throw new Error(await readErrorMessage(res, 'Invalid email or password.'));
   }
-  const body = (await res.json()) as { data: { accessToken: string } };
-  return body.data.accessToken;
+  const body = (await res.json()) as { data: ClientLoginResult };
+  return body.data;
 }
 
-export async function getClientSession(accessToken: string): Promise<ClientSession | null> {
-  const res = await fetch(`${BASE}/auth/client-me`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
+/** Ends the session (the backend clears the cookie). */
+export async function clientLogout(): Promise<void> {
+  await clientFetch('/auth/client-logout', { method: 'POST' }).catch(() => undefined);
+}
+
+export async function getClientSession(): Promise<ClientSession | null> {
+  const res = await clientFetch('/auth/client-me');
   if (res.status === 401) return null;
   if (!res.ok) throw new Error('Session check failed');
   const body = (await res.json()) as { data: ClientSession };
   return body.data;
 }
 
-export async function changeClientPassword(accessToken: string, newPassword: string): Promise<void> {
-  const res = await fetch(`${BASE}/auth/client-me/password`, {
+export async function changeClientPassword(newPassword: string): Promise<void> {
+  const res = await clientFetch('/auth/client-me/password', {
     method: 'PATCH',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${accessToken}`,
     },
     body: JSON.stringify({ newPassword }),
   });
@@ -59,7 +75,7 @@ export async function changeClientPassword(accessToken: string, newPassword: str
  * has an account, so the page can't reveal which emails exist.
  */
 export async function requestClientPasswordReset(email: string): Promise<void> {
-  const res = await fetch(`${BASE}/auth/client-password/forgot`, {
+  const res = await clientFetch('/auth/client-password/forgot', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email }),
@@ -80,7 +96,7 @@ export async function completeClientPasswordReset(
   newPassword: string,
   confirmPassword: string,
 ): Promise<void> {
-  const res = await fetch(`${BASE}/auth/client-password/complete`, {
+  const res = await clientFetch('/auth/client-password/complete', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ token, newPassword, confirmPassword }),
@@ -102,9 +118,7 @@ export type SetPasswordLinkStatus =
  * 'used' once a password has been set through it, 'expired' for an
  * old reset link. */
 export async function getSetPasswordLinkStatus(token: string): Promise<SetPasswordLinkStatus> {
-  const res = await fetch(
-    `${BASE}/auth/client-password/link-status?token=${encodeURIComponent(token)}`,
-  );
+  const res = await clientFetch(`/auth/client-password/link-status?token=${encodeURIComponent(token)}`);
   if (!res.ok) {
     throw new Error(await readErrorMessage(res, 'Could not check this link.'));
   }
@@ -172,12 +186,11 @@ export type RepaymentOutcome =
 /** Pays a failed invoice now — with the card on file, or `paymentMethodId`
  * (a card just added with Stripe Elements, which then also pays renewals). */
 export async function payPastDueInvoice(
-  accessToken: string,
   input: { clientId: string; invoiceId: string; paymentMethodId?: string },
 ): Promise<RepaymentOutcome> {
-  const res = await fetch(`${BASE}/subscriptions/pay-invoice`, {
+  const res = await clientFetch('/subscriptions/pay-invoice', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(input),
   });
   if (!res.ok) {
@@ -188,10 +201,10 @@ export async function payPastDueInvoice(
 }
 
 /** A SetupIntent client secret for adding a new card (Stripe Elements). */
-export async function startRepaymentCardSetup(accessToken: string, clientId: string): Promise<string> {
-  const res = await fetch(`${BASE}/subscriptions/pay-invoice/card-setup`, {
+export async function startRepaymentCardSetup(clientId: string): Promise<string> {
+  const res = await clientFetch('/subscriptions/pay-invoice/card-setup', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ clientId }),
   });
   if (!res.ok) {
@@ -204,13 +217,12 @@ export async function startRepaymentCardSetup(accessToken: string, clientId: str
 /** Confirms a bank account with the two microdeposit amounts (cents) or the
  * descriptor code from the bank statement. */
 export async function verifyAchMicrodeposits(
-  accessToken: string,
   clientId: string,
   input: { amounts: [number, number] } | { descriptorCode: string },
 ): Promise<AchSetupOutcome> {
-  const res = await fetch(`${BASE}/auth/client-me/ach-verify`, {
+  const res = await clientFetch('/auth/client-me/ach-verify', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ clientId, ...input }),
   });
   if (!res.ok) {
@@ -222,10 +234,10 @@ export async function verifyAchMicrodeposits(
 
 /** URL of Stripe's hosted page where the client links a bank account for
  * ACH (instant bank login, or microdeposits). */
-export async function getAchSetupUrl(accessToken: string, clientId: string): Promise<string> {
-  const res = await fetch(`${BASE}/auth/client-me/ach-session`, {
+export async function getAchSetupUrl(clientId: string): Promise<string> {
+  const res = await clientFetch('/auth/client-me/ach-session', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ clientId }),
   });
   if (!res.ok) {
@@ -243,13 +255,12 @@ export type AchSetupOutcome =
 /** Back from Stripe's ACH page — finishes the switch when the bank account
  * is verified, or reports that microdeposits are still pending. */
 export async function completeAchSetup(
-  accessToken: string,
   clientId: string,
   sessionId: string,
 ): Promise<AchSetupOutcome> {
-  const res = await fetch(`${BASE}/auth/client-me/ach-complete`, {
+  const res = await clientFetch('/auth/client-me/ach-complete', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ clientId, sessionId }),
   });
   if (!res.ok) {
@@ -261,10 +272,8 @@ export async function completeAchSetup(
 
 /** Accounts "Manage Card" can open — clients this user is the primary
  * contact of that pay by card. */
-export async function getClientCardAccounts(accessToken: string): Promise<ClientCardAccount[]> {
-  const res = await fetch(`${BASE}/auth/client-me/card-accounts`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
+export async function getClientCardAccounts(): Promise<ClientCardAccount[]> {
+  const res = await clientFetch('/auth/client-me/card-accounts');
   if (!res.ok) {
     throw new Error(await readErrorMessage(res, 'Could not load your billing accounts.'));
   }
@@ -273,10 +282,10 @@ export async function getClientCardAccounts(accessToken: string): Promise<Client
 }
 
 /** URL of Stripe's hosted page for managing this account's card. */
-export async function getCardPortalUrl(accessToken: string, clientId: string): Promise<string> {
-  const res = await fetch(`${BASE}/auth/client-me/card-portal`, {
+export async function getCardPortalUrl(clientId: string): Promise<string> {
+  const res = await clientFetch('/auth/client-me/card-portal', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ clientId }),
   });
   if (!res.ok) {
@@ -288,10 +297,10 @@ export async function getCardPortalUrl(accessToken: string, clientId: string): P
 
 /** Back from Stripe's page — moves the account's subscriptions onto its
  * current default card. Returns how many changed. */
-export async function syncClientCard(accessToken: string, clientId: string): Promise<number> {
-  const res = await fetch(`${BASE}/auth/client-me/card-sync`, {
+export async function syncClientCard(clientId: string): Promise<number> {
+  const res = await clientFetch('/auth/client-me/card-sync', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ clientId }),
   });
   if (!res.ok) {
@@ -301,10 +310,8 @@ export async function syncClientCard(accessToken: string, clientId: string): Pro
   return body.data.subscriptionsUpdated;
 }
 
-export async function getFunnelSsoRedirectUrl(accessToken: string): Promise<string> {
-  const res = await fetch(`${BASE}/auth/client-funnel-sso`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
+export async function getFunnelSsoRedirectUrl(): Promise<string> {
+  const res = await clientFetch('/auth/client-funnel-sso');
   if (!res.ok) {
     throw new Error(await readErrorMessage(res, 'Could not open Funnel right now.'));
   }
