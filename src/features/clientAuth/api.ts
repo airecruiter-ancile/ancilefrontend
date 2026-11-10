@@ -7,6 +7,8 @@
 // client-login) — no token in a response, in storage, or in a header. Every
 // call sends that cookie with `credentials: 'include'`.
 
+import { encryptForLogin } from './loginEncryption';
+
 const BASE = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
 
 function clientFetch(path: string, init: RequestInit = {}): Promise<Response> {
@@ -26,15 +28,56 @@ async function readErrorMessage(res: Response, fallback: string): Promise<string
 
 /** Who signed in — the session itself is the cookie the response sets. */
 export interface ClientLoginResult {
-  id: string;
-  clientId: string | null;
+  user: { user_id: string; name: string; email: string; phone: string | null };
+  company: {
+    company_id: number;
+    companyCode: string;
+    companyName: string;
+    status: 'ACTIVE' | 'INACTIVE';
+  } | null;
+  current_client_id: string | null;
+  clients: {
+    client_id: string;
+    clientCode: string;
+    clientName: string;
+    email: string | null;
+    phone: string | null;
+    isPrimary: boolean;
+    isCurrent: boolean;
+    role_id: number | null;
+    roleName: string;
+    status: 'INVITED' | 'ACTIVE';
+  }[];
+  clientUsers: {
+    user_id: string;
+    name: string;
+    email: string;
+    phone: string | null;
+    role_id: number | null;
+    roleName: string;
+    status: 'INVITED' | 'ACTIVE' | 'INACTIVE';
+    createdAt: string;
+  }[];
 }
 
+async function getLoginKey(): Promise<string> {
+  const res = await clientFetch('/auth/client/login-key');
+  if (!res.ok) throw new Error('Sign-in is unavailable right now. Please try again.');
+  const body = (await res.json()) as { data: { publicKey: string } };
+  return body.data.publicKey;
+}
+
+/** Signs in with the email and password encrypted (see loginEncryption.ts).
+ * Wrong passwords and the 60-second lock come back as the backend's message. */
 export async function clientLogin(email: string, password: string): Promise<ClientLoginResult> {
-  const res = await clientFetch('/auth/client-login', {
+  const [encryptedEmail, encryptedPassword] = await encryptForLogin(await getLoginKey(), [
+    email.trim().toLowerCase(),
+    password,
+  ]);
+  const res = await clientFetch('/auth/client/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ email: encryptedEmail, password: encryptedPassword }),
   });
   if (!res.ok) {
     throw new Error(await readErrorMessage(res, 'Invalid email or password.'));
