@@ -18,7 +18,7 @@ const SESSION_KEY = 'bm_client_user';
 const SIGNED_OUT_CALLS = ['/auth/client/login', '/auth/client-password/'];
 
 export interface ClientSession {
-  id: string;
+  id: number;
   email: string;
   name: string;
 }
@@ -61,36 +61,15 @@ async function readErrorMessage(res: Response, fallback: string): Promise<string
 
 /** Who signed in — the session itself is the cookie the response sets. */
 export interface ClientLoginResult {
-  user: { user_id: string; name: string; email: string; phone: string | null };
+  user: { user_id: number; name: string; email: string; phone: string | null };
   company: {
     company_id: number;
     companyCode: string;
     companyName: string;
     status: 'ACTIVE' | 'INACTIVE';
   } | null;
-  current_client_id: string | null;
-  clients: {
-    client_id: string;
-    clientCode: string;
-    clientName: string;
-    email: string | null;
-    phone: string | null;
-    isPrimary: boolean;
-    isCurrent: boolean;
-    role_id: number | null;
-    roleName: string;
-    status: 'INVITED' | 'ACTIVE';
-  }[];
-  clientUsers: {
-    user_id: string;
-    name: string;
-    email: string;
-    phone: string | null;
-    role_id: number | null;
-    roleName: string;
-    status: 'INVITED' | 'ACTIVE' | 'INACTIVE';
-    createdAt: string;
-  }[];
+  current_client_id: number | null;
+  clients: { client_id: number; clientCode: string; clientName: string }[];
 }
 
 async function getLoginKey(): Promise<string> {
