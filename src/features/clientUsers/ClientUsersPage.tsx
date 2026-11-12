@@ -8,7 +8,7 @@ import {
   Star,
   X,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { useAppDispatch } from '@/app/hooks';
 import { CompanySearchInput, type CompanyOption } from '@/components/CompanySearchInput';
@@ -58,6 +58,7 @@ import {
 } from '@/features/clientUsers/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatDate } from '@/lib/format';
+import { useDebounce } from '@/lib/useDebounce';
 import type { ClientUserPerson, ClientUserStatus } from '@/types/domain';
 
 /** One status per person: inactive only when every mapping is inactive. */
@@ -88,9 +89,15 @@ export default function ClientUsersPage() {
     setPage(1);
   };
 
+  // The list re-queries on the debounced term, not on every keystroke.
+  const debouncedSearch = useDebounce(search, 350);
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedSearch]);
+
   const usersQ = useGetClientUsersQuery({
     status,
-    search,
+    search: debouncedSearch,
     clientIds,
     companyId: company?.companyId,
     page,
@@ -165,17 +172,20 @@ export default function ClientUsersPage() {
 
   return (
     <>
-      <AddClientUserDialog
-        defaultClientId=""
-        open={addUserOpen || editingPerson !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setAddUserOpen(false);
-            setEditingPerson(null);
-          }
-        }}
-        editingPerson={editingPerson}
-      />
+      {/* Mounted only while open: its own queries would otherwise fire on page load. */}
+      {(addUserOpen || editingPerson !== null) && (
+        <AddClientUserDialog
+          defaultClientId=""
+          open
+          onOpenChange={(open) => {
+            if (!open) {
+              setAddUserOpen(false);
+              setEditingPerson(null);
+            }
+          }}
+          editingPerson={editingPerson}
+        />
+      )}
 
       <PageHeader
         title="Client Users"
@@ -198,7 +208,7 @@ export default function ClientUsersPage() {
           <FilterBar
             search={{
               value: search,
-              onChange: resetToFirstPage(setSearch),
+              onChange: setSearch,
               placeholder: 'Search by name, email, client or company',
               width: 'w-[340px]',
             }}

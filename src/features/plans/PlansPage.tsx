@@ -64,6 +64,7 @@ import {
 import { useAppDispatch } from '@/app/hooks';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatCurrency, formatDate } from '@/lib/format';
+import { useDebounce } from '@/lib/useDebounce';
 import type { Package } from '@/types/domain';
 
 import { CreateEditPlanDialog } from './CreateEditPlanDialog';
@@ -72,15 +73,6 @@ import { CreateEditPlanDialog } from './CreateEditPlanDialog';
 // ProductsPage.tsx's own REORDERABLE_PAGE_SIZE for why this sidesteps the
 // cross-page-boundary reordering problem entirely.
 const REORDERABLE_PAGE_SIZE = 100;
-
-function useDebounce<T>(value: T, delay: number): T {
-  const [debounced, setDebounced] = useState(value);
-  useEffect(() => {
-    const t = setTimeout(() => setDebounced(value), delay);
-    return () => clearTimeout(t);
-  }, [value, delay]);
-  return debounced;
-}
 
 function deriveBillingCycle(pkg: Package): React.ReactNode {
   const parts: string[] = [];
