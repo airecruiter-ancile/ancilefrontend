@@ -90,9 +90,10 @@ function SourceNote({ source, updatedAt }: IntegrationSource) {
   );
 }
 
-function Secret({ configured }: { configured: boolean }) {
+/** A secret as the API returns it: prefix + `••••` + last 4, or plain dots if only "configured" is known. */
+function Secret({ configured, masked }: { configured: boolean; masked?: string | null }) {
   return configured ? (
-    <code className="font-mono text-xs">{MASKED}</code>
+    <code className="font-mono text-xs">{masked ?? MASKED}</code>
   ) : (
     <Badge variant="muted">Not set</Badge>
   );
@@ -274,7 +275,7 @@ export function AzureAdCard() {
                 <code className="break-all font-mono text-xs">{q.data.redirectUri}</code>
               </SettingRow>
               <SettingRow label="Client secret">
-                <Secret configured={q.data.clientSecretConfigured} />
+                <Secret configured={q.data.clientSecretConfigured} masked={q.data.clientSecretMasked} />
               </SettingRow>
             </div>
             {open ? <AzureAdDialog current={q.data} onClose={() => setOpen(false)} /> : null}
@@ -360,13 +361,13 @@ export function StripeConfigCard() {
                 </Badge>
               </SettingRow>
               <SettingRow label="Publishable key">
-                <code className="break-all font-mono text-xs">{q.data.publishableKey}</code>
+                <code className="font-mono text-xs">{q.data.publishableKeyMasked}</code>
               </SettingRow>
               <SettingRow label="Secret key">
                 <code className="font-mono text-xs">{q.data.secretKeyMasked}</code>
               </SettingRow>
               <SettingRow label="Webhook signing secret">
-                <Secret configured={q.data.webhookSecretConfigured} />
+                <Secret configured={q.data.webhookSecretConfigured} masked={q.data.webhookSecretMasked} />
               </SettingRow>
             </div>
             {open ? <StripeDialog current={q.data} onClose={() => setOpen(false)} /> : null}

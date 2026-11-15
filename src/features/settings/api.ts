@@ -6,7 +6,7 @@ import type { DateTimeFormatSettings, GeneralSettings, SystemSettings } from '@/
  * Settings surface. The integration cards (Azure AD, Stripe, Email, ATS &
  * Funnel) are real backend endpoints: values come from the server .env file
  * unless they were saved from Settings, which then override it live. Secrets
- * are write-only — the API only ever says whether one is set. General
+ * are write-only — the API only returns them masked (prefix + last 4). General
  * defaults are still the mock `SystemSettings` doc.
  */
 
@@ -24,13 +24,19 @@ export interface AzureAdConfig extends IntegrationSource {
   redirectUri: string;
   authority: string;
   clientSecretConfigured: boolean;
+  /** `••••x7Qa` — last 4 characters only; null when not set. */
+  clientSecretMasked: string | null;
 }
 
 export interface StripeSettingsView extends IntegrationSource {
   mode: 'live' | 'test';
+  /** Full value — prefills the Update dialog. Display `publishableKeyMasked`. */
   publishableKey: string;
+  publishableKeyMasked: string;
   secretKeyMasked: string;
   webhookSecretConfigured: boolean;
+  /** `whsec_••••AbCd`; null when not set. */
+  webhookSecretMasked: string | null;
 }
 
 export interface AtsFunnelSettingsView extends IntegrationSource {
