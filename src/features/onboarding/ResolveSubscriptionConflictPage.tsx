@@ -64,10 +64,24 @@ export default function ResolveSubscriptionConflictPage() {
   const [resolveConflict, { isLoading: isResolving }] = useResolveSubscriptionConflictMutation();
 
   if (isLoading) {
+    // Title, breadcrumbs and the section heading show straight away; only
+    // the client's own details wait for it to load.
     return (
-      <div className="space-y-4 p-6">
-        <Skeleton className="h-8 w-64" />
-        <Skeleton className="h-64 w-full" />
+      <div className="space-y-4">
+        <PageHeader
+          title="Resolve subscription conflict"
+          breadcrumbs={[
+            { label: 'Dashboard', href: '/' },
+            { label: 'Onboarding Requests', href: '/onboarding-requests' },
+            { label: 'Resolve Conflict' },
+          ]}
+        />
+        <Card>
+          <CardContent className="p-6">
+            <h3 className="mb-3 text-sm font-semibold text-foreground">Company &amp; client details</h3>
+            <Skeleton className="h-56 w-full" />
+          </CardContent>
+        </Card>
       </div>
     );
   }

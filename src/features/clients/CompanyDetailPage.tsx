@@ -96,30 +96,26 @@ export default function CompanyDetailPage() {
     </TableRow>
   );
 
-  if (companyLoading) {
-    return (
-      <>
-        <Skeleton className="mb-6 h-8 w-64" />
-        <Skeleton className="h-32 w-full" />
-      </>
-    );
-  }
-
-  if (companyError || !company) {
+  if (!companyLoading && (companyError || !company)) {
     return <TableError entity="company" onRetry={() => window.location.reload()} />;
   }
+
+  // While the company loads, the page keeps its layout (breadcrumbs, field
+  // labels, table headers); only the values show placeholders.
+  const valueSkeleton = <Skeleton className="inline-block h-4 w-24 align-middle" />;
 
   return (
     <>
       <PageHeader
-        title={company.companyName}
-        description={`Code: ${company.companyCode}`}
+        loading={!company}
+        title={company?.companyName ?? ''}
+        description={company && `Code: ${company.companyCode}`}
         breadcrumbs={[
           { label: 'Dashboard', href: '/' },
           // The "Companies" nav item/page actually lives at /clients
           // (ClientsListPage) — see this file's own top doc comment.
           { label: 'Companies', href: '/clients' },
-          { label: company.companyName },
+          { label: company?.companyName ?? 'Company' },
         ]}
       />
 
@@ -127,15 +123,23 @@ export default function CompanyDetailPage() {
         <CardContent className="flex flex-wrap items-center gap-x-10 gap-y-2 p-4 text-sm">
           <div>
             <span className="text-muted-foreground">Status: </span>
-            <CompanyStatusBadge status={company.status} />
+            {company ? <CompanyStatusBadge status={company.status} /> : valueSkeleton}
           </div>
           <div>
             <span className="text-muted-foreground">Created by: </span>
-            <span className="font-medium">{company.createdByName ?? <EmptyValue />}</span>
+            {company ? (
+              <span className="font-medium">{company.createdByName ?? <EmptyValue />}</span>
+            ) : (
+              valueSkeleton
+            )}
           </div>
           <div>
             <span className="text-muted-foreground">Created on: </span>
-            <span className="font-medium">{formatDate(company.createdAt)}</span>
+            {company ? (
+              <span className="font-medium">{formatDate(company.createdAt)}</span>
+            ) : (
+              valueSkeleton
+            )}
           </div>
         </CardContent>
       </Card>
@@ -145,7 +149,7 @@ export default function CompanyDetailPage() {
           <DataTable
             className="table-fixed"
             header={tableHeader}
-            isLoading={clientsLoading}
+            isLoading={companyLoading || clientsLoading}
             isError={clientsError}
             errorState={<TableError entity="clients" onRetry={refetch} />}
             isEmpty={clients.length === 0}

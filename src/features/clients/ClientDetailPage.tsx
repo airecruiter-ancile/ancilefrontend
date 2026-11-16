@@ -78,6 +78,98 @@ function extractErrorMessage(err: unknown, fallback: string): string {
 
 // ---- Definition row helper ---------------------------------------------
 
+const CLIENT_TABS = [
+  { value: 'overview', label: 'Overview' },
+  { value: 'subscriptions', label: 'Subscriptions' },
+  { value: 'users', label: 'Users' },
+  { value: 'formdata', label: 'Forms' },
+  { value: 'payments', label: 'Payments' },
+];
+
+const TAB_TRIGGER_CLASS =
+  'rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent px-4 py-2 text-sm';
+
+/** The Overview cards' titles and field labels, shown while the client loads. */
+const LOADING_OVERVIEW_CARDS = [
+  {
+    title: 'Company Details',
+    span: 'lg:col-span-7',
+    labels: ['Company Name', 'Company Code', 'Company Status', 'Primary Contact', 'Email', 'Phone', 'Onboarded on'],
+  },
+  {
+    title: 'Account Summary',
+    span: 'lg:col-span-5',
+    labels: [
+      'Products',
+      'Active Subscriptions',
+      'Monthly Spend',
+      'Next Billing',
+      'Stripe Customer ID',
+      'Available Credit',
+      'Total Paid (Lifetime)',
+    ],
+  },
+  { title: 'Tenant', span: 'lg:col-span-7', labels: ['Tenant ID', 'Tenant Name', 'Status'] },
+  { title: 'Funnel Access', span: 'lg:col-span-5', labels: ['Funnel Web'] },
+];
+
+/** Same frame as the loaded page (breadcrumb, tabs, Overview card titles and
+ * labels); only the client's own values are placeholders. */
+function ClientDetailLoading() {
+  return (
+    <div className="flex h-full flex-col">
+      <Breadcrumb className="shrink-0">
+        <BreadcrumbList>
+          <BreadcrumbItem>
+            <BreadcrumbLink href="/">Dashboard</BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbSeparator />
+          <BreadcrumbItem>
+            <BreadcrumbLink href="/client-contacts">Clients</BreadcrumbLink>
+          </BreadcrumbItem>
+          <BreadcrumbSeparator />
+          <BreadcrumbItem>
+            <Skeleton className="h-4 w-32" />
+          </BreadcrumbItem>
+        </BreadcrumbList>
+      </Breadcrumb>
+
+      <Skeleton className="mt-5 h-8 w-72 shrink-0" />
+
+      <div className="mt-5 flex shrink-0 flex-wrap items-center gap-2">
+        <Skeleton className="h-6 w-20" />
+        <Skeleton className="h-6 w-24" />
+        <Skeleton className="h-6 w-32" />
+        <Skeleton className="h-6 w-20" />
+      </div>
+
+      <Tabs value="overview" className="mt-5 flex min-h-0 flex-1 flex-col">
+        <TabsList className="shrink-0 bg-transparent border-b rounded-none w-full justify-start gap-0 h-auto p-0">
+          {CLIENT_TABS.map((tab) => (
+            <TabsTrigger key={tab.value} value={tab.value} disabled className={TAB_TRIGGER_CLASS}>
+              {tab.label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <div className="mt-4 grid min-h-0 flex-1 grid-cols-1 items-start gap-4 overflow-y-auto pb-2 lg:grid-cols-12">
+          {LOADING_OVERVIEW_CARDS.map((card) => (
+            <Card key={card.title} className={`${card.span} h-full`}>
+              <CardHeader>
+                <CardTitle>{card.title}</CardTitle>
+              </CardHeader>
+              <CardContent>
+                {card.labels.map((label) => (
+                  <DefRow key={label} label={label} value={<Skeleton className="h-4 w-28" />} />
+                ))}
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      </Tabs>
+    </div>
+  );
+}
+
 function DefRow({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="flex items-center justify-between py-2.5 border-b last:border-0">
@@ -126,32 +218,9 @@ export default function ClientDetailPage() {
   const [deactivateUser] = useDeactivateClientUserMutation();
   const [reactivateUser] = useReactivateClientUserMutation();
 
-  // --- Loading skeleton ---
+  // --- Loading: the page's own frame, values as placeholders ---
   if (isLoading) {
-    return (
-      <div className="space-y-4">
-        <Skeleton className="h-5 w-48" />
-        <Skeleton className="h-9 w-72" />
-        <Skeleton className="h-5 w-96" />
-        <Skeleton className="h-5 w-64" />
-        <div className="flex gap-2 pt-2">
-          <Skeleton className="h-9 w-20" />
-          <Skeleton className="h-9 w-24" />
-          <Skeleton className="h-9 w-28" />
-        </div>
-        <Skeleton className="h-10 w-full mt-6" />
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 mt-4">
-          <div className="lg:col-span-7 space-y-4">
-            <Skeleton className="h-64" />
-            <Skeleton className="h-36" />
-          </div>
-          <div className="lg:col-span-5 space-y-4">
-            <Skeleton className="h-52" />
-            <Skeleton className="h-36" />
-          </div>
-        </div>
-      </div>
-    );
+    return <ClientDetailLoading />;
   }
 
   // --- Error / not found ---
@@ -405,17 +474,11 @@ export default function ClientDetailPage() {
       {/* ---- Underline Tabs ---- */}
       <Tabs defaultValue="overview" className="mt-5 flex min-h-0 flex-1 flex-col">
         <TabsList className="shrink-0 bg-transparent border-b rounded-none w-full justify-start gap-0 h-auto p-0">
-          {[
-            { value: 'overview', label: 'Overview' },
-            { value: 'subscriptions', label: 'Subscriptions' },
-            { value: 'users', label: 'Users' },
-            { value: 'formdata', label: 'Forms' },
-            { value: 'payments', label: 'Payments' },
-          ].map((tab) => (
+          {CLIENT_TABS.map((tab) => (
             <TabsTrigger
               key={tab.value}
               value={tab.value}
-              className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent px-4 py-2 text-sm"
+              className={TAB_TRIGGER_CLASS}
             >
               {tab.label}
             </TabsTrigger>

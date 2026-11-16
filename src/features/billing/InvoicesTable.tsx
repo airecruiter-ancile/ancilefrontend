@@ -162,13 +162,35 @@ export function InvoicesTable({
     }
   };
 
+  const header = (
+    <TableHeader className="sticky top-0 z-10 bg-card">
+      <TableRow>
+        <TableHead>Invoice</TableHead>
+        {showClientColumn ? <TableHead>Client</TableHead> : null}
+        <TableHead className="text-right pr-6">Amount</TableHead>
+        <TableHead>Period</TableHead>
+        <TableHead>Date</TableHead>
+        <TableHead className="text-center">Status</TableHead>
+        <TableHead className="text-center">Actions</TableHead>
+      </TableRow>
+    </TableHeader>
+  );
+
   if (isLoading) {
+    // Column headers show straight away; only the rows are placeholders.
     return (
-      <div className="space-y-3 p-4">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <Skeleton key={i} className="h-12" />
-        ))}
-      </div>
+      <Table wrapperClassName="h-full scrollbar-hide">
+        {header}
+        <TableBody>
+          {Array.from({ length: 4 }).map((_, i) => (
+            <TableRow key={i} className="hover:bg-transparent">
+              <TableCell colSpan={100} className="py-3">
+                <Skeleton className="h-8 w-full" />
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
     );
   }
 
@@ -200,17 +222,7 @@ export function InvoicesTable({
   return (
     <>
       <Table wrapperClassName="h-full scrollbar-hide">
-        <TableHeader className="sticky top-0 z-10 bg-card">
-          <TableRow>
-            <TableHead>Invoice</TableHead>
-            {showClientColumn ? <TableHead>Client</TableHead> : null}
-            <TableHead className="text-right pr-6">Amount</TableHead>
-            <TableHead>Period</TableHead>
-            <TableHead>Date</TableHead>
-            <TableHead className="text-center">Status</TableHead>
-            <TableHead className="text-center">Actions</TableHead>
-          </TableRow>
-        </TableHeader>
+        {header}
         <TableBody>
           {invoices.map((inv) => (
             <TableRow key={inv.id}>

@@ -22,7 +22,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Skeleton } from '@/components/ui/skeleton';
 
 import {
   useGetBillingKpisQuery,
@@ -43,7 +42,7 @@ const STATUS_TABS: { value: InvoiceStatus | 'all'; label: string }[] = [
 ];
 
 export default function BillingPage() {
-  const kpisQ = useGetBillingKpisQuery();
+  const kpis = useGetBillingKpisQuery().data;
   const [status, setStatus] = useState<InvoiceStatus | 'all'>('all');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -84,47 +83,40 @@ export default function BillingPage() {
         <CreatePaymentLinkDialog open={paymentLinkOpen} onOpenChange={setPaymentLinkOpen} />
 
         <div className="mb-5 grid shrink-0 grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {kpisQ.isLoading || !kpisQ.data ? (
-            Array.from({ length: 4 }).map((_, i) => (
-              <Skeleton key={i} className="h-28" />
-            ))
-          ) : (
-            <>
-              <StatCard
-                label="Monthly recurring revenue"
-                value={formatCurrency(kpisQ.data.mrr, { compact: true })}
-                changeLabel={`${formatPercent(kpisQ.data.mrrDelta)} vs last month`}
-                changeDirection="up"
-                icon={<CreditCard className="h-5 w-5" />}
-              />
-              <StatCard
-                label="Payment success rate"
-                value={formatPercent(kpisQ.data.paymentSuccessRate)}
-                changeLabel="Last 30 days"
-                changeDirection="up"
-                icon={<CheckCircle2 className="h-5 w-5" />}
-              />
-              <StatCard
-                label="Failed payments"
-                value={kpisQ.data.failedPaymentsCount.toString()}
-                changeLabel="Dunning active"
-                changeDirection={
-                  kpisQ.data.failedPaymentsCount > 0 ? 'down' : 'flat'
-                }
-                icon={<AlertTriangle className="h-5 w-5" />}
-              />
-              <StatCard
-                label="Renewals due (7 days)"
-                value={kpisQ.data.upcomingRenewalsCount.toString()}
-                changeLabel={`Total ${formatCurrency(
-                  kpisQ.data.upcomingRenewalsAmount,
-                  { compact: true },
-                )}`}
-                changeDirection="flat"
-                icon={<CalendarClock className="h-5 w-5" />}
-              />
-            </>
-          )}
+          <StatCard
+            label="Monthly recurring revenue"
+            loading={!kpis}
+            value={kpis && formatCurrency(kpis.mrr, { compact: true })}
+            changeLabel={kpis && `${formatPercent(kpis.mrrDelta)} vs last month`}
+            changeDirection="up"
+            icon={<CreditCard className="h-5 w-5" />}
+          />
+          <StatCard
+            label="Payment success rate"
+            loading={!kpis}
+            value={kpis && formatPercent(kpis.paymentSuccessRate)}
+            changeLabel="Last 30 days"
+            changeDirection="up"
+            icon={<CheckCircle2 className="h-5 w-5" />}
+          />
+          <StatCard
+            label="Failed payments"
+            loading={!kpis}
+            value={kpis?.failedPaymentsCount.toString()}
+            changeLabel="Dunning active"
+            changeDirection={kpis && kpis.failedPaymentsCount > 0 ? 'down' : 'flat'}
+            icon={<AlertTriangle className="h-5 w-5" />}
+          />
+          <StatCard
+            label="Renewals due (7 days)"
+            loading={!kpis}
+            value={kpis?.upcomingRenewalsCount.toString()}
+            changeLabel={
+              kpis && `Total ${formatCurrency(kpis.upcomingRenewalsAmount, { compact: true })}`
+            }
+            changeDirection="flat"
+            icon={<CalendarClock className="h-5 w-5" />}
+          />
         </div>
 
         <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-3">

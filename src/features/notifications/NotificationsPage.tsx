@@ -289,14 +289,9 @@ export default function NotificationsPage() {
               this page), or Both. Internal alerts respect RBAC — only staff
               with the relevant module permission receive them.
             </p>
-            {triggersQ.isLoading ? (
-              <div className="space-y-3 p-4">
-                {Array.from({ length: 5 }).map((_, i) => (
-                  <Skeleton key={i} className="h-12" />
-                ))}
-              </div>
-            ) : (
-              <>
+            <>
+                {/* Column headers show while the triggers load; only the
+                    rows below wait. */}
                 {/* Header rendered as its own non-scrolling table, column
                     widths pinned via table-fixed + explicit percentages so
                     they stay aligned with the body table below. `position:
@@ -329,6 +324,13 @@ export default function NotificationsPage() {
                     </TableRow>
                   </TableHeader>
                 </Table>
+                {triggersQ.isLoading ? (
+                  <div className="space-y-3 p-4">
+                    {Array.from({ length: 5 }).map((_, i) => (
+                      <Skeleton key={i} className="h-12" />
+                    ))}
+                  </div>
+                ) : (
                 <Table
                   wrapperClassName="min-h-0 flex-1"
                   className="table-fixed"
@@ -448,8 +450,8 @@ export default function NotificationsPage() {
                     })}
                   </TableBody>
                 </Table>
-              </>
-            )}
+                )}
+            </>
           </CardContent>
         </Card>
       </div>

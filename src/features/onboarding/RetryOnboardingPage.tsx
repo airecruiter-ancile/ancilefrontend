@@ -181,10 +181,24 @@ export default function RetryOnboardingPage() {
   }, [wasAutoSelected, existingAssignments, companyClients]);
 
   if (rowLoading) {
+    // Title, breadcrumbs and the section heading show straight away; only
+    // the request's own details wait for it to load.
     return (
-      <div className="space-y-4 p-6">
-        <Skeleton className="h-8 w-64" />
-        <Skeleton className="h-96 w-full" />
+      <div className="space-y-4">
+        <PageHeader
+          title="Retry onboarding"
+          breadcrumbs={[
+            { label: 'Dashboard', href: '/' },
+            { label: 'Onboarding Requests', href: '/onboarding-requests' },
+            { label: 'Retry Onboarding' },
+          ]}
+        />
+        <Card>
+          <CardContent className="p-6">
+            <h3 className="mb-3 text-sm font-semibold text-foreground">Company &amp; client mapping</h3>
+            <Skeleton className="h-80 w-full" />
+          </CardContent>
+        </Card>
       </div>
     );
   }

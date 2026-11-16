@@ -76,9 +76,13 @@ export default function DashboardPage() {
   const healthQ = useGetSystemHealthQuery();
   const usageQ = useGetUsageHighlightsQuery();
   const companiesQ = useGetCompaniesQuery();
+  const kpis = kpisQ.data;
+  const companies = companiesQ.data;
 
   return (
-    <>
+    // Header and KPI tiles stay put; only the sections below scroll (fills
+    // <main>'s height, same layout as SettingsPage/SubscriptionsListPage).
+    <div className="flex h-full flex-col">
       <PageHeader
         title="Dashboard"
         description="Platform overview · Ancile Business Manager"
@@ -99,55 +103,56 @@ export default function DashboardPage() {
       />
 
       {/* KPI tiles */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        {companiesQ.isLoading || !companiesQ.data ? (
-          <Skeleton className="h-28" />
-        ) : (
-          <StatCard
-            label="Companies"
-            value={companiesQ.data.total.toString()}
-            icon={<Building2 className="h-5 w-5" />}
-          />
-        )}
-
-        {kpisQ.isLoading || !kpisQ.data ? (
-          Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28" />)
-        ) : (
-          <>
-            <StatCard
-              label="Active Clients"
-              value={kpisQ.data.activeClients.toString()}
-              changeLabel={`${kpisQ.data.activeClientsDelta} this month`}
-              changeDirection="up"
-              icon={<Users className="h-5 w-5" />}
-            />
-            <StatCard
-              label="Monthly Recurring Revenue"
-              value={formatCurrency(kpisQ.data.mrr)}
-              changeLabel={`${formatPercent(kpisQ.data.mrrDelta)} vs last month`}
-              changeDirection="up"
-              icon={<CreditCard className="h-5 w-5" />}
-            />
-            <StatCard
-              label="Active Subscriptions"
-              value={kpisQ.data.activeSubscriptions.toString()}
-              changeLabel={`${kpisQ.data.activeSubscriptionsPaused} paused · ${kpisQ.data.activeSubscriptionsPaymentFailed} payment failed`}
-              changeDirection="flat"
-              icon={<RefreshCcw className="h-5 w-5" />}
-            />
-            <StatCard
-              label="Pending Actions"
-              value={kpisQ.data.pendingActions.toString()}
-              changeLabel={`${kpisQ.data.pendingRegistrations} registrations · ${kpisQ.data.pendingAccessRequests} access req.`}
-              changeDirection="warning"
-              icon={<ClipboardList className="h-5 w-5" />}
-            />
-          </>
-        )}
+      <div className="grid shrink-0 grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
+        <StatCard
+          label="Companies"
+          loading={!companies}
+          value={companies?.total.toString()}
+          icon={<Building2 className="h-5 w-5" />}
+        />
+        <StatCard
+          label="Active Clients"
+          loading={!kpis}
+          value={kpis?.activeClients.toString()}
+          changeLabel={kpis && `${kpis.activeClientsDelta} this month`}
+          changeDirection="up"
+          icon={<Users className="h-5 w-5" />}
+        />
+        <StatCard
+          label="Monthly Recurring Revenue"
+          loading={!kpis}
+          value={kpis && formatCurrency(kpis.mrr)}
+          changeLabel={kpis && `${formatPercent(kpis.mrrDelta)} vs last month`}
+          changeDirection="up"
+          icon={<CreditCard className="h-5 w-5" />}
+        />
+        <StatCard
+          label="Active Subscriptions"
+          loading={!kpis}
+          value={kpis?.activeSubscriptions.toString()}
+          changeLabel={
+            kpis &&
+            `${kpis.activeSubscriptionsPaused} paused · ${kpis.activeSubscriptionsPaymentFailed} payment failed`
+          }
+          changeDirection="flat"
+          icon={<RefreshCcw className="h-5 w-5" />}
+        />
+        <StatCard
+          label="Pending Actions"
+          loading={!kpis}
+          value={kpis?.pendingActions.toString()}
+          changeLabel={
+            kpis &&
+            `${kpis.pendingRegistrations} registrations · ${kpis.pendingAccessRequests} access req.`
+          }
+          changeDirection="warning"
+          icon={<ClipboardList className="h-5 w-5" />}
+        />
       </div>
 
+      <div className="-mx-1 mt-5 min-h-0 flex-1 overflow-y-auto px-1 pb-1">
       {/* Actions Required + Recent Activity */}
-      <div className="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle>Actions Required</CardTitle>
@@ -310,7 +315,8 @@ export default function DashboardPage() {
           </CardContent>
         </Card>
       </div>
-    </>
+      </div>
+    </div>
   );
 }
 

@@ -49,7 +49,9 @@ export default function UsagePage() {
   }, [rows]);
 
   return (
-    <>
+    // Header and KPI tiles stay put; the table and the cards below scroll
+    // (fills <main>'s height, same layout as DashboardPage/SettingsPage).
+    <div className="flex h-full flex-col">
       <PageHeader
         title="Usage & entitlements"
         description="Consolidated consumption vs plan-defined limits. ATS is the source of usage events; BM aggregates."
@@ -65,7 +67,7 @@ export default function UsagePage() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+      <div className="grid shrink-0 grid-cols-2 gap-4 sm:grid-cols-4">
         <StatCard label="Metered rows" value={stats.total.toString()} />
         <StatCard
           label="Above 80%"
@@ -87,7 +89,8 @@ export default function UsagePage() {
         />
       </div>
 
-      <Card className="mt-5 flex h-[calc(100vh-30rem)] flex-col">
+      <div className="-mx-1 mt-5 min-h-0 flex-1 overflow-y-auto px-1 pb-1">
+      <Card className="flex h-[calc(100vh-30rem)] flex-col">
         <CardContent className="flex-1 overflow-hidden p-0">
           <DataTable
             className="table-fixed"
@@ -193,6 +196,7 @@ export default function UsagePage() {
           </CardContent>
         </Card>
       </div>
-    </>
+      </div>
+    </div>
   );
 }

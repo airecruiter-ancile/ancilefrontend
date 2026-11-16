@@ -112,30 +112,8 @@ export default function SettingsPage() {
     }
   };
 
-  if (settingsQ.isLoading || !settingsQ.data) {
-    return (
-      <div className="flex h-full flex-col">
-        <PageHeader
-          title="System Settings"
-          description="Platform configuration and integrations."
-          breadcrumbs={[
-            { label: 'Dashboard', href: '/' },
-            { label: 'Settings' },
-          ]}
-        />
-        <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-1">
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <Skeleton key={i} className="h-52" />
-            ))}
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  const s = settingsQ.data;
-
+  // Every card renders with its title straight away; each one loads its own
+  // values (the integration cards their own queries, General from settingsQ).
   return (
     // Header stays put; only the settings cards below scroll (fills
     // <main>'s height, same layout as SubscriptionsListPage).
@@ -167,70 +145,74 @@ export default function SettingsPage() {
             <CardTitle>General settings</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label>Default currency</Label>
-                <Input value={s.general.defaultCurrency} readOnly />
+            {!general ? (
+              <Skeleton className="h-36" />
+            ) : (
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label>Default currency</Label>
+                  <Input value={general.defaultCurrency} readOnly />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="abandoned-hours">
+                    Abandoned onboarding alert (hours)
+                  </Label>
+                  <Input
+                    id="abandoned-hours"
+                    type="number"
+                    min={1}
+                    value={general?.abandonedOnboardingAlertHours ?? ''}
+                    onChange={(e) =>
+                      setGeneral((g) =>
+                        g
+                          ? {
+                              ...g,
+                              abandonedOnboardingAlertHours: Number(e.target.value),
+                            }
+                          : g,
+                      )
+                    }
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="audit-years">Audit log retention (years)</Label>
+                  <Input
+                    id="audit-years"
+                    type="number"
+                    min={1}
+                    value={general?.auditLogRetentionYears ?? ''}
+                    onChange={(e) =>
+                      setGeneral((g) =>
+                        g
+                          ? {
+                              ...g,
+                              auditLogRetentionYears: Number(e.target.value),
+                            }
+                          : g,
+                      )
+                    }
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="usage-threshold">Usage alert threshold (%)</Label>
+                  <Input
+                    id="usage-threshold"
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={general?.usageAlertThresholdPct ?? ''}
+                    onChange={(e) =>
+                      setGeneral((g) =>
+                        g
+                          ? { ...g, usageAlertThresholdPct: Number(e.target.value) }
+                          : g,
+                      )
+                    }
+                  />
+                </div>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="abandoned-hours">
-                  Abandoned onboarding alert (hours)
-                </Label>
-                <Input
-                  id="abandoned-hours"
-                  type="number"
-                  min={1}
-                  value={general?.abandonedOnboardingAlertHours ?? ''}
-                  onChange={(e) =>
-                    setGeneral((g) =>
-                      g
-                        ? {
-                            ...g,
-                            abandonedOnboardingAlertHours: Number(e.target.value),
-                          }
-                        : g,
-                    )
-                  }
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="audit-years">Audit log retention (years)</Label>
-                <Input
-                  id="audit-years"
-                  type="number"
-                  min={1}
-                  value={general?.auditLogRetentionYears ?? ''}
-                  onChange={(e) =>
-                    setGeneral((g) =>
-                      g
-                        ? {
-                            ...g,
-                            auditLogRetentionYears: Number(e.target.value),
-                          }
-                        : g,
-                    )
-                  }
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="usage-threshold">Usage alert threshold (%)</Label>
-                <Input
-                  id="usage-threshold"
-                  type="number"
-                  min={1}
-                  max={100}
-                  value={general?.usageAlertThresholdPct ?? ''}
-                  onChange={(e) =>
-                    setGeneral((g) =>
-                      g
-                        ? { ...g, usageAlertThresholdPct: Number(e.target.value) }
-                        : g,
-                    )
-                  }
-                />
-              </div>
-            </div>
-            <Button onClick={handleSaveGeneral} disabled={isSavingGeneral}>
+            )}
+            <Button onClick={handleSaveGeneral} disabled={isSavingGeneral || !general}>
               {isSavingGeneral ? 'Saving…' : 'Save settings'}
             </Button>
 
