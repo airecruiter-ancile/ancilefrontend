@@ -1103,7 +1103,8 @@ export interface IntegrationHealth {
 }
 
 export interface GeneralSettings {
-  defaultCurrency: 'USD';
+  /** ISO 4217 code, e.g. USD. */
+  defaultCurrency: string;
   abandonedOnboardingAlertHours: number;
   auditLogRetentionYears: number;
   usageAlertThresholdPct: number;

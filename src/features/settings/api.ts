@@ -1,13 +1,12 @@
-import { baseApi, withLatency } from '@/lib/api/baseApi';
-import { mutateSystemSettings, systemSettings } from '@/lib/api/mockDb';
-import type { DateTimeFormatSettings, GeneralSettings, SystemSettings } from '@/types/domain';
+import { baseApi } from '@/lib/api/baseApi';
+import type { DateTimeFormatSettings, GeneralSettings } from '@/types/domain';
 
 /**
  * Settings surface. The integration cards (Azure AD, Stripe, Email, ATS &
- * Funnel) are real backend endpoints: values come from the server .env file
- * unless they were saved from Settings, which then override it live. Secrets
+ * Funnel) are real backend endpoints: values are stored in the database
+ * (copied from the server .env file the first time) and saving updates them live. Secrets
  * are write-only — the API only returns them masked (prefix + last 4). General
- * defaults are still the mock `SystemSettings` doc.
+ * settings and the date/time format live in the system settings row.
  */
 
 export type IntegrationGroup = 'AZURE_AD' | 'STRIPE' | 'SMTP' | 'ATS_FUNNEL';
@@ -92,23 +91,32 @@ export interface EmailConfig extends IntegrationSource {
 
 const settingsApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
-    getSystemSettings: build.query<SystemSettings, void>({
-      queryFn: () => withLatency(structuredClone(systemSettings)),
-      providesTags: [{ type: 'Settings', id: 'DOC' }],
+    // Real backend: the general fields of the singleton system settings row
+    // (same GET/PATCH `settings` as the date/time format below). Only these
+    // four fields are picked out and sent — the DTO is whitelist-strict.
+    getGeneralSettings: build.query<GeneralSettings, void>({
+      query: () => 'settings',
+      transformResponse: (raw: GeneralSettings & { id: string }): GeneralSettings => ({
+        defaultCurrency: raw.defaultCurrency,
+        abandonedOnboardingAlertHours: raw.abandonedOnboardingAlertHours,
+        auditLogRetentionYears: raw.auditLogRetentionYears,
+        usageAlertThresholdPct: raw.usageAlertThresholdPct,
+      }),
+      providesTags: [{ type: 'Settings', id: 'GENERAL' }],
     }),
 
-    updateGeneralSettings: build.mutation<
-      GeneralSettings,
-      Partial<GeneralSettings>
-    >({
-      queryFn: (patch) => {
-        const next = mutateSystemSettings((s) => ({
-          ...s,
-          general: { ...s.general, ...patch },
-        }));
-        return withLatency(next.general);
-      },
-      invalidatesTags: [{ type: 'Settings', id: 'DOC' }],
+    updateGeneralSettings: build.mutation<unknown, GeneralSettings>({
+      query: (general) => ({
+        url: 'settings',
+        method: 'PATCH',
+        body: {
+          defaultCurrency: general.defaultCurrency,
+          abandonedOnboardingAlertHours: general.abandonedOnboardingAlertHours,
+          auditLogRetentionYears: general.auditLogRetentionYears,
+          usageAlertThresholdPct: general.usageAlertThresholdPct,
+        },
+      }),
+      invalidatesTags: [{ type: 'Settings', id: 'GENERAL' }],
     }),
 
     // Real backend (ancilebackend/src/modules/settings), unlike every other
@@ -197,7 +205,7 @@ const settingsApi = baseApi.injectEndpoints({
 });
 
 export const {
-  useGetSystemSettingsQuery,
+  useGetGeneralSettingsQuery,
   useUpdateGeneralSettingsMutation,
   useGetDateTimeFormatQuery,
   useUpdateDateTimeFormatMutation,

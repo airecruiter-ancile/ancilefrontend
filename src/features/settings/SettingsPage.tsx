@@ -23,7 +23,7 @@ import {
 import { StripeWebhooksCard } from '@/features/settings/StripeWebhooksCard';
 import {
   useGetDateTimeFormatQuery,
-  useGetSystemSettingsQuery,
+  useGetGeneralSettingsQuery,
   useUpdateDateTimeFormatMutation,
   useUpdateGeneralSettingsMutation,
 } from '@/features/settings/api';
@@ -42,20 +42,17 @@ const TIME_FORMATS: TimeFormat[] = ['H12', 'H24'];
 
 export default function SettingsPage() {
   const dispatch = useAppDispatch();
-  const settingsQ = useGetSystemSettingsQuery();
+  const generalQ = useGetGeneralSettingsQuery();
   const [updateGeneral, { isLoading: isSavingGeneral }] =
     useUpdateGeneralSettingsMutation();
 
   const [general, setGeneral] = useState<GeneralSettings | null>(null);
   useEffect(() => {
-    if (settingsQ.data && !general) setGeneral(settingsQ.data.general);
-  }, [settingsQ.data, general]);
+    if (generalQ.data && !general) setGeneral(generalQ.data);
+  }, [generalQ.data, general]);
 
-  // Real backend (ancilebackend/src/modules/settings) — separate query/
-  // mutation pair and its own local state from `general` above, since it's
-  // not part of the still-mocked SystemSettings doc. Own Save action rather
-  // than folding into handleSaveGeneral, so a failure here can't be
-  // confused with a failure saving the (unrelated) general settings fields.
+  // Same settings row as `general`, but its own Save action, so a failure
+  // here can't be confused with a failure saving the general fields.
   const dateTimeFormatQ = useGetDateTimeFormatQuery();
   const [updateDateTimeFormat, { isLoading: isSavingDateTimeFormat }] =
     useUpdateDateTimeFormatMutation();
@@ -113,7 +110,7 @@ export default function SettingsPage() {
   };
 
   // Every card renders with its title straight away; each one loads its own
-  // values (the integration cards their own queries, General from settingsQ).
+  // values (the integration cards their own queries, General from generalQ).
   return (
     // Header stays put; only the settings cards below scroll (fills
     // <main>'s height, same layout as SubscriptionsListPage).

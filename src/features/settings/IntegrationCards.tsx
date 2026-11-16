@@ -84,8 +84,8 @@ function SourceNote({ source, updatedAt }: IntegrationSource) {
   return (
     <p className="text-xs text-muted-foreground">
       {source === 'settings'
-        ? `Saved in Settings${updatedAt ? ` · ${formatDate(updatedAt, 'MM-dd-yyyy · h:mm a')}` : ''} — overrides the server environment file.`
-        : 'From the server environment file. Saving here overrides it — no redeploy needed.'}
+        ? `Saved in Settings${updatedAt ? ` · ${formatDate(updatedAt, 'MM-dd-yyyy · h:mm a')}` : ''} — stored in the database.`
+        : 'Stored in the database (copied from the server environment file). Saving here updates it — no redeploy needed.'}
     </p>
   );
 }
@@ -176,7 +176,7 @@ function EditDialog({
   const [reset, { isLoading: resetting }] = useResetIntegrationSettingsMutation();
 
   const handleReset = async () => {
-    if (!window.confirm('Remove the values saved here and go back to the server environment file?')) return;
+    if (!window.confirm('Replace the values saved here with the server environment file values?')) return;
     try {
       await reset(group).unwrap();
       dispatch(toastPushed({ variant: 'success', message: `${title}: back to the server environment values.` }));
