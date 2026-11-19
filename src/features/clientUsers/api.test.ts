@@ -20,6 +20,7 @@ describe('toFrontendClientUser (2026-09-09 — client-user-multi-client)', () =>
           companyName: 'Acme Inc',
           status: 'ACTIVE',
           isPrimary: true,
+          role: { id: 1, name: 'Admin' },
           invitedAt: '2026-08-01T00:00:00.000Z',
           activatedAt: '2026-08-02T00:00:00.000Z',
         },
@@ -30,6 +31,7 @@ describe('toFrontendClientUser (2026-09-09 — client-user-multi-client)', () =>
           companyName: 'Acme Inc',
           status: 'INVITED',
           isPrimary: false,
+          role: { id: 2, name: 'Data Operator' },
           invitedAt: '2026-09-01T00:00:00.000Z',
           activatedAt: null,
         },
@@ -44,12 +46,14 @@ describe('toFrontendClientUser (2026-09-09 — client-user-multi-client)', () =>
       clientName: 'Acme West',
       status: 'active',
       isPrimary: true,
+      roleName: 'Admin',
     });
     expect(result.assignments[1]).toMatchObject({
       assignmentId: 'assign-2',
       clientName: 'Acme East',
       status: 'invited',
       isPrimary: false,
+      roleName: 'Data Operator',
       activatedAt: undefined,
     });
   });

@@ -38,6 +38,8 @@ interface BackendClientUserAssignmentRow {
   assignmentId: number;
   status: 'INVITED' | 'ACTIVE' | 'INACTIVE';
   isPrimary: boolean;
+  /** Resolved server-side: Admin for the client's primary user. */
+  role?: { id: number | null; name: string };
   invitedAt: string | null;
   activatedAt: string | null;
   createdBy: string;
@@ -393,6 +395,7 @@ function toFrontendClientUser(
     createdBy: a.createdBy,
     createdByName: null,
     isPrimary: a.isPrimary,
+    roleName: a.role?.name,
     funnelAccess: 'pending',
   };
 }

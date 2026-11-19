@@ -160,13 +160,14 @@ export default function ClientUsersPage() {
 
   const tableHeader = (
     <TableRow>
-      <TableHead className="w-[27%]">User</TableHead>
-      <TableHead className="w-[14%]">Client</TableHead>
-      <TableHead className="w-[14%]">Company</TableHead>
-      <TableHead className="w-[10%] text-center">Status</TableHead>
-      <TableHead className="w-[12%]">Added</TableHead>
-      <TableHead className="w-[14%]">Created By</TableHead>
-      <TableHead className="w-[9%] text-right">Actions</TableHead>
+      <TableHead className="w-[24%]">User</TableHead>
+      <TableHead className="w-[13%]">Client</TableHead>
+      <TableHead className="w-[13%]">Company</TableHead>
+      <TableHead className="w-[11%]">Role</TableHead>
+      <TableHead className="w-[9%] text-center">Status</TableHead>
+      <TableHead className="w-[10%]">Added</TableHead>
+      <TableHead className="w-[12%]">Created By</TableHead>
+      <TableHead className="w-[8%] text-right">Actions</TableHead>
     </TableRow>
   );
 
@@ -363,6 +364,15 @@ export default function ClientUsersPage() {
                     one company, so show it once, not once per client. */}
                 <TableCell className="align-top text-[13px]">
                   {[...new Set(u.assignments.map((a) => a.companyName))].join(', ')}
+                </TableCell>
+
+                {/* Role — usually one across their clients; each distinct one otherwise. */}
+                <TableCell className="text-[13px]">
+                  {u.assignments.length > 0 ? (
+                    [...new Set(u.assignments.map((a) => a.roleName))].join(', ')
+                  ) : (
+                    <EmptyValue />
+                  )}
                 </TableCell>
 
                 {/* Status — per person (across all their clients), not per client */}

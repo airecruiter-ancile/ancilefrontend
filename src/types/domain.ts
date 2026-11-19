@@ -583,6 +583,8 @@ export interface ClientUser {
   createdByName: string | null;
   funnelAccess: FunnelChannel;
   isPrimary?: boolean;
+  /** The user's role on this client (Admin for the primary user). */
+  roleName?: string;
 }
 
 /** One of a person's (client, role/status) mappings — the Client Users
@@ -594,6 +596,8 @@ export interface ClientUserAssignment {
   companyName: string;
   status: ClientUserStatus;
   isPrimary: boolean;
+  /** The user's role on this client (Admin for the primary user). */
+  roleName: string;
   invitedAt: string;
   activatedAt?: string;
 }

@@ -65,6 +65,7 @@ interface BackendClientUserAssignmentItem {
   companyName: string;
   status: 'INVITED' | 'ACTIVE' | 'INACTIVE';
   isPrimary: boolean;
+  role: { id: number | null; name: string };
   invitedAt: string | null;
   activatedAt: string | null;
 }
@@ -96,6 +97,7 @@ function toFrontendAssignment(a: BackendClientUserAssignmentItem): ClientUserAss
     companyName: a.companyName,
     status: a.status.toLowerCase() as ClientUserStatus,
     isPrimary: a.isPrimary,
+    roleName: a.role.name,
     invitedAt: a.invitedAt ?? '',
     activatedAt: a.activatedAt ?? undefined,
   };

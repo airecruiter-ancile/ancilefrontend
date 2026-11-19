@@ -1,4 +1,4 @@
-import { FileText, Plus, ShieldMinus, UserCheck, UserMinus } from 'lucide-react';
+import { FileText, Plus, ShieldMinus, Star, UserCheck, UserMinus } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
@@ -861,6 +861,7 @@ export default function ClientDetailPage() {
                   <TableRow>
                     <TableHead>Name</TableHead>
                     <TableHead>Email</TableHead>
+                    <TableHead>Role</TableHead>
                     <TableHead className="text-center">Status</TableHead>
                     <TableHead>Invited</TableHead>
                     <TableHead>Activated</TableHead>
@@ -871,15 +872,29 @@ export default function ClientDetailPage() {
                 <TableBody>
                   {clientUsers.length === 0 ? (
                     <TableRow>
-                      <TableCell colSpan={7} className="text-center text-muted-foreground py-8">
+                      <TableCell colSpan={8} className="text-center text-muted-foreground py-8">
                         No users found.
                       </TableCell>
                     </TableRow>
                   ) : (
-                    clientUsers.map((user) => (
+                    // The client's primary user first, then the rest in their order.
+                    [...clientUsers]
+                      .sort((a, b) => Number(b.isPrimary === true) - Number(a.isPrimary === true))
+                      .map((user) => (
                       <TableRow key={user.id}>
-                        <TableCell className="font-semibold">{user.fullName}</TableCell>
+                        <TableCell className="font-semibold">
+                          <div className="flex items-center gap-1.5">
+                            <span>{user.fullName}</span>
+                            {user.isPrimary === true && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
+                                <Star className="h-3 w-3 fill-amber-400 text-amber-400" aria-hidden />
+                                Primary
+                              </span>
+                            )}
+                          </div>
+                        </TableCell>
                         <TableCell>{user.email}</TableCell>
+                        <TableCell>{user.roleName ?? <EmptyValue />}</TableCell>
                         <TableCell className="text-center">
                           <ClientUserStatusBadge status={user.status} />
                         </TableCell>
