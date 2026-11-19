@@ -327,7 +327,10 @@ export default function ClientUsersPage() {
                       <TooltipProvider delayDuration={300}>
                         <Tooltip>
                           <TooltipTrigger asChild>
-                            <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                            <span className="inline-flex shrink-0 cursor-default items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
+                              <Star className="h-3 w-3 fill-amber-400 text-amber-400" aria-hidden />
+                              Primary
+                            </span>
                           </TooltipTrigger>
                           <TooltipContent>Primary contact on at least one client</TooltipContent>
                         </Tooltip>
@@ -362,7 +365,7 @@ export default function ClientUsersPage() {
 
                 {/* Company — a person is only ever mapped to clients within
                     one company, so show it once, not once per client. */}
-                <TableCell className="align-top text-[13px]">
+                <TableCell className="text-[13px]">
                   {[...new Set(u.assignments.map((a) => a.companyName))].join(', ')}
                 </TableCell>
 

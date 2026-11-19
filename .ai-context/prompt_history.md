@@ -297,3 +297,15 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
   - "Role" column in `ClientUsersPage.tsx`: distinct roles across a person's clients; column widths rebalanced.
   - `api.test.ts` fixture updated.
 - **Verification:** `npm run build` OK; vitest clientUsers/clients 2/2.
+
+## 2026-11-19 — Client Users page: "★ Primary" pill like the client Users tab
+
+- **Prompt:** On the Client Users page, show the primary marker the same way as on the client detail Users tab.
+- **Change:** `ClientUsersPage.tsx`: the bare amber star next to the name becomes the amber "★ Primary" pill (same classes as `ClientDetailPage.tsx`). Its tooltip ("Primary contact on at least one client") is kept.
+- **Verification:** eslint clean; `npm run build` OK.
+
+## 2026-11-19 — Client Users page: Company aligned with Client
+
+- **Prompt:** The Company column sat higher than Client in each row; align them.
+- **Change:** removed `align-top` from the Company cell in `ClientUsersPage.tsx`, so it is vertically centred like the other cells.
+- **Verification:** eslint clean; `npm run build` OK.
