@@ -281,3 +281,20 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 **Agent Action:** Read `BillingStep.tsx` (`features/onboarding/steps/`, distinct from the already-fixed `features/externalRegistration/steps/BillingDetailsStep.tsx`) and found the identical root cause confirmed earlier this session: the shared `Textarea` component's default `bg-background` vs `Input`'s default `bg-transparent`. This app's main (`:root`, non-`.client-ops-theme`) palette in `index.css` sets `--background: 210 40% 98%` (a faint blue-grey) distinctly from `--card: 0 0% 100%` (pure white, what the dialog/card actually sits on) — confirmed via direct grep of the token values rather than assuming the same fix would apply unchanged. Added `className="bg-transparent"` to the one `Textarea` (Billing notes), with a comment cross-referencing the external registration sibling fix as prior art. The read-only pair (Billing cycle, Currency) were already consistent in code (`Input readOnly className="bg-muted"`, identical on both) — no change needed there, matching this same pattern from the external-registration version.
 **Result:** `npm run type-check`/`npm run lint` both clean (same 6 pre-existing unrelated warnings, 0 errors, nothing new). **Not live-verified this round** — the dev browser session logged itself out again before a screenshot could be taken (no dev-login credentials available to this agent to re-authenticate). Flagged honestly via `AskUserQuestion`; user chose to verify in the browser themselves, given the fix is the identical, already-visually-confirmed pattern from the sibling file plus a clean type-check/lint.
 **Notes:** Same bug, same fix, second file — worth treating "Textarea defaults to bg-background, Input defaults to bg-transparent, and any theme where --background ≠ --card will show the mismatch" as a general codebase pattern to check proactively on any future "these fields don't look consistent" report, rather than re-diagnosing from scratch each time.
+
+## 2026-11-19 — Queue Log page (development)
+
+- **Prompt:** A log screen like the Sync / Error / Audit logs, tracking inbound and outbound SQS messages, with the queue counts at the top.
+- **New page:** `features/queue-log` (api.ts + QueueLogPage.tsx), route `/queue-log`, sidebar "Queue Log" under Administration after Sync Log (`audit-log:view`); 'QueueLog' tag added to baseApi.
+- **Top cards:**
+  - in queue ATS Funnl → BM / BM → ATS Funnl (AWS waiting + in progress);
+  - not yet sent to ATS Funnl (pending / retrying);
+  - sent to ATS Funnl (24h);
+  - ATS Funnl requests (24h, applied / rejected);
+  - BM jobs finished (24h, failed / running / queued).
+- **Below the cards:**
+  - filter bar (direction, status per direction, search, date range);
+  - log table (time, direction, event / job, status pill, attempts, id, error);
+  - a detail dialog with the payload.
+- **Refresh and layout:** auto-refresh every 15 s plus a Refresh button. Flex-fill layout (cards above the table, per the table-height memory).
+- **Verification:** `npm run build` OK; Sidebar tests 4/4.

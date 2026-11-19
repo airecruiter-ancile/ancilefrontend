@@ -1,0 +1,138 @@
+import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '@/components/PaginationFooter';
+import { baseApi } from '@/lib/api/baseApi';
+
+/**
+ * Queue log (`ancilebackend` queue-log module): the SQS queues' live counts
+ * and every queue message BM handled — ATS Funnl's requests (INBOUND), the
+ * events BM sends ATS Funnl (OUTBOUND) and BM's own background jobs (JOB).
+ * Read-only, like the audit, error and sync logs.
+ */
+
+export const QUEUE_LOG_PAGE_SIZE_OPTIONS = PAGE_SIZE_OPTIONS;
+export const QUEUE_LOG_DEFAULT_PAGE_SIZE = DEFAULT_PAGE_SIZE;
+
+export type QueueLogDirection = 'INBOUND' | 'OUTBOUND' | 'JOB';
+export type QueueLogStatus =
+  | 'APPLIED'
+  | 'REJECTED'
+  | 'PENDING'
+  | 'RETRYING'
+  | 'SENT'
+  | 'QUEUED'
+  | 'RUNNING'
+  | 'SUCCEEDED'
+  | 'FAILED'
+  | 'DEAD';
+
+export interface QueueCounts {
+  key: 'ATS_FUNNL_TO_BM' | 'BM_TO_ATS_FUNNL' | 'BM_JOBS';
+  name: string;
+  label: string;
+  waiting: number | null;
+  inFlight: number | null;
+  delayed: number | null;
+  error: string | null;
+}
+
+export interface QueueLogOverview {
+  generatedAt: string;
+  queues: QueueCounts[];
+  inbound: { applied24h: number; rejected24h: number; lastAt: string | null };
+  outbound: {
+    pending: number;
+    retrying: number;
+    sent24h: number;
+    oldestPendingAt: string | null;
+    lastSentAt: string | null;
+  };
+  jobs: {
+    queued: number;
+    running: number;
+    failing: number;
+    succeeded24h: number;
+    failed24h: number;
+    dead24h: number;
+  };
+}
+
+export interface QueueLogEntry {
+  id: string;
+  direction: QueueLogDirection;
+  type: string;
+  status: QueueLogStatus;
+  reference: string;
+  attempts: number;
+  error: string | null;
+  occurredAt: string;
+  finishedAt: string | null;
+  durationMs: number | null;
+}
+
+export interface QueueLogDetail extends QueueLogEntry {
+  details: Record<string, unknown>;
+}
+
+export interface QueueLogFilters {
+  direction?: QueueLogDirection | 'all';
+  status?: QueueLogStatus | 'all';
+  search?: string;
+  fromDate?: string;
+  toDate?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface QueueLogPageResult {
+  rows: QueueLogEntry[];
+  page: number;
+  totalPages: number;
+  total: number;
+}
+
+interface BackendPage {
+  data: QueueLogEntry[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+function toQueryParams(filters: QueueLogFilters | void): Record<string, string> {
+  const params: Record<string, string> = {
+    limit: String(filters?.pageSize ?? QUEUE_LOG_DEFAULT_PAGE_SIZE),
+    page: String(filters?.page ?? 1),
+  };
+  if (!filters) return params;
+  if (filters.direction && filters.direction !== 'all') params.direction = filters.direction;
+  if (filters.status && filters.status !== 'all') params.status = filters.status;
+  if (filters.search) params.search = filters.search;
+  if (filters.fromDate) params.fromDate = filters.fromDate;
+  if (filters.toDate) params.toDate = filters.toDate;
+  return params;
+}
+
+const queueLogApi = baseApi.injectEndpoints({
+  endpoints: (build) => ({
+    getQueueOverview: build.query<QueueLogOverview, void>({
+      query: () => 'queue-logs/overview',
+      providesTags: [{ type: 'QueueLog' as const, id: 'OVERVIEW' }],
+    }),
+    getQueueLogs: build.query<QueueLogPageResult, QueueLogFilters | void>({
+      query: (filters) => ({ url: 'queue-logs', params: toQueryParams(filters) }),
+      transformResponse: (response: BackendPage): QueueLogPageResult => ({
+        rows: response.data,
+        page: response.page,
+        totalPages: response.totalPages,
+        total: response.total,
+      }),
+      providesTags: [{ type: 'QueueLog' as const, id: 'LIST' }],
+    }),
+    getQueueLogEntry: build.query<QueueLogDetail, { direction: QueueLogDirection; id: string }>({
+      query: ({ direction, id }) => `queue-logs/${direction}/${id}`,
+      providesTags: (_result, _error, { id }) => [{ type: 'QueueLog' as const, id }],
+    }),
+  }),
+});
+
+export const { useGetQueueOverviewQuery, useGetQueueLogsQuery, useGetQueueLogEntryQuery } =
+  queueLogApi;
