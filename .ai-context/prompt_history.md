@@ -322,3 +322,6 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 
 ## 2026-11-20 — Client detail header per design
 - Title with status pill inline + subtitle; Export (CSV: client details, users, subscriptions — `exportClientCsv.ts`) and Add user buttons on the right; key-facts strip card (Client code · Registration · Account owner · Created) replacing the badge row; Users tab shows its count pill.
+
+## 2026-11-20 — Subscriptions Source tooltip: last change only, readable
+- Dropped the 'Created / Source' rows (the badge already shows it); labels use the tooltip's own text colour (opacity-80) instead of muted-foreground, which was unreadable on the blue tooltip; left-aligned.
