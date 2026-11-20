@@ -197,7 +197,7 @@ export default function LoginPage() {
                       className="block w-full text-center text-sm font-medium text-orange-600 hover:underline"
                       onClick={() => setShowDevLogin(true)}
                     >
-                      Use dev sign-in instead
+                      Sign in with email and password
                     </button>
                   </>
                 )}
@@ -232,7 +232,7 @@ export default function LoginPage() {
  * test accounts (AADSTS50020, personal accounts outside the tenant) and
  * this is the only login path that does. The Staff tab shows the real
  * Microsoft sign-in button by default in every environment; this form is
- * reached only via that tab's dev-only "Use dev sign-in instead" toggle
+ * reached only via that tab's dev-only "Sign in with email and password" toggle
  * (`showDevLogin` in the parent `LoginPage` above), itself still gated by
  * `import.meta.env.DEV` — belt-and-suspenders alongside the backend's own
  * hard NODE_ENV=development check (404 in every other environment), so a

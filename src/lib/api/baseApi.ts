@@ -90,6 +90,7 @@ export const baseApi = createApi({
     'AuditLog',
     'ApiErrorLog',
     'ApiIntegrationLog',
+    'QueueLog',
     'Notification',
     'Dashboard',
     'Activity',

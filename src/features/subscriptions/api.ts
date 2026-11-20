@@ -22,6 +22,8 @@ export interface SubscriptionListFilters {
   cycle?: BillingCycle | 'all';
   /** The Plan's PackageCategory.packageCategoryId, or 'all'. */
   packageCategoryId?: number | 'all';
+  /** Created from, or last changed from, this source (ChangeSource), or 'all'. */
+  source?: string;
   page?: number;
   pageSize?: number;
 }
@@ -61,7 +63,10 @@ export interface SubscriptionStats {
   cancelled: number;
 }
 
-export type SubscriptionStatsFilters = Pick<SubscriptionListFilters, 'search' | 'cycle' | 'packageCategoryId'>;
+export type SubscriptionStatsFilters = Pick<
+  SubscriptionListFilters,
+  'search' | 'cycle' | 'packageCategoryId' | 'source'
+>;
 
 interface PauseArgs {
   id: string;
@@ -252,6 +257,13 @@ interface BackendSubscriptionDto {
     billingCycle: BackendBillingCycle;
     effectiveAt: string;
   } | null;
+  source?: string;
+  lastChange?: {
+    event: string;
+    source: string | null;
+    author?: string | null;
+    at: string | null;
+  } | null;
 }
 
 interface BackendCancellationImpact {
@@ -348,6 +360,8 @@ function toFrontendSubscription(s: BackendSubscriptionDto): Subscription {
       billingCycle: BILLING_CYCLE_MAP[s.pendingPlanChange.billingCycle],
       effectiveAt: s.pendingPlanChange.effectiveAt,
     },
+    ...(s.source !== undefined && { source: s.source }),
+    lastChange: s.lastChange ?? null,
   };
 }
 
@@ -366,6 +380,7 @@ const subscriptionsApi = baseApi.injectEndpoints({
           ...(filters?.cycle && filters.cycle !== 'all' && { cycle: filters.cycle }),
           ...(filters?.packageCategoryId !== undefined &&
             filters.packageCategoryId !== 'all' && { packageCategoryId: filters.packageCategoryId }),
+          ...(filters?.source && filters.source !== 'all' && { source: filters.source }),
         },
       }),
       transformResponse: (raw: PaginatedResponse<BackendSubscriptionDto>): SubscriptionsPageResult => ({
@@ -391,6 +406,7 @@ const subscriptionsApi = baseApi.injectEndpoints({
           ...(filters?.cycle && filters.cycle !== 'all' && { cycle: filters.cycle }),
           ...(filters?.packageCategoryId !== undefined &&
             filters.packageCategoryId !== 'all' && { packageCategoryId: filters.packageCategoryId }),
+          ...(filters?.source && filters.source !== 'all' && { source: filters.source }),
         },
       }),
       providesTags: [{ type: 'Subscription' as const, id: 'LIST' }],

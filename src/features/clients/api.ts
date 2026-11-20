@@ -314,6 +314,7 @@ function toFrontendClient(c: BackendCustomer | BackendCustomerDetail, subs: Back
     id: c.id,
     customerId: c.onboardingRequestId,
     companyId: hasDetail ? c.client.companyId : c.companyId,
+    ...(hasDetail && { clientNumericId: c.client.clientId }),
     name: (hasDetail ? c.client.company.companyName : c.companyName) ?? '',
     industry: 'Technology',
     contactName: contact?.clientUser.name ?? '',

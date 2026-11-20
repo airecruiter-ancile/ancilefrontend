@@ -47,6 +47,7 @@ const NotificationsPage = lazy(
 );
 const AuditLogPage = lazy(() => import('@/features/audit/AuditLogPage'));
 const ApiErrorLogPage = lazy(() => import('@/features/api-error-log/ApiErrorLogPage'));
+const QueueLogPage = lazy(() => import('@/features/queue-log/QueueLogPage'));
 const ApiIntegrationLogPage = lazy(
   () => import('@/features/api-integration-log/ApiIntegrationLogPage'),
 );
@@ -294,6 +295,14 @@ export const router = createBrowserRouter(
           element: (
             <RequirePermission permission="audit-log:view">
               <ApiIntegrationLogPage />
+            </RequirePermission>
+          ),
+        },
+        {
+          path: 'queue-log',
+          element: (
+            <RequirePermission permission="audit-log:view">
+              <QueueLogPage />
             </RequirePermission>
           ),
         },

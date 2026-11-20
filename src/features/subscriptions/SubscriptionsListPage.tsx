@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
+import { SourceFilterSelect } from '@/components/SourceFilterSelect';
 import { PageHeader } from '@/components/PageHeader';
 import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
 import { TableEmpty, TableError } from '@/components/TableStates';
@@ -31,8 +32,10 @@ import { PauseSubscriptionDialog } from '@/features/subscriptions/PauseSubscript
 import { ResumeSubscriptionDialog } from '@/features/subscriptions/ResumeSubscriptionDialog';
 import { SubscriptionActionsMenu } from '@/features/subscriptions/SubscriptionActionsMenu';
 import { SubscriptionAmount } from '@/features/subscriptions/SubscriptionAmount';
+import { SubscriptionSource } from '@/features/subscriptions/SubscriptionSource';
 import { useGetSubscriptionsQuery, useGetSubscriptionStatsQuery } from '@/features/subscriptions/api';
 import { useGetPackageCategoriesDropdownQuery } from '@/features/packageCategories/api';
+import { SUBSCRIPTION_SOURCES, type ChangeSource } from '@/lib/changeSource';
 import { formatDate } from '@/lib/format';
 import type { BillingCycle, Subscription, SubscriptionStatus } from '@/types/domain';
 
@@ -47,6 +50,7 @@ export default function SubscriptionsListPage() {
   const [statusFilter, setStatusFilter] = useState<SubscriptionStatus | 'all'>('all');
   const [cycle, setCycle] = useState<BillingCycle | 'all'>('all');
   const [packageCategoryFilter, setPackageCategoryFilter] = useState<number | 'all'>('all');
+  const [sourceFilter, setSourceFilter] = useState<ChangeSource | 'all'>('all');
 
   const resetToFirstPage = <T,>(setter: (value: T) => void) => (value: T) => {
     setter(value);
@@ -56,7 +60,15 @@ export default function SubscriptionsListPage() {
   const { data: packageCategories } = useGetPackageCategoriesDropdownQuery();
 
   const { data, isLoading, isError, refetch } = useGetSubscriptionsQuery(
-    { search, status: statusFilter, cycle, packageCategoryId: packageCategoryFilter, page, pageSize },
+    {
+      search,
+      status: statusFilter,
+      cycle,
+      packageCategoryId: packageCategoryFilter,
+      source: sourceFilter,
+      page,
+      pageSize,
+    },
     { pollingInterval: 20000 },
   );
 
@@ -64,7 +76,7 @@ export default function SubscriptionsListPage() {
   // searched/filtered set's status breakdown, not just what the table's
   // own status filter and pagination currently narrow it down to.
   const { data: stats } = useGetSubscriptionStatsQuery(
-    { search, cycle, packageCategoryId: packageCategoryFilter },
+    { search, cycle, packageCategoryId: packageCategoryFilter, source: sourceFilter },
     { pollingInterval: 20000 },
   );
 
@@ -79,17 +91,18 @@ export default function SubscriptionsListPage() {
 
   const tableHeader = (
     <TableRow>
-      <TableHead className="w-[8%]">Subscription</TableHead>
+      <TableHead className="w-[7%]">Subscription</TableHead>
       <TableHead className="w-[7%]">Onboarding req.</TableHead>
-      <TableHead className="w-[12%]">Client</TableHead>
-      <TableHead className="w-[10%]">Plan</TableHead>
-      <TableHead className="w-[12%]">Package category</TableHead>
-      <TableHead className="w-[7%] text-right">Amount</TableHead>
-      <TableHead className="w-[6%]">Cycle</TableHead>
-      <TableHead className="w-[11%] text-center">Subscription Status</TableHead>
+      <TableHead className="w-[10%]">Client</TableHead>
+      <TableHead className="w-[9%]">Plan</TableHead>
+      <TableHead className="w-[11%]">Package category</TableHead>
+      <TableHead className="w-[8%] text-right">Amount</TableHead>
+      <TableHead className="w-[7%]">Cycle</TableHead>
+      <TableHead className="w-[10%] text-center">Subscription Status</TableHead>
+      <TableHead className="w-[10%] text-center">Source</TableHead>
       <TableHead className="w-[8%]">Current billing</TableHead>
       <TableHead className="w-[8%]">Next billing</TableHead>
-      <TableHead className="w-[11%] text-right">Actions</TableHead>
+      <TableHead className="w-[5%] text-right">Actions</TableHead>
     </TableRow>
   );
 
@@ -206,6 +219,12 @@ export default function SubscriptionsListPage() {
                       ))}
                     </SelectContent>
                   </Select>
+
+                  <SourceFilterSelect
+                    value={sourceFilter}
+                    onChange={resetToFirstPage(setSourceFilter)}
+                    sources={SUBSCRIPTION_SOURCES}
+                  />
                 </>
               }
               count={`${data?.total ?? rows.length} subscriptions`}
@@ -224,7 +243,7 @@ export default function SubscriptionsListPage() {
               isError={isError}
               errorState={<TableError entity="subscriptions" onRetry={refetch} />}
               isEmpty={rows.length === 0}
-              emptyState={<TableEmpty entity="subscriptions" filtered={search.length > 0 || statusFilter !== 'all' || cycle !== 'all' || packageCategoryFilter !== 'all'} onRetry={refetch} />}
+              emptyState={<TableEmpty entity="subscriptions" filtered={search.length > 0 || statusFilter !== 'all' || cycle !== 'all' || packageCategoryFilter !== 'all' || sourceFilter !== 'all'} onRetry={refetch} />}
             >
               {rows.map((s) => (
                 <TableRow key={s.id}>
@@ -271,10 +290,13 @@ export default function SubscriptionsListPage() {
                   <TableCell className="text-center">
                     <SubscriptionStatusBadge status={s.status} pendingCancellation={s.pendingCancellation} />
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="text-center">
+                    <SubscriptionSource subscription={s} />
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap">
                     {s.currentBillingDate ? formatDate(s.currentBillingDate) : <EmptyValue />}
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="whitespace-nowrap">
                     {s.nextBillingDate ? formatDate(s.nextBillingDate) : <EmptyValue />}
                   </TableCell>
                   <TableCell className="text-right">

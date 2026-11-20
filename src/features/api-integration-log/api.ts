@@ -17,6 +17,10 @@ export type ApiLogDirectionFilter = 'all' | 'INCOMING' | 'OUTGOING';
 export interface ApiIntegrationLogFilters {
   direction?: ApiLogDirectionFilter;
   statusCode?: number;
+  /** Only rows from this source (ChangeSource), or 'all'. */
+  source?: string;
+  /** Only rows about this client (its numeric client_id) — the client's Logs tab. */
+  clientId?: number;
   search?: string;
   fromDate?: string;
   toDate?: string;
@@ -38,6 +42,10 @@ export interface ApiIntegrationLogEntry {
   // responseBody shape that predates this field being populated).
   errorCode: string | null;
   durationMs: number | null;
+  /** Who made the call: EXTERNAL, ATS_FUNNL, SQS, or BM for BM's own outgoing calls. */
+  source: string | null;
+  /** Who made it: "ATS Funnl", "External API", "ATS Funnl (SQS)", "BM", "QA", a staff email … */
+  author: string | null;
   occurredAt: string;
 }
 
@@ -65,6 +73,9 @@ interface BackendApiIntegrationLogEntry {
   errorMessage: string | null;
   errorCode: string | null;
   durationMs: number | null;
+  source: string | null;
+  author: string | null;
+  clientIds: number[];
   occurredAt: string;
 }
 
@@ -87,6 +98,8 @@ function toFrontendEntry(e: BackendApiIntegrationLogEntry): ApiIntegrationLogEnt
     errorMessage: e.errorMessage,
     errorCode: e.errorCode,
     durationMs: e.durationMs,
+    source: e.source,
+    author: e.author,
     occurredAt: e.occurredAt,
   };
 }
@@ -107,6 +120,8 @@ function toQueryParams(filters: ApiIntegrationLogFilters | void): Record<string,
   if (!filters) return params;
   if (filters.direction && filters.direction !== 'all') params.direction = filters.direction;
   if (filters.statusCode !== undefined) params.statusCode = String(filters.statusCode);
+  if (filters.source && filters.source !== 'all') params.source = filters.source;
+  if (filters.clientId !== undefined) params.clientId = String(filters.clientId);
   if (filters.search) params.search = filters.search;
   if (filters.fromDate) params.fromDate = filters.fromDate;
   if (filters.toDate) params.toDate = filters.toDate;
@@ -142,3 +157,4 @@ const apiIntegrationLogApi = baseApi.injectEndpoints({
 
 export const { useGetApiIntegrationLogsQuery, useGetApiIntegrationLogByIdQuery } =
   apiIntegrationLogApi;
+export { apiIntegrationLogApi };

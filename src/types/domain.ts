@@ -54,6 +54,9 @@ export interface Client {
    * client" pickers to the SAME company only (Bajaj Motors + Bajaj Finance
    * under Bajaj Ltd, never a Tata Ltd client). List-endpoint only. */
   companyId?: number;
+  /** The client's own numeric id (`Client.clientId`, ATS Funnl's `client_id`) —
+   * filters the logs to this client. Detail endpoint only. */
+  clientNumericId?: number;
   industry: Industry;
   contactName: string;
   contactEmail: string;
@@ -452,6 +455,15 @@ export interface Subscription {
     effectiveAt: string;
   } | null;
   lifecycle?: SubscriptionLifecycleEntry[];
+  /** Where it was created: BM, SELF_REGISTRATION, EXTERNAL, ATS_FUNNL … */
+  source?: string;
+  /** Its latest lifecycle change (e.g. SUBSCRIPTION_UPGRADED) and where that came from. */
+  lastChange?: {
+    event: string;
+    source: string | null;
+    author?: string | null;
+    at: string | null;
+  } | null;
 }
 
 // ------------------------------------------------------------ Usage
@@ -725,6 +737,8 @@ export interface AuditLogEntry {
   ip?: string;
   clientId?: string;
   clientName?: string;
+  /** Where the change came from (BM, ATS_FUNNL, SQS, STRIPE …); unset on older rows. */
+  source?: string;
   before?: string;
   after?: string;
   occurredAt: string;

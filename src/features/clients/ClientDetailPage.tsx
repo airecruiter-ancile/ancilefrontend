@@ -1,4 +1,4 @@
-import { FileText, Plus, ShieldMinus, Star, UserCheck, UserMinus } from 'lucide-react';
+import { Download, FileText, Plus, ShieldMinus, Star, UserCheck, UserMinus } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
@@ -10,7 +10,6 @@ import {
   ClientUserStatusBadge,
   CompanyStatusBadge,
   InvoiceStatusBadge,
-  RegistrationSourceBadge,
   SubscriptionStatusBadge,
 } from '@/components/StatusBadge';
 import {
@@ -43,7 +42,10 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { selectHasPermission } from '@/features/auth/authSlice';
+import { ClientLogsTab } from '@/features/clients/ClientLogsTab';
 import { AddClientUserDialog } from '@/features/clients/AddClientUserDialog';
+import { exportClientCsv } from '@/features/clients/exportClientCsv';
 import { AddSubscriptionDialog } from '@/features/clients/AddSubscriptionDialog';
 import { useGetClientByIdQuery, useGetClientCreditsQuery } from '@/features/clients/api';
 import {
@@ -58,8 +60,8 @@ import { ChangePlanDialog, type ChangePlanIntent } from '@/features/subscription
 import { PauseSubscriptionDialog } from '@/features/subscriptions/PauseSubscriptionDialog';
 import { ResumeSubscriptionDialog } from '@/features/subscriptions/ResumeSubscriptionDialog';
 import { SubscriptionActionsMenu } from '@/features/subscriptions/SubscriptionActionsMenu';
-import { useAppDispatch } from '@/app/hooks';
-import type { Subscription } from '@/types/domain';
+import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import type { Client, Subscription } from '@/types/domain';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatCurrency, formatCurrencyExact, formatDate } from '@/lib/format';
 
@@ -181,9 +183,17 @@ function DefRow({ label, value }: { label: string; value: React.ReactNode }) {
 
 // ---- Main component -----------------------------------------------------
 
+/** The key-facts strip's Registration value (the same wording as the registration badge). */
+const REGISTRATION_LABEL: Record<Client['registrationSource'], string> = {
+  INTERNAL: 'Internal',
+  EXTERNAL: 'Self-registered',
+  REMOTE_ONBOARDING: 'Remote onboarding',
+};
+
 export default function ClientDetailPage() {
   const { clientId = '' } = useParams<{ clientId: string }>();
   const { data, isLoading, isError } = useGetClientByIdQuery(clientId);
+  const canViewLogs = useAppSelector(selectHasPermission('audit-log:view'));
   // Called unconditionally (before the loading/error early-returns below) so
   // hook order stays stable across renders — falls back to an empty array
   // until `data` itself has loaded, and `skip` avoids firing at all when
@@ -456,31 +466,77 @@ export default function ClientDetailPage() {
         </BreadcrumbList>
       </Breadcrumb>
 
-      {/* ---- Title row ---- */}
-      <h1 className="page-title shrink-0 mt-5">{client.clientName ?? client.name}</h1>
-
-      {/* ---- Status badge pills row ---- */}
-      <div className="flex shrink-0 flex-wrap items-center gap-2 mt-5">
-        <ClientStatusBadge status={client.status} />
-        <RegistrationSourceBadge source={client.registrationSource} />
-        <Badge variant="muted">
-          Client Code: {client.clientCode ?? <EmptyValue />}
-        </Badge>
-        <Badge variant="muted">
-          {client.clientUserCount} Users
-        </Badge>
+      {/* ---- Title row: name + status, subtitle, actions ---- */}
+      <div className="mt-5 flex shrink-0 flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="page-title">{client.clientName ?? client.name}</h1>
+            <ClientStatusBadge status={client.status} />
+          </div>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Client account overview, activity and configuration
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => exportClientCsv(client, clientUsers, subscriptions)}
+          >
+            <Download className="h-4 w-4" />
+            Export
+          </Button>
+          <Button size="sm" onClick={() => setAddUserOpen(true)}>
+            <Plus className="h-4 w-4" />
+            Add user
+          </Button>
+        </div>
       </div>
+
+      {/* ---- Key facts strip ---- */}
+      <Card className="mt-5 shrink-0">
+        <CardContent className="grid grid-cols-2 gap-y-4 p-0 md:grid-cols-4 md:divide-x">
+          {[
+            { label: 'Client code', value: client.clientCode },
+            { label: 'Registration', value: REGISTRATION_LABEL[client.registrationSource] },
+            { label: 'Account owner', value: client.contactName },
+            { label: 'Created', value: formatDate(client.createdAt) },
+          ].map((fact) => (
+            <div key={fact.label} className="min-w-0 px-5 py-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                {fact.label}
+              </div>
+              <div className="mt-1 truncate text-sm font-medium" title={fact.value ?? undefined}>
+                {fact.value ?? <EmptyValue />}
+              </div>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
 
       {/* ---- Underline Tabs ---- */}
       <Tabs defaultValue="overview" className="mt-5 flex min-h-0 flex-1 flex-col">
         <TabsList className="shrink-0 bg-transparent border-b rounded-none w-full justify-start gap-0 h-auto p-0">
-          {CLIENT_TABS.map((tab) => (
+          {[
+            // The Users tab shows its count; Logs only for staff who can see the logs.
+            ...CLIENT_TABS.map((tab) =>
+              tab.value === 'users' ? { ...tab, count: client.clientUserCount } : tab,
+            ),
+            ...(canViewLogs && client.clientNumericId !== undefined
+              ? [{ value: 'logs', label: 'Logs' }]
+              : []),
+          ].map((tab: { value: string; label: string; count?: number }) => (
             <TabsTrigger
               key={tab.value}
               value={tab.value}
               className={TAB_TRIGGER_CLASS}
             >
               {tab.label}
+              {tab.count !== undefined ? (
+                <span className="ml-1.5 rounded-full bg-muted px-1.5 text-[11px] text-muted-foreground">
+                  {tab.count}
+                </span>
+              ) : null}
             </TabsTrigger>
           ))}
         </TabsList>
@@ -1072,7 +1128,12 @@ export default function ClientDetailPage() {
           </Card>
         </TabsContent>
 
-
+        {/* LOGS TAB — this client's audit, sync and error log rows */}
+        {canViewLogs && client.clientNumericId !== undefined ? (
+          <TabsContent value="logs" className="mt-4 min-h-0 flex-1 overflow-y-auto scrollbar-thin pb-2">
+            <ClientLogsTab clientNumericId={client.clientNumericId} />
+          </TabsContent>
+        ) : null}
       </Tabs>
     </div>
     </>

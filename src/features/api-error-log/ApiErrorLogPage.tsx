@@ -4,6 +4,9 @@ import { useState } from 'react';
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
+import { SourceBadge } from '@/components/SourceBadge';
+import { SourceFilterSelect } from '@/components/SourceFilterSelect';
+import type { ChangeSource } from '@/lib/changeSource';
 import { HttpStatusBadge } from '@/components/HttpStatusBadge';
 import { LOG_DETAIL_DIALOG_CLASS, LogPayloadSection } from '@/components/LogPayloadSection';
 import { PageHeader } from '@/components/PageHeader';
@@ -50,11 +53,17 @@ const METHOD_OPTIONS: { value: string; label: string }[] = [
   { value: 'PUT', label: 'PUT' },
   { value: 'PATCH', label: 'PATCH' },
   { value: 'DELETE', label: 'DELETE' },
+  // Failures outside an API call: background jobs, SQS messages, Stripe webhooks, payments.
+  { value: 'JOB', label: 'Background job' },
+  { value: 'SQS', label: 'SQS message' },
+  { value: 'STRIPE', label: 'Stripe webhook' },
+  { value: 'PAYMENT', label: 'Payment' },
 ];
 
 export default function ApiErrorLogPage() {
   const [statusClass, setStatusClass] = useState<StatusClassFilter>('all');
   const [method, setMethod] = useState('all');
+  const [source, setSource] = useState<ChangeSource | 'all'>('all');
   const [search, setSearch] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -73,6 +82,7 @@ export default function ApiErrorLogPage() {
   const filters = {
     statusClass,
     method,
+    source,
     search,
     fromDate: fromDate || undefined,
     toDate: toDate || undefined,
@@ -86,7 +96,12 @@ export default function ApiErrorLogPage() {
   const total = logQ.data?.total ?? 0;
 
   const hasActiveFilters =
-    Boolean(search) || statusClass !== 'all' || method !== 'all' || Boolean(fromDate) || Boolean(toDate);
+    Boolean(search) ||
+    statusClass !== 'all' ||
+    method !== 'all' ||
+    source !== 'all' ||
+    Boolean(fromDate) ||
+    Boolean(toDate);
 
   return (
     <>
@@ -139,6 +154,8 @@ export default function ApiErrorLogPage() {
                   </SelectContent>
                 </Select>
 
+                <SourceFilterSelect value={source} onChange={resetToFirstPage(setSource)} />
+
                 <div className="flex items-center gap-1">
                   <Input
                     type="date"
@@ -185,12 +202,13 @@ export default function ApiErrorLogPage() {
             className="table-fixed"
             header={
               <TableRow>
-                <TableHead className="w-[16%]">Date / Time</TableHead>
-                <TableHead className="w-[8%]">Method</TableHead>
-                <TableHead className="w-[26%]">Path</TableHead>
-                <TableHead className="w-[9%]">Status</TableHead>
-                <TableHead className="w-[18%]">Error Code</TableHead>
-                <TableHead className="w-[14%]">User</TableHead>
+                <TableHead className="w-[14%]">Date / Time</TableHead>
+                <TableHead className="w-[7%]">Method</TableHead>
+                <TableHead className="w-[23%]">Path</TableHead>
+                <TableHead className="w-[8%]">Status</TableHead>
+                <TableHead className="w-[16%]">Error Code</TableHead>
+                <TableHead className="w-[10%]">Source</TableHead>
+                <TableHead className="w-[13%]">Author</TableHead>
                 <TableHead className="w-[9%] text-right">View</TableHead>
               </TableRow>
             }
@@ -264,8 +282,11 @@ function ApiErrorLogTableRow({
           {entry.errorCode}
         </div>
       </TableCell>
+      <TableCell>
+        <SourceBadge source={entry.source} />
+      </TableCell>
       <TableCell className="text-[13px]">
-        {entry.userEmail ?? <EmptyValue />}
+        {entry.author ?? <EmptyValue />}
       </TableCell>
       <TableCell className="text-right">
         <Button
@@ -318,7 +339,7 @@ function ApiErrorLogDetailDialog({
               <div className="sm:col-span-2">
                 <DetailRow label="Message" value={entry.message} />
               </div>
-              <DetailRow label="User" value={entry.userEmail ?? '—'} />
+              <DetailRow label="Author" value={entry.author ?? '—'} />
               <DetailRow label="IP" value={entry.ip ?? '—'} mono />
               <div className="sm:col-span-2">
                 <DetailRow label="Request ID" value={entry.requestId ?? '—'} mono />

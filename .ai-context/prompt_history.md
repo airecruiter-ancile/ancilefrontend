@@ -309,3 +309,50 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 - **Prompt:** The Company column sat higher than Client in each row; align them.
 - **Change:** removed `align-top` from the Company cell in `ClientUsersPage.tsx`, so it is vertically centred like the other cells.
 - **Verification:** eslint clean; `npm run build` OK.
+
+## 2026-11-19 — Queue Log page (development)
+
+- **Prompt:** A log screen like the Sync / Error / Audit logs, tracking inbound and outbound SQS messages, with the queue counts at the top.
+- **New page:** `features/queue-log` (api.ts + QueueLogPage.tsx), route `/queue-log`, sidebar "Queue Log" under Administration after Sync Log (`audit-log:view`); 'QueueLog' tag added to baseApi.
+- **Top cards:**
+  - in queue ATS Funnl → BM / BM → ATS Funnl (AWS waiting + in progress);
+  - not yet sent to ATS Funnl (pending / retrying);
+  - sent to ATS Funnl (24h);
+  - ATS Funnl requests (24h, applied / rejected);
+  - BM jobs finished (24h, failed / running / queued).
+- **Below the cards:**
+  - filter bar (direction, status per direction, search, date range);
+  - log table (time, direction, event / job, status pill, attempts, id, error);
+  - a detail dialog with the payload.
+- **Refresh and layout:** auto-refresh every 15 s plus a Refresh button. Flex-fill layout (cards above the table, per the table-height memory).
+- **Verification:** `npm run build` OK; Sidebar tests 4/4.
+
+## 2026-11-20 — Source column/filters and client Logs tab
+- `lib/changeSource.ts`, `SourceBadge`, `SourceFilterSelect`.
+- Subscriptions page: Source column (creation source + "last change · source") and Source filter (also drives the stat cards).
+- Audit / Error / Sync log pages: Source column + filter (Sync: External API, ATS Funnl, SQS, BM).
+- Client detail: new "Logs" tab (audit-log:view) — this client's audit, sync and error rows with source filter; `Client.clientNumericId` from the detail endpoint.
+
+## 2026-11-20 — Author on the logs; Postman source
+- Audit/Error logs: "Author" column (author, falls back to actor/user email); Sync log and client Logs tab: author under the source badge; Subscriptions "last change" shows its author. New Postman source label/filter option.
+
+## 2026-11-20 — Queue Log source/author; Error Log non-HTTP kinds; blank author
+- Queue Log: Source / Author column and source filter (SQS, BM, Stripe, Scheduled job). Error Log method filter: Background job, SQS message, Stripe webhook, Payment. Audit author falls back to blank, not "system".
+
+## 2026-11-20 — Queue Log: read vs remaining cards
+- Two cards under the stats: BM's queue (read by BM vs remaining) and ATS Funnl's queue (≈ read by ATS Funnl vs remaining), each with a progress bar and breakdown.
+
+## 2026-11-20 — Subscriptions: Source ⓘ tooltip; column alignment
+- New `SubscriptionSource` cell: source badge + ⓘ tooltip (created source; last change, its source, author, date) — same pattern as `SubscriptionAmount`. Source column centred like Status; column widths re-balanced to 100% (table-fixed), billing dates no-wrap.
+
+## 2026-11-20 — Client Logs tab redesign (per mockup)
+- Four cards (successful events, errors detected, last activity, sync health) from the new client-summary API; "Activity logs" card with Download CSV (current tab + filters, up to 1,000 rows), Audit/Sync/Error segmented control, search, source filter, "Open … log"; one table (Date & time, Source + author, Event, Status, Details) and an empty state.
+
+## 2026-11-20 — Client detail header per design
+- Title with status pill inline + subtitle; Export (CSV: client details, users, subscriptions — `exportClientCsv.ts`) and Add user buttons on the right; key-facts strip card (Client code · Registration · Account owner · Created) replacing the badge row; Users tab shows its count pill.
+
+## 2026-11-20 — Subscriptions Source tooltip: last change only, readable
+- Dropped the 'Created / Source' rows (the badge already shows it); labels use the tooltip's own text colour (opacity-80) instead of muted-foreground, which was unreadable on the blue tooltip; left-aligned.
+
+## 2026-11-20 — Author behind an ⓘ in the log tables
+- New `SourceWithAuthor` (source badge + ⓘ tooltip with Source / full Author, only when an author is known). Used on the Sync Log, Queue Log and the client Logs tab instead of the truncated author line; column header 'Source'.
