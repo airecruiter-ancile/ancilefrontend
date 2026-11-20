@@ -5,7 +5,7 @@ import { DataTable } from '@/components/DataTable';
 import { DirectionBadge } from '@/components/DirectionBadge';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
-import { SourceBadge } from '@/components/SourceBadge';
+import { SourceWithAuthor } from '@/components/SourceWithAuthor';
 import { SourceFilterSelect } from '@/components/SourceFilterSelect';
 import { SYNC_LOG_SOURCES, type ChangeSource } from '@/lib/changeSource';
 import { HttpStatusBadge } from '@/components/HttpStatusBadge';
@@ -175,7 +175,7 @@ export default function ApiIntegrationLogPage() {
               <TableRow>
                 <TableHead className="w-[13%]">Date / Time</TableHead>
                 <TableHead className="w-[10%]">Sync Type</TableHead>
-                <TableHead className="w-[11%]">Source / Author</TableHead>
+                <TableHead className="w-[11%]">Source</TableHead>
                 <TableHead className="w-[7%]">Method</TableHead>
                 <TableHead className="w-[16%]">URL</TableHead>
                 <TableHead className="w-[8%]">Status</TableHead>
@@ -243,12 +243,7 @@ function ApiIntegrationLogTableRow({
         <DirectionBadge direction={entry.direction} />
       </TableCell>
       <TableCell>
-        <SourceBadge source={entry.source} />
-        {entry.author ? (
-          <div className="mt-1 truncate text-[11px] text-muted-foreground" title={entry.author}>
-            {entry.author}
-          </div>
-        ) : null}
+        <SourceWithAuthor source={entry.source} author={entry.author} />
       </TableCell>
       <TableCell className="text-[13px] font-medium">{entry.method}</TableCell>
       <TableCell className="max-w-[300px]">

@@ -6,7 +6,7 @@ import { useAppDispatch } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
 import { HttpStatusBadge } from '@/components/HttpStatusBadge';
 import { PaginationFooter } from '@/components/PaginationFooter';
-import { SourceBadge } from '@/components/SourceBadge';
+import { SourceWithAuthor } from '@/components/SourceWithAuthor';
 import { SourceFilterSelect } from '@/components/SourceFilterSelect';
 import { TableError } from '@/components/TableStates';
 import { Badge } from '@/components/ui/badge';
@@ -227,12 +227,7 @@ export function ClientLogsTab({ clientNumericId }: { clientNumericId: number }) 
                   <div className="text-[11px]">{formatDate(row.occurredAt, 'hh:mm a')}</div>
                 </TableCell>
                 <TableCell>
-                  <SourceBadge source={row.source} />
-                  {row.author ? (
-                    <div className="mt-1 truncate text-[11px] text-muted-foreground" title={row.author}>
-                      {row.author}
-                    </div>
-                  ) : null}
+                  <SourceWithAuthor source={row.source} author={row.author} />
                 </TableCell>
                 <TableCell>
                   <div className="truncate text-[13px] font-medium" title={row.event}>

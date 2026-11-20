@@ -325,3 +325,6 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 
 ## 2026-11-20 — Subscriptions Source tooltip: last change only, readable
 - Dropped the 'Created / Source' rows (the badge already shows it); labels use the tooltip's own text colour (opacity-80) instead of muted-foreground, which was unreadable on the blue tooltip; left-aligned.
+
+## 2026-11-20 — Author behind an ⓘ in the log tables
+- New `SourceWithAuthor` (source badge + ⓘ tooltip with Source / full Author, only when an author is known). Used on the Sync Log, Queue Log and the client Logs tab instead of the truncated author line; column header 'Source'.

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
-import { SourceBadge } from '@/components/SourceBadge';
+import { SourceWithAuthor } from '@/components/SourceWithAuthor';
 import { SourceFilterSelect } from '@/components/SourceFilterSelect';
 import { QUEUE_LOG_SOURCES, type ChangeSource } from '@/lib/changeSource';
 import { LOG_DETAIL_DIALOG_CLASS, LogPayloadSection } from '@/components/LogPayloadSection';
@@ -256,7 +256,7 @@ export default function QueueLogPage() {
               <TableRow>
                 <TableHead className="w-[13%]">Date / Time</TableHead>
                 <TableHead className="w-[12%]">Direction</TableHead>
-                <TableHead className="w-[12%]">Source / Author</TableHead>
+                <TableHead className="w-[12%]">Source</TableHead>
                 <TableHead className="w-[16%]">Event / Job</TableHead>
                 <TableHead className="w-[9%]">Status</TableHead>
                 <TableHead className="w-[6%]">Attempts</TableHead>
@@ -537,12 +537,7 @@ function QueueLogRow({ entry, onView }: { entry: QueueLogEntry; onView: () => vo
       </TableCell>
       <TableCell className="text-[13px] font-medium">{DIRECTION_LABEL[entry.direction]}</TableCell>
       <TableCell>
-        <SourceBadge source={entry.source} />
-        {entry.author ? (
-          <div className="mt-1 truncate text-[11px] text-muted-foreground" title={entry.author}>
-            {entry.author}
-          </div>
-        ) : null}
+        <SourceWithAuthor source={entry.source} author={entry.author} />
       </TableCell>
       <TableCell className="max-w-[240px]">
         <div className="truncate font-mono text-[12px]" title={entry.type}>
