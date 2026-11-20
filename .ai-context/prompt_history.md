@@ -310,3 +310,12 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 
 ## 2026-11-20 — Queue Log source/author; Error Log non-HTTP kinds; blank author
 - Queue Log: Source / Author column and source filter (SQS, BM, Stripe, Scheduled job). Error Log method filter: Background job, SQS message, Stripe webhook, Payment. Audit author falls back to blank, not "system".
+
+## 2026-11-20 — Queue Log: read vs remaining cards
+- Two cards under the stats: BM's queue (read by BM vs remaining) and ATS Funnl's queue (≈ read by ATS Funnl vs remaining), each with a progress bar and breakdown.
+
+## 2026-11-20 — Subscriptions: Source ⓘ tooltip; column alignment
+- New `SubscriptionSource` cell: source badge + ⓘ tooltip (created source; last change, its source, author, date) — same pattern as `SubscriptionAmount`. Source column centred like Status; column widths re-balanced to 100% (table-fixed), billing dates no-wrap.
+
+## 2026-11-20 — Client Logs tab redesign (per mockup)
+- Four cards (successful events, errors detected, last activity, sync health) from the new client-summary API; "Activity logs" card with Download CSV (current tab + filters, up to 1,000 rows), Audit/Sync/Error segmented control, search, source filter, "Open … log"; one table (Date & time, Source + author, Event, Status, Details) and an empty state.

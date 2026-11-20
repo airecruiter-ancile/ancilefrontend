@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
-import { SourceBadge } from '@/components/SourceBadge';
 import { SourceFilterSelect } from '@/components/SourceFilterSelect';
 import { PageHeader } from '@/components/PageHeader';
 import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
@@ -33,9 +32,10 @@ import { PauseSubscriptionDialog } from '@/features/subscriptions/PauseSubscript
 import { ResumeSubscriptionDialog } from '@/features/subscriptions/ResumeSubscriptionDialog';
 import { SubscriptionActionsMenu } from '@/features/subscriptions/SubscriptionActionsMenu';
 import { SubscriptionAmount } from '@/features/subscriptions/SubscriptionAmount';
+import { SubscriptionSource } from '@/features/subscriptions/SubscriptionSource';
 import { useGetSubscriptionsQuery, useGetSubscriptionStatsQuery } from '@/features/subscriptions/api';
 import { useGetPackageCategoriesDropdownQuery } from '@/features/packageCategories/api';
-import { SUBSCRIPTION_SOURCES, changeSourceLabel, subscriptionEventLabel, type ChangeSource } from '@/lib/changeSource';
+import { SUBSCRIPTION_SOURCES, type ChangeSource } from '@/lib/changeSource';
 import { formatDate } from '@/lib/format';
 import type { BillingCycle, Subscription, SubscriptionStatus } from '@/types/domain';
 
@@ -93,13 +93,13 @@ export default function SubscriptionsListPage() {
     <TableRow>
       <TableHead className="w-[7%]">Subscription</TableHead>
       <TableHead className="w-[7%]">Onboarding req.</TableHead>
-      <TableHead className="w-[11%]">Client</TableHead>
+      <TableHead className="w-[10%]">Client</TableHead>
       <TableHead className="w-[9%]">Plan</TableHead>
       <TableHead className="w-[11%]">Package category</TableHead>
-      <TableHead className="w-[7%] text-right">Amount</TableHead>
-      <TableHead className="w-[6%]">Cycle</TableHead>
+      <TableHead className="w-[8%] text-right">Amount</TableHead>
+      <TableHead className="w-[7%]">Cycle</TableHead>
       <TableHead className="w-[10%] text-center">Subscription Status</TableHead>
-      <TableHead className="w-[11%]">Source</TableHead>
+      <TableHead className="w-[10%] text-center">Source</TableHead>
       <TableHead className="w-[8%]">Current billing</TableHead>
       <TableHead className="w-[8%]">Next billing</TableHead>
       <TableHead className="w-[5%] text-right">Actions</TableHead>
@@ -290,25 +290,13 @@ export default function SubscriptionsListPage() {
                   <TableCell className="text-center">
                     <SubscriptionStatusBadge status={s.status} pendingCancellation={s.pendingCancellation} />
                   </TableCell>
-                  <TableCell>
-                    <div className="space-y-1">
-                      <SourceBadge source={s.source} />
-                      {s.lastChange ? (
-                        <div
-                          className="text-[10px] leading-tight text-muted-foreground"
-                          title={s.lastChange.at ? `Last change on ${formatDate(s.lastChange.at)}` : undefined}
-                        >
-                          {subscriptionEventLabel(s.lastChange.event)}
-                          {s.lastChange.source ? ` · ${changeSourceLabel(s.lastChange.source)}` : ''}
-                          {s.lastChange.author ? ` · ${s.lastChange.author}` : ''}
-                        </div>
-                      ) : null}
-                    </div>
+                  <TableCell className="text-center">
+                    <SubscriptionSource subscription={s} />
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="whitespace-nowrap">
                     {s.currentBillingDate ? formatDate(s.currentBillingDate) : <EmptyValue />}
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="whitespace-nowrap">
                     {s.nextBillingDate ? formatDate(s.nextBillingDate) : <EmptyValue />}
                   </TableCell>
                   <TableCell className="text-right">

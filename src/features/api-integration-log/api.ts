@@ -157,3 +157,4 @@ const apiIntegrationLogApi = baseApi.injectEndpoints({
 
 export const { useGetApiIntegrationLogsQuery, useGetApiIntegrationLogByIdQuery } =
   apiIntegrationLogApi;
+export { apiIntegrationLogApi };

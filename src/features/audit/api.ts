@@ -32,6 +32,20 @@ export interface AuditLogFilters {
   pageSize?: number;
 }
 
+/** A client's log activity over the last `days` days (its Logs tab cards). */
+export interface ClientLogSummary {
+  days: number;
+  /** Audit rows + successful sync calls. */
+  successfulEvents: number;
+  /** Error Log rows + failed sync calls. */
+  errors: number;
+  lastActivityAt: string | null;
+  lastActivitySource: string | null;
+  syncCalls: number;
+  /** Successful sync calls / all sync calls, e.g. 99.9; null when there were none. */
+  syncHealthPercent: number | null;
+}
+
 export interface AuditLogPageResult {
   rows: AuditLogEntry[];
   page: number;
@@ -115,6 +129,11 @@ function toQueryParams(filters: AuditLogFilters | void): Record<string, string> 
 
 const auditApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
+    /** A client's Logs tab cards (last 30 days). */
+    getClientLogSummary: build.query<ClientLogSummary, number>({
+      query: (clientId) => ({ url: 'audit-logs/client-summary', params: { clientId } }),
+      providesTags: [{ type: 'AuditLog' as const, id: 'CLIENT_SUMMARY' }],
+    }),
     getAuditLog: build.query<AuditLogPageResult, AuditLogFilters | void>({
       query: (filters) => ({ url: 'audit-logs', params: toQueryParams(filters) }),
       transformResponse: (response: BackendAuditLogPage): AuditLogPageResult => ({
@@ -134,7 +153,8 @@ const auditApi = baseApi.injectEndpoints({
   }),
 });
 
-export const { useGetAuditLogQuery } = auditApi;
+export const { useGetAuditLogQuery, useGetClientLogSummaryQuery } = auditApi;
+export { auditApi };
 
 /**
  * Not an RTK Query endpoint — the response is a binary .xlsx file, not JSON,

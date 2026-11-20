@@ -144,6 +144,7 @@ export default function QueueLogPage() {
       />
 
       <QueueOverviewCards overview={overviewQ.data} isLoading={overviewQ.isLoading} />
+      {overviewQ.data ? <QueueReadingCards reading={overviewQ.data.reading} /> : null}
       {overviewQ.data ? (
         <p className="-mt-3 mb-3 text-xs text-muted-foreground">
           Queue counts from AWS (approximate) · updated{' '}
@@ -364,6 +365,121 @@ function QueueOverviewCards({
         changeDirection={overview.jobs.dead24h > 0 || overview.jobs.failing > 0 ? 'down' : 'up'}
       />
     </div>
+  );
+}
+
+/**
+ * Read vs remaining on each side's queue. BM's figures are exact (BM reads
+ * its own queue); ATS Funnl's are what BM sent less what is still on the
+ * queue, since AWS doesn't say who read a message.
+ */
+function QueueReadingCards({ reading }: { reading: QueueLogOverview['reading'] }) {
+  const { bm, atsFunnl } = reading;
+  return (
+    <div className="mb-5 grid shrink-0 grid-cols-1 gap-4 lg:grid-cols-2">
+      <QueueReadingCard
+        title="BM's queue — ATS Funnl → BM (BM reads)"
+        queue={bm.queue}
+        read={bm.readTotal}
+        remaining={bm.remaining}
+        readLabel="Read by BM"
+        details={[
+          `${bm.requestsTotal.toLocaleString()} ATS Funnl requests · ${bm.jobsTotal.toLocaleString()} BM jobs`,
+          `Last 24h: ${(bm.read24h ?? 0).toLocaleString()} read (${bm.requests24h} requests · ${bm.jobs24h} jobs)`,
+          remainingText(bm.waiting, bm.inFlight, 'BM'),
+        ]}
+      />
+      <QueueReadingCard
+        title="ATS Funnl's queue — BM → ATS Funnl (ATS Funnl reads)"
+        queue={atsFunnl.queue}
+        read={atsFunnl.readTotal}
+        remaining={atsFunnl.remaining}
+        readLabel="Read by ATS Funnl (≈)"
+        details={[
+          `${atsFunnl.sentTotal.toLocaleString()} sent by BM · ${atsFunnl.sent24h.toLocaleString()} in the last 24h`,
+          remainingText(atsFunnl.waiting, atsFunnl.inFlight, 'ATS Funnl'),
+          'Read = sent − still on the queue (AWS does not say who read a message).',
+        ]}
+      />
+    </div>
+  );
+}
+
+function remainingText(waiting: number | null, inFlight: number | null, reader: string): string {
+  if (waiting === null) return 'Remaining unknown — AWS counts unavailable';
+  return `Remaining: ${waiting} waiting for ${reader} · ${inFlight ?? 0} being read now`;
+}
+
+function QueueReadingCard({
+  title,
+  queue,
+  read,
+  remaining,
+  readLabel,
+  details,
+}: {
+  title: string;
+  queue: string | null;
+  read: number | null;
+  remaining: number | null;
+  readLabel: string;
+  details: string[];
+}) {
+  if (queue === null) {
+    return (
+      <Card>
+        <CardContent className="p-5">
+          <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</div>
+          <div className="mt-2 text-sm text-muted-foreground">Queue not configured</div>
+        </CardContent>
+      </Card>
+    );
+  }
+  const total = (read ?? 0) + (remaining ?? 0);
+  const percent = read !== null && total > 0 ? Math.round((read / total) * 100) : null;
+  return (
+    <Card>
+      <CardContent className="p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{title}</div>
+          <span className="truncate font-mono text-[11px] text-muted-foreground" title={queue}>
+            {queue}
+          </span>
+        </div>
+        <div className="mt-3 flex items-end gap-8">
+          <div>
+            <div className="text-2xl font-semibold tabular-nums">{read?.toLocaleString() ?? '—'}</div>
+            <div className="text-xs text-muted-foreground">{readLabel}</div>
+          </div>
+          <div>
+            <div
+              className={cn(
+                'text-2xl font-semibold tabular-nums',
+                remaining !== null && remaining > 0 && 'text-amber-600 dark:text-amber-400',
+              )}
+            >
+              {remaining?.toLocaleString() ?? '—'}
+            </div>
+            <div className="text-xs text-muted-foreground">Remaining on the queue</div>
+          </div>
+        </div>
+        <div
+          className="mt-3 h-2 w-full overflow-hidden rounded-full bg-muted"
+          role="progressbar"
+          aria-label={`${readLabel}: ${percent ?? 0}%`}
+          aria-valuenow={percent ?? 0}
+          aria-valuemin={0}
+          aria-valuemax={100}
+        >
+          <div className="h-full rounded-full bg-emerald-500" style={{ width: `${percent ?? 0}%` }} />
+        </div>
+        <ul className="mt-3 space-y-0.5 text-xs text-muted-foreground">
+          {details.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      </CardContent>
+    </Card>
   );
 }
 

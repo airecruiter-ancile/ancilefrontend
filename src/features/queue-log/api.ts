@@ -34,9 +34,26 @@ export interface QueueCounts {
   error: string | null;
 }
 
+/** One queue's reading progress: read so far vs still on the queue. */
+export interface QueueReading {
+  queue: string | null;
+  readTotal: number | null;
+  read24h: number | null;
+  /** Waiting + being read now (AWS); null when AWS can't be read. */
+  remaining: number | null;
+  waiting: number | null;
+  inFlight: number | null;
+}
+
 export interface QueueLogOverview {
   generatedAt: string;
   queues: QueueCounts[];
+  reading: {
+    /** BM's queue (ATS Funnl → BM): BM's own reads — requests handled + jobs picked up. */
+    bm: QueueReading & { requestsTotal: number; requests24h: number; jobsTotal: number; jobs24h: number };
+    /** ATS Funnl's queue (BM → ATS Funnl): sent by BM less what is still on it (approximate). */
+    atsFunnl: QueueReading & { sentTotal: number; sent24h: number; approximate: true };
+  };
   inbound: { applied24h: number; rejected24h: number; lastAt: string | null };
   outbound: {
     pending: number;

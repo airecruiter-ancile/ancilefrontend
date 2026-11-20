@@ -161,3 +161,4 @@ const apiErrorLogApi = baseApi.injectEndpoints({
 });
 
 export const { useGetApiErrorLogsQuery, useGetApiErrorLogDetailQuery } = apiErrorLogApi;
+export { apiErrorLogApi };
