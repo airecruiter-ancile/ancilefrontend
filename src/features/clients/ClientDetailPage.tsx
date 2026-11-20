@@ -43,6 +43,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { selectHasPermission } from '@/features/auth/authSlice';
+import { ClientLogsTab } from '@/features/clients/ClientLogsTab';
 import { AddClientUserDialog } from '@/features/clients/AddClientUserDialog';
 import { AddSubscriptionDialog } from '@/features/clients/AddSubscriptionDialog';
 import { useGetClientByIdQuery, useGetClientCreditsQuery } from '@/features/clients/api';
@@ -58,7 +60,7 @@ import { ChangePlanDialog, type ChangePlanIntent } from '@/features/subscription
 import { PauseSubscriptionDialog } from '@/features/subscriptions/PauseSubscriptionDialog';
 import { ResumeSubscriptionDialog } from '@/features/subscriptions/ResumeSubscriptionDialog';
 import { SubscriptionActionsMenu } from '@/features/subscriptions/SubscriptionActionsMenu';
-import { useAppDispatch } from '@/app/hooks';
+import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import type { Subscription } from '@/types/domain';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatCurrency, formatCurrencyExact, formatDate } from '@/lib/format';
@@ -92,6 +94,7 @@ function DefRow({ label, value }: { label: string; value: React.ReactNode }) {
 export default function ClientDetailPage() {
   const { clientId = '' } = useParams<{ clientId: string }>();
   const { data, isLoading, isError } = useGetClientByIdQuery(clientId);
+  const canViewLogs = useAppSelector(selectHasPermission('audit-log:view'));
   // Called unconditionally (before the loading/error early-returns below) so
   // hook order stays stable across renders — falls back to an empty array
   // until `data` itself has loaded, and `skip` avoids firing at all when
@@ -411,6 +414,9 @@ export default function ClientDetailPage() {
             { value: 'users', label: 'Users' },
             { value: 'formdata', label: 'Forms' },
             { value: 'payments', label: 'Payments' },
+            ...(canViewLogs && client.clientNumericId !== undefined
+              ? [{ value: 'logs', label: 'Logs' }]
+              : []),
           ].map((tab) => (
             <TabsTrigger
               key={tab.value}
@@ -994,7 +1000,12 @@ export default function ClientDetailPage() {
           </Card>
         </TabsContent>
 
-
+        {/* LOGS TAB — this client's audit, sync and error log rows */}
+        {canViewLogs && client.clientNumericId !== undefined ? (
+          <TabsContent value="logs" className="mt-4 min-h-0 flex-1 overflow-y-auto scrollbar-thin pb-2">
+            <ClientLogsTab clientNumericId={client.clientNumericId} />
+          </TabsContent>
+        ) : null}
       </Tabs>
     </div>
     </>

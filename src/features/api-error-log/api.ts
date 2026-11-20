@@ -16,6 +16,10 @@ export type StatusClassFilter = 'all' | '4xx' | '5xx';
 export interface ApiErrorLogFilters {
   statusClass?: StatusClassFilter;
   method?: string | 'all';
+  /** Only rows from this source (ChangeSource), or 'all'. */
+  source?: string;
+  /** Only rows about this client (its numeric client_id) — the client's Logs tab. */
+  clientId?: number;
   search?: string;
   fromDate?: string;
   toDate?: string;
@@ -33,6 +37,10 @@ export interface ApiErrorLogEntry {
   requestId?: string;
   userEmail?: string;
   ip?: string;
+  /** Who made the failing call (BM, ATS_FUNNL, EXTERNAL, CLIENT_PORTAL …). */
+  source?: string;
+  /** Who it was: a staff email, "QA", "ATS Funnl", "Public" … */
+  author?: string;
   occurredAt: string;
 }
 
@@ -66,6 +74,9 @@ interface BackendApiErrorLogEntry {
   userId: string | null;
   userEmail: string | null;
   ip: string | null;
+  source: string | null;
+  author: string | null;
+  clientIds: number[];
   occurredAt: string;
 }
 
@@ -88,6 +99,8 @@ function toFrontendEntry(e: BackendApiErrorLogEntry): ApiErrorLogEntry {
     requestId: e.requestId ?? undefined,
     userEmail: e.userEmail ?? undefined,
     ip: e.ip ?? undefined,
+    ...(e.source !== null && { source: e.source }),
+    ...((e.author ?? e.userEmail) !== null && { author: (e.author ?? e.userEmail) as string }),
     occurredAt: e.occurredAt,
   };
 }
@@ -102,6 +115,8 @@ function toQueryParams(filters: ApiErrorLogFilters | void): Record<string, strin
     params.statusClass = filters.statusClass;
   }
   if (filters.method && filters.method !== 'all') params.method = filters.method;
+  if (filters.source && filters.source !== 'all') params.source = filters.source;
+  if (filters.clientId !== undefined) params.clientId = String(filters.clientId);
   if (filters.search) params.search = filters.search;
   if (filters.fromDate) params.fromDate = filters.fromDate;
   if (filters.toDate) params.toDate = filters.toDate;

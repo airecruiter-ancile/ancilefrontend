@@ -5,6 +5,9 @@ import { DataTable } from '@/components/DataTable';
 import { DirectionBadge } from '@/components/DirectionBadge';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
+import { SourceBadge } from '@/components/SourceBadge';
+import { SourceFilterSelect } from '@/components/SourceFilterSelect';
+import { SYNC_LOG_SOURCES, type ChangeSource } from '@/lib/changeSource';
 import { HttpStatusBadge } from '@/components/HttpStatusBadge';
 import { LOG_DETAIL_DIALOG_CLASS, LogPayloadSection } from '@/components/LogPayloadSection';
 import { PageHeader } from '@/components/PageHeader';
@@ -46,6 +49,7 @@ const DIRECTION_OPTIONS: { value: ApiLogDirectionFilter; label: string }[] = [
 
 export default function ApiIntegrationLogPage() {
   const [direction, setDirection] = useState<ApiLogDirectionFilter>('all');
+  const [source, setSource] = useState<ChangeSource | 'all'>('all');
   const [search, setSearch] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -60,6 +64,7 @@ export default function ApiIntegrationLogPage() {
 
   const filters = {
     direction,
+    source,
     search,
     fromDate: fromDate || undefined,
     toDate: toDate || undefined,
@@ -73,13 +78,17 @@ export default function ApiIntegrationLogPage() {
   const total = logQ.data?.total ?? 0;
 
   const hasActiveFilters =
-    Boolean(search) || direction !== 'all' || Boolean(fromDate) || Boolean(toDate);
+    Boolean(search) ||
+    direction !== 'all' ||
+    source !== 'all' ||
+    Boolean(fromDate) ||
+    Boolean(toDate);
 
   return (
     <>
       <PageHeader
         title="Sync log"
-        description="Full request/response bodies for two integration boundaries: incoming calls to the external-admin onboarding API, and outgoing Business Suite sync calls."
+        description="Every integration call with its full request/response bodies: ATS Funnl's APIs, the external APIs (onboarding, product features), ATS Funnl's SQS messages, and BM's outgoing Business Suite calls."
         breadcrumbs={[
           { label: 'Dashboard', href: '/' },
           { label: 'Sync Log' },
@@ -112,6 +121,12 @@ export default function ApiIntegrationLogPage() {
                     ))}
                   </SelectContent>
                 </Select>
+
+                <SourceFilterSelect
+                  value={source}
+                  onChange={resetToFirstPage(setSource)}
+                  sources={SYNC_LOG_SOURCES}
+                />
 
                 <div className="flex items-center gap-1">
                   <Input
@@ -158,10 +173,11 @@ export default function ApiIntegrationLogPage() {
             className="table-fixed"
             header={
               <TableRow>
-                <TableHead className="w-[14%]">Date / Time</TableHead>
+                <TableHead className="w-[13%]">Date / Time</TableHead>
                 <TableHead className="w-[10%]">Sync Type</TableHead>
+                <TableHead className="w-[11%]">Source / Author</TableHead>
                 <TableHead className="w-[7%]">Method</TableHead>
-                <TableHead className="w-[26%]">URL</TableHead>
+                <TableHead className="w-[16%]">URL</TableHead>
                 <TableHead className="w-[8%]">Status</TableHead>
                 <TableHead className="w-[7%]">Attempt</TableHead>
                 <TableHead className="w-[18%]">Error / Success</TableHead>
@@ -225,6 +241,14 @@ function ApiIntegrationLogTableRow({
       </TableCell>
       <TableCell>
         <DirectionBadge direction={entry.direction} />
+      </TableCell>
+      <TableCell>
+        <SourceBadge source={entry.source} />
+        {entry.author ? (
+          <div className="mt-1 truncate text-[11px] text-muted-foreground" title={entry.author}>
+            {entry.author}
+          </div>
+        ) : null}
       </TableCell>
       <TableCell className="text-[13px] font-medium">{entry.method}</TableCell>
       <TableCell className="max-w-[300px]">

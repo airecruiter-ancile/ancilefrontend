@@ -6,6 +6,8 @@ import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
 import { LOG_DETAIL_DIALOG_CLASS, LogPayloadSection } from '@/components/LogPayloadSection';
 import { PageHeader } from '@/components/PageHeader';
+import { SourceBadge } from '@/components/SourceBadge';
+import { SourceFilterSelect } from '@/components/SourceFilterSelect';
 import { PaginationFooter } from '@/components/PaginationFooter';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -29,6 +31,7 @@ import {
 } from '@/features/audit/api';
 import { selectAccessToken } from '@/features/auth/authSlice';
 import { toastPushed } from '@/features/ui/toastSlice';
+import type { ChangeSource } from '@/lib/changeSource';
 import { formatDate } from '@/lib/format';
 import type {
   AuditActionCode,
@@ -106,6 +109,7 @@ export default function AuditLogPage() {
   const accessToken = useAppSelector(selectAccessToken);
   const [action, setAction] = useState<AuditActionCode | 'all'>('all');
   const [actorKind, setActorKind] = useState<AuditActorKind | 'all'>('all');
+  const [source, setSource] = useState<ChangeSource | 'all'>('all');
   const [search, setSearch] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -125,6 +129,7 @@ export default function AuditLogPage() {
   const filters = {
     action,
     actorKind,
+    source,
     search,
     fromDate: fromDate || undefined,
     toDate: toDate || undefined,
@@ -138,7 +143,7 @@ export default function AuditLogPage() {
   const total = auditQ.data?.total ?? 0;
 
   const hasActiveFilters =
-    search || action !== 'all' || actorKind !== 'all' || fromDate || toDate;
+    search || action !== 'all' || actorKind !== 'all' || source !== 'all' || fromDate || toDate;
 
   const handleExport = async () => {
     setIsExporting(true);
@@ -221,6 +226,8 @@ export default function AuditLogPage() {
                   </SelectContent>
                 </Select>
 
+                <SourceFilterSelect value={source} onChange={resetToFirstPage(setSource)} />
+
                 <div className="flex items-center gap-1">
                   <Input
                     type="date"
@@ -247,6 +254,7 @@ export default function AuditLogPage() {
                       setSearch('');
                       setAction('all');
                       setActorKind('all');
+                      setSource('all');
                       setFromDate('');
                       setToDate('');
                       setPage(1);
@@ -267,9 +275,10 @@ export default function AuditLogPage() {
             className="table-fixed"
             header={
               <TableRow>
-                <TableHead className="w-[17%]">User</TableHead>
-                <TableHead className="w-[16%]">Action</TableHead>
-                <TableHead className="w-[45%]">Summary</TableHead>
+                <TableHead className="w-[16%]">Author</TableHead>
+                <TableHead className="w-[15%]">Action</TableHead>
+                <TableHead className="w-[10%]">Source</TableHead>
+                <TableHead className="w-[37%]">Summary</TableHead>
                 <TableHead className="w-[14%]">Updated At</TableHead>
                 <TableHead className="w-[8%] text-right">View</TableHead>
               </TableRow>
@@ -327,6 +336,9 @@ function AuditTableRow({ entry, onViewDetail }: { entry: AuditLogEntry; onViewDe
           {entry.actionLabel ?? entry.action}
         </span>
         <div className="text-[11px] capitalize text-muted-foreground">{entry.entity}</div>
+      </TableCell>
+      <TableCell>
+        <SourceBadge source={entry.source} />
       </TableCell>
       <TableCell className="text-[13px]">{entry.summary}</TableCell>
       <TableCell className="whitespace-nowrap text-muted-foreground">
@@ -391,7 +403,7 @@ function AuditLogDetailDialog({
                 value={`${formatDate(entry.occurredAt)} ${formatDate(entry.occurredAt, 'hh:mm a')}`}
               />
               <AuditDetailRow label="Action" value={entry.actionLabel ?? entry.action} />
-              <AuditDetailRow label="User" value={entry.actor} />
+              <AuditDetailRow label="Author" value={entry.actor} />
               <AuditDetailRow label="Actor type" value={<span className="capitalize">{entry.actorKind}</span>} />
               <AuditDetailRow
                 label="Entity"

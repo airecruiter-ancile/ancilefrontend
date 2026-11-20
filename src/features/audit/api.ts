@@ -21,6 +21,10 @@ export const AUDIT_LOG_DEFAULT_PAGE_SIZE = DEFAULT_PAGE_SIZE;
 export interface AuditLogFilters {
   action?: AuditActionCode | 'all';
   actorKind?: AuditActorKind | 'all';
+  /** Only rows from this source (ChangeSource), or 'all'. */
+  source?: string;
+  /** Only rows about this client (its numeric client_id) — the client's Logs tab. */
+  clientId?: number;
   search?: string;
   fromDate?: string;
   toDate?: string;
@@ -49,6 +53,9 @@ interface BackendAuditLogEntry {
   ip: string | null;
   before: unknown;
   after: unknown;
+  source: string | null;
+  author: string | null;
+  clientIds: number[];
   occurredAt: string;
 }
 
@@ -74,7 +81,8 @@ function toFrontendEntry(e: BackendAuditLogEntry): AuditLogEntry {
     entity: e.entityType,
     entityId: e.entityId ?? undefined,
     summary: e.summary,
-    actor: e.actorEmail ?? 'system',
+    // Who did it: a staff email, "QA", "ATS Funnl", "Stripe", "System" …
+    actor: e.author ?? e.actorEmail ?? '',
     actorKind: e.actorKind,
     ip: e.ip ?? undefined,
     // clientId/clientName (the "jump to this customer" link) intentionally
@@ -84,6 +92,7 @@ function toFrontendEntry(e: BackendAuditLogEntry): AuditLogEntry {
     // up for customer.* actions specifically is a Backlog item.
     before: e.before !== null && e.before !== undefined ? JSON.stringify(e.before) : undefined,
     after: e.after !== null && e.after !== undefined ? JSON.stringify(e.after) : undefined,
+    ...(e.source !== null && { source: e.source }),
     occurredAt: e.occurredAt,
   };
 }
@@ -96,6 +105,8 @@ function toQueryParams(filters: AuditLogFilters | void): Record<string, string> 
   if (!filters) return params;
   if (filters.action && filters.action !== 'all') params.action = filters.action;
   if (filters.actorKind && filters.actorKind !== 'all') params.actorKind = filters.actorKind;
+  if (filters.source && filters.source !== 'all') params.source = filters.source;
+  if (filters.clientId !== undefined) params.clientId = String(filters.clientId);
   if (filters.search) params.search = filters.search;
   if (filters.fromDate) params.fromDate = filters.fromDate;
   if (filters.toDate) params.toDate = filters.toDate;

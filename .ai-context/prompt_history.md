@@ -298,3 +298,15 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
   - a detail dialog with the payload.
 - **Refresh and layout:** auto-refresh every 15 s plus a Refresh button. Flex-fill layout (cards above the table, per the table-height memory).
 - **Verification:** `npm run build` OK; Sidebar tests 4/4.
+
+## 2026-11-20 — Source column/filters and client Logs tab
+- `lib/changeSource.ts`, `SourceBadge`, `SourceFilterSelect`.
+- Subscriptions page: Source column (creation source + "last change · source") and Source filter (also drives the stat cards).
+- Audit / Error / Sync log pages: Source column + filter (Sync: External API, ATS Funnl, SQS, BM).
+- Client detail: new "Logs" tab (audit-log:view) — this client's audit, sync and error rows with source filter; `Client.clientNumericId` from the detail endpoint.
+
+## 2026-11-20 — Author on the logs; Postman source
+- Audit/Error logs: "Author" column (author, falls back to actor/user email); Sync log and client Logs tab: author under the source badge; Subscriptions "last change" shows its author. New Postman source label/filter option.
+
+## 2026-11-20 — Queue Log source/author; Error Log non-HTTP kinds; blank author
+- Queue Log: Source / Author column and source filter (SQS, BM, Stripe, Scheduled job). Error Log method filter: Background job, SQS message, Stripe webhook, Payment. Audit author falls back to blank, not "system".

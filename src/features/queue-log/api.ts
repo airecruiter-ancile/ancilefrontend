@@ -66,6 +66,10 @@ export interface QueueLogEntry {
   occurredAt: string;
   finishedAt: string | null;
   durationMs: number | null;
+  /** Who sent it: SQS (ATS Funnl's request), BM (BM's event), STRIPE / SYSTEM (jobs). */
+  source: string;
+  /** Who made it, when known (the author ATS Funnl sends, the BM user who caused it). */
+  author: string | null;
 }
 
 export interface QueueLogDetail extends QueueLogEntry {
@@ -75,6 +79,7 @@ export interface QueueLogDetail extends QueueLogEntry {
 export interface QueueLogFilters {
   direction?: QueueLogDirection | 'all';
   status?: QueueLogStatus | 'all';
+  source?: string;
   search?: string;
   fromDate?: string;
   toDate?: string;
@@ -105,6 +110,7 @@ function toQueryParams(filters: QueueLogFilters | void): Record<string, string> 
   if (!filters) return params;
   if (filters.direction && filters.direction !== 'all') params.direction = filters.direction;
   if (filters.status && filters.status !== 'all') params.status = filters.status;
+  if (filters.source && filters.source !== 'all') params.source = filters.source;
   if (filters.search) params.search = filters.search;
   if (filters.fromDate) params.fromDate = filters.fromDate;
   if (filters.toDate) params.toDate = filters.toDate;

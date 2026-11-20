@@ -4,6 +4,9 @@ import { useState } from 'react';
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
+import { SourceBadge } from '@/components/SourceBadge';
+import { SourceFilterSelect } from '@/components/SourceFilterSelect';
+import { QUEUE_LOG_SOURCES, type ChangeSource } from '@/lib/changeSource';
 import { LOG_DETAIL_DIALOG_CLASS, LogPayloadSection } from '@/components/LogPayloadSection';
 import { PageHeader } from '@/components/PageHeader';
 import { PaginationFooter } from '@/components/PaginationFooter';
@@ -79,6 +82,7 @@ function titleCase(value: string): string {
 export default function QueueLogPage() {
   const [direction, setDirection] = useState<QueueLogDirection | 'all'>('all');
   const [status, setStatus] = useState<QueueLogStatus | 'all'>('all');
+  const [source, setSource] = useState<ChangeSource | 'all'>('all');
   const [search, setSearch] = useState('');
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -96,6 +100,7 @@ export default function QueueLogPage() {
     {
       direction,
       status,
+      source,
       search,
       fromDate: fromDate || undefined,
       toDate: toDate || undefined,
@@ -108,7 +113,12 @@ export default function QueueLogPage() {
   const rows = logQ.data?.rows ?? [];
   const statusOptions = direction === 'all' ? ALL_STATUSES : STATUSES_BY_DIRECTION[direction];
   const hasActiveFilters =
-    Boolean(search) || direction !== 'all' || status !== 'all' || Boolean(fromDate) || Boolean(toDate);
+    Boolean(search) ||
+    direction !== 'all' ||
+    status !== 'all' ||
+    source !== 'all' ||
+    Boolean(fromDate) ||
+    Boolean(toDate);
 
   return (
     <div className="flex h-full flex-col">
@@ -190,6 +200,12 @@ export default function QueueLogPage() {
                   </SelectContent>
                 </Select>
 
+                <SourceFilterSelect
+                  value={source}
+                  onChange={resetToFirstPage(setSource)}
+                  sources={QUEUE_LOG_SOURCES}
+                />
+
                 <div className="flex items-center gap-1">
                   <Input
                     type="date"
@@ -216,6 +232,7 @@ export default function QueueLogPage() {
                       setSearch('');
                       setDirection('all');
                       setStatus('all');
+                      setSource('all');
                       setFromDate('');
                       setToDate('');
                       setPage(1);
@@ -237,11 +254,12 @@ export default function QueueLogPage() {
             header={
               <TableRow>
                 <TableHead className="w-[13%]">Date / Time</TableHead>
-                <TableHead className="w-[13%]">Direction</TableHead>
-                <TableHead className="w-[20%]">Event / Job</TableHead>
-                <TableHead className="w-[10%]">Status</TableHead>
-                <TableHead className="w-[7%]">Attempts</TableHead>
-                <TableHead className="w-[15%]">Event / Message id</TableHead>
+                <TableHead className="w-[12%]">Direction</TableHead>
+                <TableHead className="w-[12%]">Source / Author</TableHead>
+                <TableHead className="w-[16%]">Event / Job</TableHead>
+                <TableHead className="w-[9%]">Status</TableHead>
+                <TableHead className="w-[6%]">Attempts</TableHead>
+                <TableHead className="w-[12%]">Event / Message id</TableHead>
                 <TableHead className="w-[16%]">Error</TableHead>
                 <TableHead className="w-[6%] text-right">View</TableHead>
               </TableRow>
@@ -402,6 +420,14 @@ function QueueLogRow({ entry, onView }: { entry: QueueLogEntry; onView: () => vo
         <div className="text-[11px]">{formatDate(entry.occurredAt, 'hh:mm:ss a')}</div>
       </TableCell>
       <TableCell className="text-[13px] font-medium">{DIRECTION_LABEL[entry.direction]}</TableCell>
+      <TableCell>
+        <SourceBadge source={entry.source} />
+        {entry.author ? (
+          <div className="mt-1 truncate text-[11px] text-muted-foreground" title={entry.author}>
+            {entry.author}
+          </div>
+        ) : null}
+      </TableCell>
       <TableCell className="max-w-[240px]">
         <div className="truncate font-mono text-[12px]" title={entry.type}>
           {entry.type}
