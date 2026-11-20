@@ -319,3 +319,6 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 
 ## 2026-11-20 — Client Logs tab redesign (per mockup)
 - Four cards (successful events, errors detected, last activity, sync health) from the new client-summary API; "Activity logs" card with Download CSV (current tab + filters, up to 1,000 rows), Audit/Sync/Error segmented control, search, source filter, "Open … log"; one table (Date & time, Source + author, Event, Status, Details) and an empty state.
+
+## 2026-11-20 — Client detail header per design
+- Title with status pill inline + subtitle; Export (CSV: client details, users, subscriptions — `exportClientCsv.ts`) and Add user buttons on the right; key-facts strip card (Client code · Registration · Account owner · Created) replacing the badge row; Users tab shows its count pill.

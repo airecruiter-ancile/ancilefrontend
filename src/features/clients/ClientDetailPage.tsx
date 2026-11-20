@@ -1,4 +1,4 @@
-import { FileText, Plus, ShieldMinus, UserCheck, UserMinus } from 'lucide-react';
+import { Download, FileText, Plus, ShieldMinus, UserCheck, UserMinus } from 'lucide-react';
 import { Fragment, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
@@ -10,7 +10,6 @@ import {
   ClientUserStatusBadge,
   CompanyStatusBadge,
   InvoiceStatusBadge,
-  RegistrationSourceBadge,
   SubscriptionStatusBadge,
 } from '@/components/StatusBadge';
 import {
@@ -46,6 +45,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { selectHasPermission } from '@/features/auth/authSlice';
 import { ClientLogsTab } from '@/features/clients/ClientLogsTab';
 import { AddClientUserDialog } from '@/features/clients/AddClientUserDialog';
+import { exportClientCsv } from '@/features/clients/exportClientCsv';
 import { AddSubscriptionDialog } from '@/features/clients/AddSubscriptionDialog';
 import { useGetClientByIdQuery, useGetClientCreditsQuery } from '@/features/clients/api';
 import {
@@ -61,7 +61,7 @@ import { PauseSubscriptionDialog } from '@/features/subscriptions/PauseSubscript
 import { ResumeSubscriptionDialog } from '@/features/subscriptions/ResumeSubscriptionDialog';
 import { SubscriptionActionsMenu } from '@/features/subscriptions/SubscriptionActionsMenu';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
-import type { Subscription } from '@/types/domain';
+import type { Client, Subscription } from '@/types/domain';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatCurrency, formatCurrencyExact, formatDate } from '@/lib/format';
 
@@ -90,6 +90,13 @@ function DefRow({ label, value }: { label: string; value: React.ReactNode }) {
 }
 
 // ---- Main component -----------------------------------------------------
+
+/** The key-facts strip's Registration value (the same wording as the registration badge). */
+const REGISTRATION_LABEL: Record<Client['registrationSource'], string> = {
+  INTERNAL: 'Internal',
+  EXTERNAL: 'Self-registered',
+  REMOTE_ONBOARDING: 'Remote onboarding',
+};
 
 export default function ClientDetailPage() {
   const { clientId = '' } = useParams<{ clientId: string }>();
@@ -390,20 +397,53 @@ export default function ClientDetailPage() {
         </BreadcrumbList>
       </Breadcrumb>
 
-      {/* ---- Title row ---- */}
-      <h1 className="page-title shrink-0 mt-5">{client.clientName ?? client.name}</h1>
-
-      {/* ---- Status badge pills row ---- */}
-      <div className="flex shrink-0 flex-wrap items-center gap-2 mt-5">
-        <ClientStatusBadge status={client.status} />
-        <RegistrationSourceBadge source={client.registrationSource} />
-        <Badge variant="muted">
-          Client Code: {client.clientCode ?? <EmptyValue />}
-        </Badge>
-        <Badge variant="muted">
-          {client.clientUserCount} Users
-        </Badge>
+      {/* ---- Title row: name + status, subtitle, actions ---- */}
+      <div className="mt-5 flex shrink-0 flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="page-title">{client.clientName ?? client.name}</h1>
+            <ClientStatusBadge status={client.status} />
+          </div>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Client account overview, activity and configuration
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => exportClientCsv(client, clientUsers, subscriptions)}
+          >
+            <Download className="h-4 w-4" />
+            Export
+          </Button>
+          <Button size="sm" onClick={() => setAddUserOpen(true)}>
+            <Plus className="h-4 w-4" />
+            Add user
+          </Button>
+        </div>
       </div>
+
+      {/* ---- Key facts strip ---- */}
+      <Card className="mt-5 shrink-0">
+        <CardContent className="grid grid-cols-2 gap-y-4 p-0 md:grid-cols-4 md:divide-x">
+          {[
+            { label: 'Client code', value: client.clientCode },
+            { label: 'Registration', value: REGISTRATION_LABEL[client.registrationSource] },
+            { label: 'Account owner', value: client.contactName },
+            { label: 'Created', value: formatDate(client.createdAt) },
+          ].map((fact) => (
+            <div key={fact.label} className="min-w-0 px-5 py-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                {fact.label}
+              </div>
+              <div className="mt-1 truncate text-sm font-medium" title={fact.value ?? undefined}>
+                {fact.value ?? <EmptyValue />}
+              </div>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
 
       {/* ---- Underline Tabs ---- */}
       <Tabs defaultValue="overview" className="mt-5 flex min-h-0 flex-1 flex-col">
@@ -411,19 +451,24 @@ export default function ClientDetailPage() {
           {[
             { value: 'overview', label: 'Overview' },
             { value: 'subscriptions', label: 'Subscriptions' },
-            { value: 'users', label: 'Users' },
+            { value: 'users', label: 'Users', count: client.clientUserCount },
             { value: 'formdata', label: 'Forms' },
             { value: 'payments', label: 'Payments' },
             ...(canViewLogs && client.clientNumericId !== undefined
               ? [{ value: 'logs', label: 'Logs' }]
               : []),
-          ].map((tab) => (
+          ].map((tab: { value: string; label: string; count?: number }) => (
             <TabsTrigger
               key={tab.value}
               value={tab.value}
               className="rounded-none border-b-2 border-transparent data-[state=active]:border-primary data-[state=active]:bg-transparent px-4 py-2 text-sm"
             >
               {tab.label}
+              {tab.count !== undefined ? (
+                <span className="ml-1.5 rounded-full bg-muted px-1.5 text-[11px] text-muted-foreground">
+                  {tab.count}
+                </span>
+              ) : null}
             </TabsTrigger>
           ))}
         </TabsList>
