@@ -69,6 +69,8 @@ interface BackendAuditLogEntry {
   after: unknown;
   source: string | null;
   author: string | null;
+  /** The author's name (a staff member's or client user's name for an email author). */
+  authorName: string | null;
   clientIds: number[];
   occurredAt: string;
 }
@@ -95,8 +97,8 @@ function toFrontendEntry(e: BackendAuditLogEntry): AuditLogEntry {
     entity: e.entityType,
     entityId: e.entityId ?? undefined,
     summary: e.summary,
-    // Who did it: a staff email, "QA", "ATS Funnl", "Stripe", "System" …
-    actor: e.author ?? e.actorEmail ?? '',
+    // Who did it: the person's name (for a staff or client-user email), else the author as recorded ("QA", "ATS Funnl" …)
+    actor: e.authorName ?? e.author ?? e.actorEmail ?? '',
     actorKind: e.actorKind,
     ip: e.ip ?? undefined,
     // clientId/clientName (the "jump to this customer" link) intentionally

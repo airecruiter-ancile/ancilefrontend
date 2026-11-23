@@ -276,11 +276,11 @@ export default function AuditLogPage() {
             className="table-fixed"
             header={
               <TableRow>
-                <TableHead className="w-[16%]">Author</TableHead>
+                <TableHead className="w-[12%]">Date / Time</TableHead>
                 <TableHead className="w-[15%] text-center">Action</TableHead>
                 <TableHead className="w-[10%]">Source</TableHead>
                 <TableHead className="w-[37%]">Summary</TableHead>
-                <TableHead className="w-[14%]">Updated At</TableHead>
+                <TableHead className="w-[18%]">Author</TableHead>
                 <TableHead className="w-[8%] text-right">View</TableHead>
               </TableRow>
             }
@@ -319,6 +319,20 @@ function AuditTableRow({ entry, onViewDetail }: { entry: AuditLogEntry; onViewDe
   const ActorIcon = ACTOR_ICON[entry.actorKind];
   return (
     <TableRow>
+      <TableCell className="whitespace-nowrap text-muted-foreground">
+        <div className="text-[13px]">{formatDate(entry.occurredAt)}</div>
+        <div className="text-[11px]">{formatDate(entry.occurredAt, 'hh:mm a')}</div>
+      </TableCell>
+      <TableCell className="text-center">
+        <span className={`text-[13px] font-medium ${actionColorClass(entry.action)}`}>
+          {entry.actionLabel ?? entry.action}
+        </span>
+        <div className="text-[11px] capitalize text-muted-foreground">{entry.entity}</div>
+      </TableCell>
+      <TableCell>
+        <SourceBadge source={entry.source} />
+      </TableCell>
+      <TableCell className="text-[13px]">{entry.summary}</TableCell>
       <TableCell>
         <div className="flex items-center gap-2.5">
           <Avatar className="h-8 w-8">
@@ -333,20 +347,6 @@ function AuditTableRow({ entry, onViewDetail }: { entry: AuditLogEntry; onViewDe
             <div className="text-[11px] capitalize text-muted-foreground">{entry.actorKind}</div>
           </div>
         </div>
-      </TableCell>
-      <TableCell className="text-center">
-        <span className={`text-[13px] font-medium ${actionColorClass(entry.action)}`}>
-          {entry.actionLabel ?? entry.action}
-        </span>
-        <div className="text-[11px] capitalize text-muted-foreground">{entry.entity}</div>
-      </TableCell>
-      <TableCell>
-        <SourceBadge source={entry.source} />
-      </TableCell>
-      <TableCell className="text-[13px]">{entry.summary}</TableCell>
-      <TableCell className="whitespace-nowrap text-muted-foreground">
-        <div className="text-[13px]">{formatDate(entry.occurredAt)}</div>
-        <div className="text-[11px]">{formatDate(entry.occurredAt, 'hh:mm a')}</div>
       </TableCell>
       <TableCell className="text-right">
         <Button
