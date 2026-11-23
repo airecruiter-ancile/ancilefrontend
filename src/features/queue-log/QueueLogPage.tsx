@@ -161,7 +161,9 @@ export default function QueueLogPage() {
     Boolean(toDate);
 
   return (
-    <div className="flex min-h-full flex-col">
+    // Fills <main>'s height: the header, cards and banner stay put, and only
+    // the Message activity table scrolls (inside its card).
+    <div className="flex h-full flex-col">
       <PageHeader
         title="Queue log"
         description="Monitor message flow between Business Manager and ATS Funnl in real time."
@@ -189,8 +191,8 @@ export default function QueueLogPage() {
         <PollerBanner pollers={overviewQ.data.pollers ?? []} updatedAt={overviewQ.data.generatedAt} />
       ) : null}
 
-      <Card className="flex min-h-[460px] flex-1 flex-col overflow-hidden">
-        <div className="flex items-start justify-between gap-4 px-5 pb-4 pt-5">
+      <Card className="flex min-h-[320px] flex-1 flex-col overflow-hidden">
+        <div className="flex shrink-0 items-start justify-between gap-4 px-5 pb-4 pt-5">
           <div>
             <h2 className="text-base font-semibold">Message activity</h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
@@ -202,7 +204,7 @@ export default function QueueLogPage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 border-y bg-muted/30 px-5 py-3">
+        <div className="flex shrink-0 flex-wrap items-center gap-2 border-y bg-muted/30 px-5 py-3">
           <div className="relative w-full sm:w-[260px]">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
@@ -287,7 +289,7 @@ export default function QueueLogPage() {
           ) : null}
         </div>
 
-        <CardContent className="flex-1 overflow-hidden p-0">
+        <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
           <DataTable
             className="table-fixed"
             header={
@@ -323,7 +325,7 @@ export default function QueueLogPage() {
         </CardContent>
 
         {!logQ.isLoading && !logQ.isError && rows.length > 0 ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t px-5 py-3 text-xs text-muted-foreground">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t px-5 py-3 text-xs text-muted-foreground">
             <span>
               Showing <span className="font-semibold text-foreground">{rows.length}</span> of{' '}
               <span className="font-semibold text-foreground">{total.toLocaleString()}</span> events
