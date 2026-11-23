@@ -326,7 +326,9 @@ function AuditTableRow({ entry, onViewDetail }: { entry: AuditLogEntry; onViewDe
             </AvatarFallback>
           </Avatar>
           <div className="min-w-0">
-            <div className="truncate text-[13px] font-medium">{entry.actor}</div>
+            <div className="truncate text-[13px] font-medium" title={entry.actor || undefined}>
+              {entry.actor || <span className="text-muted-foreground">—</span>}
+            </div>
             <div className="text-[11px] capitalize text-muted-foreground">{entry.actorKind}</div>
           </div>
         </div>
