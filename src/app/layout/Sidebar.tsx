@@ -225,10 +225,11 @@ export function Sidebar() {
                         title={collapsed ? item.label : undefined}
                         className={({ isActive }) =>
                           cn(
-                            'flex items-center gap-3 rounded-md py-2 text-sm transition-colors',
+                            'relative flex items-center gap-3 rounded-lg py-2 text-sm transition-colors',
                             collapsed ? 'md:justify-center md:px-2 px-3' : 'px-3',
                             isActive
-                              ? 'bg-sidebar-accent text-white'
+                              ? // Selected: a soft blue tile with a thin outline and a blue bar on the left.
+                                'bg-blue-500/15 font-medium text-white ring-1 ring-inset ring-blue-400/30 before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-blue-500'
                               : 'text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-white',
                           )
                         }
