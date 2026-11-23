@@ -74,7 +74,8 @@ export default function ApiIntegrationLogPage() {
     page,
     pageSize,
   };
-  const logQ = useGetApiIntegrationLogsQuery(filters);
+  // Refreshed every 20 s, like the Subscriptions list, so new entries show up on their own.
+  const logQ = useGetApiIntegrationLogsQuery(filters, { pollingInterval: 20000 });
 
   const rows = logQ.data?.rows ?? [];
   const totalPages = logQ.data?.totalPages ?? 1;
@@ -179,10 +180,10 @@ export default function ApiIntegrationLogPage() {
                 <TableHead className="w-[13%]">Date / Time</TableHead>
                 <TableHead className="w-[10%]">Sync Type</TableHead>
                 <TableHead className="w-[11%]">Source</TableHead>
-                <TableHead className="w-[7%]">Method</TableHead>
+                <TableHead className="w-[7%] text-center">Method</TableHead>
                 <TableHead className="w-[16%]">Event / URL</TableHead>
-                <TableHead className="w-[8%]">Status</TableHead>
-                <TableHead className="w-[7%]">Attempt</TableHead>
+                <TableHead className="w-[8%] text-center">Status</TableHead>
+                <TableHead className="w-[7%] text-center">Attempt</TableHead>
                 <TableHead className="w-[18%]">Error / Success</TableHead>
                 <TableHead className="w-[10%] text-right">View</TableHead>
               </TableRow>
@@ -256,7 +257,7 @@ function ApiIntegrationLogTableRow({
           badge={queueOwner !== null && flow ? <FlowBadge flow={flow} /> : undefined}
         />
       </TableCell>
-      <TableCell className="text-[13px] font-medium">{entry.method}</TableCell>
+      <TableCell className="text-center text-[13px] font-medium">{entry.method}</TableCell>
       <TableCell className="max-w-[300px]">
         {event ? (
           <>
@@ -273,10 +274,10 @@ function ApiIntegrationLogTableRow({
           </div>
         )}
       </TableCell>
-      <TableCell>
+      <TableCell className="text-center">
         {entry.statusCode !== null ? <HttpStatusBadge statusCode={entry.statusCode} /> : <EmptyValue />}
       </TableCell>
-      <TableCell className="text-[13px]">
+      <TableCell className="text-center text-[13px]">
         {entry.attemptNumber ?? <EmptyValue />}
       </TableCell>
       <TableCell className="max-w-[220px]">

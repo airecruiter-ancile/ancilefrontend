@@ -136,7 +136,8 @@ export default function AuditLogPage() {
     page,
     pageSize,
   };
-  const auditQ = useGetAuditLogQuery(filters);
+  // Refreshed every 20 s, like the Subscriptions list, so new entries show up on their own.
+  const auditQ = useGetAuditLogQuery(filters, { pollingInterval: 20000 });
 
   const rows = auditQ.data?.rows ?? [];
   const totalPages = auditQ.data?.totalPages ?? 1;
@@ -276,7 +277,7 @@ export default function AuditLogPage() {
             header={
               <TableRow>
                 <TableHead className="w-[16%]">Author</TableHead>
-                <TableHead className="w-[15%]">Action</TableHead>
+                <TableHead className="w-[15%] text-center">Action</TableHead>
                 <TableHead className="w-[10%]">Source</TableHead>
                 <TableHead className="w-[37%]">Summary</TableHead>
                 <TableHead className="w-[14%]">Updated At</TableHead>
@@ -333,7 +334,7 @@ function AuditTableRow({ entry, onViewDetail }: { entry: AuditLogEntry; onViewDe
           </div>
         </div>
       </TableCell>
-      <TableCell>
+      <TableCell className="text-center">
         <span className={`text-[13px] font-medium ${actionColorClass(entry.action)}`}>
           {entry.actionLabel ?? entry.action}
         </span>

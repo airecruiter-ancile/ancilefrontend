@@ -78,10 +78,12 @@ export function ClientLogsTab({ clientNumericId }: { clientNumericId: number }) 
     source,
     ...(debouncedSearch !== '' && { search: debouncedSearch }),
   };
-  const summaryQ = useGetClientLogSummaryQuery(clientNumericId);
-  const auditQ = useGetAuditLogQuery({ ...filters, page, pageSize }, { skip: kind !== 'audit' });
-  const syncQ = useGetApiIntegrationLogsQuery({ ...filters, page, pageSize }, { skip: kind !== 'sync' });
-  const errorQ = useGetApiErrorLogsQuery({ ...filters, page, pageSize }, { skip: kind !== 'error' });
+  // Refreshed every 20 s, like the Subscriptions list, so new entries show up on their own.
+  const poll = { pollingInterval: 20000 };
+  const summaryQ = useGetClientLogSummaryQuery(clientNumericId, poll);
+  const auditQ = useGetAuditLogQuery({ ...filters, page, pageSize }, { ...poll, skip: kind !== 'audit' });
+  const syncQ = useGetApiIntegrationLogsQuery({ ...filters, page, pageSize }, { ...poll, skip: kind !== 'sync' });
+  const errorQ = useGetApiErrorLogsQuery({ ...filters, page, pageSize }, { ...poll, skip: kind !== 'error' });
 
   const active = kind === 'audit' ? auditQ : kind === 'sync' ? syncQ : errorQ;
   const rows: ActivityRow[] =

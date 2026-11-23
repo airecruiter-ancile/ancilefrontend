@@ -89,7 +89,8 @@ export default function ApiErrorLogPage() {
     page,
     pageSize,
   };
-  const logQ = useGetApiErrorLogsQuery(filters);
+  // Refreshed every 20 s, like the Subscriptions list, so new entries show up on their own.
+  const logQ = useGetApiErrorLogsQuery(filters, { pollingInterval: 20000 });
 
   const rows = logQ.data?.rows ?? [];
   const totalPages = logQ.data?.totalPages ?? 1;
@@ -203,9 +204,9 @@ export default function ApiErrorLogPage() {
             header={
               <TableRow>
                 <TableHead className="w-[14%]">Date / Time</TableHead>
-                <TableHead className="w-[7%]">Method</TableHead>
+                <TableHead className="w-[7%] text-center">Method</TableHead>
                 <TableHead className="w-[23%]">Path</TableHead>
-                <TableHead className="w-[8%]">Status</TableHead>
+                <TableHead className="w-[8%] text-center">Status</TableHead>
                 <TableHead className="w-[16%]">Error Code</TableHead>
                 <TableHead className="w-[10%]">Source</TableHead>
                 <TableHead className="w-[13%]">Author</TableHead>
@@ -265,13 +266,13 @@ function ApiErrorLogTableRow({
         <div className="text-[13px]">{formatDate(entry.occurredAt)}</div>
         <div className="text-[11px]">{formatDate(entry.occurredAt, 'hh:mm a')}</div>
       </TableCell>
-      <TableCell className="text-[13px] font-medium">{entry.method}</TableCell>
+      <TableCell className="text-center text-[13px] font-medium">{entry.method}</TableCell>
       <TableCell className="max-w-[260px]">
         <div className="truncate text-[13px]" title={entry.path}>
           {entry.path}
         </div>
       </TableCell>
-      <TableCell>
+      <TableCell className="text-center">
         <HttpStatusBadge statusCode={entry.statusCode} />
       </TableCell>
       <TableCell className="max-w-[220px]">
