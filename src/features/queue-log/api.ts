@@ -18,6 +18,8 @@ export type QueueLogStatus =
   | 'PENDING'
   | 'RETRYING'
   | 'SENT'
+  /** Sent, and ATS Funnl confirmed it read and deleted it (MESSAGES_ACKNOWLEDGED). */
+  | 'READ'
   | 'QUEUED'
   | 'RUNNING'
   | 'SUCCEEDED'
@@ -51,8 +53,11 @@ export interface QueueLogOverview {
   reading: {
     /** BM's queue (ATS Funnl → BM): BM's own reads — requests handled + jobs picked up. */
     bm: QueueReading & { requestsTotal: number; requests24h: number; jobsTotal: number; jobs24h: number };
-    /** ATS Funnl's queue (BM → ATS Funnl): sent by BM less what is still on it (approximate). */
-    atsFunnl: QueueReading & { sentTotal: number; sent24h: number; approximate: true };
+    /**
+     * ATS Funnl's queue (BM → ATS Funnl): `readTotal`/`read24h` are the messages
+     * ATS Funnl acknowledged; `estimatedReadTotal` is sent less still on the queue.
+     */
+    atsFunnl: QueueReading & { sentTotal: number; sent24h: number; estimatedReadTotal: number | null };
   };
   inbound: { applied24h: number; rejected24h: number; lastAt: string | null };
   outbound: {

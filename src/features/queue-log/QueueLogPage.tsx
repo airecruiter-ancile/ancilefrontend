@@ -51,7 +51,7 @@ const DIRECTION_LABEL: Record<QueueLogDirection, string> = {
 
 const STATUSES_BY_DIRECTION: Record<QueueLogDirection, QueueLogStatus[]> = {
   INBOUND: ['APPLIED', 'REJECTED'],
-  OUTBOUND: ['PENDING', 'RETRYING', 'SENT'],
+  OUTBOUND: ['PENDING', 'RETRYING', 'SENT', 'READ'],
   JOB: ['QUEUED', 'RUNNING', 'SUCCEEDED', 'FAILED', 'DEAD'],
 };
 const ALL_STATUSES = Object.values(STATUSES_BY_DIRECTION).flat();
@@ -59,6 +59,7 @@ const ALL_STATUSES = Object.values(STATUSES_BY_DIRECTION).flat();
 const STATUS_TONE: Record<QueueLogStatus, 'good' | 'waiting' | 'bad'> = {
   APPLIED: 'good',
   SENT: 'good',
+  READ: 'good',
   SUCCEEDED: 'good',
   PENDING: 'waiting',
   QUEUED: 'waiting',
@@ -370,8 +371,8 @@ function QueueOverviewCards({
 
 /**
  * Read vs remaining on each side's queue. BM's figures are exact (BM reads
- * its own queue); ATS Funnl's are what BM sent less what is still on the
- * queue, since AWS doesn't say who read a message.
+ * its own queue); ATS Funnl's are the messages it acknowledged
+ * (MESSAGES_ACKNOWLEDGED), since AWS doesn't say who read a message.
  */
 function QueueReadingCards({ reading }: { reading: QueueLogOverview['reading'] }) {
   const { bm, atsFunnl } = reading;
@@ -394,11 +395,16 @@ function QueueReadingCards({ reading }: { reading: QueueLogOverview['reading'] }
         queue={atsFunnl.queue}
         read={atsFunnl.readTotal}
         remaining={atsFunnl.remaining}
-        readLabel="Read by ATS Funnl (≈)"
+        readLabel="Read by ATS Funnl"
         details={[
           `${atsFunnl.sentTotal.toLocaleString()} sent by BM · ${atsFunnl.sent24h.toLocaleString()} in the last 24h`,
+          `Last 24h: ${(atsFunnl.read24h ?? 0).toLocaleString()} acknowledged as read${
+            atsFunnl.estimatedReadTotal !== null
+              ? ` · ≈ ${atsFunnl.estimatedReadTotal.toLocaleString()} gone from the queue (sent − remaining)`
+              : ''
+          }`,
           remainingText(atsFunnl.waiting, atsFunnl.inFlight, 'ATS Funnl'),
-          'Read = sent − still on the queue (AWS does not say who read a message).',
+          'Read = messages ATS Funnl confirmed reading and deleting (MESSAGES_ACKNOWLEDGED).',
         ]}
       />
     </div>
