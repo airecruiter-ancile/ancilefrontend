@@ -1,4 +1,5 @@
 import { Info } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 import { SourceBadge } from '@/components/SourceBadge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -9,10 +10,19 @@ import { changeSourceLabel } from '@/lib/changeSource';
  * an ⓘ icon showing who it was (the author) on hover or focus, the same way
  * the Subscriptions list shows a price breakdown or a last change.
  */
-export function SourceWithAuthor({ source, author }: { source: string | null; author: string | null }) {
+export function SourceWithAuthor({
+  source,
+  author,
+  badge,
+}: {
+  source: string | null;
+  author: string | null;
+  /** Shown in place of the plain source badge (e.g. a queue message's direction). */
+  badge?: ReactNode;
+}) {
   return (
     <span className="inline-flex items-center gap-1">
-      <SourceBadge source={source} />
+      {badge ?? <SourceBadge source={source} />}
       {author ? (
         <Tooltip>
           <TooltipTrigger asChild>

@@ -47,11 +47,54 @@ export interface ApiIntegrationLogEntry {
   /** Who made it: "ATS Funnl", "External API", "ATS Funnl (SQS)", "BM", "QA", a staff email … */
   author: string | null;
   occurredAt: string;
+  /** The message sent or received (the list returns it too — it names a Business Suite event). */
+  requestBody: unknown;
 }
 
 export interface ApiIntegrationLogDetail extends ApiIntegrationLogEntry {
-  requestBody: unknown;
   responseBody: unknown;
+}
+
+export interface SyncEvent {
+  event: string | null;
+  /** Which way it went: "BM → ATS Funnl", "ATS Funnl → BM", "BM → Business Suite". */
+  flow: string | null;
+  /** Whose queue the message sat on — the side that reads it. Null for an HTTP call. */
+  queueOwner: 'BM' | 'ATS Funnl' | 'EventBridge' | null;
+  /** The queue's name, or the URL called. */
+  target: string;
+}
+
+/**
+ * What a sync row carried, named the way the Queue Log names it: the event,
+ * which way it went, and whose queue it sat on.
+ * - BM → ATS Funnl (SQS): url `sqs:<ATS Funnl's queue>/<EVENT>` (or `eventbridge:<bus>/<EVENT>`)
+ * - ATS Funnl → BM (SQS): url `sqs:<BM's queue>/<EVENT>` (older rows: `sqs:<EVENT>`)
+ * - BM → Business Suite (HTTP): the event is in the request body
+ */
+export function syncEventOf(entry: ApiIntegrationLogEntry): SyncEvent {
+  const queued = /^(sqs|eventbridge):(?:([^/]+)\/)?(.+)$/.exec(entry.url);
+  if (entry.method === 'SQS' && queued !== null) {
+    const [, kind, queue, event] = queued;
+    if (entry.direction === 'OUTGOING') {
+      return {
+        event: event ?? null,
+        flow: 'BM → ATS Funnl',
+        queueOwner: kind === 'eventbridge' ? 'EventBridge' : 'ATS Funnl',
+        target: queue ?? entry.url,
+      };
+    }
+    return { event: event ?? null, flow: 'ATS Funnl → BM', queueOwner: 'BM', target: queue ?? '' };
+  }
+  const body = entry.requestBody;
+  const bodyEvent =
+    typeof body === 'object' && body !== null && typeof (body as { event?: unknown }).event === 'string'
+      ? (body as { event: string }).event
+      : null;
+  if (entry.direction === 'OUTGOING' && bodyEvent !== null) {
+    return { event: bodyEvent, flow: 'BM → Business Suite', queueOwner: null, target: entry.url };
+  }
+  return { event: null, flow: null, queueOwner: null, target: entry.url };
 }
 
 export interface ApiIntegrationLogPageResult {
@@ -101,13 +144,13 @@ function toFrontendEntry(e: BackendApiIntegrationLogEntry): ApiIntegrationLogEnt
     source: e.source,
     author: e.author,
     occurredAt: e.occurredAt,
+    requestBody: e.requestBody,
   };
 }
 
 function toFrontendDetail(e: BackendApiIntegrationLogEntry): ApiIntegrationLogDetail {
   return {
     ...toFrontendEntry(e),
-    requestBody: e.requestBody,
     responseBody: e.responseBody,
   };
 }

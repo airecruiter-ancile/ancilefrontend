@@ -13,6 +13,7 @@ import { LOG_DETAIL_DIALOG_CLASS, LogPayloadSection } from '@/components/LogPayl
 import { PageHeader } from '@/components/PageHeader';
 import { PaginationFooter } from '@/components/PaginationFooter';
 import { TableEmpty, TableError } from '@/components/TableStates';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
@@ -38,6 +39,8 @@ import {
   useGetApiIntegrationLogsQuery,
   type ApiIntegrationLogEntry,
   type ApiLogDirectionFilter,
+  syncEventOf,
+  type SyncEvent,
 } from '@/features/api-integration-log/api';
 import { formatDate } from '@/lib/format';
 
@@ -177,7 +180,7 @@ export default function ApiIntegrationLogPage() {
                 <TableHead className="w-[10%]">Sync Type</TableHead>
                 <TableHead className="w-[11%]">Source</TableHead>
                 <TableHead className="w-[7%]">Method</TableHead>
-                <TableHead className="w-[16%]">URL</TableHead>
+                <TableHead className="w-[16%]">Event / URL</TableHead>
                 <TableHead className="w-[8%]">Status</TableHead>
                 <TableHead className="w-[7%]">Attempt</TableHead>
                 <TableHead className="w-[18%]">Error / Success</TableHead>
@@ -233,6 +236,7 @@ function ApiIntegrationLogTableRow({
   entry: ApiIntegrationLogEntry;
   onViewDetail: () => void;
 }) {
+  const { event, flow, queueOwner, target } = syncEventOf(entry);
   return (
     <TableRow>
       <TableCell className="whitespace-nowrap text-muted-foreground">
@@ -241,15 +245,33 @@ function ApiIntegrationLogTableRow({
       </TableCell>
       <TableCell>
         <DirectionBadge direction={entry.direction} />
+        {flow && queueOwner === null ? (
+          <div className="mt-0.5 text-[11px] text-muted-foreground">{flow}</div>
+        ) : null}
       </TableCell>
       <TableCell>
-        <SourceWithAuthor source={entry.source} author={entry.author} />
+        <SourceWithAuthor
+          source={entry.source}
+          author={entry.author}
+          badge={queueOwner !== null && flow ? <FlowBadge flow={flow} /> : undefined}
+        />
       </TableCell>
       <TableCell className="text-[13px] font-medium">{entry.method}</TableCell>
       <TableCell className="max-w-[300px]">
-        <div className="truncate text-[13px]" title={entry.url}>
-          {entry.url}
-        </div>
+        {event ? (
+          <>
+            <div className="truncate font-mono text-[12px] font-medium" title={event}>
+              {event}
+            </div>
+            <div className="truncate text-[11px] text-muted-foreground" title={entry.url}>
+              {queueOwner !== null ? <QueueOwnerLabel owner={queueOwner} queue={target} /> : target}
+            </div>
+          </>
+        ) : (
+          <div className="truncate text-[13px]" title={entry.url}>
+            {entry.url}
+          </div>
+        )}
       </TableCell>
       <TableCell>
         {entry.statusCode !== null ? <HttpStatusBadge statusCode={entry.statusCode} /> : <EmptyValue />}
@@ -319,6 +341,7 @@ function ApiIntegrationLogDetailDialog({
                 value={entry.statusCode !== null ? <HttpStatusBadge statusCode={entry.statusCode} /> : '—'}
               />
               <LogDetailRow label="Direction" value={<DirectionBadge direction={entry.direction} />} />
+              <SyncEventDetailRows entry={entry} />
               <LogDetailRow label="Method" value={entry.method} />
               <div className="sm:col-span-2">
                 <LogDetailRow label="URL" value={entry.url} mono />
@@ -338,6 +361,42 @@ function ApiIntegrationLogDetailDialog({
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** A queue message's direction, in the Source column: BM → ATS Funnl or ATS Funnl → BM. */
+function FlowBadge({ flow }: { flow: string }) {
+  return (
+    <Badge variant={flow.startsWith('BM') ? 'info' : 'purple'} className="whitespace-nowrap text-[10px]">
+      {flow}
+    </Badge>
+  );
+}
+
+/** Whose queue a message sat on (the side that reads it), and the queue's name. */
+function QueueOwnerLabel({ owner, queue }: { owner: SyncEvent['queueOwner']; queue: string }) {
+  const label = owner === 'EventBridge' ? 'EventBridge' : `${owner} queue`;
+  return (
+    <>
+      <span className="font-semibold text-foreground/80">{label}</span>
+      {queue ? ` · ${queue}` : null}
+    </>
+  );
+}
+
+function SyncEventDetailRows({ entry }: { entry: ApiIntegrationLogEntry }) {
+  const { event, flow, queueOwner, target } = syncEventOf(entry);
+  if (event === null) return null;
+  return (
+    <>
+      <LogDetailRow label="Event" value={event} mono />
+      <LogDetailRow label="Flow" value={flow ?? '—'} />
+      {queueOwner !== null ? (
+        <div className="sm:col-span-2">
+          <LogDetailRow label="Queue" value={<QueueOwnerLabel owner={queueOwner} queue={target} />} />
+        </div>
+      ) : null}
+    </>
   );
 }
 
