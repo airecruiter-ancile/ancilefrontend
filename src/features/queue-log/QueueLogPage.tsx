@@ -36,6 +36,7 @@ import {
   type QueueLogEntry,
   type QueueLogOverview,
   type QueueLogStatus,
+  type QueuePoller,
 } from '@/features/queue-log/api';
 import { formatDate } from '@/lib/format';
 import { cn } from '@/lib/utils';
@@ -146,6 +147,7 @@ export default function QueueLogPage() {
 
       <QueueOverviewCards overview={overviewQ.data} isLoading={overviewQ.isLoading} />
       {overviewQ.data ? <QueueReadingCards reading={overviewQ.data.reading} /> : null}
+      {overviewQ.data ? <QueuePollerStatus pollers={overviewQ.data.pollers ?? []} /> : null}
       {overviewQ.data ? (
         <p className="-mt-3 mb-3 text-xs text-muted-foreground">
           Queue counts from AWS (approximate) · updated{' '}
@@ -407,6 +409,53 @@ function QueueReadingCards({ reading }: { reading: QueueLogOverview['reading'] }
           'Read = messages ATS Funnl confirmed reading and deleting (MESSAGES_ACKNOWLEDGED).',
         ]}
       />
+    </div>
+  );
+}
+
+const POLLER_LABEL: Record<string, string> = {
+  'job-queue': 'BM job worker',
+  'ats-funnl-inbound': 'ATS Funnl inbound consumer',
+};
+
+/**
+ * The server's SQS pollers: green while polling, red while polls fail (with
+ * the error and the next retry), grey once stopped. Each failure streak,
+ * recovery, start and stop is also in the Error / Audit Log.
+ */
+function QueuePollerStatus({ pollers }: { pollers: QueuePoller[] }) {
+  if (pollers.length === 0) return null;
+  return (
+    <div className="mb-4 flex shrink-0 flex-wrap gap-2">
+      {pollers.map((poller) => {
+        const failing = poller.running && poller.consecutiveFailures > 0;
+        const tone = !poller.running
+          ? 'border-muted bg-muted/40 text-muted-foreground'
+          : failing
+            ? 'border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300'
+            : 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-300';
+        const state = !poller.running
+          ? `stopped${poller.stoppedAt ? ` ${formatDate(poller.stoppedAt, 'hh:mm:ss a')}` : ''}`
+          : failing
+            ? `${poller.consecutiveFailures} failed poll(s) in a row${
+                poller.nextRetryAt ? ` · next try ${formatDate(poller.nextRetryAt, 'hh:mm:ss a')}` : ''
+              }`
+            : `polling${poller.lastPollAt ? ` · last ${formatDate(poller.lastPollAt, 'hh:mm:ss a')}` : ''}`;
+        return (
+          <div
+            key={poller.name}
+            className={cn('max-w-full rounded-md border px-3 py-1.5 text-xs', tone)}
+            title={failing && poller.lastError ? poller.lastError : undefined}
+          >
+            <span className="font-semibold">{POLLER_LABEL[poller.name] ?? poller.name}</span>
+            {poller.queue ? <span className="opacity-80"> · {poller.queue}</span> : null}
+            <span> — {state}</span>
+            {failing && poller.lastError ? (
+              <div className="mt-0.5 truncate opacity-90">{poller.lastError}</div>
+            ) : null}
+          </div>
+        );
+      })}
     </div>
   );
 }

@@ -47,9 +47,26 @@ export interface QueueReading {
   inFlight: number | null;
 }
 
+/** One of the server's SQS pollers right now (failures and stops are also in the Error / Audit Log). */
+export interface QueuePoller {
+  /** "job-queue" (BM's jobs) or "ats-funnl-inbound". */
+  name: string;
+  queue: string | null;
+  running: boolean;
+  startedAt: string | null;
+  stoppedAt: string | null;
+  lastPollAt: string | null;
+  /** Polls failed in a row; 0 = healthy. */
+  consecutiveFailures: number;
+  lastError: string | null;
+  lastErrorAt: string | null;
+  nextRetryAt: string | null;
+}
+
 export interface QueueLogOverview {
   generatedAt: string;
   queues: QueueCounts[];
+  pollers: QueuePoller[];
   reading: {
     /** BM's queue (ATS Funnl → BM): BM's own reads — requests handled + jobs picked up. */
     bm: QueueReading & { requestsTotal: number; requests24h: number; jobsTotal: number; jobs24h: number };
