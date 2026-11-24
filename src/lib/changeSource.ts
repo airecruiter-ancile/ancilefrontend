@@ -31,7 +31,7 @@ export const CHANGE_SOURCE_LABEL: Record<ChangeSource, string> = {
 };
 
 /** The sources the Sync Log can hold (integration calls, and BM's own outgoing ones). */
-export const SYNC_LOG_SOURCES: ChangeSource[] = ['EXTERNAL', 'ATS_FUNNL', 'SQS', 'BM'];
+export const SYNC_LOG_SOURCES: ChangeSource[] = ['EXTERNAL', 'ATS_FUNNL', 'BM'];
 
 /** Where a subscription can be created from, or changed from. */
 export const SUBSCRIPTION_SOURCES: ChangeSource[] = [
@@ -47,7 +47,7 @@ export const SUBSCRIPTION_SOURCES: ChangeSource[] = [
 ];
 
 /** The sources the Queue Log tells apart. */
-export const QUEUE_LOG_SOURCES: ChangeSource[] = ['SQS', 'BM', 'STRIPE', 'SYSTEM'];
+export const QUEUE_LOG_SOURCES: ChangeSource[] = ['ATS_FUNNL', 'BM', 'STRIPE', 'SYSTEM'];
 
 export function changeSourceLabel(source: string | null | undefined): string | null {
   if (source === null || source === undefined) return null;
