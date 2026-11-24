@@ -700,7 +700,14 @@ export type AuditActionCode =
   | 'payment.refunded'
   | 'login.success'
   | 'login.failure'
-  | 'webhook.retried';
+  | 'webhook.retried'
+  | 'sqs.message_received'
+  | 'sqs.message_sent'
+  | 'sqs.message_applied'
+  | 'sqs.message_rejected'
+  | 'sqs.message_skipped'
+  | 'sqs.message_acknowledged'
+  | 'sqs.message_dead_lettered';
 
 export type AuditActorKind = 'staff' | 'system' | 'automated';
 

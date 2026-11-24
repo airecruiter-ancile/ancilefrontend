@@ -60,6 +60,13 @@ const ACTION_OPTIONS: { value: AuditActionCode | 'all'; label: string }[] = [
   { value: 'role.permission_changed', label: 'Permission changed' },
   { value: 'login.success', label: 'Login success' },
   { value: 'webhook.retried', label: 'Webhook retried' },
+  { value: 'sqs.message_received', label: 'SQS message received (ATS → BM)' },
+  { value: 'sqs.message_sent', label: 'SQS message sent (BM → ATS)' },
+  { value: 'sqs.message_applied', label: 'SQS message applied' },
+  { value: 'sqs.message_rejected', label: 'SQS message rejected' },
+  { value: 'sqs.message_skipped', label: 'SQS message skipped' },
+  { value: 'sqs.message_acknowledged', label: 'SQS message acknowledged' },
+  { value: 'sqs.message_dead_lettered', label: 'SQS message dead-lettered' },
 ];
 
 const ACTOR_OPTIONS: { value: AuditActorKind | 'all'; label: string }[] = [
