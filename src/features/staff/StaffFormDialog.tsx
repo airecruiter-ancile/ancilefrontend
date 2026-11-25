@@ -55,7 +55,11 @@ export const schema = z.object({
   fullName: displayNameSchema('Full name is required', 2),
   email: z.string().email('Enter a valid email address'),
   department: z.enum(['Sales', 'Finance', 'Operations', 'Product', 'IT', 'HR']),
-  roles: z.array(z.string()).min(1, 'Assign at least one role'),
+  // A staff member holds exactly one role (the backend rejects more than one).
+  roles: z
+    .array(z.string())
+    .min(1, 'Assign a role')
+    .max(1, 'A staff member can have only one role — choose one'),
   status: z.enum(['active', 'suspended']),
   // No .min(1) — empty is valid and means "sees every client" (unscoped).
   assignedClientIds: z.array(z.string()),
@@ -138,12 +142,12 @@ export function StaffFormDialog({
     }
   }, [open, staff, reset]);
 
-  const toggleRole = (roleName: string, next: boolean) => {
-    const current = new Set(selectedRoles);
-    if (next) current.add(roleName);
-    else current.delete(roleName);
-    setValue('roles', Array.from(current), { shouldValidate: true });
+  // One role only: picking a role replaces the previous one. A staff member
+  // saved earlier with several roles shows none selected until one is picked.
+  const selectRole = (roleName: string) => {
+    setValue('roles', [roleName], { shouldValidate: true });
   };
+  const selectedRole = selectedRoles.length === 1 ? selectedRoles[0] : null;
 
   const toggleClient = (clientId: string, next: boolean) => {
     const current = new Set(selectedClientIds);
@@ -285,20 +289,25 @@ export function StaffFormDialog({
           </div>
 
           <div className="space-y-2">
-            <Label>Assigned roles</Label>
+            <Label>Assigned role</Label>
             <div className="rounded-md border p-3">
               {rolesQ.isLoading ? (
                 <p className="text-xs text-muted-foreground">Loading roles…</p>
               ) : (
-                <ul className="grid max-h-48 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2">
+                <ul
+                  role="radiogroup"
+                  aria-label="Assigned role"
+                  className="grid max-h-48 grid-cols-1 gap-2 overflow-y-auto sm:grid-cols-2"
+                >
                   {(rolesQ.data ?? []).map((r) => (
                     <li key={r.id} className="flex items-center gap-2">
                       <input
                         id={`role-${r.id}`}
-                        type="checkbox"
+                        type="radio"
+                        name="staff-role"
                         className="h-4 w-4 accent-primary"
-                        checked={selectedRoles.includes(r.name)}
-                        onChange={(e) => toggleRole(r.name, e.target.checked)}
+                        checked={selectedRole === r.name}
+                        onChange={() => selectRole(r.name)}
                       />
                       <label
                         htmlFor={`role-${r.id}`}

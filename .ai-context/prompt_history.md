@@ -356,3 +356,6 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 
 ## 2026-11-20 — Author behind an ⓘ in the log tables
 - New `SourceWithAuthor` (source badge + ⓘ tooltip with Source / full Author, only when an author is known). Used on the Sync Log, Queue Log and the client Logs tab instead of the truncated author line; column header 'Source'.
+
+## 2026-11-25 — Staff form: one role only
+- StaffFormDialog: role checkboxes → radio group ("Assigned role"); picking a role replaces the previous one; schema requires exactly one role. A staff member saved earlier with several roles shows none selected and must pick one before saving. Pre-existing unrelated failure: staff/api.test.ts "pending" status mapping.
