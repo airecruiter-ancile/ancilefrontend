@@ -271,13 +271,11 @@ export function CompanyDetailsStep({
         </p>
       </div>
 
-      {/* `px-1` (both axes, not just `pr-1`) — without it the first/last
-          field's own focus ring gets clipped by this scroll container's
-          edge, since `overflow-y-auto` forces `overflow-x` to `auto` too per
-          the CSS spec, clipping the ring on that axis as well. Same fix
-          already applied to the internal onboarding wizard's own step
-          components (CompanyStep.tsx et al.). */}
-      <div ref={scrollRef} className="min-h-0 space-y-4 overflow-y-auto px-1 sm:space-y-5">
+      {/* `px-1 py-1` — a scroll container clips whatever pokes past its
+          edge, so without this padding the fields' focus ring and shadow are
+          cut off on the sides (`overflow-y-auto` forces `overflow-x` to
+          `auto` too) and, for the last field, along the bottom. */}
+      <div ref={scrollRef} className="min-h-0 space-y-4 overflow-y-auto px-1 py-1 sm:space-y-5">
       <Field label="Company / Organisation" required error={errors.name?.message ?? errors.companyId?.message}>
         <Input
           value={companyText}

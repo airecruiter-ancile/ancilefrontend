@@ -344,7 +344,7 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
               `overflow-x` to `auto` too per the CSS spec. Same fix already
               applied to the internal onboarding wizard's own step
               components (CompanyStep.tsx et al.). */}
-          <div ref={scrollRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-1 sm:space-y-5">
+          <div ref={scrollRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-1 py-1 sm:space-y-5">
           {/* Only surfaced when every bundled product's form-template fetch
               failed outright (so we can't tell whether any of them actually
               has a form) — a product that fetched fine but simply has no

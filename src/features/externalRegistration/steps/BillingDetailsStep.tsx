@@ -99,7 +99,7 @@ export function BillingDetailsStep({
           forces `overflow-x` to `auto` too per the CSS spec. Same fix
           already applied to the internal onboarding wizard's own step
           components (CompanyStep.tsx et al.). */}
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-1">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-1 py-1">
       {/* Phones only (below `sm`, 640px): two columns so the two read-only
           fields (cycle, currency) share a row, with email and notes full
           width beneath — `order-*` reorders them for that. From `sm` up

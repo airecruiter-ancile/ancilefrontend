@@ -421,7 +421,7 @@ export function SelectPackageStep({
           `overflow-x` to `auto` too per the CSS spec. Same fix already
           applied to the internal onboarding wizard's own step components
           (PackageStep.tsx et al.). */}
-      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-1">
+      <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-1 py-1">
       {packagesLoading ? (
         <div className="space-y-3">
           {[0, 1].map((i) => (

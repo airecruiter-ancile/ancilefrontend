@@ -362,6 +362,11 @@ function CardForm({
   // PaymentIntent has already succeeded and can't be confirmed (or charged)
   // a second time.
   const [paidPmId, setPaidPmId] = useState<string | null>(null);
+  // Stripe draws the card / bank fields itself; until it does (or if it
+  // can't, e.g. a publishable key from another Stripe account than the
+  // invoice's) the box would otherwise just stay empty.
+  const [formReady, setFormReady] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const handleSubmit = async () => {
     if (paidPmId) {
@@ -422,7 +427,23 @@ function CardForm({
 
   return (
     <div className="space-y-4">
+      {!formReady && !loadError ? (
+        <div className="flex h-24 items-center justify-center">
+          <Loader2 className="h-5 w-5 animate-spin text-slate-400" />
+        </div>
+      ) : null}
+      {loadError ? (
+        <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>
+            The payment form could not be loaded. Please refresh the page and try again, or contact
+            your account team if it keeps happening.
+          </span>
+        </div>
+      ) : null}
       <PaymentElement
+        onReady={() => setFormReady(true)}
+        onLoadError={(event) => setLoadError(event.error.message ?? 'load error')}
         // `terms.usBankAccount: 'always'` — the NACHA debit authorization
         // (mandate) text is always shown for a bank account, never hidden.
         options={{
@@ -457,7 +478,11 @@ function CardForm({
       ) : null}
 
       <div className="flex justify-end">
-        <Button type="button" onClick={handleSubmit} disabled={submitting || !stripe || !elements}>
+        <Button
+          type="button"
+          onClick={handleSubmit}
+          disabled={submitting || !stripe || !elements || (!paidPmId && (!formReady || loadError !== null))}
+        >
           {submitting ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
