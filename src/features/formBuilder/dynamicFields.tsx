@@ -196,14 +196,18 @@ export function buildDynamicFormSchema(fields: FormField[]): z.ZodTypeAny {
   }
   const objectSchema = z.object(shape);
 
-  // Conditionally-visible + required fields need whole-object context (a
-  // sibling field's current value decides whether they're even shown) — a
-  // plain per-field validator in `shape` above can't see that, so it's
-  // enforced here instead, only while the field is actually visible.
-  const conditionalRequired = fields.filter((f) => f.required && f.dependsOnFieldId);
-  if (conditionalRequired.length === 0) {
+  // Conditionally-visible fields need whole-object context (a sibling
+  // field's current value decides whether they're even shown) — a plain
+  // per-field validator in `shape` above can't see that, so it's handled
+  // here: a required one is enforced only while shown, and a hidden one is
+  // never checked at all — a value typed while it was shown (say an
+  // unfinished email) must not block a form the registrant can no longer
+  // see that field on. A hidden field's value is never submitted either.
+  const conditional = fields.filter((f) => f.dependsOnFieldId);
+  if (conditional.length === 0) {
     return objectSchema;
   }
+  const conditionalRequired = conditional.filter((f) => f.required);
   // Not `objectSchema.superRefine(...)`: zod skips an object's refinements
   // whenever ANY of its fields fails — and on a paginated form the
   // still-empty required fields of later pages always fail, so a visible
@@ -212,9 +216,13 @@ export function buildDynamicFormSchema(fields: FormField[]): z.ZodTypeAny {
   // every visible required field is always reported.
   return z.custom<Record<string, unknown>>().superRefine((raw, ctx) => {
     const data = (raw ?? {}) as Record<string, unknown>;
+    const hiddenIds = new Set(
+      conditional.filter((f) => !isFieldVisible(f, fields, data)).map((f) => f.id),
+    );
     const parsed = objectSchema.safeParse(data);
     if (!parsed.success) {
       for (const issue of parsed.error.issues) {
+        if (hiddenIds.has(String(issue.path[0]))) continue;
         ctx.addIssue({ ...issue, code: z.ZodIssueCode.custom, message: issue.message });
       }
     }

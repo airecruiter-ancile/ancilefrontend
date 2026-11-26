@@ -139,3 +139,45 @@ describe('buildDynamicFormSchema — required conditional fields', () => {
     );
   });
 });
+
+describe('buildDynamicFormSchema — hidden optional conditional fields', () => {
+  // "Is recruiting contact and billing contact same?" → Name / Email / Phone
+  // shown only for "No", none of them required.
+  const trigger = textField({ id: 'same', type: 'dropdown', label: 'Same as billing?', options: ['Yes', 'No'] });
+  const email = textField({
+    id: 'email',
+    type: 'email',
+    label: 'Email',
+    required: false,
+    dependsOnFieldId: 'same',
+    dependsOnValue: 'No',
+  });
+  const phone = textField({
+    id: 'phone',
+    type: 'phone',
+    label: 'Phone',
+    required: false,
+    dependsOnFieldId: 'same',
+    dependsOnValue: 'No',
+  });
+  const schema = buildDynamicFormSchema([trigger, email, phone]);
+
+  it('ignores a leftover invalid value in a field that is now hidden', () => {
+    // Typed while "No" was selected, then the answer was switched to "Yes".
+    expect(schema.safeParse({ same: 'Yes', email: 'not-an-email', phone: '12' }).success).toBe(true);
+  });
+
+  it('ignores it while the trigger is still unanswered (hidden too)', () => {
+    expect(schema.safeParse({ same: '', email: 'x', phone: '' }).success).toBe(true);
+  });
+
+  it('accepts the fields left empty while shown — they are optional', () => {
+    expect(schema.safeParse({ same: 'No', email: '', phone: '' }).success).toBe(true);
+  });
+
+  it('still checks the format while the field is shown', () => {
+    const result = schema.safeParse({ same: 'No', email: 'not-an-email', phone: '' });
+    expect(result.success).toBe(false);
+    expect(result.success ? [] : result.error.issues.map((i) => i.path[0])).toEqual(['email']);
+  });
+});

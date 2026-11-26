@@ -371,3 +371,10 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 
 ## 2026-11-26 — External form: page 2 no longer opens with an error
 - ProductInfoStep: the amber "Complete the required field … on page N" note showed the moment the last page opened (isLastPage && !isFormValid) and Submit was disabled until complete. Now Submit is clickable; an invalid Submit (handleSubmit onInvalid) shows the field errors, a toast, scrolls to the first missing field, and only then the note (submitAttempted, reset on page change). mode onBlur → onTouched so a fixed field's error clears while typing. Unrelated pre-existing failure: FormEditor palette field-type count.
+
+## 2026-11-26 — Hidden optional fields blocked the form ("Complete the required field Email")
+- buildDynamicFormSchema: issues from a conditionally-hidden field are dropped (a value typed while it was shown, e.g. an unfinished email, then hidden by switching the trigger, blocked Submit with an un-fixable "required field" note). Wrapper now applies whenever any field is conditional, not only required ones. 4 new tests (dynamicFields.test.ts, 16 pass).
+- ProductInfoStep footer note: "Complete the required field X" only when X is empty; otherwise "Check the field X on page N — <validation message>". Unrelated pre-existing failure: FormEditor palette count.
+
+## 2026-11-26 — External form: per-field required errors instead of the footer note
+- ProductInfoStep: removed the "Complete the required field … / Go to that field" note (and firstMissingField / submitAttempted / useIsFormValid). Next validates the current page (validateCurrentPage) — each missing field shows its own error, toast, scroll to the first (read via getFieldState after trigger; the old code read stale `errors`). Progress-bar jumps forward go through the same check. A blocked Submit shows every missing field's error and, if the first is on another page, switches to that page and scrolls to it. 105/106 related tests pass (FormEditor palette count pre-existing).

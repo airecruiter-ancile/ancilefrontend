@@ -21,7 +21,6 @@ import {
   type AutofillSource,
 } from '@/features/formBuilder/requirementAutofill';
 import { useFormPagination } from '@/features/formBuilder/useFormPagination';
-import { useIsFormValid } from '@/features/onboarding/useIsFormValid';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { resetScrollChain } from '@/lib/resetScrollChain';
 import { useResetScrollOnResize } from '@/lib/useResetScrollOnResize';
@@ -105,7 +104,7 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
     [renderFields, autofillSource],
   );
 
-  const { register, control, handleSubmit, reset, trigger, formState: { errors } } = useForm({
+  const { register, control, handleSubmit, reset, trigger, getFieldState, formState: { errors } } = useForm({
     resolver: zodResolver(schema),
     defaultValues,
     // A field's error appears once the registrant leaves it (or on
@@ -113,7 +112,6 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
     // clears right away instead of lingering until the next blur.
     mode: 'onTouched',
   });
-  const isFormValid = useIsFormValid(control, schema);
 
   // Conditional visibility ("show this field only when…") — mirrors
   // ProductFormStep.tsx's identical wiring exactly (see its comments).
@@ -139,19 +137,6 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
     goBack,
     goToPage,
   } = useFormPagination(pages, control);
-  // The first required field still missing anywhere in the form, and the
-  // page it's on — explains a disabled Submit (see the note above the footer).
-  const firstMissingField = useMemo(() => {
-    if (isFormValid) return null;
-    const result = schema.safeParse(watchedValues);
-    if (result.success) return null;
-    const fieldId = result.error.issues[0]?.path[0];
-    const field = renderFields.find((f) => f.id === fieldId);
-    if (!field) return null;
-    const pageIndex = pages ? pages.findIndex((p) => p.fields.some((f) => f.id === field.id)) : -1;
-    return { label: field.label, pageIndex };
-  }, [isFormValid, schema, watchedValues, renderFields, pages]);
-
   const fieldsToRender = useMemo(
     () =>
       (isPaginated && currentPage ? currentPage.fields : renderFields).filter((f) =>
@@ -165,10 +150,11 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [results]);
 
-  // Set by a Submit click that found missing fields — only then does the
-  // "Complete the required field …" note appear, the same way page 1 only
-  // shows its errors after Next. Cleared on every page change.
-  const [submitAttempted, setSubmitAttempted] = useState(false);
+  // A field to bring into view once the page it's on has rendered (a Submit
+  // blocked by a field on an earlier page switches to that page first).
+  const pendingScrollIdRef = useRef<string | null>(null);
+  const scrollToField = (fieldId: string) =>
+    document.getElementById(`df-${fieldId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
   const handleFormSubmit = handleSubmit(async (values) => {
     const responsesByProduct = new Map<string, Record<string, unknown>>(
@@ -221,19 +207,25 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
       setIsSubmitting(false);
     }
   }, (fieldErrors) => {
-    // Same as a blocked Next: say so, and bring the first missing field on
-    // this page into view. A missing field on another page is named in the
-    // note above the footer, with a link to it.
-    setSubmitAttempted(true);
+    // Blocked: every missing field now shows its own error under it. Bring
+    // the first one into view — switching to its page when it isn't on this
+    // one (e.g. a field on page 1 emptied after moving on).
     dispatch(
       toastPushed({
         variant: 'destructive',
         message: 'Please fill in the required fields before submitting.',
       }),
     );
-    const firstInvalidId = fieldsToRender.find((f) => fieldErrors[f.id])?.id;
-    if (firstInvalidId) {
-      document.getElementById(`df-${firstInvalidId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const firstInvalid = renderFields.find(
+      (f) => fieldErrors[f.id] && isFieldVisible(f, renderFields, watchedValues),
+    );
+    if (!firstInvalid) return;
+    const pageIndex = pages ? pages.findIndex((p) => p.fields.some((f) => f.id === firstInvalid.id)) : -1;
+    if (isPaginated && pageIndex >= 0 && pageIndex !== currentIndex) {
+      pendingScrollIdRef.current = firstInvalid.id;
+      goToPage(pageIndex);
+    } else {
+      scrollToField(firstInvalid.id);
     }
   });
 
@@ -244,32 +236,51 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
   // sit scrolled out of view, so it just looked like the button did
   // nothing. A toast plus scrolling to the first offending field makes the
   // block visible regardless of scroll position.
+  // True when this page's visible fields are all valid; otherwise each
+  // missing one shows its own error, and the first is brought into view.
+  const validateCurrentPage = async (): Promise<boolean> => {
+    if (!currentPage) return true;
+    // Only the fields actually visible on this page — currentPage.fields
+    // includes conditionally-hidden ones too (pages are built from the
+    // unfiltered field list), and there's nothing to fill in on a field the
+    // registrant can't even see.
+    const visibleIds = currentPage.fields
+      .filter((f) => isFieldVisible(f, renderFields, watchedValues))
+      .map((f) => f.id);
+    if (await trigger(visibleIds)) return true;
+    dispatch(
+      toastPushed({
+        variant: 'destructive',
+        message: 'Please fill in the required fields on this page before continuing.',
+      }),
+    );
+    // Read after trigger() — the render's `errors` is from before it ran.
+    const firstInvalidId = visibleIds.find((id) => getFieldState(id).invalid);
+    if (firstInvalidId) scrollToField(firstInvalidId);
+    return false;
+  };
+
   const handleNextPage = async () => {
     if (!currentPage || isNavigating) return;
     setIsNavigating(true);
     try {
-      // Only the fields actually visible on this page — currentPage.fields
-      // now includes conditionally-hidden ones too (pages are built from
-      // the unfiltered field list), and there's nothing to fill in on a
-      // field the registrant can't even see.
-      const visibleIds = currentPage.fields
-        .filter((f) => isFieldVisible(f, renderFields, watchedValues))
-        .map((f) => f.id);
-      const valid = await trigger(visibleIds);
-      if (!valid) {
-        dispatch(
-          toastPushed({
-            variant: 'destructive',
-            message: 'Please fill in the required fields on this page before continuing.',
-          }),
-        );
-        const firstInvalidId = currentPage.fields.find((f) => errors[f.id])?.id;
-        if (firstInvalidId) {
-          document.getElementById(`df-${firstInvalidId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-        return;
-      }
-      goNext();
+      if (await validateCurrentPage()) goNext();
+    } finally {
+      setIsNavigating(false);
+    }
+  };
+
+  // The progress bar can jump back freely, but jumping forward (to a page
+  // already visited) passes through the same check as Next.
+  const handlePageClick = async (index: number) => {
+    if (isNavigating) return;
+    if (index <= currentIndex) {
+      goToPage(index);
+      return;
+    }
+    setIsNavigating(true);
+    try {
+      if (await validateCurrentPage()) goToPage(index);
     } finally {
       setIsNavigating(false);
     }
@@ -292,11 +303,14 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
     // link's page in particular. Reset the whole chain, again after paint so
     // nothing late (layout, focus) pushes it back down.
     resetScrollChain(fieldsBoxRef.current, scrollRef.current);
-    const frame = requestAnimationFrame(() =>
-      resetScrollChain(fieldsBoxRef.current, scrollRef.current),
-    );
+    const frame = requestAnimationFrame(() => {
+      resetScrollChain(fieldsBoxRef.current, scrollRef.current);
+      // A blocked Submit that switched pages: now show its missing field.
+      const pendingId = pendingScrollIdRef.current;
+      pendingScrollIdRef.current = null;
+      if (pendingId) scrollToField(pendingId);
+    });
     setNavCooldown(true);
-    setSubmitAttempted(false);
     const timer = setTimeout(() => setNavCooldown(false), 400);
     return () => {
       clearTimeout(timer);
@@ -352,7 +366,7 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
                 currentIndex={currentIndex}
                 furthestIndex={furthestIndex}
                 progressPct={progressPct}
-                onPageClick={goToPage}
+                onPageClick={(index) => void handlePageClick(index)}
               />
             </div>
           )}
@@ -426,27 +440,6 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
           ) : null}
           </div>
 
-          {/* After a Submit attempt with a required field still empty — on
-              ANY page — name it (and link to its page). Never before an
-              attempt: a page the registrant has only just opened starts
-              clean, same as page 1. */}
-          {isLastPage && submitAttempted && !isFormValid && firstMissingField ? (
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
-              <span>
-                Complete the required field <strong>{firstMissingField.label}</strong>
-                {firstMissingField.pageIndex >= 0 && isPaginated
-                  ? ` on page ${firstMissingField.pageIndex + 1}`
-                  : ''}{' '}
-                to submit.
-              </span>
-              {isPaginated && firstMissingField.pageIndex >= 0 && firstMissingField.pageIndex !== currentIndex ? (
-                <Button type="button" size="sm" variant="outline" onClick={() => goToPage(firstMissingField.pageIndex)}>
-                  Go to that field
-                </Button>
-              ) : null}
-            </div>
-          ) : null}
-
           <div className="flex shrink-0 justify-between pt-2">
             {/* At page 1 (or unpaginated), Back leaves this step entirely
                 (the wizard's own onBack, if any). Past page 1, Back moves to
@@ -487,8 +480,9 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
                 <ArrowRight className="h-4 w-4" />
               </Button>
             ) : (
-              // Clickable while fields are missing, like Next: the click is
-              // what reveals the errors (see handleFormSubmit's onInvalid).
+              // Clickable while fields are missing, like Next: the click shows
+              // each missing field's error and submits nothing (see
+              // handleFormSubmit's onInvalid).
               <Button key="footer-submit" type="submit" disabled={isSubmitting || navCooldown}>
                 {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 Submit &amp; activate
