@@ -20,18 +20,29 @@ import {
   AlignLeft,
   AlignRight,
   Bold,
+  Calendar,
   ChevronDown,
   GripVertical,
+  Hash,
   Heading1,
   Heading2,
   Info,
   Italic,
+  ListChecks,
+  ListTodo,
   Loader2,
+  Mail,
+  Paperclip,
+  Phone,
   Pilcrow,
   Plus,
   Signature,
+  SquareCheck,
+  SquareChevronDown,
   SquarePen,
+  TextAlignJustify,
   Trash2,
+  Type,
   Underline,
   X,
   type LucideIcon,
@@ -113,26 +124,32 @@ function suggestRequirements(label: string, reqs: DataRequirement[]): DataRequir
   });
 }
 
-// Existing entries keep their raw-glyph icons (a pre-existing deviation from
-// the lucide-react-only constitution rule — migrating them is deferred, see
-// form-builder.plan.md § Explicitly Deferred). New layout/display entries use
-// real lucide-react icon components.
-export const FIELD_TYPES: { type: FormFieldType; label: string; icon: string | LucideIcon }[] = [
-  { type: 'text', label: 'Text input', icon: 'Aa' },
-  { type: 'number', label: 'Number', icon: '#' },
-  { type: 'email', label: 'Email', icon: '@' },
-  { type: 'phone', label: 'Phone', icon: '☎' },
-  { type: 'date', label: 'Date', icon: '📅' },
-  { type: 'dropdown', label: 'Dropdown', icon: '▾' },
-  { type: 'multiselect', label: 'Multi-select', icon: '☰' },
-  { type: 'checkbox', label: 'Checkbox', icon: '☑' },
-  { type: 'multicheckbox', label: 'Multi Checkbox', icon: '▤' },
-  { type: 'textarea', label: 'Long text', icon: '¶' },
-  { type: 'file', label: 'File upload', icon: '📎' },
-  { type: 'signature', label: 'Signature', icon: Signature },
-  { type: 'heading', label: 'Heading', icon: Heading1 },
-  { type: 'subheading', label: 'Sub heading', icon: Heading2 },
-  { type: 'paragraph', label: 'Paragraph', icon: Pilcrow },
+/** The field palette's sections, in display order. */
+const FIELD_TYPE_GROUPS = ['Text & contact', 'Choices', 'Date & files', 'Layout'] as const;
+type FieldTypeGroup = (typeof FIELD_TYPE_GROUPS)[number];
+
+// Listed in palette order, section by section (lucide-react icons only).
+export const FIELD_TYPES: {
+  type: FormFieldType;
+  label: string;
+  icon: LucideIcon;
+  group: FieldTypeGroup;
+}[] = [
+  { type: 'text', label: 'Text input', icon: Type, group: 'Text & contact' },
+  { type: 'textarea', label: 'Long text', icon: TextAlignJustify, group: 'Text & contact' },
+  { type: 'email', label: 'Email', icon: Mail, group: 'Text & contact' },
+  { type: 'phone', label: 'Phone', icon: Phone, group: 'Text & contact' },
+  { type: 'number', label: 'Number', icon: Hash, group: 'Text & contact' },
+  { type: 'dropdown', label: 'Dropdown', icon: SquareChevronDown, group: 'Choices' },
+  { type: 'multiselect', label: 'Multi-select', icon: ListChecks, group: 'Choices' },
+  { type: 'checkbox', label: 'Checkbox', icon: SquareCheck, group: 'Choices' },
+  { type: 'multicheckbox', label: 'Multi Checkbox', icon: ListTodo, group: 'Choices' },
+  { type: 'date', label: 'Date', icon: Calendar, group: 'Date & files' },
+  { type: 'file', label: 'File upload', icon: Paperclip, group: 'Date & files' },
+  { type: 'signature', label: 'Signature', icon: Signature, group: 'Date & files' },
+  { type: 'heading', label: 'Heading', icon: Heading1, group: 'Layout' },
+  { type: 'subheading', label: 'Sub heading', icon: Heading2, group: 'Layout' },
+  { type: 'paragraph', label: 'Paragraph', icon: Pilcrow, group: 'Layout' },
 ];
 
 // 12-column-grid-style width presets. Adjacent fields whose colSpan sums to
@@ -786,10 +803,14 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
           its own content internally, so the three columns stay aligned and
           the field list becomes a scrollable panel instead of an
           ever-growing page. */}
-      <div className="grid grid-cols-1 gap-0 md:grid-cols-[220px_1fr_280px] md:h-[calc(100vh-22rem)]">
-        <aside className="flex flex-col border-b bg-muted/30 p-3 md:border-b-0 md:border-r md:overflow-hidden">
-          <div className="mb-2 shrink-0 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Field types
+      <div className="grid grid-cols-1 gap-0 md:grid-cols-[240px_1fr_280px] md:h-[calc(100vh-22rem)]">
+        <aside className="flex flex-col border-b bg-muted/40 p-4 md:border-b-0 md:border-r md:overflow-hidden">
+          <div className="mb-3 shrink-0">
+            <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+              Build your form
+            </p>
+            <h3 className="mt-1 text-lg font-bold text-foreground">Add fields</h3>
+            <p className="text-xs text-muted-foreground">Click a field to add it to your canvas.</p>
           </div>
           <div className="min-h-0 md:flex-1 md:overflow-y-auto">
             <FieldTypePalette
@@ -1671,30 +1692,47 @@ export function FieldTypePalette({
   onSelect: (type: FormFieldType) => void;
 }) {
   return (
-    <ul className="space-y-1">
-      {FIELD_TYPES.map((ft) => {
-        const isActive = activeType === ft.type;
-        const Icon = typeof ft.icon === 'string' ? null : ft.icon;
-        return (
-          <li key={ft.type}>
-            <button
-              type="button"
-              onClick={() => onSelect(ft.type)}
-              className={`flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left text-xs font-medium transition-colors hover:border-primary hover:bg-primary/5 ${
-                isActive ? 'border-primary bg-primary/5 font-semibold text-primary' : 'bg-background'
-              }`}
-            >
-              {Icon ? (
-                <Icon className="h-3.5 w-3.5" aria-hidden />
-              ) : (
-                <span aria-hidden className="text-sm">{ft.icon as string}</span>
-              )}
-              <span>{ft.label}</span>
-            </button>
-          </li>
-        );
-      })}
-    </ul>
+    <div className="space-y-4">
+      {FIELD_TYPE_GROUPS.map((group) => (
+        <section key={group} aria-label={group}>
+          <h4 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+            {group}
+          </h4>
+          <ul className="space-y-1.5">
+            {FIELD_TYPES.filter((ft) => ft.group === group).map((ft) => {
+              const isActive = activeType === ft.type;
+              const Icon = ft.icon;
+              return (
+                <li key={ft.type}>
+                  <button
+                    type="button"
+                    onClick={() => onSelect(ft.type)}
+                    aria-pressed={isActive}
+                    className={cn(
+                      'group flex w-full items-center gap-2.5 rounded-lg border bg-background px-3 py-2 text-left text-sm shadow-sm transition-colors hover:border-primary/40 hover:bg-primary/5',
+                      isActive && 'border-primary/50 bg-primary/10 font-medium text-primary',
+                    )}
+                  >
+                    <Icon
+                      className={cn('h-4 w-4 shrink-0', isActive ? 'text-primary' : 'text-muted-foreground')}
+                      aria-hidden
+                    />
+                    <span className="flex-1">{ft.label}</span>
+                    <Plus
+                      className={cn(
+                        'h-4 w-4 shrink-0 transition-colors group-hover:text-primary',
+                        isActive ? 'text-primary' : 'text-muted-foreground',
+                      )}
+                      aria-hidden
+                    />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+    </div>
   );
 }
 

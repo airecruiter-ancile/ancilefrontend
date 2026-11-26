@@ -8,7 +8,7 @@
 // this GREEN.
 
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 
 import { FieldTypePalette, getVisibleFieldControls, PreviewField } from './FormEditor';
 import type { FormField } from '@/types/domain';
@@ -87,15 +87,32 @@ describe('getVisibleFieldControls (form-builder.T09, AC2_REV1)', () => {
 });
 
 describe('FieldTypePalette (form-builder.T05, UT01)', () => {
-  it('renders all 10 existing field types plus the 3 new layout types (form-builder.AC1)', () => {
+  const SECTIONS: Record<string, string[]> = {
+    'Text & contact': ['Text input', 'Long text', 'Email', 'Phone', 'Number'],
+    Choices: ['Dropdown', 'Multi-select', 'Checkbox', 'Multi Checkbox'],
+    'Date & files': ['Date', 'File upload', 'Signature'],
+    Layout: ['Heading', 'Sub heading', 'Paragraph'],
+  };
+
+  it('renders every field type, grouped into its section (form-builder.AC1)', () => {
     render(<FieldTypePalette activeType="text" onSelect={vi.fn()} />);
 
-    for (const label of ['Text input', 'Number', 'Email', 'Phone', 'Date', 'Dropdown', 'Multi-select', 'Checkbox', 'Long text', 'File upload']) {
-      expect(screen.getByRole('button', { name: new RegExp(label) })).toBeInTheDocument();
+    for (const [section, labels] of Object.entries(SECTIONS)) {
+      const region = screen.getByRole('region', { name: section });
+      for (const label of labels) {
+        // Exact name — "Checkbox" must not also match "Multi Checkbox".
+        expect(within(region).getByRole('button', { name: label })).toBeInTheDocument();
+      }
     }
-    for (const label of ['Heading', 'Sub heading', 'Paragraph']) {
-      expect(screen.getByRole('button', { name: new RegExp(label) })).toBeInTheDocument();
-    }
+  });
+
+  it('marks the selected type and reports a click', () => {
+    const onSelect = vi.fn();
+    render(<FieldTypePalette activeType="email" onSelect={onSelect} />);
+
+    expect(screen.getByRole('button', { name: 'Email' })).toHaveAttribute('aria-pressed', 'true');
+    screen.getByRole('button', { name: 'Multi Checkbox' }).click();
+    expect(onSelect).toHaveBeenCalledWith('multicheckbox');
   });
 });
 

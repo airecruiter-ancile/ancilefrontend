@@ -400,3 +400,6 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 
 ## 2026-11-26 — Form Next/Submit disabled until complete
 - New useFormCompletion (formBuilder): live isFormValid / isPageValid from the form schema (hidden conditional fields never count). External ProductInfoStep: Next disabled until the current page's visible fields are valid, Submit until the whole form is (onInvalid kept as a safety net; per-field errors still show on leaving a field). Internal ProductFormStep: same per-page Next gating (Submit already gated). 4 hook tests.
+
+## 2026-11-26 — Form Builder palette redesigned
+- Left panel now "Build your form / Add fields / Click a field to add it to your canvas.", field types grouped into Text & contact, Choices, Date & files, Layout; each item a white rounded card with a lucide icon, label and a + on the right; selected item tinted (primary) with aria-pressed. FIELD_TYPES now lucide-only (raw glyph icons removed) with a group; panel 240px. Palette test rewritten (exact names, per section) — the old one had always failed because "Checkbox" also matched "Multi Checkbox". formBuilder 95/95 pass.
