@@ -378,3 +378,6 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 
 ## 2026-11-26 — External form: per-field required errors instead of the footer note
 - ProductInfoStep: removed the "Complete the required field … / Go to that field" note (and firstMissingField / submitAttempted / useIsFormValid). Next validates the current page (validateCurrentPage) — each missing field shows its own error, toast, scroll to the first (read via getFieldState after trigger; the old code read stale `errors`). Progress-bar jumps forward go through the same check. A blocked Submit shows every missing field's error and, if the first is on another page, switches to that page and scrolls to it. 105/106 related tests pass (FormEditor palette count pre-existing).
+
+## 2026-11-26 — Staff edit: work email read-only
+- Editing a staff member let the email box be changed (e.g. to @ancile.com) and showed "saved", though PATCH /users/:id never sends or changes the email (immutable after create, staff-admin.spec.md API04; the @ancile.services domain is checked at creation). The field is now read-only in edit mode with a note.

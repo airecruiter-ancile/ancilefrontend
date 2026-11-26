@@ -227,11 +227,20 @@ export function StaffFormDialog({
                 type="email"
                 placeholder={`name@${STAFF_EMAIL_DOMAIN}`}
                 aria-invalid={!!errors.email}
+                // Fixed once created — it is the staff member's Microsoft
+                // sign-in, and the update API never changes it (the backend
+                // checks the @ancile.services domain at creation).
+                readOnly={isEdit}
+                className={isEdit ? 'cursor-not-allowed bg-muted text-muted-foreground' : undefined}
                 {...register('email')}
               />
               {errors.email ? (
                 <p className="text-xs font-medium text-destructive">
                   {errors.email.message}
+                </p>
+              ) : isEdit ? (
+                <p className="text-xs text-muted-foreground">
+                  The work email can&apos;t be changed after the staff member is created.
                 </p>
               ) : null}
             </div>
