@@ -267,6 +267,9 @@ export interface DirectoryClientRow {
   companyId: number;
   companyName: string;
   status: CompanyStatus;
+  /** Where onboarding stands: ACTIVE once activated, else the latest request's
+   * status (e.g. PENDING_ACTIVATION); null when the client has none. */
+  onboardingStatus: OnboardingStatus | null;
   userCount: number;
   createdByName: string | null;
   createdAt: string;

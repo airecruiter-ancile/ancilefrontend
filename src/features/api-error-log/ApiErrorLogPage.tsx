@@ -268,7 +268,8 @@ function ApiErrorLogTableRow({
       </TableCell>
       <TableCell className="text-center text-[13px] font-medium">{entry.method}</TableCell>
       <TableCell className="max-w-[260px]">
-        <div className="truncate text-[13px]" title={entry.path}>
+        {/* A long path wraps onto a second line (ids break anywhere) instead of being cut off. */}
+        <div className="line-clamp-2 break-all text-[13px]" title={entry.path}>
           {entry.path}
         </div>
       </TableCell>
@@ -286,7 +287,7 @@ function ApiErrorLogTableRow({
       <TableCell>
         <SourceBadge source={entry.source} />
       </TableCell>
-      <TableCell className="text-[13px]">
+      <TableCell className="text-[13px]" title={entry.authorEmail}>
         {entry.author ?? <EmptyValue />}
       </TableCell>
       <TableCell className="text-right">
@@ -340,7 +341,14 @@ function ApiErrorLogDetailDialog({
               <div className="sm:col-span-2">
                 <DetailRow label="Message" value={entry.message} />
               </div>
-              <DetailRow label="Author" value={entry.author ?? '—'} />
+              <DetailRow
+                label="Author"
+                value={
+                  entry.author && entry.authorEmail && entry.authorEmail !== entry.author
+                    ? `${entry.author} (${entry.authorEmail})`
+                    : (entry.author ?? '—')
+                }
+              />
               <DetailRow label="IP" value={entry.ip ?? '—'} mono />
               <div className="sm:col-span-2">
                 <DetailRow label="Request ID" value={entry.requestId ?? '—'} mono />

@@ -39,8 +39,10 @@ export interface ApiErrorLogEntry {
   ip?: string;
   /** Who made the failing call (BM, ATS_FUNNL, EXTERNAL, CLIENT_PORTAL …). */
   source?: string;
-  /** Who it was: a staff email, "QA", "ATS Funnl", "Public" … */
+  /** Who it was: a staff member's or client user's name, "QA", "ATS Funnl", "Public" … */
   author?: string;
+  /** The author as stored (an email when it is a person) — shown on hover. */
+  authorEmail?: string;
   occurredAt: string;
 }
 
@@ -76,6 +78,8 @@ interface BackendApiErrorLogEntry {
   ip: string | null;
   source: string | null;
   author: string | null;
+  /** The author's name when the author is a known staff / client-user email. */
+  authorName?: string | null;
   clientIds: number[];
   occurredAt: string;
 }
@@ -100,7 +104,10 @@ function toFrontendEntry(e: BackendApiErrorLogEntry): ApiErrorLogEntry {
     userEmail: e.userEmail ?? undefined,
     ip: e.ip ?? undefined,
     ...(e.source !== null && { source: e.source }),
-    ...((e.author ?? e.userEmail) !== null && { author: (e.author ?? e.userEmail) as string }),
+    ...((e.authorName ?? e.author ?? e.userEmail) !== null && {
+      author: (e.authorName ?? e.author ?? e.userEmail) as string,
+    }),
+    ...((e.author ?? e.userEmail) !== null && { authorEmail: (e.author ?? e.userEmail) as string }),
     occurredAt: e.occurredAt,
   };
 }

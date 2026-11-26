@@ -359,3 +359,12 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 
 ## 2026-11-25 — Staff form: one role only
 - StaffFormDialog: role checkboxes → radio group ("Assigned role"); picking a role replaces the previous one; schema requires exactly one role. A staff member saved earlier with several roles shows none selected and must pick one before saving. Pre-existing unrelated failure: staff/api.test.ts "pending" status mapping.
+
+## 2026-11-26 — Onboarding status badge label
+- FORM_SUBMISSION_FAILED now reads "Activation Failed" (the form was submitted; the activation after it failed). Tooltip still shows lastActivationError.
+
+## 2026-11-26 — Error Log: author name, path on two lines
+- Author column shows authorName (email on hover; detail shows "Name (email)"). Path cell wraps onto a second line (line-clamp-2, break-all) instead of truncating.
+
+## 2026-11-26 — Clients directory status reflects onboarding
+- New DirectoryClientStatusBadge (Clients list + Company detail client table): an enabled client whose onboarding is not finished shows its onboarding status (e.g. Pending activation) instead of Active.

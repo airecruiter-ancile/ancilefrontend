@@ -7,7 +7,7 @@ import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
 import { PageHeader } from '@/components/PageHeader';
 import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
-import { CompanyStatusBadge } from '@/components/StatusBadge';
+import { DirectoryClientStatusBadge } from '@/components/StatusBadge';
 import { SyncWithStripeButton } from '@/components/SyncWithStripeButton';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Button } from '@/components/ui/button';
@@ -185,7 +185,7 @@ export default function ClientsPage() {
 
                 {/* Status */}
                 <TableCell>
-                  <CompanyStatusBadge status={c.status} />
+                  <DirectoryClientStatusBadge status={c.status} onboardingStatus={c.onboardingStatus} />
                 </TableCell>
 
                 {/* Created by */}

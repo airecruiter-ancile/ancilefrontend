@@ -136,7 +136,8 @@ const FORM_STATUS: Record<
 > = {
   FORM_NOT_FOUND: { label: 'Form Not Found', variant: 'muted' },
   FORM_PENDING: { label: 'Form Pending', variant: 'warning' },
-  FORM_SUBMISSION_FAILED: { label: 'Form Submission Failed', variant: 'destructive' },
+  // The form WAS submitted — what failed is the activation that follows it.
+  FORM_SUBMISSION_FAILED: { label: 'Activation Failed', variant: 'destructive' },
 };
 
 /**
@@ -269,6 +270,24 @@ const COMPANY_STATUS: Record<CompanyStatus, { label: string; variant: StatusVari
   active: { label: 'Active', variant: 'success' },
   inactive: { label: 'Inactive', variant: 'destructive' },
 };
+
+/**
+ * A client in the Clients / Company directory: an enabled client whose
+ * onboarding isn't finished shows where it stands (e.g. "Pending
+ * activation") rather than Active; otherwise Active / Inactive.
+ */
+export function DirectoryClientStatusBadge({
+  status,
+  onboardingStatus,
+}: {
+  status: CompanyStatus;
+  onboardingStatus: OnboardingStatus | null;
+}) {
+  if (status === 'active' && onboardingStatus && onboardingStatus !== 'ACTIVE') {
+    return <OnboardingStatusBadge status={onboardingStatus} />;
+  }
+  return <CompanyStatusBadge status={status} />;
+}
 
 export function CompanyStatusBadge({ status }: { status: CompanyStatus }) {
   const { label, variant } = COMPANY_STATUS[status];

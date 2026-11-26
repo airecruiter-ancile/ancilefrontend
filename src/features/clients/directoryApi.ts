@@ -1,6 +1,12 @@
 import { DEFAULT_PAGE_SIZE } from '@/components/PaginationFooter';
 import { baseApi } from '@/lib/api/baseApi';
-import type { CompanyDetail, CompanyRow, CompanyStatus, DirectoryClientRow } from '@/types/domain';
+import type {
+  CompanyDetail,
+  CompanyRow,
+  CompanyStatus,
+  DirectoryClientRow,
+  OnboardingStatus,
+} from '@/types/domain';
 
 /**
  * Company / Client directory — separate from the Customer/ClientUser
@@ -41,6 +47,7 @@ interface BackendDirectoryClient {
   createdAt: string;
   updatedAt: string;
   onboardingRequestId: string | null;
+  onboardingStatus?: OnboardingStatus | null;
 }
 
 /** `GET companies/:id` — CompanyRow's fields plus (2026-09-10, Company
@@ -147,6 +154,7 @@ function toFrontendDirectoryClient(c: BackendDirectoryClient): DirectoryClientRo
     companyId: c.companyId,
     companyName: c.company.companyName,
     status: c.isActive ? 'active' : 'inactive',
+    onboardingStatus: c.onboardingStatus ?? null,
     userCount: c.userCount,
     createdByName: c.createdByName,
     createdAt: c.createdAt,
