@@ -381,3 +381,6 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 
 ## 2026-11-26 — Staff edit: work email read-only
 - Editing a staff member let the email box be changed (e.g. to @ancile.com) and showed "saved", though PATCH /users/:id never sends or changes the email (immutable after create, staff-admin.spec.md API04; the @ancile.services domain is checked at creation). The field is now read-only in edit mode with a note.
+
+## 2026-11-26 — Staff form: create-time @ancile.services check
+- StaffFormDialog: with the backend allowlist gone, creating a staff member with another domain now shows "Work email must be an @ancile.services address" before any request (edit stays read-only).

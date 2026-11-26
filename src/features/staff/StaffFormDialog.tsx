@@ -44,13 +44,11 @@ const DEPARTMENTS: StaffDepartment[] = [
 
 const STATUSES: StaffStatus[] = ['active', 'suspended'];
 
-// Domain restriction (staff-admin.spec.md AC3_REV2) is enforced server-side
-// only, not duplicated here — the backend also accepts a runtime-configured
-// allowlist of approved exceptions outside @ancile.services (AC3_REV3, e.g.
-// an external consultant or a personal account for local dev SSO testing),
-// which this form has no way to know about. A rejected domain still surfaces
-// cleanly: the submit handler's isFieldValidationError/setError('email', …)
-// path (below) maps the backend's 400 straight onto this field.
+// Domain restriction (staff-admin.spec.md AC3_REV2): a new staff member's
+// work email must be @ancile.services, no exceptions. Checked on create in
+// onSubmit (not in this schema — the email is read-only on edit, where an
+// older account may predate the rule) and again by the backend, whose 400
+// maps onto this field through isFieldValidationError/setError('email', …).
 export const schema = z.object({
   fullName: displayNameSchema('Full name is required', 2),
   email: z.string().email('Enter a valid email address'),
@@ -157,6 +155,13 @@ export function StaffFormDialog({
   };
 
   const onSubmit = async (values: Values) => {
+    if (!isEdit && !values.email.trim().toLowerCase().endsWith(`@${STAFF_EMAIL_DOMAIN}`)) {
+      setError('email', {
+        type: 'validate',
+        message: `Work email must be an @${STAFF_EMAIL_DOMAIN} address`,
+      });
+      return;
+    }
     try {
       await upsertStaff({
         id: staff?.id,
