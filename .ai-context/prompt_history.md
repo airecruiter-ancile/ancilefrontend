@@ -368,3 +368,6 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 
 ## 2026-11-26 — Clients directory status reflects onboarding
 - New DirectoryClientStatusBadge (Clients list + Company detail client table): an enabled client whose onboarding is not finished shows its onboarding status (e.g. Pending activation) instead of Active.
+
+## 2026-11-26 — External form: page 2 no longer opens with an error
+- ProductInfoStep: the amber "Complete the required field … on page N" note showed the moment the last page opened (isLastPage && !isFormValid) and Submit was disabled until complete. Now Submit is clickable; an invalid Submit (handleSubmit onInvalid) shows the field errors, a toast, scrolls to the first missing field, and only then the note (submitAttempted, reset on page change). mode onBlur → onTouched so a fixed field's error clears while typing. Unrelated pre-existing failure: FormEditor palette field-type count.

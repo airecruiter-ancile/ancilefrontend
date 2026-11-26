@@ -108,13 +108,10 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
   const { register, control, handleSubmit, reset, trigger, formState: { errors } } = useForm({
     resolver: zodResolver(schema),
     defaultValues,
-    // Real-time validation — mirrors ProductFormStep.tsx's identical change
-    // (see its own comment): shows a field's own error as soon as the
-    // registrant leaves it, instead of staying silently invalid until
-    // Next/Submit is attempted. Next/Submit were already correctly gated
-    // either way (handleNextPage's trigger() call below, Submit's
-    // disabled={!isFormValid}) — only the error text's own timing changes.
-    mode: 'onBlur',
+    // A field's error appears once the registrant leaves it (or on
+    // Next/Submit), then updates as they type — so a fixed field's error
+    // clears right away instead of lingering until the next blur.
+    mode: 'onTouched',
   });
   const isFormValid = useIsFormValid(control, schema);
 
@@ -168,6 +165,11 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [results]);
 
+  // Set by a Submit click that found missing fields — only then does the
+  // "Complete the required field …" note appear, the same way page 1 only
+  // shows its errors after Next. Cleared on every page change.
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+
   const handleFormSubmit = handleSubmit(async (values) => {
     const responsesByProduct = new Map<string, Record<string, unknown>>(
       winningResults.map((r) => [r.productId, {}]),
@@ -217,6 +219,21 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
       await onSubmit(formResponses);
     } finally {
       setIsSubmitting(false);
+    }
+  }, (fieldErrors) => {
+    // Same as a blocked Next: say so, and bring the first missing field on
+    // this page into view. A missing field on another page is named in the
+    // note above the footer, with a link to it.
+    setSubmitAttempted(true);
+    dispatch(
+      toastPushed({
+        variant: 'destructive',
+        message: 'Please fill in the required fields before submitting.',
+      }),
+    );
+    const firstInvalidId = fieldsToRender.find((f) => fieldErrors[f.id])?.id;
+    if (firstInvalidId) {
+      document.getElementById(`df-${firstInvalidId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     }
   });
 
@@ -279,6 +296,7 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
       resetScrollChain(fieldsBoxRef.current, scrollRef.current),
     );
     setNavCooldown(true);
+    setSubmitAttempted(false);
     const timer = setTimeout(() => setNavCooldown(false), 400);
     return () => {
       clearTimeout(timer);
@@ -408,10 +426,11 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
           ) : null}
           </div>
 
-          {/* Submit stays disabled while any required field — on ANY page —
-              is empty. Without this, going back, clearing a field and
-              returning left a dead Submit button with no reason given. */}
-          {isLastPage && !isFormValid && firstMissingField ? (
+          {/* After a Submit attempt with a required field still empty — on
+              ANY page — name it (and link to its page). Never before an
+              attempt: a page the registrant has only just opened starts
+              clean, same as page 1. */}
+          {isLastPage && submitAttempted && !isFormValid && firstMissingField ? (
             <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-200">
               <span>
                 Complete the required field <strong>{firstMissingField.label}</strong>
@@ -468,7 +487,9 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
                 <ArrowRight className="h-4 w-4" />
               </Button>
             ) : (
-              <Button key="footer-submit" type="submit" disabled={isSubmitting || !isFormValid || navCooldown}>
+              // Clickable while fields are missing, like Next: the click is
+              // what reveals the errors (see handleFormSubmit's onInvalid).
+              <Button key="footer-submit" type="submit" disabled={isSubmitting || navCooldown}>
                 {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 Submit &amp; activate
                 <ArrowRight className="h-4 w-4" />
