@@ -172,7 +172,7 @@ const staffApi = baseApi.injectEndpoints({
       queryFn: async ({ id, ...input }, _api, _extra, fetchWithBQ) => {
         const body = { displayName: input.fullName, department: DEPARTMENT_TO_BACKEND[input.department] };
         const baseResult = id
-          ? await fetchWithBQ({ url: `users/${id}`, method: 'PATCH', body })
+          ? await fetchWithBQ({ url: `users/${id}`, method: 'PATCH', body: { ...body, email: input.email } })
           : await fetchWithBQ({ url: 'users', method: 'POST', body: { ...body, email: input.email } });
         if (baseResult.error) return { error: baseResult.error };
 

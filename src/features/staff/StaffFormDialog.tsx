@@ -44,11 +44,11 @@ const DEPARTMENTS: StaffDepartment[] = [
 
 const STATUSES: StaffStatus[] = ['active', 'suspended'];
 
-// Domain restriction (staff-admin.spec.md AC3_REV2): a new staff member's
-// work email must be @ancile.services, no exceptions. Checked on create in
-// onSubmit (not in this schema — the email is read-only on edit, where an
-// older account may predate the rule) and again by the backend, whose 400
-// maps onto this field through isFieldValidationError/setError('email', …).
+// Domain restriction (staff-admin.spec.md AC3_REV4): a new or changed work
+// email must be @ancile.services, no exceptions. Checked in onSubmit (not in
+// this schema — an older account outside the domain must still be editable
+// while its email is left as is) and again by the backend, whose 400 maps
+// onto this field through isFieldValidationError/setError('email', …).
 export const schema = z.object({
   fullName: displayNameSchema('Full name is required', 2),
   email: z.string().email('Enter a valid email address'),
@@ -155,7 +155,9 @@ export function StaffFormDialog({
   };
 
   const onSubmit = async (values: Values) => {
-    if (!isEdit && !values.email.trim().toLowerCase().endsWith(`@${STAFF_EMAIL_DOMAIN}`)) {
+    const email = values.email.trim().toLowerCase();
+    const emailChanged = !isEdit || email !== staff?.email.toLowerCase();
+    if (emailChanged && !email.endsWith(`@${STAFF_EMAIL_DOMAIN}`)) {
       setError('email', {
         type: 'validate',
         message: `Work email must be an @${STAFF_EMAIL_DOMAIN} address`,
@@ -188,6 +190,10 @@ export function StaffFormDialog({
             });
           }
         }
+      } else if (apiError.status === 409) {
+        // Another staff member already has this email — the toast says so;
+        // just mark the field (no repeated message under it).
+        setError('email', { type: 'server' });
       }
       dispatch(
         toastPushed({
@@ -232,11 +238,6 @@ export function StaffFormDialog({
                 type="email"
                 placeholder={`name@${STAFF_EMAIL_DOMAIN}`}
                 aria-invalid={!!errors.email}
-                // Fixed once created — it is the staff member's Microsoft
-                // sign-in, and the update API never changes it (the backend
-                // checks the @ancile.services domain at creation).
-                readOnly={isEdit}
-                className={isEdit ? 'cursor-not-allowed bg-muted text-muted-foreground' : undefined}
                 {...register('email')}
               />
               {errors.email ? (
@@ -244,8 +245,10 @@ export function StaffFormDialog({
                   {errors.email.message}
                 </p>
               ) : isEdit ? (
+                // It is also the Microsoft sign-in (matched by email).
                 <p className="text-xs text-muted-foreground">
-                  The work email can&apos;t be changed after the staff member is created.
+                  Must be an @{STAFF_EMAIL_DOMAIN} address. The staff member signs in with the new
+                  address after a change.
                 </p>
               ) : null}
             </div>

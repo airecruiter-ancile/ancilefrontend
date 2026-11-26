@@ -384,3 +384,6 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 
 ## 2026-11-26 — Staff form: create-time @ancile.services check
 - StaffFormDialog: with the backend allowlist gone, creating a staff member with another domain now shows "Work email must be an @ancile.services address" before any request (edit stays read-only).
+
+## 2026-11-26 — Staff email editable, @ancile.services enforced
+- StaffFormDialog: email editable on edit again; a new or changed email must end in @ancile.services (error under the field before any request); hint under the field on edit; 409 duplicate marks the field. upsertStaff PATCH sends email.
