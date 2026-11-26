@@ -20,6 +20,8 @@ import {
   resolveHiddenAlternateContactValue,
   type AutofillSource,
 } from '@/features/formBuilder/requirementAutofill';
+import { useClearHiddenFields } from '@/features/formBuilder/useClearHiddenFields';
+import { useFormCompletion } from '@/features/formBuilder/useFormCompletion';
 import { useFormPagination } from '@/features/formBuilder/useFormPagination';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { resetScrollChain } from '@/lib/resetScrollChain';
@@ -185,7 +187,16 @@ export function ProductFormStep({
     [groups, autofillSource, initialByProduct, priorByProduct],
   );
 
-  const { register, control, handleSubmit, reset, trigger, formState: { errors } } = useForm({
+  const {
+    register,
+    control,
+    handleSubmit,
+    reset,
+    trigger,
+    setValue,
+    clearErrors,
+    formState: { errors },
+  } = useForm({
     resolver: zodResolver(schema),
     defaultValues,
     // Real-time validation: without this, RHF's default 'onSubmit' mode
@@ -215,6 +226,9 @@ export function ProductFormStep({
   // before (that was tried and explicitly reverted: the admin wants to see
   // and fill in the form every time, not have it disappear).
   const watchedValues = (useWatch({ control }) ?? EMPTY_WATCHED_VALUES) as Record<string, unknown>;
+  // A field hidden by its condition is emptied (value and error) — nothing
+  // typed while it was shown lingers unseen.
+  useClearHiddenFields(renderFields, watchedValues, setValue, clearErrors);
 
   // Splits fields into pages wherever the admin marked a Heading/Sub heading
   // field as a page break in the Form Builder — `null` when none were
@@ -249,6 +263,13 @@ export function ProductFormStep({
       ),
     [isPaginated, currentPage, renderFields, watchedValues],
   );
+  // Next stays disabled until every required field on this page is filled
+  // in validly (each field still shows its own error once left).
+  const currentPageFieldIds = useMemo(
+    () => (isPaginated ? fieldsToRender.map((f) => f.id) : null),
+    [isPaginated, fieldsToRender],
+  );
+  const { isPageValid } = useFormCompletion(schema, watchedValues, currentPageFieldIds);
 
   // Templates load after mount, so the schema/defaultValues computed above
   // arrive later than useForm's initial (empty) snapshot — reset once they
@@ -542,7 +563,7 @@ export function ProductFormStep({
                 <Button
                   key="footer-next"
                   type="button"
-                  disabled={isSubmitting || isNavigating || navCooldown}
+                  disabled={isSubmitting || isNavigating || navCooldown || !isPageValid}
                   onClick={handleNextPage}
                 >
                   Next

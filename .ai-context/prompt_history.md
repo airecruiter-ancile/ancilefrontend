@@ -390,3 +390,13 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 
 ## 2026-11-26 — "Activation Pending" badge
 - OnboardingStatusBadge: new formStatus ACTIVATION_PENDING → yellow "Activation Pending" with a tooltip (waiting for bank micro-deposit verification, activates automatically). Types updated in StatusBadge, clients/api.ts, OnboardingRequestsListPage, domain.ts.
+
+## 2026-11-26 — Form Builder Preview: conditional fields labelled
+- PreviewField takes allFields; a conditional field shows "Only shown when “<trigger>” is “<value>” — optional/required then" (Preview is static and shows every field, which read as "always shown/required"). Verified live on a UAT resume link: with Yes the recruiting Name/Email/Phone are hidden, with No they appear without the required asterisk.
+- Follow-up: reproduced the reported flow on the UAT resume link (No → recruiting Name → Yes → page 1 filled → Next): page 2 opens with no banner and Submit enabled — the deployed build has the fix. Published template confirms recruiting Name/Email/Phone optional, dependsOn "No". Added regression tests from that template (hidden Email/Phone empty/undefined/null/half-typed never block; AO Email still required) — dynamicFields.test.ts 21 pass. Nothing submitted.
+
+## 2026-11-26 — Hidden conditional fields are cleared
+- New useClearHiddenFields (formBuilder): when a conditional field goes from shown to hidden (e.g. Recruiting Name/Email/Phone after switching No → Yes), its value is reset to its empty default and its error cleared; fields that start hidden / pre-filled answers are untouched; chained conditionals clear in turn. Used by ProductInfoStep (external) and ProductFormStep (internal wizard). 3 hook tests.
+
+## 2026-11-26 — Form Next/Submit disabled until complete
+- New useFormCompletion (formBuilder): live isFormValid / isPageValid from the form schema (hidden conditional fields never count). External ProductInfoStep: Next disabled until the current page's visible fields are valid, Submit until the whole form is (onInvalid kept as a safety net; per-field errors still show on leaving a field). Internal ProductFormStep: same per-page Next gating (Submit already gated). 4 hook tests.

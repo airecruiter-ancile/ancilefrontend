@@ -1545,7 +1545,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                 <div key={row.map((f) => f.id).join('-') || rowIdx} className="grid grid-cols-12 gap-4">
                   {row.map((field) => (
                     <div key={field.id} style={{ gridColumn: `span ${field.colSpan}` }}>
-                      <PreviewField field={field} />
+                      <PreviewField field={field} allFields={form.fields} />
                     </div>
                   ))}
                 </div>
@@ -1824,16 +1824,32 @@ function SortableFieldCard({
   );
 }
 
-export function PreviewField({ field }: { field: FormField }) {
+/**
+ * `allFields` — when given, a conditional field ("Show this field only
+ * when…") is labelled with its condition: Preview isn't interactive, so it
+ * shows every field, and without the note a field that only appears for
+ * one answer reads as always shown.
+ */
+export function PreviewField({ field, allFields }: { field: FormField; allFields?: FormField[] }) {
   if (field.kind === 'display') {
     return <PreviewDisplayField field={field} />;
   }
+  const trigger =
+    field.dependsOnFieldId && field.dependsOnValue
+      ? allFields?.find((f) => f.id === field.dependsOnFieldId)
+      : undefined;
   return (
     <div className="space-y-1.5">
       <Label>
         {field.label}
         {field.required && <span className="ml-1 text-destructive" aria-hidden>*</span>}
       </Label>
+      {trigger && (
+        <p className="text-xs italic text-muted-foreground">
+          Only shown when &ldquo;{trigger.label}&rdquo; is &ldquo;{field.dependsOnValue}&rdquo;
+          {field.required ? ' — required then' : ' — optional'}
+        </p>
+      )}
       {field.helpText && (
         <p className="text-xs text-muted-foreground">{field.helpText}</p>
       )}

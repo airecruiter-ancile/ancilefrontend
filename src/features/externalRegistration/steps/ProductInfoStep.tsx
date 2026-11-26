@@ -20,6 +20,8 @@ import {
   resolveHiddenAlternateContactValue,
   type AutofillSource,
 } from '@/features/formBuilder/requirementAutofill';
+import { useClearHiddenFields } from '@/features/formBuilder/useClearHiddenFields';
+import { useFormCompletion } from '@/features/formBuilder/useFormCompletion';
 import { useFormPagination } from '@/features/formBuilder/useFormPagination';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { resetScrollChain } from '@/lib/resetScrollChain';
@@ -104,7 +106,17 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
     [renderFields, autofillSource],
   );
 
-  const { register, control, handleSubmit, reset, trigger, getFieldState, formState: { errors } } = useForm({
+  const {
+    register,
+    control,
+    handleSubmit,
+    reset,
+    trigger,
+    getFieldState,
+    setValue,
+    clearErrors,
+    formState: { errors },
+  } = useForm({
     resolver: zodResolver(schema),
     defaultValues,
     // A field's error appears once the registrant leaves it (or on
@@ -116,6 +128,9 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
   // Conditional visibility ("show this field only when…") — mirrors
   // ProductFormStep.tsx's identical wiring exactly (see its comments).
   const watchedValues = (useWatch({ control }) ?? EMPTY_WATCHED_VALUES) as Record<string, unknown>;
+  // A field hidden by its condition is emptied (value and error) — nothing
+  // typed while it was shown lingers unseen.
+  useClearHiddenFields(renderFields, watchedValues, setValue, clearErrors);
 
   // Mirrors ProductFormStep.tsx's identical pagination wiring — see its
   // comments. `null` when no Heading/Sub heading field was marked as a page
@@ -144,6 +159,14 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
       ),
     [isPaginated, currentPage, renderFields, watchedValues],
   );
+  // Next stays disabled until every required field on this page is filled
+  // in validly, Submit until the whole form is (each field still shows its
+  // own error once left, so it's clear what's missing).
+  const currentPageFieldIds = useMemo(
+    () => (isPaginated ? fieldsToRender.map((f) => f.id) : null),
+    [isPaginated, fieldsToRender],
+  );
+  const { isFormValid, isPageValid } = useFormCompletion(schema, watchedValues, currentPageFieldIds);
 
   useEffect(() => {
     reset(defaultValues);
@@ -473,17 +496,20 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
               <Button
                 key="footer-next"
                 type="button"
-                disabled={isSubmitting || isNavigating || navCooldown}
+                disabled={isSubmitting || isNavigating || navCooldown || !isPageValid}
                 onClick={handleNextPage}
               >
                 Next
                 <ArrowRight className="h-4 w-4" />
               </Button>
             ) : (
-              // Clickable while fields are missing, like Next: the click shows
-              // each missing field's error and submits nothing (see
-              // handleFormSubmit's onInvalid).
-              <Button key="footer-submit" type="submit" disabled={isSubmitting || navCooldown}>
+              // Disabled until the whole form is valid (handleFormSubmit's
+              // onInvalid stays as a safety net).
+              <Button
+                key="footer-submit"
+                type="submit"
+                disabled={isSubmitting || navCooldown || !isFormValid}
+              >
                 {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 Submit &amp; activate
                 <ArrowRight className="h-4 w-4" />

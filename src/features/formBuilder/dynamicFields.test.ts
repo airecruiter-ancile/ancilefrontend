@@ -181,3 +181,47 @@ describe('buildDynamicFormSchema — hidden optional conditional fields', () => 
     expect(result.success ? [] : result.error.issues.map((i) => i.path[0])).toEqual(['email']);
   });
 });
+
+// The published "FedEx P&D Full Service" form on UAT: AO contact fields are
+// required; the Recruiting Contact Name/Email/Phone are optional and shown
+// only when "Is recruiting contact and billing contact same?" is "No".
+describe('buildDynamicFormSchema — recruiting contact switched No → Yes', () => {
+  const same = textField({
+    id: 'same',
+    type: 'checkbox',
+    label: 'Is recruiting contact and billing contact same?',
+    required: true,
+    options: ['Yes', 'No'],
+  });
+  const aoEmail = textField({ id: 'aoEmail', type: 'email', label: 'Email', required: true });
+  const recruit = (id: string, type: FormField['type'], label: string): FormField =>
+    textField({ id, type, label, required: false, dependsOnFieldId: 'same', dependsOnValue: 'No' });
+  const schema = buildDynamicFormSchema([
+    same,
+    aoEmail,
+    recruit('rName', 'text', 'Name'),
+    recruit('rEmail', 'email', 'Email'),
+    recruit('rPhone', 'phone', 'Phone'),
+  ]);
+
+  it.each([
+    ['empty', ''],
+    ['never set', undefined],
+    ['null', null],
+    ['half-typed', 'test@'],
+  ])('a Name typed under "No" then hidden by "Yes" does not block — Email/Phone %s', (_case, value) => {
+    const result = schema.safeParse({
+      same: 'Yes',
+      aoEmail: 'william.davis@yopmail.com',
+      rName: 'Test Recruiter',
+      rEmail: value,
+      rPhone: value,
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it('still requires the AO (billing) Email, which is always shown', () => {
+    const result = schema.safeParse({ same: 'Yes', aoEmail: '', rName: '', rEmail: '', rPhone: '' });
+    expect(result.success ? [] : result.error.issues.map((i) => i.path[0])).toEqual(['aoEmail']);
+  });
+});
