@@ -387,3 +387,6 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 
 ## 2026-11-26 — Staff email editable, @ancile.services enforced
 - StaffFormDialog: email editable on edit again; a new or changed email must end in @ancile.services (error under the field before any request); hint under the field on edit; 409 duplicate marks the field. upsertStaff PATCH sends email.
+
+## 2026-11-26 — "Activation Pending" badge
+- OnboardingStatusBadge: new formStatus ACTIVATION_PENDING → yellow "Activation Pending" with a tooltip (waiting for bank micro-deposit verification, activates automatically). Types updated in StatusBadge, clients/api.ts, OnboardingRequestsListPage, domain.ts.

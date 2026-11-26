@@ -131,13 +131,16 @@ const ONBOARDING_STATUS: Record<
 };
 
 const FORM_STATUS: Record<
-  'FORM_NOT_FOUND' | 'FORM_PENDING' | 'FORM_SUBMISSION_FAILED',
+  'FORM_NOT_FOUND' | 'FORM_PENDING' | 'FORM_SUBMISSION_FAILED' | 'ACTIVATION_PENDING',
   { label: string; variant: StatusVariant }
 > = {
   FORM_NOT_FOUND: { label: 'Form Not Found', variant: 'muted' },
   FORM_PENDING: { label: 'Form Pending', variant: 'warning' },
   // The form WAS submitted — what failed is the activation that follows it.
   FORM_SUBMISSION_FAILED: { label: 'Activation Failed', variant: 'destructive' },
+  // Paid by a bank account entered by hand: waiting for the client to
+  // confirm Stripe's micro-deposits — becomes Active, or Activation Failed.
+  ACTIVATION_PENDING: { label: 'Activation Pending', variant: 'warning' },
 };
 
 /**
@@ -163,7 +166,7 @@ export function OnboardingStatusBadge({
   errorDetail,
 }: {
   status: OnboardingStatus;
-  formStatus?: 'FORM_NOT_FOUND' | 'FORM_PENDING' | 'FORM_SUBMISSION_FAILED' | null;
+  formStatus?: 'FORM_NOT_FOUND' | 'FORM_PENDING' | 'FORM_SUBMISSION_FAILED' | 'ACTIVATION_PENDING' | null;
   errorDetail?: string | null;
 }) {
   const { label, variant } = formStatus ? FORM_STATUS[formStatus] : ONBOARDING_STATUS[status];
@@ -179,6 +182,23 @@ export function OnboardingStatusBadge({
             </span>
           </TooltipTrigger>
           <TooltipContent className="max-w-xs whitespace-normal">{errorDetail}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    );
+  }
+  if (formStatus === 'ACTIVATION_PENDING') {
+    return (
+      <TooltipProvider delayDuration={300}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span className="inline-flex cursor-default">
+              <Badge variant={variant}>{label}</Badge>
+            </span>
+          </TooltipTrigger>
+          <TooltipContent className="max-w-xs whitespace-normal">
+            Waiting for bank account verification. Stripe sends two small deposits (1–2 business
+            days); once the client confirms them, this activates automatically.
+          </TooltipContent>
         </Tooltip>
       </TooltipProvider>
     );

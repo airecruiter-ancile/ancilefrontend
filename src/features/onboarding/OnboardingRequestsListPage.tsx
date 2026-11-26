@@ -100,7 +100,7 @@ interface OnboardingListRow {
   /** Derived server-side — see OnboardingStatusBadge's own doc comment for
    * how it's rendered and Client.formStatus (types/domain.ts) for the full
    * priority-order reasoning. Null outside PENDING_FORMS/PENDING_ACTIVATION. */
-  formStatus: 'FORM_NOT_FOUND' | 'FORM_PENDING' | 'FORM_SUBMISSION_FAILED' | null;
+  formStatus: 'FORM_NOT_FOUND' | 'FORM_PENDING' | 'FORM_SUBMISSION_FAILED' | 'ACTIVATION_PENDING' | null;
   /** True for a row sourced from GET onboarding/staging-requests (a
    * company/client-mismatch deferral, onboarding-staging-review.spec.md) —
    * a THIRD row source alongside real requests and drafts above. No real

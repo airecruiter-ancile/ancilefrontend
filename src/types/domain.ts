@@ -143,7 +143,7 @@ export interface Client {
    * backend's OnboardingRequestListDto.formStatus for the full priority-
    * order reasoning (FORM_SUBMISSION_FAILED > FORM_NOT_FOUND >
    * FORM_PENDING). List-endpoint only. */
-  formStatus?: 'FORM_NOT_FOUND' | 'FORM_PENDING' | 'FORM_SUBMISSION_FAILED' | null;
+  formStatus?: 'FORM_NOT_FOUND' | 'FORM_PENDING' | 'FORM_SUBMISSION_FAILED' | 'ACTIVATION_PENDING' | null;
 }
 
 // ------------------------------------------------------------ Product / Plan / Package
