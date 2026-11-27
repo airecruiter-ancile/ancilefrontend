@@ -403,3 +403,6 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 
 ## 2026-11-26 — Form Builder palette redesigned
 - Left panel now "Build your form / Add fields / Click a field to add it to your canvas.", field types grouped into Text & contact, Choices, Date & files, Layout; each item a white rounded card with a lucide icon, label and a + on the right; selected item tinted (primary) with aria-pressed. FIELD_TYPES now lucide-only (raw glyph icons removed) with a group; panel 240px. Palette test rewritten (exact names, per section) — the old one had always failed because "Checkbox" also matched "Multi Checkbox". formBuilder 95/95 pass.
+
+## 2026-11-27 — Form Builder Preview redesigned (FormCraft style)
+- Preview dialog: header with eye icon + "<form> — Preview" and "This is how clients will see the form. Nothing entered in the preview is saved."; scrolling grey area with the form as a card (blue gradient top bar, form name + product · version, divider, page progress bar, fields; Appearance width/height/background/border apply to the card); footer Back/Next/Close. Preview inputs are now real and typeable (were disabled/greyed); nothing is saved. Test updated; formBuilder 95/95.

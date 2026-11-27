@@ -145,12 +145,12 @@ describe('PreviewField — display kind rendering (form-builder.T07, UT03/UT04)'
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 
-  it('leaves an existing input type (text) rendering as a disabled Input, unchanged (form-builder.AC4)', () => {
+  it('renders an input type (text) as a real, typeable Input — preview answers are never saved (form-builder.AC4)', () => {
     const field = makeField({ type: 'text', kind: 'input', label: 'Name', placeholder: 'Jane Doe' });
     render(<PreviewField field={field} />);
 
     const input = screen.getByPlaceholderText('Jane Doe');
     expect(input.tagName).toBe('INPUT');
-    expect(input).toBeDisabled();
+    expect(input).toBeEnabled();
   });
 });

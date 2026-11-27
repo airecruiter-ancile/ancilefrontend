@@ -22,6 +22,7 @@ import {
   Bold,
   Calendar,
   ChevronDown,
+  Eye,
   GripVertical,
   Hash,
   Heading1,
@@ -52,6 +53,7 @@ import { FORM_TEMPLATE_STATUS } from '@/components/StatusBadge';
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -1529,51 +1531,76 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
           if (open) setPreviewPageIndex(0);
         }}
       >
-        <DialogContent className="sm:max-w-2xl">
-          <DialogHeader>
-            <DialogTitle>{form.name} — Preview</DialogTitle>
+        {/* Header / scrolling form card / footer — the card is how the form
+            itself looks to a client (its Appearance settings apply to it). */}
+        <DialogContent className="flex max-h-[90vh] flex-col gap-0 p-0 sm:max-w-3xl">
+          <DialogHeader className="space-y-1 border-b px-6 pb-4 pt-5 text-left">
+            <DialogTitle className="flex items-center gap-2 text-base">
+              <Eye className="h-4 w-4 text-primary" aria-hidden />
+              {form.name} — Preview
+            </DialogTitle>
+            <DialogDescription>
+              This is how clients will see the form. Nothing entered in the preview is saved.
+            </DialogDescription>
           </DialogHeader>
-          {previewPages && (
-            <FormPageProgressBar
-              pages={previewPages}
-              currentIndex={previewPageIndex}
-              furthestIndex={previewPages.length - 1}
-              progressPct={Math.round(((previewPageIndex + 1) / previewPages.length) * 100)}
-              onPageClick={setPreviewPageIndex}
-            />
-          )}
-          <div
-            ref={previewScrollRef}
-            className={cn(
-              'max-h-[65vh] overflow-y-auto space-y-5 rounded-md p-4',
-              form.borderWidth === 'thin' && 'border',
-              form.borderWidth === 'medium' && 'border-2',
-              form.borderWidth === 'hard' && 'border-4',
-            )}
-            style={{
-              maxWidth: form.widthPx ?? undefined,
-              margin: form.widthPx ? '0 auto' : undefined,
-              height: form.heightPx ?? undefined,
-              backgroundColor: form.backgroundColor ?? undefined,
-            }}
-          >
-            {form.fields.length === 0 ? (
-              <p className="py-8 text-center text-sm text-muted-foreground">
-                No fields added yet.
-              </p>
-            ) : (
-              previewRows.map((row, rowIdx) => (
-                <div key={row.map((f) => f.id).join('-') || rowIdx} className="grid grid-cols-12 gap-4">
-                  {row.map((field) => (
-                    <div key={field.id} style={{ gridColumn: `span ${field.colSpan}` }}>
-                      <PreviewField field={field} allFields={form.fields} />
-                    </div>
-                  ))}
+          <div ref={previewScrollRef} className="min-h-0 flex-1 overflow-y-auto bg-muted/40 p-4 sm:p-6">
+            <div
+              className={cn(
+                'mx-auto overflow-hidden rounded-xl border bg-background shadow-sm',
+                form.borderWidth === 'thin' && 'border',
+                form.borderWidth === 'medium' && 'border-2',
+                form.borderWidth === 'hard' && 'border-4',
+              )}
+              style={{
+                maxWidth: form.widthPx ?? undefined,
+                backgroundColor: form.backgroundColor ?? undefined,
+              }}
+            >
+              <div className="h-1.5 bg-gradient-to-r from-primary to-sky-400" aria-hidden />
+              <div
+                className="space-y-5 p-6"
+                style={{
+                  minHeight: form.heightPx ?? undefined,
+                  // A background color set in Appearance keeps the text dark.
+                  ...(form.backgroundColor
+                    ? ({ '--foreground': '222 47% 11%', '--muted-foreground': '215 16% 47%' } as React.CSSProperties)
+                    : null),
+                }}
+              >
+                <div className="border-b pb-4">
+                  <h2 className="text-xl font-semibold text-foreground">{form.name}</h2>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {form.productName} · v{form.version}
+                  </p>
                 </div>
-              ))
-            )}
+                {previewPages && (
+                  <FormPageProgressBar
+                    pages={previewPages}
+                    currentIndex={previewPageIndex}
+                    furthestIndex={previewPages.length - 1}
+                    progressPct={Math.round(((previewPageIndex + 1) / previewPages.length) * 100)}
+                    onPageClick={setPreviewPageIndex}
+                  />
+                )}
+                {form.fields.length === 0 ? (
+                  <p className="py-8 text-center text-sm text-muted-foreground">
+                    No fields added yet.
+                  </p>
+                ) : (
+                  previewRows.map((row, rowIdx) => (
+                    <div key={row.map((f) => f.id).join('-') || rowIdx} className="grid grid-cols-12 gap-x-4 gap-y-5">
+                      {row.map((field) => (
+                        <div key={field.id} style={{ gridColumn: `span ${field.colSpan}` }}>
+                          <PreviewField field={field} allFields={form.fields} />
+                        </div>
+                      ))}
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
           </div>
-          <DialogFooter>
+          <DialogFooter className="border-t px-6 py-3 sm:justify-end">
             {previewPages && previewPageIndex > 0 && (
               <Button variant="outline" size="sm" onClick={() => setPreviewPageIndex((i) => i - 1)}>
                 Back
@@ -1914,17 +1941,17 @@ function PreviewDisplayField({ field }: { field: FormField }) {
 function PreviewInput({ field }: { field: FormField }) {
   switch (field.type) {
     case 'text':
-      return <Input type="text" placeholder={field.placeholder} disabled />;
+      return <Input type="text" placeholder={field.placeholder} />;
     case 'number':
-      return <Input type="number" placeholder={field.placeholder} disabled />;
+      return <Input type="number" placeholder={field.placeholder} />;
     case 'email':
-      return <Input type="email" placeholder={field.placeholder} disabled />;
+      return <Input type="email" placeholder={field.placeholder} />;
     case 'phone':
-      return <Input type="tel" placeholder={field.placeholder} disabled />;
+      return <Input type="tel" placeholder={field.placeholder} />;
     case 'date':
-      return <Input type="date" disabled />;
+      return <Input type="date" />;
     case 'textarea':
-      return <Textarea placeholder={field.placeholder} rows={3} disabled />;
+      return <Textarea placeholder={field.placeholder} rows={3} />;
     case 'checkbox':
       // A Checkbox with configured options renders as radio buttons — single
       // choice only (2026-09-22) — instead of a single boolean toggle. See
@@ -1945,12 +1972,10 @@ function PreviewInput({ field }: { field: FormField }) {
                       id={`prev-${field.id}-${opt.value}`}
                       name={`prev-${field.id}`}
                       type="radio"
-                      disabled
-                      checked={opt.value === field.defaultOption}
-                      readOnly
+                      defaultChecked={opt.value === field.defaultOption}
                       className="h-4 w-4 shrink-0 border-input"
                     />
-                    <label htmlFor={`prev-${field.id}-${opt.value}`} className="text-sm text-muted-foreground">
+                    <label htmlFor={`prev-${field.id}-${opt.value}`} className="text-sm text-foreground">
                       {opt.value}
                     </label>
                   </div>
@@ -1969,17 +1994,16 @@ function PreviewInput({ field }: { field: FormField }) {
           <input
             id={`prev-${field.id}`}
             type="checkbox"
-            disabled
             className="h-4 w-4 rounded border-input"
           />
-          <label htmlFor={`prev-${field.id}`} className="text-sm text-muted-foreground">
+          <label htmlFor={`prev-${field.id}`} className="text-sm text-foreground">
             {field.placeholder || field.label}
           </label>
         </div>
       );
     case 'dropdown':
       return (
-        <Select disabled>
+        <Select>
           <SelectTrigger>
             <SelectValue placeholder={field.placeholder || 'Select an option'} />
           </SelectTrigger>
@@ -2001,7 +2025,7 @@ function PreviewInput({ field }: { field: FormField }) {
       // nothing-selected closed state, matching every other preview field's
       // `disabled` treatment.
       return (
-        <div className="flex min-h-9 items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm text-muted-foreground opacity-60">
+        <div className="flex min-h-9 items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm text-muted-foreground">
           <span>{field.placeholder || 'Select…'}</span>
           <ChevronDown className="h-4 w-4 opacity-50" aria-hidden />
         </div>
@@ -2029,10 +2053,9 @@ function PreviewInput({ field }: { field: FormField }) {
                   <input
                     id={`prev-${field.id}-${opt.value}`}
                     type="checkbox"
-                    disabled
                     className="h-4 w-4 shrink-0 rounded border-input"
                   />
-                  <label htmlFor={`prev-${field.id}-${opt.value}`} className="text-sm text-muted-foreground">
+                  <label htmlFor={`prev-${field.id}-${opt.value}`} className="text-sm text-foreground">
                     {opt.value}
                   </label>
                 </div>
