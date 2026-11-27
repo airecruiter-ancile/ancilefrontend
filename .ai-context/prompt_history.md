@@ -406,3 +406,10 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 
 ## 2026-11-27 — Form Builder Preview redesigned (FormCraft style)
 - Preview dialog: header with eye icon + "<form> — Preview" and "This is how clients will see the form. Nothing entered in the preview is saved."; scrolling grey area with the form as a card (blue gradient top bar, form name + product · version, divider, page progress bar, fields; Appearance width/height/background/border apply to the card); footer Back/Next/Close. Preview inputs are now real and typeable (were disabled/greyed); nothing is saved. Test updated; formBuilder 95/95.
+
+## 2026-11-27 — Field properties: field-type card
+- The disabled "Field type" input at the top of Field properties is replaced by FieldTypeCard: icon tile, type name and a one-line hint (FIELD_TYPES gains `hint`, e.g. Text input — Single-line answer). formBuilder 95/95.
+
+## 2026-11-27 — Form Builder canvas: one-click select, no "UNSAVED" flash
+- Flash: the draft syncs to the newly selected field in an effect, so for one render the card compared the previous field's draft.type with the new field and showed "<TYPE> · UNSAVED". New draftFieldId (set with the draft) — pendingType only when the draft belongs to that field.
+- Clicks: only the title button selected; padding, tag chips and the condition line did nothing. The whole SortableFieldCard now selects on click (title button kept for keyboard, stops propagation); the width select is wrapped to stop propagation (its portal clicks bubble through React). formBuilder 95/95.

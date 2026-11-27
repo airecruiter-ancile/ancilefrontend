@@ -135,23 +135,25 @@ export const FIELD_TYPES: {
   type: FormFieldType;
   label: string;
   icon: LucideIcon;
+  /** One line under the type's name in the Field properties panel. */
+  hint: string;
   group: FieldTypeGroup;
 }[] = [
-  { type: 'text', label: 'Text input', icon: Type, group: 'Text & contact' },
-  { type: 'textarea', label: 'Long text', icon: TextAlignJustify, group: 'Text & contact' },
-  { type: 'email', label: 'Email', icon: Mail, group: 'Text & contact' },
-  { type: 'phone', label: 'Phone', icon: Phone, group: 'Text & contact' },
-  { type: 'number', label: 'Number', icon: Hash, group: 'Text & contact' },
-  { type: 'dropdown', label: 'Dropdown', icon: SquareChevronDown, group: 'Choices' },
-  { type: 'multiselect', label: 'Multi-select', icon: ListChecks, group: 'Choices' },
-  { type: 'checkbox', label: 'Checkbox', icon: SquareCheck, group: 'Choices' },
-  { type: 'multicheckbox', label: 'Multi Checkbox', icon: ListTodo, group: 'Choices' },
-  { type: 'date', label: 'Date', icon: Calendar, group: 'Date & files' },
-  { type: 'file', label: 'File upload', icon: Paperclip, group: 'Date & files' },
-  { type: 'signature', label: 'Signature', icon: Signature, group: 'Date & files' },
-  { type: 'heading', label: 'Heading', icon: Heading1, group: 'Layout' },
-  { type: 'subheading', label: 'Sub heading', icon: Heading2, group: 'Layout' },
-  { type: 'paragraph', label: 'Paragraph', icon: Pilcrow, group: 'Layout' },
+  { type: 'text', label: 'Text input', icon: Type, hint: 'Single-line answer', group: 'Text & contact' },
+  { type: 'textarea', label: 'Long text', icon: TextAlignJustify, hint: 'Multi-line answer', group: 'Text & contact' },
+  { type: 'email', label: 'Email', icon: Mail, hint: 'Email address, format checked', group: 'Text & contact' },
+  { type: 'phone', label: 'Phone', icon: Phone, hint: '10-digit US phone number', group: 'Text & contact' },
+  { type: 'number', label: 'Number', icon: Hash, hint: 'Numbers only, optional min/max', group: 'Text & contact' },
+  { type: 'dropdown', label: 'Dropdown', icon: SquareChevronDown, hint: 'Pick one option from a list', group: 'Choices' },
+  { type: 'multiselect', label: 'Multi-select', icon: ListChecks, hint: 'Pick several options from a list', group: 'Choices' },
+  { type: 'checkbox', label: 'Checkbox', icon: SquareCheck, hint: 'A tick box, or one choice from options', group: 'Choices' },
+  { type: 'multicheckbox', label: 'Multi Checkbox', icon: ListTodo, hint: 'Tick all options that apply', group: 'Choices' },
+  { type: 'date', label: 'Date', icon: Calendar, hint: 'A calendar date', group: 'Date & files' },
+  { type: 'file', label: 'File upload', icon: Paperclip, hint: 'A file attachment', group: 'Date & files' },
+  { type: 'signature', label: 'Signature', icon: Signature, hint: 'A drawn signature', group: 'Date & files' },
+  { type: 'heading', label: 'Heading', icon: Heading1, hint: 'Section title (can start a new page)', group: 'Layout' },
+  { type: 'subheading', label: 'Sub heading', icon: Heading2, hint: 'Sub-section title (can start a new page)', group: 'Layout' },
+  { type: 'paragraph', label: 'Paragraph', icon: Pilcrow, hint: 'Text shown to the client, no answer', group: 'Layout' },
 ];
 
 // 12-column-grid-style width presets. Adjacent fields whose colSpan sums to
@@ -260,10 +262,15 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
   }, [form.fields, selectedFieldId]);
 
   // Sync draft when the selected field changes (not on every server update).
+  // `draftFieldId` is the field the draft was loaded from: until this effect
+  // has run after a click, the draft still holds the previous field's values,
+  // and the canvas must not read them as unsaved edits of the new one.
   const prevSelectedIdRef = useRef<string | null>(null);
+  const [draftFieldId, setDraftFieldId] = useState<string | null>(null);
   useEffect(() => {
     if (selectedFieldId !== prevSelectedIdRef.current) {
       prevSelectedIdRef.current = selectedFieldId;
+      setDraftFieldId(selectedFieldId);
       const f = form.fields.find((fld) => fld.id === selectedFieldId);
       setDraft({
         type: f?.type ?? 'text',
@@ -892,7 +899,9 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                             // committed the moment "Update Field" was
                             // clicked).
                             pendingType={
-                              field.id === selectedFieldId && !isAddingNew ? draft.type : undefined
+                              field.id === selectedFieldId && field.id === draftFieldId && !isAddingNew
+                                ? draft.type
+                                : undefined
                             }
                             conditionLabel={
                               field.dependsOnFieldId
@@ -932,15 +941,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
           <div className="min-h-0 md:flex-1 md:overflow-y-auto">
           {(selectedField || isAddingNew) ? (
             <div className="space-y-3">
-              <div className="space-y-1.5">
-                <Label htmlFor="fld-type">Field type</Label>
-                <Input
-                  id="fld-type"
-                  value={FIELD_TYPES.find((ft) => ft.type === draft.type)?.label ?? draft.type}
-                  disabled
-                  readOnly
-                />
-              </div>
+              <FieldTypeCard type={draft.type} />
               {visibleControls.label && (
                 <div className="space-y-1.5">
                   <Label htmlFor="fld-label">Label</Label>
@@ -1711,6 +1712,24 @@ export function getVisibleFieldControls(type: FormFieldType): PropertiesPanelVis
   };
 }
 
+/** The selected field's type at the top of the Field properties panel:
+ * its icon, name and what it collects. */
+function FieldTypeCard({ type }: { type: FormFieldType }) {
+  const ft = FIELD_TYPES.find((t) => t.type === type);
+  const Icon = ft?.icon ?? Type;
+  return (
+    <div className="flex items-center gap-3 rounded-lg border bg-background p-3 shadow-sm">
+      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary/10 text-primary">
+        <Icon className="h-4 w-4" aria-hidden />
+      </span>
+      <div className="min-w-0">
+        <p className="text-sm font-semibold text-foreground">{ft?.label ?? type}</p>
+        {ft && <p className="text-xs text-primary">{ft.hint}</p>}
+      </div>
+    </div>
+  );
+}
+
 export function FieldTypePalette({
   activeType,
   onSelect,
@@ -1825,10 +1844,13 @@ function SortableFieldCard({
   };
 
   return (
+    // The whole card selects the field on one click (not just its title);
+    // the drag handle and the width dropdown keep their own clicks.
     <div
       ref={setNodeRef}
       style={style}
-      className={`flex items-start gap-1.5 rounded-md border px-2.5 py-2 transition-colors ${
+      onClick={onSelect}
+      className={`flex cursor-pointer items-start gap-1.5 rounded-md border px-2.5 py-2 transition-colors ${
         active ? 'border-primary bg-primary/5' : 'hover:border-primary/40'
       } ${isDragging ? 'opacity-50' : ''}`}
     >
@@ -1843,7 +1865,16 @@ function SortableFieldCard({
       </button>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <button type="button" onClick={onSelect} className="min-w-0 flex-1 text-left">
+          <button
+            type="button"
+            onClick={(e) => {
+              // Keyboard users select through this button; the card's own
+              // onClick already handles a mouse click.
+              e.stopPropagation();
+              onSelect();
+            }}
+            className="min-w-0 flex-1 text-left"
+          >
             <div
               className={`text-[10px] uppercase tracking-wide ${
                 isTypePending ? 'font-semibold text-amber-700' : 'text-muted-foreground'
@@ -1856,7 +1887,9 @@ function SortableFieldCard({
               {field.type === 'paragraph' ? richTextToPlain(field.label) : field.label}
             </div>
           </button>
-          <FieldWidthSelect value={field.colSpan} onChange={onWidthChange} />
+          <div onClick={(e) => e.stopPropagation()}>
+            <FieldWidthSelect value={field.colSpan} onChange={onWidthChange} />
+          </div>
         </div>
         {(field.required || (field.requirementCodes && field.requirementCodes.length > 0) || field.pageBreak) && (
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
