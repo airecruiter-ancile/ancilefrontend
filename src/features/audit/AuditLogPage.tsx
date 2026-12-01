@@ -114,6 +114,27 @@ const ACTION_VERB_CLASS: Record<string, string> = {
   deleted: 'text-red-600',
   archived: 'text-amber-600',
   paused: 'text-amber-600',
+  // Subscription lifecycle: started = green, ended = red, back on = cyan,
+  // up a plan = violet, down a plan = orange, sideways = indigo.
+  created_in_stripe: 'text-emerald-600',
+  cancelled: 'text-red-600',
+  cancellation_finalized: 'text-red-600',
+  cancellation_scheduled: 'text-rose-500',
+  resumed: 'text-cyan-600',
+  upgraded: 'text-violet-600',
+  plan_upgraded: 'text-violet-600',
+  downgraded: 'text-orange-600',
+  downgrade_scheduled: 'text-orange-500',
+  plan_downgrade_scheduled: 'text-orange-500',
+  plan_downgrade_reverted: 'text-violet-600',
+  plan_changed: 'text-indigo-600',
+  pause_scheduled: 'text-amber-600',
+  pause_finalized: 'text-amber-600',
+  past_due: 'text-orange-600',
+  payment_failed: 'text-red-600',
+  payment_succeeded: 'text-emerald-600',
+  invoices_paid: 'text-emerald-600',
+  payment_processing: 'text-sky-600',
 };
 
 function actionColorClass(action: string): string {

@@ -419,3 +419,8 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 
 ## 2026-12-01 — Audit Log: author role, new staff actions
 - Author sub-label / detail "Actor type": "Internal Staff · <role>" (from authorRole), System, Automated. Action filter gains Staff role changed / Staff assigned clients changed; actor filter "Internal Staff". Notification variables for staff.created / staff.updated / staff.reactivated.
+
+## 2026-12-01 — Audit Log: subscription action colors
+
+- **Prompt:** color subscription actions meaningfully — created green, cancel red, resume colorful, upgrade/downgrade distinct.
+- **Change:** `AuditLogPage.tsx` ACTION_VERB_CLASS extended: created/created_in_stripe/payment_succeeded/invoices_paid green; cancelled/cancellation_finalized/payment_failed red (cancellation_scheduled rose); resumed cyan; upgraded/plan_upgraded/plan_downgrade_reverted violet; downgraded/downgrade scheduled orange; plan_changed indigo; pause_* amber; past_due orange; payment_processing sky.
