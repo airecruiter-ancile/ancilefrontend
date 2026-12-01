@@ -71,6 +71,8 @@ interface BackendAuditLogEntry {
   author: string | null;
   /** The author's name (a staff member's or client user's name for an email author). */
   authorName: string | null;
+  /** The author's role when they are internal staff ("Super Admin"). */
+  authorRole?: string | null;
   clientIds: number[];
   occurredAt: string;
 }
@@ -100,6 +102,7 @@ function toFrontendEntry(e: BackendAuditLogEntry): AuditLogEntry {
     // Who did it: the person's name (for a staff or client-user email), else the author as recorded ("QA", "ATS Funnl" …)
     actor: e.authorName ?? e.author ?? e.actorEmail ?? '',
     actorKind: e.actorKind,
+    ...(e.authorRole && { actorRole: e.authorRole }),
     ip: e.ip ?? undefined,
     // clientId/clientName (the "jump to this customer" link) intentionally
     // left unset — the backend's `entityId` is generic across every entity

@@ -704,6 +704,8 @@ export type AuditActionCode =
   | 'login.success'
   | 'login.failure'
   | 'webhook.retried'
+  | 'staff.role_changed'
+  | 'staff.clients_changed'
   | 'sqs.message_received'
   | 'sqs.message_sent'
   | 'sqs.message_applied'
@@ -744,6 +746,8 @@ export interface AuditLogEntry {
   summary: string;
   actor: string;
   actorKind: AuditActorKind;
+  /** The actor's role when they are internal staff ("Super Admin"). */
+  actorRole?: string;
   ip?: string;
   clientId?: string;
   clientName?: string;

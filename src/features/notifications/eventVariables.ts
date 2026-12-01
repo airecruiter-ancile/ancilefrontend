@@ -30,6 +30,9 @@ export const EVENT_VARIABLES: Record<string, string[]> = {
   'tenant.status_changed': ['companyName', 'previousStatus', 'status'],
   'business_suite.sync_failed': ['event', 'attempts', 'errorMessage'],
   'audit.role_permission_changed': ['roleName', 'permissionCount'],
+  'staff.created': ['staffName', 'staffEmail', 'department'],
+  'staff.updated': ['staffName', 'changes'],
   'staff.suspended': ['staffName'],
+  'staff.reactivated': ['staffName'],
   'report.export_requested': ['rowCount'],
 };

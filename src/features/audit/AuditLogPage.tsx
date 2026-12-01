@@ -53,6 +53,8 @@ const ACTION_OPTIONS: { value: AuditActionCode | 'all'; label: string }[] = [
   { value: 'staff.created', label: 'Staff created' },
   { value: 'staff.updated', label: 'Staff updated' },
   { value: 'staff.suspended', label: 'Staff suspended' },
+  { value: 'staff.role_changed', label: 'Staff role changed' },
+  { value: 'staff.clients_changed', label: 'Staff assigned clients changed' },
   { value: 'staff.reactivated', label: 'Staff reactivated' },
   { value: 'role.created', label: 'Role created' },
   { value: 'role.updated', label: 'Role updated' },
@@ -69,9 +71,17 @@ const ACTION_OPTIONS: { value: AuditActionCode | 'all'; label: string }[] = [
   { value: 'sqs.message_dead_lettered', label: 'SQS message dead-lettered' },
 ];
 
+/** "Internal Staff · Super Admin" for staff (with their role), else "System" / "Automated". */
+function actorTypeLabel(entry: { actorKind: AuditActorKind; actorRole?: string }): string {
+  if (entry.actorKind === 'staff') {
+    return entry.actorRole ? `Internal Staff · ${entry.actorRole}` : 'Internal Staff';
+  }
+  return entry.actorKind === 'system' ? 'System' : 'Automated';
+}
+
 const ACTOR_OPTIONS: { value: AuditActorKind | 'all'; label: string }[] = [
   { value: 'all', label: 'All actors' },
-  { value: 'staff', label: 'Staff' },
+  { value: 'staff', label: 'Internal Staff' },
   { value: 'system', label: 'System' },
   { value: 'automated', label: 'Automated' },
 ];
@@ -351,7 +361,7 @@ function AuditTableRow({ entry, onViewDetail }: { entry: AuditLogEntry; onViewDe
             <div className="truncate text-[13px] font-medium" title={entry.actor || undefined}>
               {entry.actor || <span className="text-muted-foreground">—</span>}
             </div>
-            <div className="text-[11px] capitalize text-muted-foreground">{entry.actorKind}</div>
+            <div className="text-[11px] text-muted-foreground">{actorTypeLabel(entry)}</div>
           </div>
         </div>
       </TableCell>
@@ -414,7 +424,7 @@ function AuditLogDetailDialog({
               />
               <AuditDetailRow label="Action" value={entry.actionLabel ?? entry.action} />
               <AuditDetailRow label="Author" value={entry.actor} />
-              <AuditDetailRow label="Actor type" value={<span className="capitalize">{entry.actorKind}</span>} />
+              <AuditDetailRow label="Actor type" value={actorTypeLabel(entry)} />
               <AuditDetailRow
                 label="Entity"
                 value={<span className="capitalize">{entry.entity}{entry.entityId ? ` #${entry.entityId}` : ''}</span>}

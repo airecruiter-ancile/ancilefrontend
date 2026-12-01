@@ -416,3 +416,6 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 
 ## 2026-11-30 — Dashboard redesign
 - DashboardPage rebuilt to the provided mockup: KPI tiles (sentence-case label, big value, icon tile, muted note), Revenue overview (period select, MRR + "vs last month" badge, chart area with "No revenue history yet" empty state, legend footer) + Portfolio snapshot (Companies / Active clients / Active subscriptions bars on a shared round scale, ticks), Actions required ("N open" badge, caught-up empty state, registrations/access requests footer) + Recent activity, System health ("Awaiting data" badge) + Usage highlights ("View all usage" link). Icon empty states; populated lists render as before. Data sources unchanged (still the dashboard mock API).
+
+## 2026-12-01 — Audit Log: author role, new staff actions
+- Author sub-label / detail "Actor type": "Internal Staff · <role>" (from authorRole), System, Automated. Action filter gains Staff role changed / Staff assigned clients changed; actor filter "Internal Staff". Notification variables for staff.created / staff.updated / staff.reactivated.
