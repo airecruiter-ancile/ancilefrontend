@@ -1,4 +1,14 @@
-import { Archive, Copy, EllipsisVertical, Info, Plus, Rss, Settings2, SquarePen } from 'lucide-react';
+import {
+  Archive,
+  Copy,
+  EllipsisVertical,
+  Info,
+  Plus,
+  Rss,
+  Settings2,
+  SquarePen,
+  Trash2,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { FormTemplate } from '@/types/domain';
 
@@ -18,6 +28,13 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
@@ -27,6 +44,7 @@ import { EditFormSettingsDialog } from '@/features/formBuilder/EditFormSettingsD
 import { FormEditor } from '@/features/formBuilder/FormEditor';
 import { NewFormDialog } from '@/features/formBuilder/NewFormDialog';
 import {
+  useDeleteFormTemplateMutation,
   useDuplicateFormTemplateMutation,
   useGetFormTemplatesQuery,
   useGetFormTemplateStatsQuery,
@@ -48,6 +66,8 @@ export default function FormBuilderPage() {
   const { isError, refetch } = formsQ;
   const [setStatus] = useSetFormStatusMutation();
   const [duplicateForm, { isLoading: isDuplicating }] = useDuplicateFormTemplateMutation();
+  const [deleteForm, { isLoading: isDeleting }] = useDeleteFormTemplateMutation();
+  const [confirmDelete, setConfirmDelete] = useState<FormTemplate | null>(null);
   const [newFormOpen, setNewFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   // Separate from editingId — this opens EditFormSettingsDialog (name/
@@ -112,6 +132,27 @@ export default function FormBuilderPage() {
         toastPushed({
           variant: 'destructive',
           message: 'Could not publish form.',
+        }),
+      );
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!confirmDelete) return;
+    const { id, name } = confirmDelete;
+    try {
+      await deleteForm(id).unwrap();
+      if (editingId === id) {
+        setEditingId(null);
+        setNewFormSnapshot(null);
+      }
+      setConfirmDelete(null);
+      dispatch(toastPushed({ variant: 'success', message: `"${name}" deleted.` }));
+    } catch {
+      dispatch(
+        toastPushed({
+          variant: 'destructive',
+          message: 'Could not delete form. A published form must be archived first.',
         }),
       );
     }
@@ -290,6 +331,18 @@ export default function FormBuilderPage() {
                             </Can>
                           </>
                         )}
+                        {/* Soft delete — a published form is what clients
+                            fill in, so it has to be archived first. */}
+                        <Can permission="forms:delete">
+                          <DropdownMenuItem
+                            disabled={f.status === 'published'}
+                            className="text-destructive focus:bg-destructive/10 focus:text-destructive"
+                            onClick={() => setConfirmDelete(f)}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                            {f.status === 'published' ? 'Delete (archive it first)' : 'Delete'}
+                          </DropdownMenuItem>
+                        </Can>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </TableCell>
@@ -356,6 +409,32 @@ export default function FormBuilderPage() {
           if (!open) setSettingsTargetId(null);
         }}
       />
+
+      <Dialog
+        open={confirmDelete !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmDelete(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Delete form</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            Are you sure you want to delete{' '}
+            <span className="font-semibold text-foreground">{confirmDelete?.name}</span>? It will be
+            removed from the form list. Submissions already made with it are kept.
+          </p>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmDelete(null)}>
+              Cancel
+            </Button>
+            <Button variant="destructive" onClick={handleConfirmDelete} disabled={isDeleting}>
+              {isDeleting ? 'Deleting…' : 'Delete'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

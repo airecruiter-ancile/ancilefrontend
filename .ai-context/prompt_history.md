@@ -424,3 +424,7 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 
 - **Prompt:** color subscription actions meaningfully — created green, cancel red, resume colorful, upgrade/downgrade distinct.
 - **Change:** `AuditLogPage.tsx` ACTION_VERB_CLASS extended: created/created_in_stripe/payment_succeeded/invoices_paid green; cancelled/cancellation_finalized/payment_failed red (cancellation_scheduled rose); resumed cyan; upgraded/plan_upgraded/plan_downgrade_reverted violet; downgraded/downgrade scheduled orange; plan_changed indigo; pause_* amber; past_due orange; payment_processing sky.
+
+## 2026-12-03 — Form Builder: Delete action
+
+- **Change:** `deleteFormTemplate` mutation (DELETE form-templates/:id, invalidates the form + LIST). FormBuilderPage actions menu: "Delete" (forms:delete) for draft/archived → confirm dialog → soft delete, closes the editor if it was open; published shows a disabled "Delete (archive it first)".

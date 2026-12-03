@@ -357,6 +357,19 @@ const formBuilderApi = baseApi.injectEndpoints({
       invalidatesTags: [{ type: 'FormTemplate', id: 'LIST' }],
     }),
 
+    // Soft delete (deletedAt set server-side) — only DRAFT/ARCHIVED forms;
+    // a PUBLISHED one answers 409 FORM_TEMPLATE_PUBLISHED.
+    deleteFormTemplate: build.mutation<void, string>({
+      query: (formId) => ({
+        url: `form-templates/${formId}`,
+        method: 'DELETE',
+      }),
+      invalidatesTags: (_r, _e, formId) => [
+        { type: 'FormTemplate', id: formId },
+        { type: 'FormTemplate', id: 'LIST' },
+      ],
+    }),
+
     // Renames a template and/or reassigns it to a different product —
     // deliberately separate from updateFormAppearance/addField/updateField
     // (those edit what's inside the form; this edits the form's own name/
@@ -564,6 +577,7 @@ export const {
   useGetFormTemplateQuery,
   useCreateFormTemplateMutation,
   useDuplicateFormTemplateMutation,
+  useDeleteFormTemplateMutation,
   useUpdateFormSettingsMutation,
   useAddFieldMutation,
   useUpdateFieldMutation,
