@@ -1,5 +1,6 @@
 import { Eye } from 'lucide-react';
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
@@ -74,6 +75,13 @@ export default function ApiErrorLogPage() {
   const sortParam = sort === 'newest' ? undefined : sort;
   const [pageSize, setPageSize] = useState(API_ERROR_LOG_DEFAULT_PAGE_SIZE);
   const [detailEntry, setDetailEntry] = useState<ApiErrorLogEntry | null>(null);
+  // `?id=` — the "Open in Error Log" link in error alert emails opens that entry.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedId = searchParams.get('id');
+  const linkedQ = useGetApiErrorLogDetailQuery(linkedId ?? '', {
+    skip: linkedId === null || !/^\d+$/.test(linkedId),
+  });
+  const shownEntry = detailEntry ?? (linkedId !== null ? (linkedQ.data ?? null) : null);
 
   // Any filter (or page size) change re-queries page 1 — a stale page 3 for
   // an old filter set / page size would otherwise silently show "no
@@ -256,9 +264,19 @@ export default function ApiErrorLogPage() {
       </Card>
 
       <ApiErrorLogDetailDialog
-        entry={detailEntry}
+        entry={shownEntry}
         onOpenChange={(open) => {
-          if (!open) setDetailEntry(null);
+          if (open) return;
+          setDetailEntry(null);
+          if (linkedId !== null) {
+            setSearchParams(
+              (params) => {
+                params.delete('id');
+                return params;
+              },
+              { replace: true },
+            );
+          }
         }}
       />
     </>

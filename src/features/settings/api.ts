@@ -89,6 +89,22 @@ export interface EmailConfig extends IntegrationSource {
   passwordConfigured: boolean;
 }
 
+/** SERVER_ERRORS: 5xx and failed background work only. ALL_ERRORS: refused requests (4xx) too. */
+export type ErrorAlertLevel = 'SERVER_ERRORS' | 'ALL_ERRORS';
+
+export interface UpdateErrorAlertInput {
+  enabled: boolean;
+  level: ErrorAlertLevel;
+  to: string;
+  cc: string[];
+}
+
+/** Settings → Error Alert Emails: who gets an email for each Error Log entry. */
+export interface ErrorAlertSettings extends UpdateErrorAlertInput {
+  updatedBy: string | null;
+  updatedAt: string | null;
+}
+
 const settingsApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     // Real backend: the general fields of the singleton system settings row
@@ -211,6 +227,21 @@ const settingsApi = baseApi.injectEndpoints({
       invalidatesTags: [{ type: 'Settings', id: 'ATS_FUNNEL' }],
     }),
 
+    getErrorAlertSettings: build.query<ErrorAlertSettings, void>({
+      query: () => 'settings/error-alerts',
+      providesTags: [{ type: 'Settings', id: 'ERROR_ALERTS' }],
+    }),
+
+    updateErrorAlertSettings: build.mutation<ErrorAlertSettings, UpdateErrorAlertInput>({
+      query: (body) => ({ url: 'settings/error-alerts', method: 'PUT', body }),
+      invalidatesTags: [{ type: 'Settings', id: 'ERROR_ALERTS' }],
+    }),
+
+    // Sent to the saved To/CC, even while alerts are off; 400 when SMTP fails.
+    sendTestErrorAlert: build.mutation<{ to: string; cc: string[] }, void>({
+      query: () => ({ url: 'settings/error-alerts/test', method: 'POST' }),
+    }),
+
     resetIntegrationSettings: build.mutation<void, IntegrationGroup>({
       query: (group) => ({ url: `settings/integrations/${group}`, method: 'DELETE' }),
       invalidatesTags: (_r, _e, group) => [
@@ -237,4 +268,7 @@ export const {
   useUpdateEmailSettingsMutation,
   useUpdateAtsFunnelSettingsMutation,
   useResetIntegrationSettingsMutation,
+  useGetErrorAlertSettingsQuery,
+  useUpdateErrorAlertSettingsMutation,
+  useSendTestErrorAlertMutation,
 } = settingsApi;

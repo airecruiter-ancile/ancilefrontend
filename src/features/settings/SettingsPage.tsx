@@ -21,6 +21,7 @@ import {
   EmailCard,
   StripeConfigCard,
 } from '@/features/settings/IntegrationCards';
+import { ErrorAlertsCard } from '@/features/settings/ErrorAlertsCard';
 import { StripeWebhooksCard } from '@/features/settings/StripeWebhooksCard';
 import {
   useGetDateTimeFormatQuery,
@@ -158,6 +159,9 @@ export default function SettingsPage() {
 
         <EmailCard />
         <AtsFunnelCard />
+
+        {/* Error alert emails — full width */}
+        <ErrorAlertsCard />
 
         {/* General */}
         <Card className="lg:col-span-2">

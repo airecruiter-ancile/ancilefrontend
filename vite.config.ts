@@ -32,7 +32,9 @@ export default defineConfig(({ mode }) => {
 
 
       proxy: {
-        '/api': {
+        // `/api/` only — a bare `/api` prefix also caught the /api-error-log and
+        // /api-integration-log pages, so reloading them (or an emailed link) failed.
+        '^/api/': {
           target: 'http://localhost:8176',
           changeOrigin: true,
         },
