@@ -16,7 +16,7 @@ import {
 import { Eye, EllipsisVertical, Plus, SquarePen, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
-import { DateTimeStack } from '@/components/DateTimeStack';
+import { auditCells, auditHeads } from '@/components/AuditColumns';
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
@@ -294,25 +294,27 @@ export default function PlansPage() {
         </CardContent>
       </Card>
 
-      <Card className="flex h-[calc(100vh-20rem)] flex-col">
+      <Card className="flex h-[calc(100vh-20rem)] min-h-[420px] flex-col">
         <CardContent className="flex-1 overflow-hidden p-0">
           <DataTable
+            stickyActions
+            minWidthPx={1400}
             // A floor width: on a narrow window / high browser zoom the table
             // scrolls sideways instead of squeezing columns into each other.
             className="min-w-[1180px] table-fixed"
             header={
               <TableRow>
                 <TableHead className="w-10" />
-                <TableHead className="w-[17%]">Name</TableHead>
-                <TableHead className="w-[18%]">Products</TableHead>
-                <TableHead className="w-[13%]">Package Category</TableHead>
-                <TableHead className="w-[8%] text-center">Payment Plan</TableHead>
-                <TableHead className="w-[7%] text-center">Weekly</TableHead>
-                <TableHead className="w-[7%] text-center">Monthly</TableHead>
-                <TableHead className="w-[7%] text-center">Yearly</TableHead>
-                <TableHead className="w-[8%] text-center">Status</TableHead>
-                <TableHead className="w-[8%]">Created</TableHead>
-                <TableHead className="w-[7%] text-center">Actions</TableHead>
+                <TableHead className="w-[21%]">Name</TableHead>
+                <TableHead className="w-[14%]">Products</TableHead>
+                <TableHead className="w-[11%]">Package Category</TableHead>
+                <TableHead className="w-[7%] text-center">Payment Plan</TableHead>
+                <TableHead className="w-[6%] text-center">Weekly</TableHead>
+                <TableHead className="w-[6%] text-center">Monthly</TableHead>
+                <TableHead className="w-[6%] text-center">Yearly</TableHead>
+                <TableHead className="w-[7%] text-center">Status</TableHead>
+                {auditHeads('w-[8%]', { createdBy: false })}
+                <TableHead className="w-[6%] text-center">Actions</TableHead>
               </TableRow>
             }
             isLoading={isLoading}
@@ -328,6 +330,8 @@ export default function PlansPage() {
             }
           >
             <DndContext
+              // Its screen-reader text is a <div>: rendered in <body>, not inside <tbody>.
+              accessibility={{ container: document.body }}
               sensors={dndSensors}
               collisionDetection={closestCenter}
               onDragEnd={handleDragEnd}
@@ -416,9 +420,7 @@ export default function PlansPage() {
                   <TableCell className="text-center">
                     <PackageStatusBadge status={pkg.status} />
                   </TableCell>
-                  <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
-                    <DateTimeStack value={pkg.createdAt} />
-                  </TableCell>
+                  {auditCells(pkg, { createdBy: false })}
                   <TableCell className="text-center">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>

@@ -11,6 +11,7 @@ import type {
   InvoiceStatus,
   OnboardingStatus,
   PackageStatus,
+  RecordSource,
   RegistrationSource,
   StaffStatus,
   SubscriptionStatus,
@@ -227,17 +228,24 @@ export function StagingRequestBadge({ status }: { status: 'PENDING' | 'ERROR' })
   );
 }
 
-const REGISTRATION_SOURCE: Record<
-  RegistrationSource,
-  { label: string; variant: StatusVariant }
-> = {
-  INTERNAL: { label: 'Internal', variant: 'purple' },
+// One palette for every "Source" column (onboarding requests, clients,
+// client users). ATS Funnl is purple app-wide (SourceBadge), so Internal
+// is the neutral one.
+const RECORD_SOURCE: Record<RecordSource, { label: string; variant: StatusVariant }> = {
+  INTERNAL: { label: 'Internal', variant: 'secondary' },
   EXTERNAL: { label: 'Self-Registered', variant: 'info' },
   REMOTE_ONBOARDING: { label: 'Remote Onboarding', variant: 'warning' },
+  ATS_FUNNL: { label: 'ATS Funnl', variant: 'purple' },
 };
 
 export function RegistrationSourceBadge({ source }: { source: RegistrationSource }) {
-  const { label, variant } = REGISTRATION_SOURCE[source];
+  return <RecordSourceBadge source={source} />;
+}
+
+/** Where a client / client user came from; nothing when unknown. */
+export function RecordSourceBadge({ source }: { source: RecordSource | null | undefined }) {
+  if (!source) return null;
+  const { label, variant } = RECORD_SOURCE[source];
   return <Badge variant={variant}>{label}</Badge>;
 }
 

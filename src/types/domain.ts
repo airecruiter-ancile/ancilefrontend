@@ -1,3 +1,4 @@
+import type { AuditStamp } from '@/lib/auditStamp';
 /**
  * Shared domain types across BM features.
  * Mirrors BRD terminology (Customer/Tenant/Subscription/Entitlement).
@@ -28,6 +29,8 @@ export type OnboardingStatus =
  * Stripe subscription (REMOTE_ONBOARDING) — distinct from EXTERNAL since no
  * one filled out the public self-registration form for this one. */
 export type RegistrationSource = 'INTERNAL' | 'EXTERNAL' | 'REMOTE_ONBOARDING';
+/** Where a client / client user came from — a registration source, or ATS Funnl. */
+export type RecordSource = RegistrationSource | 'ATS_FUNNL';
 
 export type Industry =
   | 'Logistics'
@@ -156,7 +159,7 @@ export type ProductId = string;
 
 export type UsageMetric = 'unlimited' | 'ai_credits' | 'video_sessions';
 
-export interface Product {
+export interface Product extends AuditStamp {
   id: ProductId;
   backendId: string;
   numericId: number;
@@ -191,7 +194,7 @@ export interface ProductCategory {
   isActive: boolean;
 }
 
-export interface PackageCategory {
+export interface PackageCategory extends AuditStamp {
   id: string;
   packageCategoryId: number;
   name: string;
@@ -229,7 +232,7 @@ export type PackageStatus = 'active' | 'inactive' | 'archived';
 
 export type CompanyStatus = 'active' | 'inactive';
 
-export interface CompanyRow {
+export interface CompanyRow extends AuditStamp {
   id: string;
   companyCode: string;
   companyName: string;
@@ -256,7 +259,9 @@ export interface CompanyDetail {
   createdAt: string;
 }
 
-export interface DirectoryClientRow {
+export interface DirectoryClientRow extends AuditStamp {
+  /** Where it came from — the list's Source column. */
+  source?: RecordSource;
   id: string;
   clientCode: string;
   clientName: string;
@@ -306,7 +311,7 @@ export interface PackagePricing {
   stripeCardPriceId?: string | null;
 }
 
-export interface Package {
+export interface Package extends AuditStamp {
   id: string;
   name: string;
   /** Auto-derived from name at creation; immutable thereafter. */
@@ -619,7 +624,9 @@ export interface ClientUserAssignment {
 
 /** The Client Users page's row shape — one person (one login/identity),
  * with every client they're mapped to. */
-export interface ClientUserPerson {
+export interface ClientUserPerson extends AuditStamp {
+  /** Where it came from — the list's Source column. */
+  source?: RecordSource;
   id: string;
   fullName: string;
   email: string;
@@ -831,7 +838,7 @@ export type StaffDepartment =
 
 export type AzureAdVerification = 'verified' | 'pending' | 'not_linked';
 
-export interface StaffUser {
+export interface StaffUser extends AuditStamp {
   id: string;
   fullName: string;
   email: string;
@@ -1072,7 +1079,7 @@ export interface FormField {
 
 export type FormTemplateStatus = 'published' | 'draft' | 'archived';
 
-export interface FormTemplate {
+export interface FormTemplate extends AuditStamp {
   id: string;
   name: string;
   productId: ProductId;

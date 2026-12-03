@@ -9,6 +9,7 @@ import {
   type FormTemplateStatus,
 } from '@/types/domain';
 import type { ListSort } from '@/components/SortSelect';
+import { auditStamp } from '@/lib/auditStamp';
 
 // --- Backend response shapes -------------------------------------------------
 
@@ -75,6 +76,8 @@ interface BackendFormField {
 }
 
 interface BackendFormTemplate {
+  createdAt?: string;
+  createdByName?: string | null;
   id: string;
   name: string;
   product: { id: string; name: string; productCode: string };
@@ -175,6 +178,7 @@ function toFrontendTemplate(t: BackendFormTemplate): FormTemplate {
     thankYouHeading: t.thankYouHeading ?? undefined,
     thankYouMessage: t.thankYouMessage ?? undefined,
     thankYouAccentColor: t.thankYouAccentColor ?? undefined,
+    ...auditStamp(t),
   };
 }
 

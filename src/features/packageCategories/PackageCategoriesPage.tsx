@@ -17,6 +17,7 @@ import { EllipsisVertical, Plus, SquarePen, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 import { useAppDispatch } from '@/app/hooks';
+import { auditCells, auditHeads } from '@/components/AuditColumns';
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
 import { type ListSort, NAMED_LIST_SORTS, SortSelect } from '@/components/SortSelect';
@@ -202,18 +203,21 @@ export default function PackageCategoriesPage() {
         </CardContent>
       </Card>
 
-      <Card className="flex h-[calc(100vh-20rem)] flex-col">
+      <Card className="flex h-[calc(100vh-20rem)] min-h-[420px] flex-col">
         <CardContent className="flex-1 overflow-hidden p-0">
           <DataTable
+            stickyActions
+            minWidthPx={1100}
             className="table-fixed"
             header={
               <TableRow>
                 <TableHead className="w-8" />
-                <TableHead className="w-[33%]">Name</TableHead>
-                <TableHead className="w-[23%]">Code</TableHead>
-                <TableHead className="w-[14%] text-center">Category type</TableHead>
-                <TableHead className="w-[12%] text-center">Status</TableHead>
-                <TableHead className="w-[12%] text-center">Actions</TableHead>
+                <TableHead className="w-[35%]">Name</TableHead>
+                <TableHead className="w-[15%]">Code</TableHead>
+                <TableHead className="w-[12%] text-center">Category type</TableHead>
+                <TableHead className="w-[10%] text-center">Status</TableHead>
+                {auditHeads('w-[10%]', { createdBy: false })}
+                <TableHead className="w-[8%] text-center">Actions</TableHead>
               </TableRow>
             }
             isLoading={isLoading}
@@ -229,6 +233,8 @@ export default function PackageCategoriesPage() {
             }
           >
             <DndContext
+              // Its screen-reader text is a <div>: rendered in <body>, not inside <tbody>.
+              accessibility={{ container: document.body }}
               sensors={dndSensors}
               collisionDetection={closestCenter}
               onDragEnd={handleDragEnd}
@@ -258,6 +264,8 @@ export default function PackageCategoriesPage() {
                     {category.isActive ? 'Active' : 'Inactive'}
                   </Badge>
                 </TableCell>
+
+                {auditCells(category, { createdBy: false })}
 
                 <TableCell className="text-center">
                   <DropdownMenu>

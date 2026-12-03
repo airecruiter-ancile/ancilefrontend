@@ -44,7 +44,7 @@ export function FilterBar({
   return (
     <div className={cn('flex flex-wrap items-center gap-3', className)}>
       {search && (
-        <div className="relative">
+        <div className="relative max-w-full">
           <Search
             className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
             aria-hidden
@@ -54,7 +54,7 @@ export function FilterBar({
             placeholder={search.placeholder ?? 'Search…'}
             value={search.value}
             onChange={(e) => search.onChange(e.target.value)}
-            className={cn('h-9 pl-8', search.width ?? 'w-[220px]')}
+            className={cn('h-9 max-w-full pl-8', search.width ?? 'w-[220px]')}
             aria-label={search.placeholder ?? 'Search'}
           />
         </div>

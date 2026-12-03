@@ -2,10 +2,14 @@ import { DEFAULT_PAGE_SIZE } from '@/components/PaginationFooter';
 import { baseApi } from '@/lib/api/baseApi';
 import type { DataRequirement, Feature, LimitRange, Package, PackageProduct, PackagePricing, PriceType, Product, ProductCategory, ProductId } from '@/types/domain';
 import type { ListSort } from '@/components/SortSelect';
+import { auditStamp } from '@/lib/auditStamp';
 
 // ---- Backend response shapes -----------------------------------------------
 
 export interface BackendProduct {
+  createdAt?: string;
+  updatedAt?: string;
+  createdByName?: string | null;
   id: string;
   productId: number;
   productCode: string;
@@ -74,6 +78,8 @@ interface BackendPackageProduct {
 }
 
 export interface BackendPackage {
+  updatedAt?: string;
+  createdByName?: string | null;
   id: string;
   name: string;
   code: string;
@@ -158,6 +164,7 @@ export function toFrontendProduct(p: BackendProduct): Product {
     productCategoryId: p.productCategoryId ?? null,
     productCategoryName: p.productCategory?.name ?? null,
     productCategoryCode: p.productCategory?.code ?? null,
+    ...auditStamp(p),
   };
 }
 
@@ -228,6 +235,7 @@ export function toFrontendPackage(p: BackendPackage): Package {
     packageCategoryId: p.packageCategoryId ?? null,
     stripeProductId: p.stripeProductId ?? null,
     createdAt: p.createdAt,
+    ...auditStamp(p),
   };
 }
 

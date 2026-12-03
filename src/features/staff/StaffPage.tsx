@@ -2,6 +2,7 @@ import { Plus, SquarePen, UserCheck, UserX } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { auditCells, auditHeads } from '@/components/AuditColumns';
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
@@ -211,16 +212,19 @@ export default function StaffPage() {
       <Card className="flex min-h-[420px] flex-1 flex-col">
         <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
           <DataTable
+            stickyActions
+            minWidthPx={1240}
             className="table-fixed"
             header={
               <TableRow>
-                <TableHead className="w-[27%]">Staff member</TableHead>
-                <TableHead className="w-[12%]">Department</TableHead>
-                <TableHead className="w-[18%]">Roles</TableHead>
-                <TableHead className="w-[11%] text-center">Azure AD</TableHead>
-                <TableHead className="w-[11%] text-center">Status</TableHead>
-                <TableHead className="w-[12%]">Last login</TableHead>
-                <TableHead className="w-[9%] text-right">Actions</TableHead>
+                <TableHead className="w-[26%]">Staff member</TableHead>
+                <TableHead className="w-[9%]">Department</TableHead>
+                <TableHead className="w-[13%]">Roles</TableHead>
+                <TableHead className="w-[9%] text-center">Azure AD</TableHead>
+                <TableHead className="w-[8%] text-center">Status</TableHead>
+                <TableHead className="w-[10%]">Last login</TableHead>
+                {auditHeads('w-[9%]', { createdBy: false })}
+                <TableHead className="w-[7%] text-right">Actions</TableHead>
               </TableRow>
             }
             isLoading={staffIsLoading}
@@ -232,8 +236,8 @@ export default function StaffPage() {
             {rows.map((s) => (
               <TableRow key={s.id}>
                 <TableCell>
-                  <div className="font-medium">{s.fullName}</div>
-                  <div className="text-xs text-muted-foreground">
+                  <div className="truncate font-medium" title={s.fullName}>{s.fullName}</div>
+                  <div className="truncate text-xs text-muted-foreground" title={s.email}>
                     {s.email}
                   </div>
                 </TableCell>
@@ -268,6 +272,7 @@ export default function StaffPage() {
                     ? formatDateTime(s.lastLoginAt, { short: true })
                     : <EmptyValue />}
                 </TableCell>
+                {auditCells(s, { createdBy: false })}
                 <TableCell className="text-right">
                   <TooltipProvider delayDuration={300}>
                     <div className="flex items-center justify-end gap-1">

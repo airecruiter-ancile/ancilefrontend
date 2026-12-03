@@ -11,7 +11,7 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 
 import { useAppDispatch } from '@/app/hooks';
-import { DateTimeStack } from '@/components/DateTimeStack';
+import { auditCells, auditHeads } from '@/components/AuditColumns';
 import { CompanySearchInput, type CompanyOption } from '@/components/CompanySearchInput';
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
@@ -19,7 +19,7 @@ import { FilterBar } from '@/components/FilterBar';
 import { type ListSort, NAMED_LIST_SORTS, SortSelect } from '@/components/SortSelect';
 import { PageHeader } from '@/components/PageHeader';
 import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
-import { ClientUserStatusBadge } from '@/components/StatusBadge';
+import { ClientUserStatusBadge, RecordSourceBadge } from '@/components/StatusBadge';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -67,10 +67,6 @@ function personStatus(u: ClientUserPerson): ClientUserStatus {
   if (u.assignments.every((a) => a.status === 'inactive')) return 'inactive';
   if (u.assignments.some((a) => a.status === 'active')) return 'active';
   return 'invited';
-}
-
-function earliestAddedAt(u: ClientUserPerson): string {
-  return u.assignments.map((a) => a.invitedAt).filter(Boolean).sort()[0] ?? u.createdAt;
 }
 
 export default function ClientUsersPage() {
@@ -165,14 +161,14 @@ export default function ClientUsersPage() {
 
   const tableHeader = (
     <TableRow>
-      <TableHead className="w-[24%]">User</TableHead>
-      <TableHead className="w-[13%]">Client</TableHead>
-      <TableHead className="w-[13%]">Company</TableHead>
-      <TableHead className="w-[11%]">Role</TableHead>
+      <TableHead className="w-[15%]">User</TableHead>
+      <TableHead className="w-[11%]">Client</TableHead>
+      <TableHead className="w-[11%]">Company</TableHead>
+      <TableHead className="w-[8%]">Role</TableHead>
       <TableHead className="w-[9%] text-center">Status</TableHead>
-      <TableHead className="w-[10%]">Added</TableHead>
-      <TableHead className="w-[12%]">Created By</TableHead>
-      <TableHead className="w-[8%] text-right">Actions</TableHead>
+      <TableHead className="w-[12%]">Source</TableHead>
+      {auditHeads('w-[9%]')}
+      <TableHead className="w-[7%] text-right">Actions</TableHead>
     </TableRow>
   );
 
@@ -316,9 +312,11 @@ export default function ClientUsersPage() {
       </Card>
 
       {/* Table card */}
-      <Card className="flex h-[calc(100vh-20rem)] flex-col">
+      <Card className="flex h-[calc(100vh-20rem)] min-h-[420px] flex-col">
         <CardContent className="flex-1 overflow-hidden p-0">
           <DataTable
+            stickyActions
+            minWidthPx={1300}
             className="table-fixed"
             header={tableHeader}
             isLoading={usersQ.isLoading}
@@ -395,11 +393,12 @@ export default function ClientUsersPage() {
                   <ClientUserStatusBadge status={personStatus(u)} />
                 </TableCell>
 
-                {/* Added */}
-                <TableCell><DateTimeStack value={earliestAddedAt(u)} /></TableCell>
+                {/* Source — where the person came from */}
+                <TableCell>
+                  <RecordSourceBadge source={u.source} />
+                </TableCell>
 
-                {/* Created By */}
-                <TableCell className="text-muted-foreground">{u.createdByName ?? <EmptyValue />}</TableCell>
+                {auditCells(u)}
 
                 {/* Actions — all person-level */}
                 <TableCell className="text-right">

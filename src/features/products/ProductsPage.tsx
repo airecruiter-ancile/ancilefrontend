@@ -18,6 +18,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { useAppDispatch } from '@/app/hooks';
+import { auditCells, auditHeads } from '@/components/AuditColumns';
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
@@ -221,18 +222,21 @@ export default function ProductsPage() {
         </CardContent>
       </Card>
 
-      <Card className="flex h-[calc(100vh-20rem)] flex-col">
+      <Card className="flex h-[calc(100vh-20rem)] min-h-[420px] flex-col">
         <CardContent className="flex-1 overflow-hidden p-0">
           <DataTable
+            stickyActions
+            minWidthPx={1100}
             className="table-fixed"
             header={
               <TableRow>
                 <TableHead className="w-8" />
-                <TableHead className="w-[30%]">Product Name</TableHead>
-                <TableHead className="w-[22%]">Product Code</TableHead>
-                <TableHead className="w-[17%]">Category</TableHead>
-                <TableHead className="w-[14%] text-center">Status</TableHead>
-                <TableHead className="w-[13%] text-center">Actions</TableHead>
+                <TableHead className="w-[34%]">Product Name</TableHead>
+                <TableHead className="w-[16%]">Product Code</TableHead>
+                <TableHead className="w-[13%]">Category</TableHead>
+                <TableHead className="w-[9%] text-center">Status</TableHead>
+                {auditHeads('w-[10%]', { createdBy: false })}
+                <TableHead className="w-[8%] text-center">Actions</TableHead>
               </TableRow>
             }
             isLoading={productsIsLoading}
@@ -242,6 +246,8 @@ export default function ProductsPage() {
             emptyState={<TableEmpty entity="products" filtered={search.trim() !== '' || statusFilter !== 'all'} onRetry={productsRefetch} />}
           >
             <DndContext
+              // Its screen-reader text is a <div>: rendered in <body>, not inside <tbody>.
+              accessibility={{ container: document.body }}
               sensors={dndSensors}
               collisionDetection={closestCenter}
               onDragEnd={handleDragEnd}
@@ -301,6 +307,8 @@ export default function ProductsPage() {
                     {product.status.charAt(0).toUpperCase() + product.status.slice(1)}
                   </Badge>
                 </TableCell>
+
+                {auditCells(product, { createdBy: false })}
 
                 <TableCell className="text-center">
                   <DropdownMenu>

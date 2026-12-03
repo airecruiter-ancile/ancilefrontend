@@ -2,6 +2,7 @@ import { DEFAULT_PAGE_SIZE } from '@/components/PaginationFooter';
 import { baseApi } from '@/lib/api/baseApi';
 import type { StaffDepartment, StaffStatus, StaffUser } from '@/types/domain';
 import type { ListSort } from '@/components/SortSelect';
+import { auditStamp } from '@/lib/auditStamp';
 
 /**
  * Internal (BM) staff users. Backed by Microsoft Entra SSO — record must exist
@@ -29,6 +30,9 @@ interface BackendStaffClient {
 }
 
 interface BackendStaffUser {
+  createdAt?: string;
+  updatedAt?: string;
+  createdByName?: string | null;
   id: string;
   email: string;
   displayName: string;
@@ -91,6 +95,7 @@ export function toFrontendStaffUser(u: BackendStaffUser): StaffUser {
     status: toFrontendStatus(u.status),
     assignedClientIds: u.assignedClients.map((c) => c.id),
     ...(u.lastLoginAt !== null && { lastLoginAt: u.lastLoginAt }),
+    ...auditStamp(u),
   };
 }
 

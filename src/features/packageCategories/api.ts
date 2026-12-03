@@ -3,10 +3,14 @@ import { baseApi } from '@/lib/api/baseApi';
 import type { BackendPageResult } from '@/features/products/api';
 import type { PackageCategory } from '@/types/domain';
 import type { ListSort } from '@/components/SortSelect';
+import { auditStamp } from '@/lib/auditStamp';
 
 // ---- Backend response shape --------------------------------------------------
 
 interface BackendPackageCategory {
+  createdAt?: string;
+  updatedAt?: string;
+  createdByName?: string | null;
   id: string;
   packageCategoryId: number;
   name: string;
@@ -23,6 +27,7 @@ function toFrontendPackageCategory(c: BackendPackageCategory): PackageCategory {
     code: c.code,
     isPrimary: c.isPrimary,
     isActive: c.isActive,
+    ...auditStamp(c),
   };
 }
 

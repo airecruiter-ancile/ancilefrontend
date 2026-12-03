@@ -137,7 +137,7 @@ export default function SettingsPage() {
   return (
     // Header stays put; only the settings cards below scroll (fills
     // <main>'s height, same layout as SubscriptionsListPage).
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col [@media(max-height:600px)]:h-auto">
       <PageHeader
         title="System Settings"
         description="Platform configuration and integrations."
@@ -147,7 +147,7 @@ export default function SettingsPage() {
         ]}
       />
 
-      <div className="scrollbar-hide -mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-1">
+      <div className="scrollbar-hide -mx-1 min-h-0 flex-1 overflow-y-auto [@media(max-height:600px)]:overflow-visible px-1 pb-1">
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         {/* Integration cards — values in use, each with Add/Update (settings:edit) */}
         <AzureAdCard />

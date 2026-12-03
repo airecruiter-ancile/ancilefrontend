@@ -3,9 +3,8 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { useAppDispatch } from '@/app/hooks';
-import { DateTimeStack } from '@/components/DateTimeStack';
+import { auditCells, auditHeads } from '@/components/AuditColumns';
 import { DataTable } from '@/components/DataTable';
-import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
 import { type ListSort, NAMED_LIST_SORTS, SortSelect } from '@/components/SortSelect';
 import { PageHeader } from '@/components/PageHeader';
@@ -125,14 +124,13 @@ export default function ClientsListPage() {
 
   const tableHeader = (
     <TableRow>
-      <TableHead className="w-[24%]">Company name</TableHead>
+      <TableHead className="w-[32%]">Company name</TableHead>
       <TableHead className="w-[12%]">Code</TableHead>
-      <TableHead className="w-[9%] text-right">No of clients</TableHead>
-      <TableHead className="w-[12%] text-right">No of client users</TableHead>
-      <TableHead className="w-[12%]">Created on</TableHead>
-      <TableHead className="w-[13%]">Created by</TableHead>
+      <TableHead className="w-[8%] text-right">No of clients</TableHead>
+      <TableHead className="w-[9%] text-right">No of client users</TableHead>
       <TableHead className="w-[9%] text-center">Status</TableHead>
-      <TableHead className="w-[9%] text-right">Actions</TableHead>
+      {auditHeads('w-[11%]', { createdBy: false })}
+      <TableHead className="w-[8%] text-right">Actions</TableHead>
     </TableRow>
   );
 
@@ -182,9 +180,11 @@ export default function ClientsListPage() {
       </Card>
 
       {/* Table card */}
-      <Card className="flex h-[calc(100vh-20rem)] flex-col">
+      <Card className="flex h-[calc(100vh-20rem)] min-h-[420px] flex-col">
         <CardContent className="flex-1 overflow-hidden p-0">
           <DataTable
+            stickyActions
+            minWidthPx={1000}
             className="table-fixed"
             header={tableHeader}
             isLoading={isLoading}
@@ -207,16 +207,12 @@ export default function ClientsListPage() {
                 {/* No of client users */}
                 <TableCell className="text-right tabular-nums">{c.clientUserCount}</TableCell>
 
-                {/* Created on */}
-                <TableCell className="text-sm text-muted-foreground"><DateTimeStack value={c.createdAt} /></TableCell>
-
-                {/* Created by */}
-                <TableCell>{c.createdByName ?? <EmptyValue />}</TableCell>
-
                 {/* Status */}
                 <TableCell className="text-center">
                   <CompanyStatusBadge status={c.status} />
                 </TableCell>
+
+                {auditCells(c, { createdBy: false })}
 
                 {/* Actions */}
                 <TableCell className="text-right">

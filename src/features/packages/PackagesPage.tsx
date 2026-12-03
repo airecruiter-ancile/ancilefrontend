@@ -155,7 +155,7 @@ export default function PackagesPage() {
         </CardContent>
       </Card>
 
-      <Card className="flex h-[calc(100vh-20rem)] flex-col">
+      <Card className="flex h-[calc(100vh-20rem)] min-h-[420px] flex-col">
         <CardContent className="flex-1 overflow-hidden p-0">
           <DataTable
             className="table-fixed"

@@ -48,7 +48,24 @@ export interface DataTableProps {
    * MIN_COLUMN_WIDTH_PX per header column.
    */
   minWidthPx?: number;
+  /**
+   * Pins the last column (Actions) to the right edge while the table
+   * scrolls sideways — opaque, with a soft left shadow, so the row's
+   * buttons stay visible and clickable.
+   */
+  stickyActions?: boolean;
 }
+
+// The last header/body cell, pinned right. Body cells keep the row's own
+// hover / selected tint over an opaque card background; full-width
+// (colSpan) rows — loading, empty, error — are left alone.
+const STICKY_ACTIONS_CLASS = [
+  '[&_th:last-child]:sticky [&_th:last-child]:right-0 [&_th:last-child]:z-20 [&_th:last-child]:bg-card',
+  '[&_td:last-child:not([colspan])]:sticky [&_td:last-child:not([colspan])]:right-0 [&_td:last-child:not([colspan])]:z-[1] [&_td:last-child:not([colspan])]:bg-card',
+  '[&_th:last-child]:shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.18)] [&_td:last-child:not([colspan])]:shadow-[-8px_0_8px_-8px_rgba(15,23,42,0.18)]',
+  '[&_tr:hover>td:last-child:not([colspan])]:[background:linear-gradient(hsl(var(--muted)/0.4),hsl(var(--muted)/0.4)),hsl(var(--card))]',
+  '[&_tr[data-state=selected]>td:last-child:not([colspan])]:bg-muted',
+].join(' ');
 
 /** Below this per-column width, cells start running into each other. */
 const MIN_COLUMN_WIDTH_PX = 105;
@@ -71,6 +88,7 @@ export function DataTable({
   wrapperClassName = 'h-full',
   hideScrollbar = true,
   minWidthPx,
+  stickyActions = false,
 }: DataTableProps) {
   const minWidth = minWidthPx ?? countColumns(header) * MIN_COLUMN_WIDTH_PX;
   const renderBody = () => {
@@ -117,7 +135,7 @@ export function DataTable({
 
   return (
     <Table
-      className={className}
+      className={stickyActions ? `${className ?? ''} ${STICKY_ACTIONS_CLASS}` : className}
       style={minWidth > 0 ? { minWidth } : undefined}
       // The scrollbar stays hidden on touch screens (swipe is obvious there)
       // but shows from md, where a table wider than its card is otherwise

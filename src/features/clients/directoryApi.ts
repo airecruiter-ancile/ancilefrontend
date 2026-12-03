@@ -6,8 +6,10 @@ import type {
   CompanyStatus,
   DirectoryClientRow,
   OnboardingStatus,
+  RecordSource,
 } from '@/types/domain';
 import type { ListSort } from '@/components/SortSelect';
+import { auditStamp } from '@/lib/auditStamp';
 
 /**
  * Company / Client directory — separate from the Customer/ClientUser
@@ -33,6 +35,7 @@ interface BackendCompany {
 }
 
 interface BackendDirectoryClient {
+  source?: RecordSource;
   id: string;
   clientId: number;
   clientCode: string;
@@ -147,6 +150,7 @@ function toFrontendCompany(c: BackendCompany): CompanyRow {
     clientUserCount: c.clientUserCount,
     createdByName: c.createdByName,
     createdAt: c.createdAt,
+    ...auditStamp(c),
   };
 }
 
@@ -164,6 +168,8 @@ function toFrontendDirectoryClient(c: BackendDirectoryClient): DirectoryClientRo
     createdByName: c.createdByName,
     createdAt: c.createdAt,
     onboardingRequestId: c.onboardingRequestId,
+    ...(c.source && { source: c.source }),
+    ...auditStamp(c),
   };
 }
 

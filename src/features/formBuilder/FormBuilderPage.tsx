@@ -14,6 +14,7 @@ import type { FormTemplate } from '@/types/domain';
 
 import { useAppDispatch } from '@/app/hooks';
 import { Can } from '@/features/auth/Can';
+import { auditCells, auditHeads } from '@/components/AuditColumns';
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
 import { PageHeader } from '@/components/PageHeader';
@@ -184,7 +185,7 @@ export default function FormBuilderPage() {
   return (
     // Header + note stay put; everything below scrolls inside the page
     // (same layout as SettingsPage).
-    <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col [@media(max-height:600px)]:h-auto">
       <PageHeader
         title="Form Builder"
         description="Design product-specific onboarding forms for clients. Published forms are versioned — publishing bumps the minor version."
@@ -210,7 +211,7 @@ export default function FormBuilderPage() {
         </span>
       </div>
 
-      <div className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 pb-1">
+      <div className="-mx-1 min-h-0 flex-1 overflow-y-auto [@media(max-height:600px)]:overflow-visible px-1 pb-1">
       {/* Stats sit beside the table only from xl — below that the table
           needs the full width; on phones it keeps its column widths and
           scrolls sideways inside the card instead of crushing them. */}
@@ -221,15 +222,18 @@ export default function FormBuilderPage() {
           </CardHeader>
           <CardContent className="flex-1 overflow-hidden p-0">
             <DataTable
+              stickyActions
+              minWidthPx={1100}
               className="table-fixed"
               header={
                 <TableRow>
-                  <TableHead className="w-[30%]">Form name</TableHead>
-                  <TableHead className="w-[25%]">Product</TableHead>
-                  <TableHead className="w-[10%]">Version</TableHead>
-                  <TableHead className="w-[10%] text-right">Fields</TableHead>
-                  <TableHead className="w-[14%] text-center">Status</TableHead>
-                  <TableHead className="w-[11%] text-right">Actions</TableHead>
+                  <TableHead className="w-[19%]">Form name</TableHead>
+                  <TableHead className="w-[15%]">Product</TableHead>
+                  <TableHead className="w-[7%]">Version</TableHead>
+                  <TableHead className="w-[6%] text-right">Fields</TableHead>
+                  <TableHead className="w-[11%] text-center">Status</TableHead>
+                  {auditHeads('w-[11%]')}
+                  <TableHead className="w-[9%] text-right">Actions</TableHead>
                 </TableRow>
               }
               isLoading={formsQ.isLoading}
@@ -238,7 +242,7 @@ export default function FormBuilderPage() {
               errorState={<TableError entity="form templates" onRetry={refetch} />}
               isEmpty={forms.length === 0}
               emptyState={<TableEmpty entity="form templates" onRetry={refetch} />}
-              wrapperClassName="max-h-[calc(100vh-22rem)]"
+              wrapperClassName="max-h-[max(360px,calc(100vh-22rem))]"
             >
               {forms.map((f) => (
                 <TableRow
@@ -259,6 +263,7 @@ export default function FormBuilderPage() {
                   <TableCell className="text-center">
                     <FormTemplateStatusBadge status={f.status} />
                   </TableCell>
+                  {auditCells(f)}
                   <TableCell className="text-right">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>

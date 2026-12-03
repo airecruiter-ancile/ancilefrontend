@@ -279,12 +279,12 @@ export default function AuditLogPage() {
 
                 <SourceFilterSelect value={source} onChange={resetToFirstPage(setSource)} />
 
-                <div className="flex items-center gap-1">
+                <div className="flex max-w-full items-center gap-1">
                   <Input
                     type="date"
                     value={fromDate}
                     onChange={(e) => resetToFirstPage(setFromDate)(e.target.value)}
-                    className="h-9 w-[150px]"
+                    className="h-9 w-[150px] min-w-0"
                     aria-label="From date"
                   />
                   <span className="text-xs text-muted-foreground">→</span>
@@ -292,7 +292,7 @@ export default function AuditLogPage() {
                     type="date"
                     value={toDate}
                     onChange={(e) => resetToFirstPage(setToDate)(e.target.value)}
-                    className="h-9 w-[150px]"
+                    className="h-9 w-[150px] min-w-0"
                     aria-label="To date"
                   />
                 </div>
@@ -320,7 +320,7 @@ export default function AuditLogPage() {
         </CardContent>
       </Card>
 
-      <Card className="flex h-[calc(100vh-20rem)] flex-col">
+      <Card className="flex h-[calc(100vh-20rem)] min-h-[420px] flex-col">
         <CardContent className="flex-1 overflow-hidden p-0">
           <DataTable
             className="table-fixed"

@@ -2,14 +2,13 @@ import { ClipboardCheck, Eye, EllipsisVertical, SquarePen } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { DateTimeStack } from '@/components/DateTimeStack';
+import { auditCells, auditHeads } from '@/components/AuditColumns';
 import { DataTable } from '@/components/DataTable';
-import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
 import { type ListSort, NAMED_LIST_SORTS, SortSelect } from '@/components/SortSelect';
 import { PageHeader } from '@/components/PageHeader';
 import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
-import { DirectoryClientStatusBadge } from '@/components/StatusBadge';
+import { DirectoryClientStatusBadge, RecordSourceBadge } from '@/components/StatusBadge';
 import { SyncWithStripeButton } from '@/components/SyncWithStripeButton';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Button } from '@/components/ui/button';
@@ -76,14 +75,14 @@ export default function ClientsPage() {
 
   const tableHeader = (
     <TableRow>
-      <TableHead className="w-[19%]">Client name</TableHead>
-      <TableHead className="w-[12%]">Code</TableHead>
-      <TableHead className="w-[16%]">Company name</TableHead>
-      <TableHead className="w-[7%] text-right">Users</TableHead>
+      <TableHead className="w-[17%]">Client name</TableHead>
+      <TableHead className="w-[11%]">Code</TableHead>
+      <TableHead className="w-[14%]">Company name</TableHead>
+      <TableHead className="w-[6%] text-right">Users</TableHead>
       <TableHead className="w-[12%]">Status</TableHead>
-      <TableHead className="w-[13%]">Created by</TableHead>
-      <TableHead className="w-[11%]">Created on</TableHead>
-      <TableHead className="w-[9%] text-right">Actions</TableHead>
+      <TableHead className="w-[13%]">Source</TableHead>
+      {auditHeads('w-[10%]', { createdBy: false })}
+      <TableHead className="w-[7%] text-right">Actions</TableHead>
     </TableRow>
   );
 
@@ -151,9 +150,11 @@ export default function ClientsPage() {
         </CardContent>
       </Card>
 
-      <Card className="flex h-[calc(100vh-20rem)] flex-col">
+      <Card className="flex h-[calc(100vh-20rem)] min-h-[420px] flex-col">
         <CardContent className="flex-1 overflow-hidden p-0">
           <DataTable
+            stickyActions
+            minWidthPx={1200}
             className="table-fixed"
             header={tableHeader}
             isLoading={isLoading}
@@ -200,11 +201,12 @@ export default function ClientsPage() {
                   <DirectoryClientStatusBadge status={c.status} onboardingStatus={c.onboardingStatus} />
                 </TableCell>
 
-                {/* Created by */}
-                <TableCell>{c.createdByName ?? <EmptyValue />}</TableCell>
+                {/* Source — where the client came from */}
+                <TableCell>
+                  <RecordSourceBadge source={c.source} />
+                </TableCell>
 
-                {/* Created on */}
-                <TableCell className="text-sm text-muted-foreground"><DateTimeStack value={c.createdAt} /></TableCell>
+                {auditCells(c, { createdBy: false })}
 
                 {/* Actions — View links to the same destination as the name
                     link above, for a client that has an onboarding request

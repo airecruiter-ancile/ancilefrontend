@@ -490,3 +490,28 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 - **Cause:** those columns used date-only `formatDate`; the time setting only reached logs/notifications. Onboarding list mapper also cut `createdAt` to `slice(0, 10)` (would always read 00:00).
 - **Change:** `components/DateTimeStack.tsx` (date + time line in the admin's format; just the date when Off). Used for Companies / Clients / Company detail "Created on", Onboarding "Created on" + "Updated on", Client Users "Added", Packages "Created", invoice "Date", client detail credits / user invited + activated. Single values (client "Created", "Onboarded on", "Submitted …", company "Created on") use `formatDateTime`. Billing periods and Current / Next billing stay date-only (business dates). `clients/api.ts` keeps the full onboarding `createdAt`.
 - **Browser (local build vs UAT data, display settings stubbed since UAT's DB still lacks the migration):** 24h → `12-01-2026 / 11:37` on all six lists; Off → date only; onboarding Created on now real times. vitest 249/250 (staff "pending" pre-existing).
+
+## 2026-12-03 — Audit columns + sticky Actions on admin listings
+
+- **Change:** `lib/auditStamp.ts` (AuditStamp + `auditStamp()` copy helper) used by every list mapper; domain types extend AuditStamp. `components/AuditColumns.tsx`: `auditHeads(width)` / `auditCells(row)` (arrays so DataTable counts columns) — Created On / Updated On as DateTimeStack, Created By truncated, "—" for missing. `DataTable.stickyActions`: last column `sticky right-0`, opaque card bg, left shadow, keeps row hover/selected tint, skips colSpan rows.
+- **Pages** (order `… | Created On | Updated On | Created By | Actions`, widths rebalanced, `minWidthPx` so each audit column ≈120px before scrolling): Companies (Created on/by moved after Status), Clients, Client Users ("Added" → Created On = person createdAt; `earliestAddedAt` removed), Products, Package Categories, Packages ("Created" replaced), Form Builder, Internal Staff (name/email truncate). 
+- **Browser (local build vs UAT data):** 8 pages × 1920/1440/1024/768/390 — correct tail order, Actions pinned & visible at full scroll, dates on one line, no spill, no page overflow; fields the old UAT backend doesn't send show "—". tsc/eslint clean; vitest 249/250 (staff "pending" pre-existing).
+
+## 2026-12-03 — Internal Staff: Created By column removed
+
+- **Change:** `auditHeads` / `auditCells` take `{ createdBy: false }` to leave the Created By column out; StaffPage uses it (… | Last login | Created On | Updated On | Actions), Staff member column widened to 26%, table min width 1240. Backend still records/returns the staff creator (unused here). Browser: 9 headers = 9 cells at 1440/1024/390, Actions pinned. tsc/eslint clean.
+
+## 2026-12-03 — Companies + Clients: Created By column removed
+
+- **Change:** ClientsListPage (Companies) and ClientsPage (Clients) use `auditHeads/auditCells(…, { createdBy: false })` — now `… | Status | Created On | Updated On | Actions`; name columns widened (32% / 26%), min widths 1000 / 1100. Browser: 8 headers = 8 cells at 1440/1024/390, Actions pinned. (Local dev server needed `--force` after a stale Vite dep cache loaded two React copies — dev-only.) tsc/eslint clean.
+
+## 2026-12-03 — Source column (Clients, Client Users); Created By off Products / Package Categories / Packages
+
+- **Change:** `RecordSource` type; `RecordSourceBadge` (Internal = secondary, Self-Registered = info, Remote Onboarding = warning, ATS Funnl = purple — `RegistrationSourceBadge` now uses it, so Onboarding Requests' Internal badge is grey instead of purple). Clients: `… | Status | Source | Created On | Updated On | Actions` (min 1200); Client Users: `… | Status | Source | Created On | Updated On | Created By | Actions` (min 1300). Mappers carry `source`. Products / Package Categories / Packages use `{ createdBy: false }` (name columns widened, min widths 1100/1100/1400).
+- **Browser (local build vs UAT data, `source` added in-page since UAT's backend lacks it):** header count = cell count, Source badges on one line, Actions pinned at 1440/1024/390. tsc/eslint clean.
+
+## 2026-12-03 — Responsiveness sweep across the device matrix (mobiles, tablets, desktops)
+
+- **Prompt:** browser-test every updated page on the given mobile / tablet / desktop presets (portrait + landscape); no page overflow, sticky opaque Actions while scrolling, dropdowns unclipped, nav / filters / pagination usable, audit column order, clean console + network; fix and re-verify.
+- **Fixes:** viewport-height table cards get `min-h-[420px]` (13 pages; they collapsed to ~4px on landscape phones); Form Builder table wrapper `max-h-[max(360px,calc(100vh-22rem))]`; FormBuilderPage + SettingsPage drop the fixed-height / inner-scroll layout below 600px tall (`[@media(max-height:600px)]:h-auto` / `overflow-visible`); dnd-kit `DndContext accessibility={{ container: document.body }}` on Products / Package Categories / Plans (its hidden `<div>` was rendered inside `<tbody>` → validateDOMNesting); FilterBar search capped with `max-w-full` (Client Users' 340px search overflowed 360px phones); Audit / Error / Sync log date-range inputs `min-w-0` in a `max-w-full` row (overflowed the 344px fold cover screen).
+- **Browser (local build vs UAT data, scripted sweep of 17 pages × 31 presets = 527 page loads, incl. opening the first row's actions menu):** all clean after fixes — zero overflow, Actions pinned + opaque at scroll 0 / 50% / 100%, menus fully on screen, sidebar drawer < 768 / rail 768–1023 / full ≥ 1024, zero console errors, zero failed API calls. tsc/eslint clean.

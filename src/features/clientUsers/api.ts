@@ -1,7 +1,13 @@
 import { DEFAULT_PAGE_SIZE } from '@/components/PaginationFooter';
 import { baseApi } from '@/lib/api/baseApi';
-import type { ClientUserAssignment, ClientUserPerson, ClientUserStatus } from '@/types/domain';
+import type {
+  ClientUserAssignment,
+  ClientUserPerson,
+  ClientUserStatus,
+  RecordSource,
+} from '@/types/domain';
 import type { ListSort } from '@/components/SortSelect';
+import { auditStamp } from '@/lib/auditStamp';
 
 /**
  * Client Users page (BRD §13) — every ClientUser (person) across every
@@ -74,6 +80,8 @@ interface BackendClientUserAssignmentItem {
 }
 
 interface BackendClientUserListItem {
+  source?: RecordSource;
+  updatedAt?: string;
   id: string;
   clientUserId: number;
   name: string;
@@ -115,6 +123,8 @@ export function toFrontendClientUser(u: BackendClientUserListItem): ClientUserPe
     createdByName: u.createdByName,
     createdAt: u.createdAt,
     assignments: u.assignments.map(toFrontendAssignment),
+    ...(u.source && { source: u.source }),
+    ...auditStamp(u),
   };
 }
 
