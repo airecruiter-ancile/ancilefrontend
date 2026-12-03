@@ -7,6 +7,7 @@ import type {
   DirectoryClientRow,
   OnboardingStatus,
 } from '@/types/domain';
+import type { ListSort } from '@/components/SortSelect';
 
 /**
  * Company / Client directory — separate from the Customer/ClientUser
@@ -72,6 +73,8 @@ interface BackendPageResult<T> {
 }
 
 export interface DirectoryClientFilters {
+  /** Sort by (SortSelect) — the backend's `sort` query value. */
+  sort?: ListSort;
   /** The Company's UUID `id` — matches ListClientsQueryDto.companyId on the backend. */
   companyId?: string;
   search?: string;
@@ -80,6 +83,8 @@ export interface DirectoryClientFilters {
 }
 
 export interface CompanyFilters {
+  /** Sort by (SortSelect) — the backend's `sort` query value. */
+  sort?: ListSort;
   search?: string;
   status?: CompanyStatus | 'all';
   page?: number;
@@ -184,6 +189,7 @@ const directoryApi = baseApi.injectEndpoints({
         params: {
           limit: filters?.pageSize ?? DEFAULT_PAGE_SIZE,
           page: filters?.page ?? 1,
+          ...(filters?.sort && { sort: filters.sort }),
           ...(filters?.search && { search: filters.search }),
           ...(filters?.status && filters.status !== 'all' && { status: filters.status.toUpperCase() }),
         },
@@ -230,6 +236,7 @@ const directoryApi = baseApi.injectEndpoints({
         params: {
           limit: filters?.pageSize ?? DEFAULT_PAGE_SIZE,
           page: filters?.page ?? 1,
+          ...(filters?.sort && { sort: filters.sort }),
           ...(filters?.companyId && { companyId: filters.companyId }),
           ...(filters?.search && { search: filters.search }),
         },

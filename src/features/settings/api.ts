@@ -1,5 +1,5 @@
 import { baseApi } from '@/lib/api/baseApi';
-import type { DateTimeFormatSettings, GeneralSettings } from '@/types/domain';
+import type { DateTimeFormatSettings, DisplaySettings, GeneralSettings } from '@/types/domain';
 
 /**
  * Settings surface. The integration cards (Azure AD, Stripe, Email, ATS &
@@ -141,7 +141,24 @@ const settingsApi = baseApi.injectEndpoints({
 
     updateDateTimeFormat: build.mutation<DateTimeFormatSettings, Partial<DateTimeFormatSettings>>({
       query: (body) => ({ url: 'settings', method: 'PATCH', body }),
-      invalidatesTags: [{ type: 'Settings', id: 'DATETIME' }],
+      invalidatesTags: [
+        { type: 'Settings', id: 'DATETIME' },
+        { type: 'Settings', id: 'DISPLAY' },
+      ],
+    }),
+
+    // What every staff screen renders with (AppShell, Sidebar): the date/time
+    // format and whether the Queue Log is shown. Its own endpoint because
+    // GET settings needs settings:view, and every signed-in user needs this.
+    getDisplaySettings: build.query<DisplaySettings, void>({
+      query: () => 'settings/display',
+      providesTags: [{ type: 'Settings', id: 'DISPLAY' }],
+    }),
+
+    // Settings → "Show Queue Log": hides/shows the page for every staff member.
+    updateQueueLogVisibility: build.mutation<unknown, boolean>({
+      query: (showQueueLog) => ({ url: 'settings', method: 'PATCH', body: { showQueueLog } }),
+      invalidatesTags: [{ type: 'Settings', id: 'DISPLAY' }],
     }),
 
     // Real backend: the one Azure AD tenant/app registration staff SSO uses,
@@ -209,6 +226,8 @@ export const {
   useUpdateGeneralSettingsMutation,
   useGetDateTimeFormatQuery,
   useUpdateDateTimeFormatMutation,
+  useGetDisplaySettingsQuery,
+  useUpdateQueueLogVisibilityMutation,
   useGetAzureAdConfigQuery,
   useGetEmailConfigQuery,
   useGetStripeSettingsQuery,

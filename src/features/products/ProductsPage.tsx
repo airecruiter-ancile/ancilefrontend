@@ -21,6 +21,7 @@ import { useAppDispatch } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
+import { type ListSort, NAMED_LIST_SORTS, SortSelect } from '@/components/SortSelect';
 import { SortableTableRow } from '@/components/SortableTableRow';
 import { SyncWithStripeButton } from '@/components/SyncWithStripeButton';
 import { TableEmpty, TableError } from '@/components/TableStates';
@@ -71,6 +72,9 @@ export default function ProductsPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<ListSort>('custom');
+  // Only a non-default sort goes to the API — the default is the list's own order.
+  const sortParam = sort === 'custom' ? undefined : sort;
   const [pageSize, setPageSize] = useState(REORDERABLE_PAGE_SIZE);
 
   const resetToFirstPage = <T,>(setter: (value: T) => void) => (value: T) => {
@@ -83,7 +87,7 @@ export default function ProductsPage() {
     isLoading: productsIsLoading,
     isError: productsIsError,
     refetch: productsRefetch,
-  } = useGetProductsListQuery({ search, status: statusFilter, page, pageSize });
+  } = useGetProductsListQuery({ search, status: statusFilter, sort: sortParam, page, pageSize });
   const [reorderProducts] = useReorderProductsMutation();
   const { data: productCategories } = useGetProductCategoriesQuery();
   const categoryNameById = useMemo(
@@ -112,7 +116,8 @@ export default function ProductsPage() {
   // to the visible rows (0..k-1), colliding with whatever the hidden rows
   // already have. Gated off (grip handles disabled) rather than hidden, so
   // it's discoverable that clearing filters re-enables it.
-  const canReorder = search.trim() === '' && statusFilter === 'all';
+  // Dragging only means something in the custom order, unfiltered.
+  const canReorder = sort === 'custom' && search.trim() === '' && statusFilter === 'all';
 
   const dndSensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -180,6 +185,13 @@ export default function ProductsPage() {
       <Card className="mb-4">
         <CardContent className="p-4">
           <FilterBar
+            sort={
+              <SortSelect
+                value={sort}
+                onChange={resetToFirstPage(setSort)}
+                options={['custom', ...NAMED_LIST_SORTS]}
+              />
+            }
             search={{
               value: search,
               onChange: resetToFirstPage(setSearch),

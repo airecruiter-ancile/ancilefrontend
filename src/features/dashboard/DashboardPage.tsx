@@ -38,7 +38,7 @@ import {
   useGetSystemHealthQuery,
   useGetUsageHighlightsQuery,
 } from '@/features/dashboard/api';
-import { formatCurrency, formatDate, formatPercent } from '@/lib/format';
+import { formatCurrency, formatDateTime, formatPercent } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { ActionItemTone, SystemHealthStatus, UsageHighlight } from '@/types/domain';
 
@@ -311,7 +311,7 @@ export default function DashboardPage() {
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-semibold text-foreground">{entry.note}</div>
                       <div className="mt-0.5 text-xs text-muted-foreground">
-                        {formatDate(entry.timestamp, 'MM-dd · h:mm a')} · {entry.actor}
+                        {formatDateTime(entry.timestamp, { short: true })} · {entry.actor}
                       </div>
                     </div>
                   </li>

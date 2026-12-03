@@ -6,6 +6,7 @@ import type {
   AuditChangeEntry,
   AuditLogEntry,
 } from '@/types/domain';
+import type { ListSort } from '@/components/SortSelect';
 
 /**
  * Audit log = BRD-015: tamper-proof, non-editable, non-deletable, real
@@ -19,6 +20,8 @@ export const AUDIT_LOG_PAGE_SIZE_OPTIONS = PAGE_SIZE_OPTIONS;
 export const AUDIT_LOG_DEFAULT_PAGE_SIZE = DEFAULT_PAGE_SIZE;
 
 export interface AuditLogFilters {
+  /** Sort by (SortSelect) — the backend's `sort` query value. */
+  sort?: ListSort;
   action?: AuditActionCode | 'all';
   actorKind?: AuditActorKind | 'all';
   /** Only rows from this source (ChangeSource), or 'all'. */
@@ -122,6 +125,7 @@ function toQueryParams(filters: AuditLogFilters | void): Record<string, string> 
     page: String(filters?.page ?? 1),
   };
   if (!filters) return params;
+  if (filters.sort) params.sort = filters.sort;
   if (filters.action && filters.action !== 'all') params.action = filters.action;
   if (filters.actorKind && filters.actorKind !== 'all') params.actorKind = filters.actorKind;
   if (filters.source && filters.source !== 'all') params.source = filters.source;

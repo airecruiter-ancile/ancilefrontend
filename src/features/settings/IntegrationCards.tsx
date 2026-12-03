@@ -37,7 +37,7 @@ import {
 } from '@/features/settings/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { parseApiError } from '@/lib/api/apiError';
-import { formatDate } from '@/lib/format';
+import { formatDateTime } from '@/lib/format';
 
 /**
  * Settings' integration cards. Each shows the values in use and has an
@@ -84,7 +84,7 @@ function SourceNote({ source, updatedAt }: IntegrationSource) {
   return (
     <p className="text-xs text-muted-foreground">
       {source === 'settings'
-        ? `Saved in Settings${updatedAt ? ` · ${formatDate(updatedAt, 'MM-dd-yyyy · h:mm a')}` : ''} — stored in the database.`
+        ? `Saved in Settings${updatedAt ? ` · ${formatDateTime(updatedAt)}` : ''} — stored in the database.`
         : 'Stored in the database (copied from the server environment file). Saving here updates it — no redeploy needed.'}
     </p>
   );

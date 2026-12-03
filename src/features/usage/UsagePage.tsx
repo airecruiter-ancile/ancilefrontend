@@ -94,13 +94,14 @@ export default function UsagePage() {
         <CardContent className="flex-1 overflow-hidden p-0">
           <DataTable
             className="table-fixed"
+            minWidthPx={820}
             header={
               <TableRow>
                 <TableHead className="w-[22%]">Client</TableHead>
                 <TableHead className="w-[22%]">Product</TableHead>
-                <TableHead className="w-[10%] text-right">Used</TableHead>
-                <TableHead className="w-[10%] text-right">Limit</TableHead>
-                <TableHead className="w-[24%]">Usage</TableHead>
+                <TableHead className="w-[9%] text-right">Used</TableHead>
+                <TableHead className="w-[13%] text-right">Limit</TableHead>
+                <TableHead className="w-[22%]">Usage</TableHead>
                 <TableHead className="w-[12%] text-center">Status</TableHead>
               </TableRow>
             }

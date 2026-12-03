@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
+import { type ListSort, NAMED_LIST_SORTS, SortSelect } from '@/components/SortSelect';
 import { PageHeader } from '@/components/PageHeader';
 import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
 import { DirectoryClientStatusBadge } from '@/components/StatusBadge';
@@ -47,12 +48,16 @@ export default function ClientsPage() {
   const [search, setSearch] = useState('');
   const [companyFilter, setCompanyFilter] = useState<string>('all');
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<ListSort>('newest');
+  // Only a non-default sort goes to the API — the default is the list's own order.
+  const sortParam = sort === 'newest' ? undefined : sort;
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [editingClient, setEditingClient] = useState<DirectoryClientRow | null>(null);
   const { data: companies = [] } = useGetCompaniesDropdownQuery();
   const { data, isLoading, isError, refetch } = useGetDirectoryClientsQuery({
     companyId: companyFilter === 'all' ? undefined : companyFilter,
     search,
+    sort: sortParam,
     page,
     pageSize,
   });
@@ -71,11 +76,11 @@ export default function ClientsPage() {
 
   const tableHeader = (
     <TableRow>
-      <TableHead className="w-[21%]">Client name</TableHead>
+      <TableHead className="w-[19%]">Client name</TableHead>
       <TableHead className="w-[12%]">Code</TableHead>
       <TableHead className="w-[16%]">Company name</TableHead>
       <TableHead className="w-[7%] text-right">Users</TableHead>
-      <TableHead className="w-[10%]">Status</TableHead>
+      <TableHead className="w-[12%]">Status</TableHead>
       <TableHead className="w-[13%]">Created by</TableHead>
       <TableHead className="w-[11%]">Created on</TableHead>
       <TableHead className="w-[9%] text-right">Actions</TableHead>
@@ -110,6 +115,13 @@ export default function ClientsPage() {
       <Card className="mb-4">
         <CardContent className="p-4">
           <FilterBar
+            sort={
+              <SortSelect
+                value={sort}
+                onChange={resetToFirstPage(setSort)}
+                options={NAMED_LIST_SORTS}
+              />
+            }
             search={{
               value: search,
               onChange: handleSearchChange,
@@ -175,7 +187,7 @@ export default function ClientsPage() {
                 </TableCell>
 
                 {/* Code */}
-                <TableCell className="font-mono text-xs text-muted-foreground">{c.clientCode}</TableCell>
+                <TableCell className="truncate font-mono text-xs text-muted-foreground" title={c.clientCode}>{c.clientCode}</TableCell>
 
                 {/* Company name */}
                 <TableCell className="font-semibold">{c.companyName}</TableCell>

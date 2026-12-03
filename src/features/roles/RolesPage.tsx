@@ -122,7 +122,7 @@ export default function RolesPage() {
 
       {/* Roles list ~40%, editor the rest (side by side from xl up). */}
       <div className="flex min-h-0 flex-1 flex-col gap-4 xl:flex-row">
-        <Card className="flex min-h-0 flex-1 flex-col xl:w-[40%] xl:flex-none">
+        <Card className="flex min-h-[420px] flex-1 flex-col xl:w-[40%] xl:flex-none">
           <CardHeader className="shrink-0 pb-4">
             <CardTitle className="flex items-center gap-2">
               Roles
@@ -136,6 +136,7 @@ export default function RolesPage() {
           <CardContent className="min-h-0 flex-1 p-0">
             <DataTable
               className="table-fixed"
+              minWidthPx={480}
               header={
                 <TableRow>
                   <TableHead className="w-[56%]">Role</TableHead>

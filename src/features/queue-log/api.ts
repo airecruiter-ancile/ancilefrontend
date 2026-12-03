@@ -1,5 +1,6 @@
 import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '@/components/PaginationFooter';
 import { baseApi } from '@/lib/api/baseApi';
+import type { ListSort } from '@/components/SortSelect';
 
 /**
  * Queue log (`ancilebackend` queue-log module): the SQS queues' live counts
@@ -116,6 +117,8 @@ export interface QueueLogDetail extends QueueLogEntry {
 }
 
 export interface QueueLogFilters {
+  /** Sort by (SortSelect) — the backend's `sort` query value. */
+  sort?: ListSort;
   direction?: QueueLogDirection | 'all';
   status?: QueueLogStatus | 'all';
   source?: string;
@@ -147,6 +150,7 @@ function toQueryParams(filters: QueueLogFilters | void): Record<string, string> 
     page: String(filters?.page ?? 1),
   };
   if (!filters) return params;
+  if (filters.sort) params.sort = filters.sort;
   if (filters.direction && filters.direction !== 'all') params.direction = filters.direction;
   if (filters.status && filters.status !== 'all') params.status = filters.status;
   if (filters.source && filters.source !== 'all') params.source = filters.source;

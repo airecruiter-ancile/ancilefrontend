@@ -98,7 +98,7 @@ import { groupFieldsIntoRows, packFieldOptions } from '@/features/formBuilder/fo
 import { headingClassName } from '@/features/formBuilder/headingStyle';
 import { buildFormPages } from '@/features/formBuilder/pageFlow';
 import { toastPushed } from '@/features/ui/toastSlice';
-import { formatDate } from '@/lib/format';
+import { formatDateTime } from '@/lib/format';
 import { richTextToPlain } from '@/lib/richText';
 import { getFieldKind, type DataRequirement, type FormField, type FormFieldType, type FormTemplate } from '@/types/domain';
 
@@ -747,7 +747,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
             </Can>
           </div>
           <p className="text-xs text-muted-foreground">
-            {form.productName} · updated {formatDate(form.updatedAt, 'MM-dd · HH:mm')}
+            {form.productName} · updated {formatDateTime(form.updatedAt, { short: true })}
           </p>
         </div>
         <div className="flex gap-2">
@@ -811,9 +811,13 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
           this page's own form-list table already uses above) and scrolls
           its own content internally, so the three columns stay aligned and
           the field list becomes a scrollable panel instead of an
-          ever-growing page. */}
-      <div className="grid grid-cols-1 gap-0 md:grid-cols-[240px_1fr_280px] md:h-[calc(100vh-22rem)]">
-        <aside className="flex flex-col border-b bg-muted/40 p-4 md:border-b-0 md:border-r md:overflow-hidden">
+          ever-growing page.
+          Responsive: phones stack all three; tablets/small laptops (md–xl)
+          put the palette in a strip on top and the canvas beside the
+          properties; only from xl is there room for three columns.
+          `minmax(0,…)` lets the canvas column shrink instead of overflowing. */}
+      <div className="grid grid-cols-1 gap-0 md:grid-cols-[minmax(0,1fr)_minmax(0,280px)] xl:h-[calc(100vh-22rem)] xl:min-h-[480px] xl:grid-cols-[240px_minmax(0,1fr)_280px]">
+        <aside className="flex min-w-0 flex-col border-b bg-muted/40 p-4 md:col-span-2 xl:col-span-1 xl:border-b-0 xl:border-r xl:overflow-hidden">
           <div className="mb-3 shrink-0">
             <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
               Build your form
@@ -821,7 +825,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
             <h3 className="mt-1 text-lg font-bold text-foreground">Add fields</h3>
             <p className="text-xs text-muted-foreground">Click a field to add it to your canvas.</p>
           </div>
-          <div className="min-h-0 md:flex-1 md:overflow-y-auto">
+          <div className="max-h-64 min-h-0 overflow-y-auto md:max-h-52 xl:max-h-none xl:flex-1">
             <FieldTypePalette
               activeType={(isAddingNew || !!selectedField) ? draft.type : null}
               onSelect={handleTypeSelect}
@@ -829,7 +833,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
           </div>
         </aside>
 
-        <div className="flex flex-col border-b bg-background p-4 md:border-b-0 md:border-r md:overflow-hidden">
+        <div className="flex min-w-0 flex-col border-b bg-background p-4 md:h-[min(72vh,680px)] md:min-h-[420px] md:border-b-0 md:border-r md:overflow-hidden xl:h-auto xl:min-h-0">
           <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
             <span className="text-xs font-semibold text-muted-foreground">
               Form canvas — click a field to edit
@@ -851,7 +855,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
             </Can>
           </div>
 
-          <div className="min-h-0 md:flex-1 md:overflow-y-auto">
+          <div className="max-h-[60vh] min-h-0 overflow-y-auto md:max-h-none md:flex-1">
           {form.fields.length === 0 && !isAddingNew ? (
             <div className="flex flex-col items-center rounded-md border border-dashed p-8 text-center">
               <p className="text-sm text-muted-foreground">No fields yet — start building your form.</p>
@@ -934,7 +938,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
 
         </div>
 
-        <aside className="flex flex-col bg-muted/30 p-4 md:overflow-hidden">
+        <aside className="flex min-w-0 flex-col bg-muted/30 p-4 md:h-[min(72vh,680px)] md:min-h-[420px] md:overflow-hidden xl:h-auto xl:min-h-0">
           <div className="mb-2 shrink-0 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
             Field properties
           </div>
@@ -1744,7 +1748,9 @@ export function FieldTypePalette({
           <h4 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
             {group}
           </h4>
-          <ul className="space-y-1.5">
+          {/* Several per row while the palette spans the editor (below xl),
+              one per row in its own narrow column. */}
+          <ul className="grid grid-cols-2 gap-1.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-1">
             {FIELD_TYPES.filter((ft) => ft.group === group).map((ft) => {
               const isActive = activeType === ft.type;
               const Icon = ft.icon;
@@ -1763,7 +1769,7 @@ export function FieldTypePalette({
                       className={cn('h-4 w-4 shrink-0', isActive ? 'text-primary' : 'text-muted-foreground')}
                       aria-hidden
                     />
-                    <span className="flex-1">{ft.label}</span>
+                    <span className="min-w-0 flex-1 truncate">{ft.label}</span>
                     <Plus
                       className={cn(
                         'h-4 w-4 shrink-0 transition-colors group-hover:text-primary',
@@ -1850,7 +1856,7 @@ function SortableFieldCard({
       ref={setNodeRef}
       style={style}
       onClick={onSelect}
-      className={`flex cursor-pointer items-start gap-1.5 rounded-md border px-2.5 py-2 transition-colors ${
+      className={`flex min-w-0 cursor-pointer items-start gap-1.5 rounded-md border px-2.5 py-2 transition-colors ${
         active ? 'border-primary bg-primary/5' : 'hover:border-primary/40'
       } ${isDragging ? 'opacity-50' : ''}`}
     >
@@ -1864,7 +1870,9 @@ function SortableFieldCard({
         <GripVertical className="h-4 w-4" aria-hidden />
       </button>
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
+        {/* Wraps in a narrow (half/third-width) card: the width dropdown
+            drops under the label instead of squeezing it to one letter. */}
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <button
             type="button"
             onClick={(e) => {
@@ -1873,7 +1881,7 @@ function SortableFieldCard({
               e.stopPropagation();
               onSelect();
             }}
-            className="min-w-0 flex-1 text-left"
+            className="min-w-[6rem] flex-1 text-left"
           >
             <div
               className={`text-[10px] uppercase tracking-wide ${
@@ -1897,9 +1905,12 @@ function SortableFieldCard({
               <span className="text-[10px] font-semibold text-destructive">Required</span>
             )}
             {field.requirementCodes?.map((code) => (
+              // Long codes have no spaces to wrap at — cap at the card width
+              // and show the whole code on hover.
               <span
                 key={code}
-                className="rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary"
+                title={code}
+                className="max-w-full truncate rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary"
               >
                 {code}
               </span>

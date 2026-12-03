@@ -2,6 +2,7 @@ import { DEFAULT_PAGE_SIZE } from '@/components/PaginationFooter';
 import { baseApi } from '@/lib/api/baseApi';
 import type { BackendPageResult } from '@/features/products/api';
 import type { PackageCategory } from '@/types/domain';
+import type { ListSort } from '@/components/SortSelect';
 
 // ---- Backend response shape --------------------------------------------------
 
@@ -28,6 +29,8 @@ function toFrontendPackageCategory(c: BackendPackageCategory): PackageCategory {
 // ---- Arg types ----------------------------------------------------------------
 
 export interface PackageCategoriesListFilters {
+  /** Sort by (SortSelect) — the backend's `sort` query value. */
+  sort?: ListSort;
   search?: string;
   /** true = Main Package categories only, false = Add-on Package
    * categories only. Omit for every type. */
@@ -83,6 +86,7 @@ const packageCategoriesApi = baseApi.injectEndpoints({
         params: {
           limit: filters?.pageSize ?? DEFAULT_PAGE_SIZE,
           page: filters?.page ?? 1,
+          ...(filters?.sort && { sort: filters.sort }),
           ...(filters?.search && { search: filters.search }),
           ...(filters?.isPrimary !== undefined && { isPrimary: filters.isPrimary }),
         },

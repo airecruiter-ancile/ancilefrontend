@@ -1,6 +1,7 @@
 import { DEFAULT_PAGE_SIZE } from '@/components/PaginationFooter';
 import { baseApi } from '@/lib/api/baseApi';
 import type { DataRequirement, Feature, LimitRange, Package, PackageProduct, PackagePricing, PriceType, Product, ProductCategory, ProductId } from '@/types/domain';
+import type { ListSort } from '@/components/SortSelect';
 
 // ---- Backend response shapes -----------------------------------------------
 
@@ -287,6 +288,8 @@ export interface PackageProductArg {
 }
 
 export interface ProductsListFilters {
+  /** Sort by (SortSelect) — the backend's `sort` query value. */
+  sort?: ListSort;
   search?: string;
   status?: 'active' | 'inactive' | 'all';
   page?: number;
@@ -301,6 +304,8 @@ export interface ProductsPageResult {
 }
 
 export interface PackagesListFilters {
+  /** Sort by (SortSelect) — the backend's `sort` query value. */
+  sort?: ListSort;
   search?: string;
   status?: 'active' | 'inactive' | 'all';
   /** Backend Product UUID — filters to packages that bundle this product. */
@@ -406,6 +411,7 @@ const productsApi = baseApi.injectEndpoints({
         params: {
           limit: filters?.pageSize ?? DEFAULT_PAGE_SIZE,
           page: filters?.page ?? 1,
+          ...(filters?.sort && { sort: filters.sort }),
           ...(filters?.search && { search: filters.search }),
           ...(filters?.status && filters.status !== 'all' && { status: filters.status.toUpperCase() }),
         },
@@ -549,6 +555,7 @@ const productsApi = baseApi.injectEndpoints({
         params: {
           limit: filters?.pageSize ?? DEFAULT_PAGE_SIZE,
           page: filters?.page ?? 1,
+          ...(filters?.sort && { sort: filters.sort }),
           ...(filters?.search && { search: filters.search }),
           ...(filters?.status && filters.status !== 'all' && { status: filters.status.toUpperCase() }),
           ...(filters?.productId && { productId: filters.productId }),

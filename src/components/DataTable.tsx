@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { Children, isValidElement, type ReactNode } from 'react';
 
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -42,6 +42,20 @@ export interface DataTableProps {
    * a viewer has that there's more to scroll to.
    */
   hideScrollbar?: boolean;
+  /**
+   * The narrowest the table may get before it scrolls sideways inside its
+   * card instead of squeezing columns until their text overlaps. Defaults to
+   * MIN_COLUMN_WIDTH_PX per header column.
+   */
+  minWidthPx?: number;
+}
+
+/** Below this per-column width, cells start running into each other. */
+const MIN_COLUMN_WIDTH_PX = 105;
+
+function countColumns(header: ReactNode): number {
+  if (!isValidElement<{ children?: ReactNode }>(header)) return 0;
+  return Children.toArray(header.props.children).length;
 }
 
 export function DataTable({
@@ -56,7 +70,9 @@ export function DataTable({
   errorState,
   wrapperClassName = 'h-full',
   hideScrollbar = true,
+  minWidthPx,
 }: DataTableProps) {
+  const minWidth = minWidthPx ?? countColumns(header) * MIN_COLUMN_WIDTH_PX;
   const renderBody = () => {
     if (isLoading) {
       return (
@@ -102,7 +118,11 @@ export function DataTable({
   return (
     <Table
       className={className}
-      wrapperClassName={`${wrapperClassName} ${hideScrollbar ? 'scrollbar-hide' : 'scrollbar-thin'}`}
+      style={minWidth > 0 ? { minWidth } : undefined}
+      // The scrollbar stays hidden on touch screens (swipe is obvious there)
+      // but shows from md, where a table wider than its card is otherwise
+      // a mystery.
+      wrapperClassName={`${wrapperClassName} ${hideScrollbar ? 'max-md:scrollbar-hide md:scrollbar-thin' : 'scrollbar-thin'}`}
     >
       <TableHeader className="sticky top-0 z-10 bg-card">{header}</TableHeader>
       {renderBody()}

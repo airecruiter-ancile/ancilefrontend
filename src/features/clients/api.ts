@@ -19,6 +19,7 @@ import type {
   SubscriptionStatus,
   UsageRow,
 } from '@/types/domain';
+import type { ListSort } from '@/components/SortSelect';
 
 // ---- Backend response shapes -----------------------------------------------
 // The onboarding request record (`ancile_onboarding_request`, formerly
@@ -443,6 +444,8 @@ export interface ClientListFilters {
 }
 
 export interface OnboardingRequestsListFilters {
+  /** Sort by (SortSelect) — the backend's `sort` query value. */
+  sort?: ListSort;
   search?: string;
   status?: OnboardingStatus | 'all';
   page?: number;
@@ -577,6 +580,7 @@ const clientsApi = baseApi.injectEndpoints({
         params: {
           limit: filters?.pageSize ?? DEFAULT_PAGE_SIZE,
           page: filters?.page ?? 1,
+          ...(filters?.sort && { sort: filters.sort }),
           ...(filters?.search && { search: filters.search }),
           ...(filters?.status && filters.status !== 'all' && { status: filters.status }),
         },

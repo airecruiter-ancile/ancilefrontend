@@ -1,6 +1,7 @@
 import { DEFAULT_PAGE_SIZE } from '@/components/PaginationFooter';
 import { baseApi } from '@/lib/api/baseApi';
 import type { ClientUserAssignment, ClientUserPerson, ClientUserStatus } from '@/types/domain';
+import type { ListSort } from '@/components/SortSelect';
 
 /**
  * Client Users page (BRD §13) — every ClientUser (person) across every
@@ -15,6 +16,8 @@ import type { ClientUserAssignment, ClientUserPerson, ClientUserStatus } from '@
  */
 
 export interface ClientUserFilters {
+  /** Sort by (SortSelect) — the backend's `sort` query value. */
+  sort?: ListSort;
   status?: ClientUserStatus | 'all';
   clientIds?: string[];
   companyId?: number;
@@ -123,6 +126,7 @@ const clientUsersApi = baseApi.injectEndpoints({
         params: {
           limit: filters?.pageSize ?? DEFAULT_PAGE_SIZE,
           page: filters?.page ?? 1,
+          ...(filters?.sort && { sort: filters.sort }),
           ...(filters?.status && filters.status !== 'all' && { status: filters.status.toUpperCase() }),
           ...(filters?.clientIds?.length && { clientIds: filters.clientIds.join(',') }),
           ...(filters?.companyId !== undefined && { companyId: filters.companyId }),

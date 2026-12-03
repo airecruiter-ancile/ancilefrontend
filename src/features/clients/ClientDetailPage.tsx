@@ -146,7 +146,7 @@ function ClientDetailLoading() {
       </div>
 
       <Tabs value="overview" className="mt-5 flex min-h-0 flex-1 flex-col">
-        <TabsList className="shrink-0 bg-transparent border-b rounded-none w-full justify-start gap-0 h-auto p-0">
+        <TabsList className="shrink-0 bg-transparent border-b rounded-none w-full justify-start gap-0 h-auto p-0 overflow-x-auto scrollbar-hide">
           {CLIENT_TABS.map((tab) => (
             <TabsTrigger key={tab.value} value={tab.value} disabled className={TAB_TRIGGER_CLASS}>
               {tab.label}
@@ -516,7 +516,7 @@ export default function ClientDetailPage() {
 
       {/* ---- Underline Tabs ---- */}
       <Tabs defaultValue="overview" className="mt-5 flex min-h-0 flex-1 flex-col">
-        <TabsList className="shrink-0 bg-transparent border-b rounded-none w-full justify-start gap-0 h-auto p-0">
+        <TabsList className="shrink-0 bg-transparent border-b rounded-none w-full justify-start gap-0 h-auto p-0 overflow-x-auto scrollbar-hide">
           {[
             // The Users tab shows its count; Logs only for staff who can see the logs.
             ...CLIENT_TABS.map((tab) =>
@@ -798,7 +798,7 @@ export default function ClientDetailPage() {
             TabsContent itself keeps only spacing utilities. */}
         <TabsContent value="subscriptions" className="mt-4 min-h-0 flex-1">
           <div className="flex h-full min-h-0 flex-col">
-          <Card className="flex min-h-0 flex-1 flex-col">
+          <Card className="flex min-h-[420px] flex-1 flex-col">
             <CardHeader className="flex shrink-0 flex-row items-center justify-between space-y-0 pb-0">
               <CardTitle>Subscriptions</CardTitle>
               <Button size="sm" onClick={() => setAddSubOpen(true)}>

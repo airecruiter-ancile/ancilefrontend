@@ -119,12 +119,14 @@ export default function BillingPage() {
           />
         </div>
 
-        <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-3">
-          <div className="flex min-h-0 flex-col lg:col-span-2">
-            <Card className="flex min-h-0 flex-1 flex-col">
-              <CardHeader className="flex shrink-0 flex-row items-center justify-between gap-3">
+        {/* Fills the leftover height only side by side (lg); stacked, each
+            card keeps its own height and the page scrolls. */}
+        <div className="grid grid-cols-1 gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-3">
+          <div className="flex flex-col lg:col-span-2 lg:min-h-0">
+            <Card className="flex min-h-[420px] flex-1 flex-col">
+              <CardHeader className="flex shrink-0 flex-row flex-wrap items-center justify-between gap-3">
                 <CardTitle>Invoice history</CardTitle>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <div className="relative">
                     <Search
                       className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
@@ -135,7 +137,7 @@ export default function BillingPage() {
                       placeholder="Search invoice or customer"
                       value={search}
                       onChange={(e) => resetToFirstPage(setSearch)(e.target.value)}
-                      className="h-9 w-[220px] pl-8"
+                      className="h-9 w-full pl-8 sm:w-[220px]"
                       aria-label="Search invoices"
                     />
                   </div>

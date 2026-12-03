@@ -7,6 +7,7 @@ import { AppAlert } from '@/components/AppAlert';
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
+import { type ListSort, NAMED_LIST_SORTS, SortSelect } from '@/components/SortSelect';
 import { PageHeader } from '@/components/PageHeader';
 import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
 import {
@@ -135,11 +136,15 @@ export default function OnboardingRequestsListPage() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<OnboardingStatus | 'all'>('all');
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<ListSort>('updated');
+  // Only a non-default sort goes to the API — the default is the list's own order.
+  const sortParam = sort === 'updated' ? undefined : sort;
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
 
   const { data, isLoading, isError, refetch } = useGetOnboardingRequestsListQuery({
     search,
     status: statusFilter,
+    sort: sortParam,
     page,
     pageSize,
   });
@@ -357,12 +362,11 @@ export default function OnboardingRequestsListPage() {
         stagingStatus: r.status === 'ERROR' ? 'ERROR' : 'PENDING',
       }));
 
-    // Most recently changed first — a just-completed or just-resolved
-    // request comes back to the top.
-    return [...realRows, ...draftRows, ...stagingRows].sort(
-      (a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime(),
-    );
-  }, [data, drafts, stagingData, statusFilter, search]);
+    // Drafts and staging rows are merged in here, so the merged list is
+    // ordered by the same "Sort by" the server used for its own rows
+    // (default: most recently changed first).
+    return [...realRows, ...draftRows, ...stagingRows].sort(compareOnboardingRows(sort));
+  }, [data, drafts, stagingData, statusFilter, search, sort]);
 
   const tableHeader = (
     <TableRow>
@@ -423,6 +427,14 @@ export default function OnboardingRequestsListPage() {
       <Card className="mb-4">
         <CardContent className="p-4">
           <FilterBar
+            sort={
+              <SortSelect
+                value={sort}
+                onChange={resetToFirstPage(setSort)}
+                options={NAMED_LIST_SORTS}
+                labels={{ name_asc: 'Company A–Z', name_desc: 'Company Z–A' }}
+              />
+            }
             search={{
               value: search,
               onChange: resetToFirstPage(setSearch),
@@ -455,6 +467,7 @@ export default function OnboardingRequestsListPage() {
         <CardContent className="flex-1 overflow-hidden p-0">
           <DataTable
             className="table-fixed"
+            minWidthPx={1080}
             header={tableHeader}
             isLoading={isLoading || draftsLoading}
             isError={isError || draftsError}
@@ -659,4 +672,24 @@ export default function OnboardingRequestsListPage() {
       </Dialog>
     </>
   );
+}
+
+const time = (iso: string): number => new Date(iso).getTime();
+
+/** The list's "Sort by", applied to the merged requests + drafts + staging rows. */
+function compareOnboardingRows(
+  sort: ListSort,
+): (a: OnboardingListRow, b: OnboardingListRow) => number {
+  switch (sort) {
+    case 'newest':
+      return (a, b) => time(b.createdAt) - time(a.createdAt);
+    case 'oldest':
+      return (a, b) => time(a.createdAt) - time(b.createdAt);
+    case 'name_asc':
+      return (a, b) => a.name.localeCompare(b.name);
+    case 'name_desc':
+      return (a, b) => b.name.localeCompare(a.name);
+    default:
+      return (a, b) => time(b.updatedAt) - time(a.updatedAt);
+  }
 }

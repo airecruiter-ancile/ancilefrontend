@@ -14,6 +14,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Switch } from '@/components/ui/switch';
 import {
   AtsFunnelCard,
   AzureAdCard,
@@ -23,9 +24,11 @@ import {
 import { StripeWebhooksCard } from '@/features/settings/StripeWebhooksCard';
 import {
   useGetDateTimeFormatQuery,
+  useGetDisplaySettingsQuery,
   useGetGeneralSettingsQuery,
   useUpdateDateTimeFormatMutation,
   useUpdateGeneralSettingsMutation,
+  useUpdateQueueLogVisibilityMutation,
 } from '@/features/settings/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import {
@@ -38,7 +41,7 @@ import {
 } from '@/types/domain';
 
 const DATE_FORMATS: DateFormat[] = ['MM_DD_YYYY', 'DD_MM_YYYY', 'YYYY_MM_DD'];
-const TIME_FORMATS: TimeFormat[] = ['H12', 'H24'];
+const TIME_FORMATS: TimeFormat[] = ['H12', 'H24', 'OFF'];
 
 export default function SettingsPage() {
   const dispatch = useAppDispatch();
@@ -60,6 +63,26 @@ export default function SettingsPage() {
   useEffect(() => {
     if (dateTimeFormatQ.data && !dateTimeFormat) setDateTimeFormat(dateTimeFormatQ.data);
   }, [dateTimeFormatQ.data, dateTimeFormat]);
+
+  // Saves on toggle — it's one switch, no form to submit.
+  const displayQ = useGetDisplaySettingsQuery();
+  const [updateQueueLogVisibility, { isLoading: isSavingQueueLog }] =
+    useUpdateQueueLogVisibilityMutation();
+  const handleQueueLogToggle = async (show: boolean) => {
+    try {
+      await updateQueueLogVisibility(show).unwrap();
+      dispatch(
+        toastPushed({
+          variant: 'success',
+          message: show ? 'Queue Log is now shown.' : 'Queue Log is now hidden.',
+        }),
+      );
+    } catch {
+      dispatch(
+        toastPushed({ variant: 'destructive', message: 'Queue Log setting could not be saved.' }),
+      );
+    }
+  };
 
   const handleSaveGeneral = async () => {
     if (!general) return;
@@ -257,8 +280,8 @@ export default function SettingsPage() {
                 </div>
               </div>
               <p className="mt-2 text-xs text-muted-foreground">
-                Controls how every date is displayed across the app (e.g. Created
-                on/Updated on columns).
+                Controls how every date and time is displayed across the app (tables,
+                logs, notifications, detail views). Time format Off shows dates only.
               </p>
               <Button
                 className="mt-4"
@@ -267,6 +290,26 @@ export default function SettingsPage() {
               >
                 {isSavingDateTimeFormat ? 'Saving…' : 'Save date/time format'}
               </Button>
+            </div>
+
+            <div className="flex items-start justify-between gap-4 border-t pt-4">
+              <div className="space-y-0.5">
+                <Label htmlFor="show-queue-log">Show Queue Log</Label>
+                <p className="text-xs text-muted-foreground">
+                  Shows the Queue Log page in the sidebar for every staff member. When off,
+                  it's hidden and its address leads back to the dashboard.
+                </p>
+              </div>
+              {displayQ.data ? (
+                <Switch
+                  id="show-queue-log"
+                  checked={displayQ.data.showQueueLog}
+                  disabled={isSavingQueueLog}
+                  onCheckedChange={handleQueueLogToggle}
+                />
+              ) : (
+                <Skeleton className="h-6 w-11 rounded-full" />
+              )}
             </div>
           </CardContent>
         </Card>

@@ -3,7 +3,7 @@ import { Info } from 'lucide-react';
 import { SourceBadge } from '@/components/SourceBadge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { changeSourceLabel, subscriptionEventLabel } from '@/lib/changeSource';
-import { formatDate } from '@/lib/format';
+import { formatDateTime } from '@/lib/format';
 import type { Subscription } from '@/types/domain';
 
 /**
@@ -41,7 +41,7 @@ export function SubscriptionSource({ subscription }: { subscription: Subscriptio
               {row('Change', subscriptionEventLabel(last.event))}
               {row('Source', changeSourceLabel(last.source) ?? '—')}
               {row('Author', last.author ?? '—')}
-              {row('When', last.at ? `${formatDate(last.at)} ${formatDate(last.at, 'hh:mm a')}` : '—')}
+              {row('When', last.at ? formatDateTime(last.at) : '—')}
             </>
           ) : (
             <p className="opacity-80">No change since it was created.</p>

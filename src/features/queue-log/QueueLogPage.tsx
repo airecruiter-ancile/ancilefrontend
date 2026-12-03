@@ -23,6 +23,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
+import { LOG_SORTS, SortSelect, type ListSort } from '@/components/SortSelect';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -47,7 +48,7 @@ import {
   type QueueLogStatus,
   type QueuePoller,
 } from '@/features/queue-log/api';
-import { formatDate } from '@/lib/format';
+import { formatDate, formatDateTime, formatTime, isTimeShown } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 /** The counts and the log refresh on their own, so the page stays live. */
@@ -125,6 +126,9 @@ export default function QueueLogPage() {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<ListSort>('newest');
+  // Only a non-default sort goes to the API — the default is the list's own order.
+  const sortParam = sort === 'newest' ? undefined : sort;
   const pageSize = QUEUE_LOG_DEFAULT_PAGE_SIZE;
   const [detail, setDetail] = useState<{ direction: QueueLogDirection; id: string } | null>(null);
 
@@ -142,6 +146,7 @@ export default function QueueLogPage() {
       search,
       fromDate: fromDate || undefined,
       toDate: toDate || undefined,
+      sort: sortParam,
       page,
       pageSize,
     },
@@ -287,6 +292,10 @@ export default function QueueLogPage() {
               Clear
             </Button>
           ) : null}
+
+          <div className="ml-auto">
+            <SortSelect value={sort} onChange={resetToFirstPage(setSort)} options={LOG_SORTS} />
+          </div>
         </div>
 
         <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
@@ -414,7 +423,7 @@ function QueueMetricCards({
         iconTone="good"
         note={
           overview.outbound.lastSentAt
-            ? `Last sent at ${formatDate(overview.outbound.lastSentAt, 'hh:mm a')}`
+            ? `Last sent ${formatDateTime(overview.outbound.lastSentAt, { short: true })}`
             : 'Nothing sent yet'
         }
         noteTone="good"
@@ -689,7 +698,7 @@ function PollerBanner({ pollers, updatedAt }: { pollers: QueuePoller[]; updatedA
         )}
       </div>
       <span className="text-[11px] text-emerald-700 dark:text-emerald-400">
-        Updated {formatDate(updatedAt, 'hh:mm:ss a')} · refreshes every 15 seconds
+        Updated {formatDateTime(updatedAt, { short: true, seconds: true })} · refreshes every 15 seconds
       </span>
     </div>
   );
@@ -707,10 +716,10 @@ function PollerLine({ poller }: { poller: QueuePoller }) {
       <span>
         <span className="font-semibold">{name}</span>{' '}
         {!poller.running
-          ? `stopped${poller.stoppedAt ? ` at ${formatDate(poller.stoppedAt, 'hh:mm:ss a')}` : ''}`
+          ? `stopped${poller.stoppedAt ? ` ${formatDateTime(poller.stoppedAt, { short: true, seconds: true })}` : ''}`
           : failing
             ? `can't reach its queue — ${poller.consecutiveFailures} failed poll(s) in a row${
-                poller.nextRetryAt ? `, next try ${formatDate(poller.nextRetryAt, 'hh:mm:ss a')}` : ''
+                poller.nextRetryAt ? `, next try ${formatDateTime(poller.nextRetryAt, { short: true, seconds: true })}` : ''
               }`
             : 'is online and polling'}
       </span>
@@ -738,7 +747,7 @@ function DateRangeFilter({
 }) {
   const label =
     fromDate || toDate
-      ? `${fromDate ? formatDate(fromDate, 'MMM d') : '…'} – ${toDate ? formatDate(toDate, 'MMM d') : '…'}`
+      ? `${fromDate ? formatDate(fromDate) : '…'} – ${toDate ? formatDate(toDate) : '…'}`
       : 'Date range';
   return (
     <Popover>
@@ -785,8 +794,8 @@ function QueueLogRow({ entry, onView }: { entry: QueueLogEntry; onView: () => vo
   return (
     <TableRow>
       <TableCell className="whitespace-nowrap pl-5">
-        <div className="text-[13px] font-medium">{formatDate(entry.occurredAt, 'MMM d, yyyy')}</div>
-        <div className="text-[11px] text-muted-foreground">{formatDate(entry.occurredAt, 'hh:mm:ss a')}</div>
+        <div className="text-[13px] font-medium">{formatDate(entry.occurredAt)}</div>
+        {isTimeShown() && <div className="text-[11px] text-muted-foreground">{formatTime(entry.occurredAt, { seconds: true })}</div>}
       </TableCell>
       <TableCell>
         <span className="inline-flex items-center gap-1.5 text-[13px] font-medium" title={DIRECTION_LABEL[entry.direction]}>
@@ -854,13 +863,13 @@ function QueueLogDetailDialog({
               </div>
               <DetailRow
                 label="Received / Queued"
-                value={`${formatDate(entry.occurredAt)} ${formatDate(entry.occurredAt, 'hh:mm:ss a')}`}
+                value={formatDateTime(entry.occurredAt, { seconds: true })}
               />
               <DetailRow
                 label="Finished / Sent"
                 value={
                   entry.finishedAt
-                    ? `${formatDate(entry.finishedAt)} ${formatDate(entry.finishedAt, 'hh:mm:ss a')}`
+                    ? formatDateTime(entry.finishedAt, { seconds: true })
                     : '—'
                 }
               />

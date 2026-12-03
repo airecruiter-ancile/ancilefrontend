@@ -15,6 +15,7 @@ import { CompanySearchInput, type CompanyOption } from '@/components/CompanySear
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
+import { type ListSort, NAMED_LIST_SORTS, SortSelect } from '@/components/SortSelect';
 import { PageHeader } from '@/components/PageHeader';
 import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
 import { ClientUserStatusBadge } from '@/components/StatusBadge';
@@ -80,6 +81,9 @@ export default function ClientUsersPage() {
   const [clientIds, setClientIds] = useState<string[]>([]);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<ListSort>('newest');
+  // Only a non-default sort goes to the API — the default is the list's own order.
+  const sortParam = sort === 'newest' ? undefined : sort;
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [addUserOpen, setAddUserOpen] = useState(false);
   const [editingPerson, setEditingPerson] = useState<ClientUserPerson | null>(null);
@@ -100,6 +104,7 @@ export default function ClientUsersPage() {
     search: debouncedSearch,
     clientIds,
     companyId: company?.companyId,
+    sort: sortParam,
     page,
     pageSize,
   });
@@ -207,6 +212,13 @@ export default function ClientUsersPage() {
       <Card className="mb-4">
         <CardContent className="p-4">
           <FilterBar
+            sort={
+              <SortSelect
+                value={sort}
+                onChange={resetToFirstPage(setSort)}
+                options={NAMED_LIST_SORTS}
+              />
+            }
             search={{
               value: search,
               onChange: setSearch,

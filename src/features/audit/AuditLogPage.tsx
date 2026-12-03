@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
+import { type ListSort, LOG_SORTS, SortSelect } from '@/components/SortSelect';
 import { LOG_DETAIL_DIALOG_CLASS, LogPayloadSection } from '@/components/LogPayloadSection';
 import { PageHeader } from '@/components/PageHeader';
 import { SourceBadge } from '@/components/SourceBadge';
@@ -32,7 +33,7 @@ import {
 import { selectAccessToken } from '@/features/auth/authSlice';
 import { toastPushed } from '@/features/ui/toastSlice';
 import type { ChangeSource } from '@/lib/changeSource';
-import { formatDate } from '@/lib/format';
+import { formatDate, formatDateTime, formatTime, isTimeShown } from '@/lib/format';
 import type {
   AuditActionCode,
   AuditActorKind,
@@ -152,6 +153,9 @@ export default function AuditLogPage() {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<ListSort>('newest');
+  // Only a non-default sort goes to the API — the default is the list's own order.
+  const sortParam = sort === 'newest' ? undefined : sort;
   const [pageSize, setPageSize] = useState(AUDIT_LOG_DEFAULT_PAGE_SIZE);
   const [isExporting, setIsExporting] = useState(false);
   const [detailEntry, setDetailEntry] = useState<AuditLogEntry | null>(null);
@@ -171,6 +175,7 @@ export default function AuditLogPage() {
     search,
     fromDate: fromDate || undefined,
     toDate: toDate || undefined,
+    sort: sortParam,
     page,
     pageSize,
   };
@@ -225,6 +230,13 @@ export default function AuditLogPage() {
       <Card className="mb-4">
         <CardContent className="p-4">
           <FilterBar
+            sort={
+              <SortSelect
+                value={sort}
+                onChange={resetToFirstPage(setSort)}
+                options={LOG_SORTS}
+              />
+            }
             search={{
               value: search,
               onChange: resetToFirstPage(setSearch),
@@ -312,12 +324,13 @@ export default function AuditLogPage() {
         <CardContent className="flex-1 overflow-hidden p-0">
           <DataTable
             className="table-fixed"
+            minWidthPx={760}
             header={
               <TableRow>
                 <TableHead className="w-[12%]">Date / Time</TableHead>
                 <TableHead className="w-[15%] text-center">Action</TableHead>
-                <TableHead className="w-[10%]">Source</TableHead>
-                <TableHead className="w-[37%]">Summary</TableHead>
+                <TableHead className="w-[12%]">Source</TableHead>
+                <TableHead className="w-[35%]">Summary</TableHead>
                 <TableHead className="w-[18%]">Author</TableHead>
                 <TableHead className="w-[8%] text-right">View</TableHead>
               </TableRow>
@@ -359,7 +372,7 @@ function AuditTableRow({ entry, onViewDetail }: { entry: AuditLogEntry; onViewDe
     <TableRow>
       <TableCell className="whitespace-nowrap text-muted-foreground">
         <div className="text-[13px]">{formatDate(entry.occurredAt)}</div>
-        <div className="text-[11px]">{formatDate(entry.occurredAt, 'hh:mm a')}</div>
+        {isTimeShown() && <div className="text-[11px]">{formatTime(entry.occurredAt)}</div>}
       </TableCell>
       <TableCell className="text-center">
         <span className={`text-[13px] font-medium ${actionColorClass(entry.action)}`}>
@@ -441,7 +454,7 @@ function AuditLogDetailDialog({
             <dl className="grid grid-cols-1 gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
               <AuditDetailRow
                 label="Date / Time"
-                value={`${formatDate(entry.occurredAt)} ${formatDate(entry.occurredAt, 'hh:mm a')}`}
+                value={formatDateTime(entry.occurredAt)}
               />
               <AuditDetailRow label="Action" value={entry.actionLabel ?? entry.action} />
               <AuditDetailRow label="Author" value={entry.actor} />

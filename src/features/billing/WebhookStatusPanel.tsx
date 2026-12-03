@@ -12,7 +12,7 @@ import {
   useRetryWebhookDeliveryMutation,
 } from '@/features/billing/api';
 import { toastPushed } from '@/features/ui/toastSlice';
-import { formatDate } from '@/lib/format';
+import { formatDateTime } from '@/lib/format';
 import type { WebhookEvent } from '@/types/domain';
 
 interface WebhookStatusPanelProps {
@@ -136,8 +136,8 @@ export function WebhookStatusPanel({ limit = 6 }: WebhookStatusPanelProps) {
                     className="flex items-center justify-between gap-3 p-3"
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 text-sm">
-                        <code className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
+                        <code className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium [overflow-wrap:anywhere]">
                           {evt.type}
                         </code>
                         {evt.relatedClientName ? (
@@ -147,7 +147,7 @@ export function WebhookStatusPanel({ limit = 6 }: WebhookStatusPanelProps) {
                         ) : null}
                       </div>
                       <div className="mt-0.5 text-[11px] text-muted-foreground">
-                        {formatDate(evt.receivedAt, 'MM-dd · HH:mm')} · attempt{' '}
+                        {formatDateTime(evt.receivedAt, { short: true })} · attempt{' '}
                         {evt.attemptCount}
                       </div>
                     </div>

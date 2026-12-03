@@ -10,7 +10,7 @@ import {
   useGetStripeWebhookEndpointsQuery,
   useGetWebhookEventsQuery,
 } from '@/features/billing/api';
-import { formatDate } from '@/lib/format';
+import { formatDateTime } from '@/lib/format';
 
 /**
  * Settings' "Stripe webhooks" block — the webhook destinations exactly as
@@ -41,7 +41,7 @@ export function StripeWebhooksCard() {
               <code className="text-xs">{lastEvent.type}</code>
               <WebhookStatusBadge status={lastEvent.status} />
               <span className="text-xs text-muted-foreground">
-                {formatDate(lastEvent.receivedAt, 'MM-dd-yyyy · h:mm a')}
+                {formatDateTime(lastEvent.receivedAt)}
               </span>
             </span>
           ) : (

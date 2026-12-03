@@ -19,6 +19,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
+import { type ListSort, NAMED_LIST_SORTS, SortSelect } from '@/components/SortSelect';
 import { SortableTableRow } from '@/components/SortableTableRow';
 import { SyncWithStripeButton } from '@/components/SyncWithStripeButton';
 import { TableEmpty, TableError } from '@/components/TableStates';
@@ -89,6 +90,9 @@ export default function PlansPage() {
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
   const [packageCategoryFilter, setPackageCategoryFilter] = useState<number | 'all'>('all');
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<ListSort>('custom');
+  // Only a non-default sort goes to the API — the default is the list's own order.
+  const sortParam = sort === 'custom' ? undefined : sort;
   const [pageSize, setPageSize] = useState(REORDERABLE_PAGE_SIZE);
   const debouncedSearch = useDebounce(search, 350);
 
@@ -112,6 +116,7 @@ export default function PlansPage() {
     search: debouncedSearch || undefined,
     status: statusFilter,
     packageCategoryId: packageCategoryFilter === 'all' ? undefined : packageCategoryFilter,
+    sort: sortParam,
     page,
     pageSize,
   });
@@ -130,8 +135,12 @@ export default function PlansPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [packagesData]);
 
+  // Dragging only means something in the custom order, unfiltered.
   const canReorder =
-    debouncedSearch.trim() === '' && statusFilter === 'all' && packageCategoryFilter === 'all';
+    sort === 'custom' &&
+    debouncedSearch.trim() === '' &&
+    statusFilter === 'all' &&
+    packageCategoryFilter === 'all';
 
   const dndSensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -229,6 +238,13 @@ export default function PlansPage() {
       <Card className="mb-4">
         <CardContent className="p-4">
           <FilterBar
+            sort={
+              <SortSelect
+                value={sort}
+                onChange={resetToFirstPage(setSort)}
+                options={['custom', ...NAMED_LIST_SORTS]}
+              />
+            }
             filters={
               <>
                 <div className="w-64">

@@ -1,5 +1,6 @@
 import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '@/components/PaginationFooter';
 import { baseApi } from '@/lib/api/baseApi';
+import type { ListSort } from '@/components/SortSelect';
 
 /**
  * API error log = api-error-log.spec.md (`ancilebackend`): every response
@@ -14,6 +15,8 @@ export const API_ERROR_LOG_DEFAULT_PAGE_SIZE = DEFAULT_PAGE_SIZE;
 export type StatusClassFilter = 'all' | '4xx' | '5xx';
 
 export interface ApiErrorLogFilters {
+  /** Sort by (SortSelect) — the backend's `sort` query value. */
+  sort?: ListSort;
   statusClass?: StatusClassFilter;
   method?: string | 'all';
   /** Only rows from this source (ChangeSource), or 'all'. */
@@ -118,6 +121,7 @@ function toQueryParams(filters: ApiErrorLogFilters | void): Record<string, strin
     page: String(filters?.page ?? 1),
   };
   if (!filters) return params;
+  if (filters.sort) params.sort = filters.sort;
   if (filters.statusClass && filters.statusClass !== 'all') {
     params.statusClass = filters.statusClass;
   }

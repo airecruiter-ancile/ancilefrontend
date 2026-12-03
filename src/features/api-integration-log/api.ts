@@ -1,5 +1,6 @@
 import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS } from '@/components/PaginationFooter';
 import { baseApi } from '@/lib/api/baseApi';
+import type { ListSort } from '@/components/SortSelect';
 
 /**
  * API integration log = api-integration-log.spec.md (`ancilebackend`): full
@@ -15,6 +16,8 @@ export const API_INTEGRATION_LOG_DEFAULT_PAGE_SIZE = DEFAULT_PAGE_SIZE;
 export type ApiLogDirectionFilter = 'all' | 'INCOMING' | 'OUTGOING';
 
 export interface ApiIntegrationLogFilters {
+  /** Sort by (SortSelect) — the backend's `sort` query value. */
+  sort?: ListSort;
   direction?: ApiLogDirectionFilter;
   statusCode?: number;
   /** Only rows from this source (ChangeSource), or 'all'. */
@@ -161,6 +164,7 @@ function toQueryParams(filters: ApiIntegrationLogFilters | void): Record<string,
     page: String(filters?.page ?? 1),
   };
   if (!filters) return params;
+  if (filters.sort) params.sort = filters.sort;
   if (filters.direction && filters.direction !== 'all') params.direction = filters.direction;
   if (filters.statusCode !== undefined) params.statusCode = String(filters.statusCode);
   if (filters.source && filters.source !== 'all') params.source = filters.source;

@@ -5,6 +5,7 @@ import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
+import { type ListSort, NAMED_LIST_SORTS, SortSelect } from '@/components/SortSelect';
 import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
 import { StaffStatusBadge } from '@/components/StatusBadge';
 import { TableEmpty, TableError } from '@/components/TableStates';
@@ -37,7 +38,7 @@ import {
 } from '@/features/staff/api';
 import { StaffFormDialog } from '@/features/staff/StaffFormDialog';
 import { toastPushed } from '@/features/ui/toastSlice';
-import { formatDate } from '@/lib/format';
+import { formatDateTime } from '@/lib/format';
 import type { StaffDepartment, StaffStatus, StaffUser } from '@/types/domain';
 
 type StatusFilter = StaffStatus | 'all';
@@ -59,6 +60,9 @@ export default function StaffPage() {
   const [department, setDepartment] = useState<DeptFilter>('all');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<ListSort>('oldest');
+  // Only a non-default sort goes to the API — the default is the list's own order.
+  const sortParam = sort === 'oldest' ? undefined : sort;
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<StaffUser | null>(null);
@@ -68,7 +72,7 @@ export default function StaffPage() {
     setPage(1);
   };
 
-  const { data: staffData, isLoading: staffIsLoading, isError: staffIsError, refetch: staffRefetch } = useGetStaffQuery({ status, department, search, page, pageSize });
+  const { data: staffData, isLoading: staffIsLoading, isError: staffIsError, refetch: staffRefetch } = useGetStaffQuery({ status, department, search, sort: sortParam, page, pageSize });
   const [setStatusMutation] = useSetStaffStatusMutation();
 
   const rows = useMemo(() => staffData?.rows ?? [], [staffData]);
@@ -149,6 +153,13 @@ export default function StaffPage() {
       <Card className="mb-4 shrink-0">
         <CardContent className="p-4">
           <FilterBar
+            sort={
+              <SortSelect
+                value={sort}
+                onChange={resetToFirstPage(setSort)}
+                options={NAMED_LIST_SORTS}
+              />
+            }
             search={{
               value: search,
               onChange: resetToFirstPage(setSearch),
@@ -197,17 +208,17 @@ export default function StaffPage() {
         </CardContent>
       </Card>
 
-      <Card className="flex min-h-0 flex-1 flex-col">
+      <Card className="flex min-h-[420px] flex-1 flex-col">
         <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
           <DataTable
             className="table-fixed"
             header={
               <TableRow>
-                <TableHead className="w-[29%]">Staff member</TableHead>
+                <TableHead className="w-[27%]">Staff member</TableHead>
                 <TableHead className="w-[12%]">Department</TableHead>
                 <TableHead className="w-[18%]">Roles</TableHead>
-                <TableHead className="w-[10%] text-center">Azure AD</TableHead>
-                <TableHead className="w-[10%] text-center">Status</TableHead>
+                <TableHead className="w-[11%] text-center">Azure AD</TableHead>
+                <TableHead className="w-[11%] text-center">Status</TableHead>
                 <TableHead className="w-[12%]">Last login</TableHead>
                 <TableHead className="w-[9%] text-right">Actions</TableHead>
               </TableRow>
@@ -254,7 +265,7 @@ export default function StaffPage() {
                 </TableCell>
                 <TableCell className="text-xs text-muted-foreground">
                   {s.lastLoginAt
-                    ? formatDate(s.lastLoginAt, 'MM-dd · HH:mm')
+                    ? formatDateTime(s.lastLoginAt, { short: true })
                     : <EmptyValue />}
                 </TableCell>
                 <TableCell className="text-right">

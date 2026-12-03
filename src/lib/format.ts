@@ -8,9 +8,24 @@ const DATE_FORMAT_PATTERNS: Record<DateFormat, string> = {
   YYYY_MM_DD: 'yyyy-MM-dd',
 };
 
-const TIME_FORMAT_PATTERNS: Record<TimeFormat, string> = {
+// null = OFF: the time of day is left out everywhere.
+const TIME_FORMAT_PATTERNS: Record<TimeFormat, string | null> = {
   H12: 'h:mm a',
   H24: 'HH:mm',
+  OFF: null,
+};
+
+const TIME_WITH_SECONDS_PATTERNS: Record<TimeFormat, string | null> = {
+  H12: 'h:mm:ss a',
+  H24: 'HH:mm:ss',
+  OFF: null,
+};
+
+/** The admin's date order without the year — for compact "12-03 · 2:30 PM" stamps. */
+const SHORT_DATE_PATTERNS: Record<DateFormat, string> = {
+  MM_DD_YYYY: 'MM-dd',
+  DD_MM_YYYY: 'dd-MM',
+  YYYY_MM_DD: 'MM-dd',
 };
 
 // Module-level cache, not a React context/store — formatDate() is called
@@ -20,8 +35,9 @@ const TIME_FORMAT_PATTERNS: Record<TimeFormat, string> = {
 // every formatDate() call with no explicit pattern then picks it up
 // automatically. Defaults match the pre-setting hardcoded behavior so
 // nothing changes before the boot fetch resolves.
+let currentDateFormat: DateFormat = 'MM_DD_YYYY';
+let currentTimeFormat: TimeFormat = 'H12';
 let currentDatePattern = DATE_FORMAT_PATTERNS.MM_DD_YYYY;
-let currentTimePattern = TIME_FORMAT_PATTERNS.H12;
 
 /** Called once at app boot (AppShell.tsx) once the real date/time format
  * setting has loaded — every subsequent default-pattern formatDate() call
@@ -29,16 +45,43 @@ let currentTimePattern = TIME_FORMAT_PATTERNS.H12;
  * (which is date-only); it's exposed via `getTimeFormatPattern()` for the
  * handful of call sites that build their own date+time pattern string. */
 export function setGlobalDateTimeFormat(dateFormat: DateFormat, timeFormat: TimeFormat): void {
+  currentDateFormat = dateFormat;
+  currentTimeFormat = timeFormat;
   currentDatePattern = DATE_FORMAT_PATTERNS[dateFormat];
-  currentTimePattern = TIME_FORMAT_PATTERNS[timeFormat];
 }
 
-/** The current global time-of-day pattern (date-fns format string) — for
- * call sites that compose their own date+time pattern (e.g.
- * `` `${getDateFormatPattern()} · ${getTimeFormatPattern()}` ``) rather than
- * relying on formatDate()'s own default, which is date-only. */
-export function getTimeFormatPattern(): string {
-  return currentTimePattern;
+/** False when the admin set the time format to Off — callers drop a
+ * separate time line/column entirely instead of rendering it empty. */
+export function isTimeShown(): boolean {
+  return TIME_FORMAT_PATTERNS[currentTimeFormat] !== null;
+}
+
+/** The time of day in the admin's 12/24-hour format; '' when it's Off. */
+export function formatTime(value: string | Date, opts?: { seconds?: boolean }): string {
+  const pattern = (opts?.seconds ? TIME_WITH_SECONDS_PATTERNS : TIME_FORMAT_PATTERNS)[
+    currentTimeFormat
+  ];
+  return pattern === null ? '' : format(toDate(value), pattern);
+}
+
+/**
+ * Date and time in the admin's formats — `12-03-2026 2:30 PM`, or with
+ * `short` the compact `12-03 · 2:30 PM`. With the time format Off, only the
+ * date. The one helper for any timestamp shown with its time.
+ */
+export function formatDateTime(
+  value: string | Date,
+  opts?: { short?: boolean; seconds?: boolean },
+): string {
+  const date = toDate(value);
+  const day = format(date, opts?.short ? SHORT_DATE_PATTERNS[currentDateFormat] : currentDatePattern);
+  const time = formatTime(date, opts);
+  if (time === '') return day;
+  return opts?.short ? `${day} · ${time}` : `${day} ${time}`;
+}
+
+function toDate(value: string | Date): Date {
+  return typeof value === 'string' ? parseISO(value) : value;
 }
 
 /** The current global date-only pattern — same rationale as

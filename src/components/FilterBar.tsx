@@ -24,18 +24,21 @@ export interface FilterBarProps {
   count?: string;
   /** Buttons or other actions rendered at the far right. */
   actions?: ReactNode;
+  /** The list's "Sort by" control (SortSelect) — always the right-most item. */
+  sort?: ReactNode;
   className?: string;
 }
 
 /**
  * Unified filter bar used inside a Card > CardContent wrapper.
- * Renders: [search] [filters...] [count (ml-auto)] [actions]
+ * Renders: [search] [filters...] [count (ml-auto)] [actions] [sort]
  */
 export function FilterBar({
   search,
   filters,
   count,
   actions,
+  sort,
   className,
 }: FilterBarProps) {
   return (
@@ -59,13 +62,20 @@ export function FilterBar({
 
       {filters}
 
-      {count !== undefined && (
-        <span className="ml-auto self-center whitespace-nowrap text-xs text-muted-foreground">
-          {count}
-        </span>
+      {/* Count, actions and sort stay together on the right — on the same
+          line as the filters when they fit, else on a line of their own,
+          still right-aligned. */}
+      {(count !== undefined || actions !== undefined || sort !== undefined) && (
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
+          {count !== undefined && (
+            <span className="self-center whitespace-nowrap text-xs text-muted-foreground">
+              {count}
+            </span>
+          )}
+          {actions}
+          {sort}
+        </div>
       )}
-
-      {actions}
     </div>
   );
 }

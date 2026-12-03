@@ -19,6 +19,7 @@ import { useEffect, useState } from 'react';
 import { useAppDispatch } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
+import { type ListSort, NAMED_LIST_SORTS, SortSelect } from '@/components/SortSelect';
 import { PageHeader } from '@/components/PageHeader';
 import { PaginationFooter } from '@/components/PaginationFooter';
 import { SortableTableRow } from '@/components/SortableTableRow';
@@ -60,6 +61,9 @@ export default function PackageCategoriesPage() {
   const [search, setSearch] = useState('');
   const [categoryTypeFilter, setCategoryTypeFilter] = useState<'all' | 'main' | 'addon'>('all');
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<ListSort>('custom');
+  // Only a non-default sort goes to the API — the default is the list's own order.
+  const sortParam = sort === 'custom' ? undefined : sort;
   const [pageSize, setPageSize] = useState(REORDERABLE_PAGE_SIZE);
 
   const resetToFirstPage = <T,>(setter: (value: T) => void) => (value: T) => {
@@ -75,6 +79,7 @@ export default function PackageCategoriesPage() {
   } = useGetPackageCategoriesQuery({
     search,
     isPrimary: categoryTypeFilter === 'all' ? undefined : categoryTypeFilter === 'main',
+    sort: sortParam,
     page,
     pageSize,
   });
@@ -95,7 +100,8 @@ export default function PackageCategoriesPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [categoriesData]);
 
-  const canReorder = search.trim() === '' && categoryTypeFilter === 'all';
+  // Dragging only means something in the custom order, unfiltered.
+  const canReorder = sort === 'custom' && search.trim() === '' && categoryTypeFilter === 'all';
 
   const dndSensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
@@ -161,6 +167,13 @@ export default function PackageCategoriesPage() {
       <Card className="mb-4">
         <CardContent className="p-4">
           <FilterBar
+            sort={
+              <SortSelect
+                value={sort}
+                onChange={resetToFirstPage(setSort)}
+                options={['custom', ...NAMED_LIST_SORTS]}
+              />
+            }
             search={{
               value: search,
               onChange: resetToFirstPage(setSearch),

@@ -8,6 +8,7 @@ import type {
   RefundReason,
   WebhookEvent,
 } from '@/types/domain';
+import type { ListSort } from '@/components/SortSelect';
 
 /**
  * Billing / Stripe surface. Invoice list, refund, retry-failed-payment, and
@@ -26,6 +27,8 @@ import type {
  */
 
 export interface InvoiceFilters {
+  /** Sort by (SortSelect) — the backend's `sort` query value. */
+  sort?: ListSort;
   status?: InvoiceStatus | 'all';
   clientId?: string;
   search?: string;
@@ -189,6 +192,7 @@ const billingApi = baseApi.injectEndpoints({
         }
         if (filters?.clientId) params.set('clientId', filters.clientId);
         if (filters?.search) params.set('search', filters.search);
+        if (filters?.sort) params.set('sort', filters.sort);
         return `billing/invoices?${params}`;
       },
       transformResponse: (raw: BackendPaginatedResponse<BackendInvoice>): InvoicesPageResult => ({

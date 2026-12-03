@@ -8,6 +8,7 @@ import {
   type FormTemplate,
   type FormTemplateStatus,
 } from '@/types/domain';
+import type { ListSort } from '@/components/SortSelect';
 
 // --- Backend response shapes -------------------------------------------------
 
@@ -108,6 +109,8 @@ interface BackendPageResult<T> {
 }
 
 export interface FormTemplatesListFilters {
+  /** Sort by (SortSelect) — the backend's `sort` query value. */
+  sort?: ListSort;
   page?: number;
   pageSize?: number;
 }
@@ -306,7 +309,12 @@ export interface UpdateFormAppearanceArgs {
 const formBuilderApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     getFormTemplates: build.query<FormTemplatesPageResult, FormTemplatesListFilters | void>({
-      query: (filters) => ({ url: 'form-templates', params: { limit: filters?.pageSize ?? DEFAULT_PAGE_SIZE, page: filters?.page ?? 1 } }),
+      query: (filters) => ({ url: 'form-templates', params: {
+          limit: filters?.pageSize ?? DEFAULT_PAGE_SIZE,
+          page: filters?.page ?? 1,
+          ...(filters?.sort && { sort: filters.sort }),
+        },
+      }),
       transformResponse: (raw: BackendPageResult<BackendFormTemplate>): FormTemplatesPageResult => ({
         rows: raw.data.map(toFrontendTemplate),
         page: raw.page,

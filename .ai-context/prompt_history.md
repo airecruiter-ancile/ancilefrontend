@@ -428,3 +428,58 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 ## 2026-12-03 — Form Builder: Delete action
 
 - **Change:** `deleteFormTemplate` mutation (DELETE form-templates/:id, invalidates the form + LIST). FormBuilderPage actions menu: "Delete" (forms:delete) for draft/archived → confirm dialog → soft delete, closes the editor if it was open; published shows a disabled "Delete (archive it first)".
+
+## 2026-12-03 — Form Builder responsive fixes (checked in browser at 1920/1366/1280/1024/768/390)
+
+- **Found on UAT:** 1366 → canvas horizontal scrollbar; 1024 → 3-column editor crushed the canvas (labels cut to one letter); 390 → list table columns overlapped (table-fixed %) and pushed the page into sideways scroll; editor stacked into one very long page.
+- **Causes:** editor grid went 3-column at `md` with a plain `1fr` canvas column and no `min-w-0` on field cards; long requirement-code chips (no spaces) couldn't wrap; list table had no minimum width.
+- **Changes:**
+  - `FormEditor.tsx`: grid = 1 col (phone) → md: canvas + properties side by side, palette as a strip across the top (palette items 2/3/4 per row, capped height, own scroll) → xl: 3 columns `[240px_minmax(0,1fr)_280px]` with `xl:min-h-[480px]`. Columns `min-w-0`; canvas/properties own heights at md (`min(72vh,680px)`); on phones the canvas list caps at 60vh. Field card `min-w-0`, header wraps (width dropdown drops under the label in narrow cards). Requirement chips `max-w-full truncate` + title.
+  - `FormBuilderPage.tsx`: stats beside the table only from xl; table `min-w-[680px]` scrolls inside its card on small screens.
+- Verified with a local `vite --mode uat` build against UAT API: no horizontal overflow at any tested width. tsc/eslint clean (2 pre-existing warnings), 95 form-builder tests pass.
+
+## 2026-12-03 — Responsive pass across every BM page
+
+- **Prompt:** check every page (not only Form Builder) at different resolutions and fix one by one.
+- **Method:** local `vite --mode uat` against the UAT API, logged in, scripted sweep of all 22 screens (incl. client + company detail) at 1920/1536/1366/1280/1024/820/768/430/390/360 measuring page sideways overflow, overflowing scroll areas and table cells whose content spills >14px into the next column; screenshots reviewed.
+- **Root causes / fixes:**
+  - `DataTable`: tables were `table-fixed` at 100% of the card, so on tablets/phones columns shrank until text overlapped. Now a min width (105px × header columns, or `minWidthPx`) — the table scrolls sideways inside its card; scrollbar visible from md (`max-md:scrollbar-hide md:scrollbar-thin`). Explicit `minWidthPx`: audit 760, usage 820, onboarding requests 1080, roles 480.
+  - `Badge`: dropped `whitespace-nowrap` (+ `text-center`) so badges wrap in a narrow column instead of overlapping the next cell.
+  - Flex-fill table cards collapsed to 0 when stat cards stack (Subscriptions/Billing/Staff/Roles/Client detail): `min-h-[420px]`; Billing grid only fills leftover height from lg; invoice header wraps.
+  - Notifications: cards side by side only from 2xl, `min-h-[420px]`; triggers header+body tables share one sideways scroller (`min-w-[680px]`); Trigger column 36%; event codes / descriptions wrap (`overflow-wrap:anywhere`).
+  - AppShell: sidebar auto-collapses to the icon rail below 1024px (menu button still expands it).
+  - Column tweaks: long company/client codes truncate + title; API error log Method 9%; integration log Source 13% (badge no longer nowrap); audit Source 12%; staff Azure AD/Status 11%; usage Limit 13%; clients/company detail Status 12%; "No of client users" header wraps; webhook delivery rows wrap; client detail tab bars scroll; role permission matrix `min-w-[560px]`.
+- **Result:** final sweep clean at every width (only intended in-card table scrolling). tsc/eslint clean on touched files; vitest 247/248 (staff/api.test "pending" pre-existing).
+
+## 2026-12-03 — Settings: "Show Queue Log" toggle, time format Off, date/time format everywhere
+
+- **Prompt:** toggle to hide/show Queue Log; date/time format applied app-wide; time format Off option; test in the browser.
+- **Changes:**
+  - `lib/format.ts`: `TimeFormat` gains `OFF`; new `formatDateTime(value, { short?, seconds? })`, `formatTime(value, { seconds? })` ('' when Off), `isTimeShown()`; short date follows the admin's day/month order. Removed unused `getTimeFormatPattern`.
+  - Every hard-coded time pattern replaced (`'hh:mm a'`, `'hh:mm:ss a'`, `'MM-dd · HH:mm'`, `'MM-dd-yyyy · h:mm a'`, `'MMM d'`, `'MMM d, yyyy'`, AccountProfileDialog's date-fns format) in Audit, Error Log, Sync Log, Queue Log, Client logs (+CSV), Subscription source, Webhook panel, Form editor, Staff last login, Dashboard activity, Notifications page + bell, Settings integration cards/Stripe webhooks card. Separate time lines are dropped when Off.
+  - `getDisplaySettings` (GET settings/display) + `updateQueueLogVisibility`; date/time save invalidates DISPLAY. AppShell applies the format during render and re-mounts the page on change (format key) so it applies immediately. Sidebar hides Queue Log when off; `RequireQueueLogShown` route guard → dashboard.
+  - SettingsPage: Time format "Off (dates only)"; "Show Queue Log" switch (saves on toggle, toast).
+  - Notifications triggers: shared `<colgroup>` (34/20/18/14/14) for header + body tables — body columns were equal-width because its first row is the colSpan group row; min width 740.
+  - Sidebar.test: store includes baseApi; fetch mocked; +2 tests (Queue Log shown / hidden).
+- **Browser test** (local build vs UAT API; settings/display + PATCH settings answered by an in-page stand-in since backend not yet deployed, so nothing written to UAT): toggle off → sidebar entry gone, toast, /queue-log → /; on → back. Formats on Audit/Error/Sync/Notifications/Staff/Queue Log: 12h `12-03-2026 1:29 PM` → DD-MM 24h `03-12-2026 13:29` → YYYY-MM-DD Off `2026-12-03`, zero times left. vitest 249/250 (staff/api.test "pending" pre-existing).
+
+## 2026-12-03 — Live Audit / Error / Sync Log
+
+- **Change:** `useNotificationSocket` handles `logs:changed` `{ kind }` → invalidates that log's LIST tag (`AuditLog` / `ApiErrorLog` / `ApiIntegrationLog`) + the client Logs tab summary; open pages refetch immediately. The pages' 20s polling stays as the fallback when the socket is down.
+- **Browser test:** local build vs UAT data, socket.io server stood in via Playwright `routeWebSocket` (handshake + `42/notifications,["logs:changed",…]`): Audit / Error / Sync Log each refetched 5–6 ms after the push; a push for another log didn't refetch them. vitest unchanged (only the pre-existing staff/api "pending" failure).
+
+## 2026-12-03 — "Sort by" dropdown on every listing
+
+- **Change:** `components/SortSelect.tsx` (ArrowDownWideNarrow + Select; `ListSort`, `NAMED_LIST_SORTS`, `LOG_SORTS`, per-list `labels`). `FilterBar` gains a `sort` slot (always right-most). Added to Companies, Clients, Client Users, Onboarding Requests (Company A–Z; merged drafts/staging rows follow the same sort), Products / Package Categories / Packages (Custom order default; drag-reorder only in custom order), Subscriptions + Billing invoices (Client A–Z), Internal Staff, Roles (card header), Form Builder (card header: Title A–Z, Most responses), Audit / Error / Sync / Queue Log (Newest / Oldest). Each API slice forwards `sort`; pages send it only when it differs from the list's default, so a frontend deployed before the backend keeps working.
+- **Browser test** (local build vs UAT; `sort` stripped before forwarding since UAT's backend doesn't accept it yet): all 16 lists show the dropdown at the right, display the choice and send the right `sort` to the right endpoint. tsc/eslint clean; vitest 249/250 (staff "pending" pre-existing).
+
+## 2026-12-03 — Sort dropdown removed from Form Builder, Roles, Billing
+
+- **Prompt:** remove the sort filter from Form Builder, Roles & Permissions, Notifications, Usage & Entitlements and Billing & Stripe for now.
+- **Change:** SortSelect, sort state and `sort` query arg removed from FormBuilderPage, RolesPage and BillingPage (headers back to their previous layout). Notifications and Usage never had it. The API slices still accept an optional `sort` (unused there) and the backend keeps supporting it, so re-adding is a page-only change. tsc/eslint clean.
+
+## 2026-12-03 — Sort dropdown responsiveness
+
+- **Prompt:** was the new sort filter checked for responsiveness?
+- **Found (browser, 13 lists × 1920/1366/1024/768/430/390/360):** no overlaps / page overflow / clipped label, but when the FilterBar wrapped (phones, tablets, busy bars at 1024–1366) the dropdown landed at the left of the new line instead of the right.
+- **Fix:** `FilterBar` keeps count + actions + sort in one `ml-auto` group (`flex-wrap justify-end`) — on the filters' line when it fits, else its own line, always right-aligned. Re-check: flush right on all 91 page/width combos, no overlaps, no page overflow; open menu stays on-screen at 360/390. tsc/eslint clean.

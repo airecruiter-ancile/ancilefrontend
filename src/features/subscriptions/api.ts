@@ -7,6 +7,7 @@ import type {
   Subscription,
   SubscriptionStatus,
 } from '@/types/domain';
+import type { ListSort } from '@/components/SortSelect';
 
 /**
  * Subscription lifecycle endpoints — real backend (`ancilebackend`'s
@@ -17,6 +18,8 @@ import type {
  */
 
 export interface SubscriptionListFilters {
+  /** Sort by (SortSelect) — the backend's `sort` query value. */
+  sort?: ListSort;
   search?: string;
   status?: SubscriptionStatus | 'all';
   cycle?: BillingCycle | 'all';
@@ -373,6 +376,7 @@ const subscriptionsApi = baseApi.injectEndpoints({
         params: {
           limit: filters?.pageSize ?? DEFAULT_PAGE_SIZE,
           page: filters?.page ?? 1,
+          ...(filters?.sort && { sort: filters.sort }),
           ...(filters?.search && { search: filters.search }),
           ...(filters?.status &&
             filters.status !== 'all' &&

@@ -86,12 +86,12 @@ export default function CompanyDetailPage() {
 
   const tableHeader = (
     <TableRow>
-      <TableHead className="w-[32%]">Client name</TableHead>
+      <TableHead className="w-[28%]">Client name</TableHead>
       <TableHead className="w-[18%]">Code</TableHead>
       <TableHead className="w-[7%] text-right">Users</TableHead>
       <TableHead className="w-[15%]">Created by</TableHead>
       <TableHead className="w-[11%]">Created on</TableHead>
-      <TableHead className="w-[8%] text-center">Status</TableHead>
+      <TableHead className="w-[12%] text-center">Status</TableHead>
       <TableHead className="w-[9%] text-right">Actions</TableHead>
     </TableRow>
   );
@@ -158,7 +158,7 @@ export default function CompanyDetailPage() {
             {clients.map((c) => (
               <TableRow key={c.id}>
                 <TableCell className="font-medium">{c.clientName}</TableCell>
-                <TableCell className="font-mono text-xs text-muted-foreground">{c.clientCode}</TableCell>
+                <TableCell className="truncate font-mono text-xs text-muted-foreground" title={c.clientCode}>{c.clientCode}</TableCell>
                 <TableCell className="text-right tabular-nums">{c.userCount}</TableCell>
                 <TableCell>{c.createdByName ?? <EmptyValue />}</TableCell>
                 <TableCell className="text-sm text-muted-foreground">{formatDate(c.createdAt)}</TableCell>

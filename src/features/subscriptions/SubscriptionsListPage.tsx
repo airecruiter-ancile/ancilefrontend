@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
+import { type ListSort, NAMED_LIST_SORTS, SortSelect } from '@/components/SortSelect';
 import { SourceFilterSelect } from '@/components/SourceFilterSelect';
 import { PageHeader } from '@/components/PageHeader';
 import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
@@ -45,6 +46,9 @@ export default function SubscriptionsListPage() {
   // processor, but with no push channel to the browser) shows up here without
   // requiring a manual action or a page reload. Stops automatically on unmount.
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<ListSort>('newest');
+  // Only a non-default sort goes to the API — the default is the list's own order.
+  const sortParam = sort === 'newest' ? undefined : sort;
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<SubscriptionStatus | 'all'>('all');
@@ -66,6 +70,7 @@ export default function SubscriptionsListPage() {
       cycle,
       packageCategoryId: packageCategoryFilter,
       source: sourceFilter,
+      sort: sortParam,
       page,
       pageSize,
     },
@@ -162,6 +167,14 @@ export default function SubscriptionsListPage() {
         <Card className="mb-4 shrink-0">
           <CardContent className="p-4">
             <FilterBar
+              sort={
+                <SortSelect
+                  value={sort}
+                  onChange={resetToFirstPage(setSort)}
+                  options={NAMED_LIST_SORTS}
+                  labels={{ name_asc: 'Client A–Z', name_desc: 'Client Z–A' }}
+                />
+              }
               search={{
                 value: search,
                 onChange: resetToFirstPage(setSearch),
@@ -234,7 +247,7 @@ export default function SubscriptionsListPage() {
         </Card>
 
         {/* Table card — fills whatever's left of the flex column above */}
-        <Card className="flex min-h-0 flex-1 flex-col">
+        <Card className="flex min-h-[420px] flex-1 flex-col">
           <CardContent className="flex-1 overflow-hidden p-0">
             <DataTable
               className="table-fixed"

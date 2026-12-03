@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
+import { type ListSort, LOG_SORTS, SortSelect } from '@/components/SortSelect';
 import { SourceBadge } from '@/components/SourceBadge';
 import { SourceFilterSelect } from '@/components/SourceFilterSelect';
 import type { ChangeSource } from '@/lib/changeSource';
@@ -38,7 +39,7 @@ import {
   type ApiErrorLogEntry,
   type StatusClassFilter,
 } from '@/features/api-error-log/api';
-import { formatDate } from '@/lib/format';
+import { formatDate, formatDateTime, formatTime, isTimeShown } from '@/lib/format';
 
 const STATUS_CLASS_OPTIONS: { value: StatusClassFilter; label: string }[] = [
   { value: 'all', label: 'All statuses' },
@@ -68,6 +69,9 @@ export default function ApiErrorLogPage() {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<ListSort>('newest');
+  // Only a non-default sort goes to the API — the default is the list's own order.
+  const sortParam = sort === 'newest' ? undefined : sort;
   const [pageSize, setPageSize] = useState(API_ERROR_LOG_DEFAULT_PAGE_SIZE);
   const [detailEntry, setDetailEntry] = useState<ApiErrorLogEntry | null>(null);
 
@@ -86,6 +90,7 @@ export default function ApiErrorLogPage() {
     search,
     fromDate: fromDate || undefined,
     toDate: toDate || undefined,
+    sort: sortParam,
     page,
     pageSize,
   };
@@ -118,6 +123,13 @@ export default function ApiErrorLogPage() {
       <Card className="mb-4">
         <CardContent className="p-4">
           <FilterBar
+            sort={
+              <SortSelect
+                value={sort}
+                onChange={resetToFirstPage(setSort)}
+                options={LOG_SORTS}
+              />
+            }
             search={{
               value: search,
               onChange: resetToFirstPage(setSearch),
@@ -204,8 +216,8 @@ export default function ApiErrorLogPage() {
             header={
               <TableRow>
                 <TableHead className="w-[14%]">Date / Time</TableHead>
-                <TableHead className="w-[7%] text-center">Method</TableHead>
-                <TableHead className="w-[23%]">Path</TableHead>
+                <TableHead className="w-[9%] text-center">Method</TableHead>
+                <TableHead className="w-[21%]">Path</TableHead>
                 <TableHead className="w-[8%] text-center">Status</TableHead>
                 <TableHead className="w-[16%]">Error Code</TableHead>
                 <TableHead className="w-[10%]">Source</TableHead>
@@ -264,7 +276,7 @@ function ApiErrorLogTableRow({
     <TableRow>
       <TableCell className="whitespace-nowrap text-muted-foreground">
         <div className="text-[13px]">{formatDate(entry.occurredAt)}</div>
-        <div className="text-[11px]">{formatDate(entry.occurredAt, 'hh:mm a')}</div>
+        {isTimeShown() && <div className="text-[11px]">{formatTime(entry.occurredAt)}</div>}
       </TableCell>
       <TableCell className="text-center text-[13px] font-medium">{entry.method}</TableCell>
       <TableCell className="max-w-[260px]">
@@ -330,7 +342,7 @@ function ApiErrorLogDetailDialog({
             <dl className="grid grid-cols-1 gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
               <DetailRow
                 label="Date / Time"
-                value={`${formatDate(entry.occurredAt)} ${formatDate(entry.occurredAt, 'hh:mm a')}`}
+                value={formatDateTime(entry.occurredAt)}
               />
               <DetailRow label="Status" value={<HttpStatusBadge statusCode={entry.statusCode} />} />
               <DetailRow label="Method" value={entry.method} />

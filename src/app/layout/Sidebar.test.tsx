@@ -9,15 +9,41 @@
 // (auth + ui slices), no RTK Query, so a minimal store is all it needs.
 
 import { configureStore } from '@reduxjs/toolkit';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { authReducer, type BmSession, type Permission } from '@/features/auth/authSlice';
 import { uiReducer } from '@/features/ui/uiSlice';
+import { baseApi } from '@/lib/api/baseApi';
 
 import { Sidebar } from './Sidebar';
+
+// GET settings/display, answered without a server. Defaults to the Queue Log
+// shown; a test can hide it.
+function mockDisplaySettings(showQueueLog = true) {
+  vi.restoreAllMocks();
+  vi.spyOn(globalThis, 'fetch').mockImplementation(() =>
+    Promise.resolve(
+      new Response(
+        JSON.stringify({
+          success: true,
+          data: { dateFormat: 'MM_DD_YYYY', timeFormat: 'H12', showQueueLog },
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
+    ),
+  );
+}
+
+beforeEach(() => {
+  mockDisplaySettings();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 function renderSidebar(permissions: Permission[]) {
   const session: BmSession = {
@@ -29,8 +55,9 @@ function renderSidebar(permissions: Permission[]) {
     permissions,
   };
   const store = configureStore({
-    reducer: { auth: authReducer, ui: uiReducer },
+    reducer: { auth: authReducer, ui: uiReducer, [baseApi.reducerPath]: baseApi.reducer },
     preloadedState: { auth: { session, accessToken: null } },
+    middleware: (getDefault) => getDefault().concat(baseApi.middleware),
   });
   return render(
     <Provider store={store}>
@@ -96,5 +123,22 @@ describe('Sidebar — gated by real permissions (rbac-admin.B4)', () => {
     expect(screen.getByRole('link', { name: /internal staff/i })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /roles & permissions/i })).toBeInTheDocument();
     expect(screen.getByText('Administration')).toBeInTheDocument();
+  });
+
+  it('shows the Queue Log while Settings → "Show Queue Log" is on', async () => {
+    mockDisplaySettings(true);
+    renderSidebar(['audit-log:view']);
+
+    await waitFor(() => expect(screen.getByRole('link', { name: /queue log/i })).toBeInTheDocument());
+  });
+
+  it('hides the Queue Log once Settings → "Show Queue Log" is turned off', async () => {
+    mockDisplaySettings(false);
+    renderSidebar(['audit-log:view']);
+
+    await waitFor(() =>
+      expect(screen.queryByRole('link', { name: /queue log/i })).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole('link', { name: /audit log/i })).toBeInTheDocument();
   });
 });

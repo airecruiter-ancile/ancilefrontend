@@ -1,5 +1,3 @@
-import { format } from 'date-fns';
-
 import { EmptyValue } from '@/components/EmptyValue';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -10,6 +8,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Separator } from '@/components/ui/separator';
+import { formatDateTime } from '@/lib/format';
 import type { BmSession } from '@/features/auth/authSlice';
 
 interface AccountProfileDialogProps {
@@ -30,7 +29,7 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
 function formatLastLogin(iso?: string): React.ReactNode {
   if (!iso) return <EmptyValue />;
   try {
-    return format(new Date(iso), 'MM-dd-yyyy, h:mm a');
+    return formatDateTime(iso);
   } catch {
     return <EmptyValue />;
   }

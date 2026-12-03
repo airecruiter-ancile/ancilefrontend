@@ -11,6 +11,7 @@ import {
   type RoleType,
   type SubscriptionActionKey,
 } from '@/types/domain';
+import type { ListSort } from '@/components/SortSelect';
 
 /**
  * Roles & Permissions admin. Migrated from the mock DB to real HTTP against
@@ -61,6 +62,8 @@ export interface RolesPageResult {
 }
 
 export interface RolesListFilters {
+  /** Sort by (SortSelect) — the backend's `sort` query value. */
+  sort?: ListSort;
   page?: number;
   pageSize?: number;
 }
@@ -308,7 +311,12 @@ const rolesApi = baseApi.injectEndpoints({
       // List endpoint doesn't include permission grants (a role's matrix is
       // only fetched, per role, by getRoleById) — list rows carry an empty
       // matrix; RoleEditor loads the real one for whichever role is selected.
-      query: (filters) => ({ url: 'roles', params: { limit: filters?.pageSize ?? DEFAULT_PAGE_SIZE, page: filters?.page ?? 1 } }),
+      query: (filters) => ({ url: 'roles', params: {
+          limit: filters?.pageSize ?? DEFAULT_PAGE_SIZE,
+          page: filters?.page ?? 1,
+          ...(filters?.sort && { sort: filters.sort }),
+        },
+      }),
       transformResponse: (raw: BackendPageResult<BackendRole>): RolesPageResult => ({
         rows: raw.data.map((r) => toFrontendRole(r, emptyMatrix(), emptySubscriptionActions())),
         page: raw.page,

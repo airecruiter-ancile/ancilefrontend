@@ -9,6 +9,7 @@ import {
   type BackendNotificationLogEntry,
 } from '@/features/notifications/api';
 import { toastPushed } from '@/features/ui/toastSlice';
+import { baseApi } from '@/lib/api/baseApi';
 
 // VITE_API_BASE_URL is '/api/v1' (relative, proxied) in local dev and an
 // absolute URL in some remote setups — either way it's the API path, not a
@@ -26,6 +27,14 @@ function socketOrigin(): string | undefined {
     return undefined; // relative path — same-origin connection
   }
 }
+
+/** `logs:changed` → the list queries to refetch. The client Logs tab's
+ * summary counts all three logs, so every kind refreshes it too. */
+const LOG_TAGS = {
+  audit: [{ type: 'AuditLog', id: 'LIST' }],
+  error: [{ type: 'ApiErrorLog', id: 'LIST' }],
+  sync: [{ type: 'ApiIntegrationLog', id: 'LIST' }],
+} as const;
 
 const SEVERITY_TOAST_VARIANT = {
   info: 'info',
@@ -46,6 +55,10 @@ const SEVERITY_TOAST_VARIANT = {
  * payload is already the full server-shaped entry), invalidates the bell's
  * `SUMMARY` tag so its unread count/list refreshes live too, and surfaces a
  * toast via the app's one global toast surface.
+ *
+ * On `logs:changed` (`{ kind: 'audit' | 'error' | 'sync' }`, pushed when a
+ * row is written): invalidates that log's list so an open Audit / Error /
+ * Sync Log page shows the new row at once — polling is only the fallback.
  */
 export function useNotificationSocket(): void {
   const dispatch = useAppDispatch();
@@ -78,6 +91,16 @@ export function useNotificationSocket(): void {
           variant: SEVERITY_TOAST_VARIANT[entry.severity],
           message: `${entry.title} · ${entry.detail}`,
         }),
+      );
+    });
+
+    // A row was just written to the Audit / Error / Sync Log — any open
+    // page showing that log refetches now (only mounted queries refetch).
+    socket.on('logs:changed', ({ kind }: { kind: keyof typeof LOG_TAGS }) => {
+      const tags = LOG_TAGS[kind];
+      if (!tags) return;
+      dispatch(
+        baseApi.util.invalidateTags([...tags, { type: 'AuditLog', id: 'CLIENT_SUMMARY' }]),
       );
     });
 

@@ -27,6 +27,7 @@ import { NavLink } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { UserMenu } from '@/app/layout/UserMenu';
 import { selectPermissionSet, type Permission } from '@/features/auth/authSlice';
+import { useGetDisplaySettingsQuery } from '@/features/settings/api';
 import {
   mobileSidebarClosed,
   selectMobileSidebarOpen,
@@ -130,13 +131,19 @@ export function Sidebar() {
   const collapsed = useAppSelector(selectSidebarCollapsed);
   const permissionSet = useAppSelector(selectPermissionSet);
   const dispatch = useAppDispatch();
+  // Settings → "Show Queue Log"; shown until the setting says otherwise.
+  const showQueueLog = useGetDisplaySettingsQuery().data?.showQueueLog ?? true;
 
   // Filter by permission (rbac-admin.spec.md B4), then drop any group left
   // with zero visible items so no empty section heading renders.
   const visibleGroups = navGroups
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => !item.permission || permissionSet.has(item.permission)),
+      items: group.items.filter(
+        (item) =>
+          (!item.permission || permissionSet.has(item.permission)) &&
+          (item.to !== '/queue-log' || showQueueLog),
+      ),
     }))
     .filter((group) => group.items.length > 0);
 

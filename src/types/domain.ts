@@ -1154,7 +1154,8 @@ export interface SystemSettings {
 // rest of SystemSettings above which is still mock-only — see
 // features/settings/api.ts's getDateTimeFormat/updateDateTimeFormat.
 export type DateFormat = 'MM_DD_YYYY' | 'DD_MM_YYYY' | 'YYYY_MM_DD';
-export type TimeFormat = 'H12' | 'H24';
+/** OFF: dates only — no time of day anywhere in the app. */
+export type TimeFormat = 'H12' | 'H24' | 'OFF';
 
 export const DATE_FORMAT_LABEL: Record<DateFormat, string> = {
   MM_DD_YYYY: 'MM-DD-YYYY (10-05-2026)',
@@ -1165,9 +1166,16 @@ export const DATE_FORMAT_LABEL: Record<DateFormat, string> = {
 export const TIME_FORMAT_LABEL: Record<TimeFormat, string> = {
   H12: '12-hour (2:30 PM)',
   H24: '24-hour (14:30)',
+  OFF: 'Off (dates only)',
 };
 
 export interface DateTimeFormatSettings {
   dateFormat: DateFormat;
   timeFormat: TimeFormat;
+}
+
+/** GET settings/display — every staff screen's date/time format and which
+ * optional pages are shown (no settings permission needed). */
+export interface DisplaySettings extends DateTimeFormatSettings {
+  showQueueLog: boolean;
 }

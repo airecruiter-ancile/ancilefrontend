@@ -27,7 +27,7 @@ import {
 import { auditApi, useGetAuditLogQuery, useGetClientLogSummaryQuery } from '@/features/audit/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { changeSourceLabel, SYNC_LOG_SOURCES, type ChangeSource } from '@/lib/changeSource';
-import { formatDate, formatRelative } from '@/lib/format';
+import { formatDate, formatRelative, formatTime, isTimeShown } from '@/lib/format';
 import { useDebounce } from '@/lib/useDebounce';
 import { cn } from '@/lib/utils';
 import type { AuditLogEntry } from '@/types/domain';
@@ -226,7 +226,7 @@ export function ClientLogsTab({ clientNumericId }: { clientNumericId: number }) 
               <TableRow key={row.id}>
                 <TableCell className="whitespace-nowrap text-muted-foreground">
                   <div className="text-[13px]">{formatDate(row.occurredAt)}</div>
-                  <div className="text-[11px]">{formatDate(row.occurredAt, 'hh:mm a')}</div>
+                  {isTimeShown() && <div className="text-[11px]">{formatTime(row.occurredAt)}</div>}
                 </TableCell>
                 <TableCell>
                   <SourceWithAuthor source={row.source} author={row.author} />
@@ -439,7 +439,7 @@ function saveCsv(filename: string, rows: ActivityRow[]): void {
   const lines = rows.map((row) =>
     [
       formatDate(row.occurredAt),
-      formatDate(row.occurredAt, 'hh:mm a'),
+      formatTime(row.occurredAt),
       changeSourceLabel(row.source),
       row.author,
       row.event,

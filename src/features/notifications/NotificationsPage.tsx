@@ -48,7 +48,7 @@ import { CATEGORY_ICON, SEVERITY } from "@/features/notifications/notificationVi
 import { groupTriggers } from "@/features/notifications/triggerGroups";
 import { toastPushed } from "@/features/ui/toastSlice";
 import { isDuplicateConflict, parseApiError } from "@/lib/api/apiError";
-import { formatDate } from "@/lib/format";
+import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { NotificationEntry, NotificationTrigger } from "@/types/domain";
 
@@ -236,8 +236,11 @@ export default function NotificationsPage() {
         ]}
       />
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card className="flex min-h-0 flex-col">
+      {/* Side by side only from 2xl — below that the triggers table needs
+          the full width. Each card keeps a usable height; the page scrolls
+          when both don't fit. */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-4 2xl:grid-cols-2">
+        <Card className="flex min-h-[420px] flex-col">
           <CardHeader className="shrink-0">
             <CardTitle>Recent notifications</CardTitle>
           </CardHeader>
@@ -274,7 +277,7 @@ export default function NotificationsPage() {
           ) : null}
         </Card>
 
-        <Card className="flex min-h-0 flex-col">
+        <Card className="flex min-h-[420px] flex-col">
           <CardHeader className="shrink-0 flex-row items-center justify-between space-y-0">
             <CardTitle>Notification triggers</CardTitle>
             <Button size="sm" onClick={() => setAddingTrigger(true)}>
@@ -289,7 +292,10 @@ export default function NotificationsPage() {
               this page), or Both. Internal alerts respect RBAC — only staff
               with the relevant module permission receive them.
             </p>
-            <>
+            {/* One sideways scroller around both tables, so the header and
+                rows keep their shared column widths on a narrow screen. */}
+            <div className="min-h-0 flex-1 overflow-x-auto">
+            <div className="flex h-full min-w-[740px] flex-col">
                 {/* Column headers show while the triggers load; only the
                     rows below wait. */}
                 {/* Header rendered as its own non-scrolling table, column
@@ -304,21 +310,22 @@ export default function NotificationsPage() {
                   wrapperClassName="shrink-0 overflow-visible"
                   className="table-fixed"
                 >
+                  <TriggerColumns />
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="w-[32%] bg-muted/50">
+                      <TableHead className="bg-muted/50">
                         Trigger
                       </TableHead>
-                      <TableHead className="w-[22%] bg-muted/50">
+                      <TableHead className="bg-muted/50">
                         Target Roles
                       </TableHead>
-                      <TableHead className="w-[14%] bg-muted/50">
+                      <TableHead className="bg-muted/50">
                         Channel
                       </TableHead>
-                      <TableHead className="w-[16%] bg-muted/50 text-right">
+                      <TableHead className="bg-muted/50 text-right">
                         Enabled
                       </TableHead>
-                      <TableHead className="w-[16%] bg-muted/50 text-right">
+                      <TableHead className="bg-muted/50 text-right">
                         Actions
                       </TableHead>
                     </TableRow>
@@ -335,6 +342,7 @@ export default function NotificationsPage() {
                   wrapperClassName="min-h-0 flex-1"
                   className="table-fixed"
                 >
+                  <TriggerColumns />
                   <TableBody>
                     {groupTriggers(triggers).map((group) => {
                       const collapsed = collapsedGroups.has(group.key);
@@ -370,15 +378,15 @@ export default function NotificationsPage() {
                           </TableRow>
                           {!collapsed && group.items.map((t) => (
                       <TableRow key={t.id}>
-                        <TableCell className="w-[32%]">
-                          <div className="text-sm font-medium">
+                        <TableCell>
+                          <div className="text-sm font-medium [overflow-wrap:anywhere]">
                             {t.description}
                           </div>
-                          <code className="text-[10px] text-muted-foreground">
+                          <code className="text-[10px] text-muted-foreground [overflow-wrap:anywhere]">
                             {t.event}
                           </code>
                         </TableCell>
-                        <TableCell className="w-[22%]">
+                        <TableCell>
                           <div className="flex flex-wrap gap-1">
                             {t.roleNames.length === 0 ? (
                               <span className="text-xs text-muted-foreground">
@@ -397,7 +405,7 @@ export default function NotificationsPage() {
                             )}
                           </div>
                         </TableCell>
-                        <TableCell className="w-[14%]">
+                        <TableCell>
                           <Select
                             value={t.channel}
                             onValueChange={(next: NotificationTrigger["channel"]) =>
@@ -417,7 +425,7 @@ export default function NotificationsPage() {
                             </SelectContent>
                           </Select>
                         </TableCell>
-                        <TableCell className="w-[16%] text-right">
+                        <TableCell className="text-right">
                           <Switch
                             checked={t.enabled}
                             onCheckedChange={(next) =>
@@ -426,7 +434,7 @@ export default function NotificationsPage() {
                             aria-label={`Toggle ${t.description}`}
                           />
                         </TableCell>
-                        <TableCell className="w-[16%] text-right">
+                        <TableCell className="text-right">
                           <TooltipProvider delayDuration={300}>
                             <Tooltip>
                               <TooltipTrigger asChild>
@@ -451,7 +459,8 @@ export default function NotificationsPage() {
                   </TableBody>
                 </Table>
                 )}
-            </>
+            </div>
+            </div>
           </CardContent>
         </Card>
       </div>
@@ -498,7 +507,7 @@ function NotificationRow({ entry }: { entry: NotificationEntry }) {
         <div className="flex items-start justify-between gap-2">
           <div className="text-sm font-medium">{entry.title}</div>
           <div className="shrink-0 text-xs text-muted-foreground">
-            {formatDate(entry.createdAt, "MM-dd · HH:mm")}
+            {formatDateTime(entry.createdAt, { short: true })}
           </div>
         </div>
         <div className="mt-0.5 text-xs text-muted-foreground">
@@ -514,5 +523,20 @@ function NotificationRow({ entry }: { entry: NotificationEntry }) {
         ) : null}
       </div>
     </li>
+  );
+}
+
+/**
+ * The trigger header and body are separate tables that must line up. Fixed
+ * table layout takes its column widths from the first row — in the body
+ * that's a full-width group row — so both tables declare them here.
+ */
+function TriggerColumns() {
+  return (
+    <colgroup>
+      {['34%', '20%', '18%', '14%', '14%'].map((width, i) => (
+        <col key={i} style={{ width }} />
+      ))}
+    </colgroup>
   );
 }

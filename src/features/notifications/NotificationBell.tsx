@@ -15,7 +15,7 @@ import {
   useMarkNotificationReadMutation,
 } from "@/features/notifications/api";
 import { CATEGORY_ICON, SEVERITY } from "@/features/notifications/notificationVisuals";
-import { formatDate } from "@/lib/format";
+import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 /**
@@ -98,7 +98,7 @@ export function NotificationBell() {
                       {n.detail}
                     </div>
                     <div className="mt-0.5 text-[11px] text-muted-foreground">
-                      {formatDate(n.createdAt, "MM-dd · HH:mm")}
+                      {formatDateTime(n.createdAt, { short: true })}
                     </div>
                   </div>
                   <Button

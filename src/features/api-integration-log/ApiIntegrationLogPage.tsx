@@ -5,6 +5,7 @@ import { DataTable } from '@/components/DataTable';
 import { DirectionBadge } from '@/components/DirectionBadge';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
+import { type ListSort, LOG_SORTS, SortSelect } from '@/components/SortSelect';
 import { SourceWithAuthor } from '@/components/SourceWithAuthor';
 import { SourceFilterSelect } from '@/components/SourceFilterSelect';
 import { SYNC_LOG_SOURCES, type ChangeSource } from '@/lib/changeSource';
@@ -42,7 +43,7 @@ import {
   syncEventOf,
   type SyncEvent,
 } from '@/features/api-integration-log/api';
-import { formatDate } from '@/lib/format';
+import { formatDate, formatDateTime, formatTime, isTimeShown } from '@/lib/format';
 
 const DIRECTION_OPTIONS: { value: ApiLogDirectionFilter; label: string }[] = [
   { value: 'all', label: 'All directions' },
@@ -57,6 +58,9 @@ export default function ApiIntegrationLogPage() {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState<ListSort>('newest');
+  // Only a non-default sort goes to the API — the default is the list's own order.
+  const sortParam = sort === 'newest' ? undefined : sort;
   const [pageSize, setPageSize] = useState(API_INTEGRATION_LOG_DEFAULT_PAGE_SIZE);
   const [detailRowId, setDetailRowId] = useState<string | null>(null);
 
@@ -71,6 +75,7 @@ export default function ApiIntegrationLogPage() {
     search,
     fromDate: fromDate || undefined,
     toDate: toDate || undefined,
+    sort: sortParam,
     page,
     pageSize,
   };
@@ -102,6 +107,13 @@ export default function ApiIntegrationLogPage() {
       <Card className="mb-4">
         <CardContent className="p-4">
           <FilterBar
+            sort={
+              <SortSelect
+                value={sort}
+                onChange={resetToFirstPage(setSort)}
+                options={LOG_SORTS}
+              />
+            }
             search={{
               value: search,
               onChange: resetToFirstPage(setSearch),
@@ -178,13 +190,13 @@ export default function ApiIntegrationLogPage() {
             header={
               <TableRow>
                 <TableHead className="w-[13%]">Date / Time</TableHead>
-                <TableHead className="w-[10%]">Sync Type</TableHead>
-                <TableHead className="w-[11%]">Source</TableHead>
-                <TableHead className="w-[7%] text-center">Method</TableHead>
-                <TableHead className="w-[16%]">Event / URL</TableHead>
+                <TableHead className="w-[11%]">Sync Type</TableHead>
+                <TableHead className="w-[13%]">Source</TableHead>
+                <TableHead className="w-[9%] text-center">Method</TableHead>
+                <TableHead className="w-[14%]">Event / URL</TableHead>
                 <TableHead className="w-[8%] text-center">Status</TableHead>
                 <TableHead className="w-[7%] text-center">Attempt</TableHead>
-                <TableHead className="w-[18%]">Error / Success</TableHead>
+                <TableHead className="w-[15%]">Error / Success</TableHead>
                 <TableHead className="w-[10%] text-right">View</TableHead>
               </TableRow>
             }
@@ -242,7 +254,7 @@ function ApiIntegrationLogTableRow({
     <TableRow>
       <TableCell className="whitespace-nowrap text-muted-foreground">
         <div className="text-[13px]">{formatDate(entry.occurredAt)}</div>
-        <div className="text-[11px]">{formatDate(entry.occurredAt, 'hh:mm a')}</div>
+        {isTimeShown() && <div className="text-[11px]">{formatTime(entry.occurredAt)}</div>}
       </TableCell>
       <TableCell>
         <DirectionBadge direction={entry.direction} />
@@ -335,7 +347,7 @@ function ApiIntegrationLogDetailDialog({
             <dl className="grid grid-cols-1 gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
               <LogDetailRow
                 label="Date / Time"
-                value={`${formatDate(entry.occurredAt)} ${formatDate(entry.occurredAt, 'hh:mm a')}`}
+                value={formatDateTime(entry.occurredAt)}
               />
               <LogDetailRow
                 label="Status"
@@ -368,7 +380,7 @@ function ApiIntegrationLogDetailDialog({
 /** A queue message's direction, in the Source column: BM → ATS Funnl or ATS Funnl → BM. */
 function FlowBadge({ flow }: { flow: string }) {
   return (
-    <Badge variant={flow.startsWith('BM') ? 'info' : 'purple'} className="whitespace-nowrap text-[10px]">
+    <Badge variant={flow.startsWith('BM') ? 'info' : 'purple'} className="text-[10px]">
       {flow}
     </Badge>
   );

@@ -436,7 +436,7 @@ export function RoleEditor({ role }: RoleEditorProps) {
                 row permanently — the full-width subscription edit-actions
                 panel below would otherwise re-measure and shift the
                 view/add/edit/delete columns out of line with their headers. */}
-            <Table wrapperClassName="h-full" className="table-fixed">
+            <Table wrapperClassName="h-full" className="min-w-[560px] table-fixed">
               <TableHeader className="sticky top-0 z-10 bg-muted/60 backdrop-blur">
                 <TableRow className="hover:bg-transparent">
                   <TableHead>

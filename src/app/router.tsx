@@ -5,6 +5,7 @@ import { AppShell } from '@/app/layout/AppShell';
 import { LoginFallback } from '@/features/auth/LoginFallback';
 import { RequireAuth } from '@/features/auth/RequireAuth';
 import { RequirePermission } from '@/features/auth/RequirePermission';
+import { RequireQueueLogShown } from '@/features/queue-log/RequireQueueLogShown';
 import { RequireClientAuth } from '@/features/clientAuth/RequireClientAuth';
 
 /**
@@ -302,7 +303,9 @@ export const router = createBrowserRouter(
           path: 'queue-log',
           element: (
             <RequirePermission permission="audit-log:view">
-              <QueueLogPage />
+              <RequireQueueLogShown>
+                <QueueLogPage />
+              </RequireQueueLogShown>
             </RequirePermission>
           ),
         },
