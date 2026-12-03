@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
 import { useAppDispatch } from '@/app/hooks';
+import { DateTimeStack } from '@/components/DateTimeStack';
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
 import { PageHeader } from '@/components/PageHeader';
@@ -29,7 +30,7 @@ import {
   useUpdateClientStatusMutation,
 } from '@/features/clients/directoryApi';
 import { toastPushed } from '@/features/ui/toastSlice';
-import { formatDate } from '@/lib/format';
+import { formatDateTime } from '@/lib/format';
 import type { DirectoryClientRow } from '@/types/domain';
 
 /**
@@ -136,7 +137,7 @@ export default function CompanyDetailPage() {
           <div>
             <span className="text-muted-foreground">Created on: </span>
             {company ? (
-              <span className="font-medium">{formatDate(company.createdAt)}</span>
+              <span className="font-medium">{formatDateTime(company.createdAt)}</span>
             ) : (
               valueSkeleton
             )}
@@ -161,7 +162,7 @@ export default function CompanyDetailPage() {
                 <TableCell className="truncate font-mono text-xs text-muted-foreground" title={c.clientCode}>{c.clientCode}</TableCell>
                 <TableCell className="text-right tabular-nums">{c.userCount}</TableCell>
                 <TableCell>{c.createdByName ?? <EmptyValue />}</TableCell>
-                <TableCell className="text-sm text-muted-foreground">{formatDate(c.createdAt)}</TableCell>
+                <TableCell className="text-sm text-muted-foreground"><DateTimeStack value={c.createdAt} /></TableCell>
                 <TableCell className="text-center">
                   <DirectoryClientStatusBadge status={c.status} onboardingStatus={c.onboardingStatus} />
                 </TableCell>

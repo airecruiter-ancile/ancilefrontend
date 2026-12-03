@@ -483,3 +483,10 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 - **Prompt:** was the new sort filter checked for responsiveness?
 - **Found (browser, 13 lists × 1920/1366/1024/768/430/390/360):** no overlaps / page overflow / clipped label, but when the FilterBar wrapped (phones, tablets, busy bars at 1024–1366) the dropdown landed at the left of the new line instead of the right.
 - **Fix:** `FilterBar` keeps count + actions + sort in one `ml-auto` group (`flex-wrap justify-end`) — on the filters' line when it fits, else its own line, always right-aligned. Re-check: flush right on all 91 page/width combos, no overlaps, no page overflow; open menu stays on-screen at 360/390. tsc/eslint clean.
+
+## 2026-12-03 — Time shown in Created on / Updated on / Added columns
+
+- **Prompt:** time format (e.g. 24-hour) not reflected in Created at / Updated at fields on the list pages.
+- **Cause:** those columns used date-only `formatDate`; the time setting only reached logs/notifications. Onboarding list mapper also cut `createdAt` to `slice(0, 10)` (would always read 00:00).
+- **Change:** `components/DateTimeStack.tsx` (date + time line in the admin's format; just the date when Off). Used for Companies / Clients / Company detail "Created on", Onboarding "Created on" + "Updated on", Client Users "Added", Packages "Created", invoice "Date", client detail credits / user invited + activated. Single values (client "Created", "Onboarded on", "Submitted …", company "Created on") use `formatDateTime`. Billing periods and Current / Next billing stay date-only (business dates). `clients/api.ts` keeps the full onboarding `createdAt`.
+- **Browser (local build vs UAT data, display settings stubbed since UAT's DB still lacks the migration):** 24h → `12-01-2026 / 11:37` on all six lists; Off → date only; onboarding Created on now real times. vitest 249/250 (staff "pending" pre-existing).

@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { useAppDispatch } from '@/app/hooks';
+import { DateTimeStack } from '@/components/DateTimeStack';
 import { AppAlert } from '@/components/AppAlert';
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
@@ -52,7 +53,7 @@ import { WIZARD_STEPS } from '@/features/onboarding/types';
 import { clearStoredWizardDraft, readStoredWizardDraft, type StoredWizardDraft } from '@/features/onboarding/wizardDraftStorage';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { parseApiError } from '@/lib/api/apiError';
-import { formatCurrency, formatDate, formatRelative } from '@/lib/format';
+import { formatCurrency, formatRelative } from '@/lib/format';
 import type { OnboardingStatus, RegistrationSource } from '@/types/domain';
 
 const WIZARD_STEP_LABEL: Record<string, string> = Object.fromEntries(
@@ -565,8 +566,8 @@ export default function OnboardingRequestsListPage() {
                     <RegistrationSourceBadge source={r.registrationSource} />
                   </TableCell>
                   <TableCell>{r.createdByName ?? <EmptyValue />}</TableCell>
-                  <TableCell className="text-sm text-muted-foreground">{formatDate(r.createdAt)}</TableCell>
-                  <TableCell className="text-sm text-muted-foreground">{formatDate(r.updatedAt)}</TableCell>
+                  <TableCell className="text-sm text-muted-foreground"><DateTimeStack value={r.createdAt} /></TableCell>
+                  <TableCell className="text-sm text-muted-foreground"><DateTimeStack value={r.updatedAt} /></TableCell>
                   <TableCell className="text-right">
                     {r.onboardingStatus !== 'PENDING_ACTIVATION' &&
                     !canResendForm &&

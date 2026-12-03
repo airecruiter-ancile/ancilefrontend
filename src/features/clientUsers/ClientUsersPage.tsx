@@ -11,6 +11,7 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 
 import { useAppDispatch } from '@/app/hooks';
+import { DateTimeStack } from '@/components/DateTimeStack';
 import { CompanySearchInput, type CompanyOption } from '@/components/CompanySearchInput';
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
@@ -58,7 +59,6 @@ import {
   useReactivateClientUserMutation,
 } from '@/features/clientUsers/api';
 import { toastPushed } from '@/features/ui/toastSlice';
-import { formatDate } from '@/lib/format';
 import { useDebounce } from '@/lib/useDebounce';
 import type { ClientUserPerson, ClientUserStatus } from '@/types/domain';
 
@@ -396,7 +396,7 @@ export default function ClientUsersPage() {
                 </TableCell>
 
                 {/* Added */}
-                <TableCell>{formatDate(earliestAddedAt(u))}</TableCell>
+                <TableCell><DateTimeStack value={earliestAddedAt(u)} /></TableCell>
 
                 {/* Created By */}
                 <TableCell className="text-muted-foreground">{u.createdByName ?? <EmptyValue />}</TableCell>

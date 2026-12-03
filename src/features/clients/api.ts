@@ -333,7 +333,8 @@ function toFrontendClient(c: BackendCustomer | BackendCustomerDetail, subs: Back
     clientUserCount: c.clientUserCount ?? (hasDetail ? c.client.userAssignments.length : 0),
     usagePct: 0,
     nextBillingDate: nextBillingDate ? nextBillingDate.slice(0, 10) : null,
-    createdAt: c.createdAt.slice(0, 10),
+    // Full timestamp — Created on shows its time (Settings → Date/Time format).
+    createdAt: c.createdAt,
     updatedAt: c.updatedAt,
     createdByName: c.createdByName ?? null,
     stripeCustomerId: (hasDetail ? c.client.stripeCustomerId : undefined) ?? undefined,

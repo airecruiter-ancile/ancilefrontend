@@ -2,6 +2,7 @@ import { Download, FileText, Plus, ShieldMinus, Star, UserCheck, UserMinus } fro
 import { Fragment, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
+import { DateTimeStack } from '@/components/DateTimeStack';
 import { EmptyState } from '@/components/EmptyState';
 import { EmptyValue } from '@/components/EmptyValue';
 import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
@@ -63,7 +64,7 @@ import { SubscriptionActionsMenu } from '@/features/subscriptions/SubscriptionAc
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import type { Client, Subscription } from '@/types/domain';
 import { toastPushed } from '@/features/ui/toastSlice';
-import { formatCurrency, formatCurrencyExact, formatDate } from '@/lib/format';
+import { formatCurrency, formatCurrencyExact, formatDate, formatDateTime } from '@/lib/format';
 
 function extractErrorMessage(err: unknown, fallback: string): string {
   if (err && typeof err === 'object' && 'message' in err) {
@@ -500,7 +501,7 @@ export default function ClientDetailPage() {
             { label: 'Client code', value: client.clientCode },
             { label: 'Registration', value: REGISTRATION_LABEL[client.registrationSource] },
             { label: 'Account owner', value: client.contactName },
-            { label: 'Created', value: formatDate(client.createdAt) },
+            { label: 'Created', value: formatDateTime(client.createdAt) },
           ].map((fact) => (
             <div key={fact.label} className="min-w-0 px-5 py-4">
               <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
@@ -570,7 +571,7 @@ export default function ClientDetailPage() {
                 <DefRow label="Primary Contact" value={client.contactName} />
                 <DefRow label="Email" value={client.contactEmail} />
                 <DefRow label="Phone" value={client.contactPhone ?? <EmptyValue />} />
-                <DefRow label="Onboarded on" value={formatDate(client.createdAt)} />
+                <DefRow label="Onboarded on" value={formatDateTime(client.createdAt)} />
               </CardContent>
             </Card>
 
@@ -715,7 +716,7 @@ export default function ClientDetailPage() {
                       {credits.credits.map((credit) => (
                         <TableRow key={credit.id}>
                           <TableCell>{credit.source}</TableCell>
-                          <TableCell>{formatDate(credit.createdAt)}</TableCell>
+                          <TableCell><DateTimeStack value={credit.createdAt} /></TableCell>
                           <TableCell>
                             <Badge
                               variant={
@@ -954,9 +955,9 @@ export default function ClientDetailPage() {
                         <TableCell className="text-center">
                           <ClientUserStatusBadge status={user.status} />
                         </TableCell>
-                        <TableCell>{formatDate(user.invitedAt)}</TableCell>
+                        <TableCell><DateTimeStack value={user.invitedAt} /></TableCell>
                         <TableCell>
-                          {user.activatedAt ? formatDate(user.activatedAt) : <EmptyValue />}
+                          {user.activatedAt ? <DateTimeStack value={user.activatedAt} /> : <EmptyValue />}
                         </TableCell>
                         <TableCell>{user.createdByName ?? <EmptyValue />}</TableCell>
                         <TableCell>
@@ -1045,7 +1046,7 @@ export default function ClientDetailPage() {
                     )}
                     <Separator className="mt-4 mb-3" />
                     <p className="detail-label">
-                      Submitted {formatDate(client.createdAt)} · Stored against Client {client.id}
+                      Submitted {formatDateTime(client.createdAt)} · Stored against Client {client.id}
                     </p>
                   </CardContent>
                 </Card>

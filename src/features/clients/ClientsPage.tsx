@@ -2,6 +2,7 @@ import { ClipboardCheck, Eye, EllipsisVertical, SquarePen } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { DateTimeStack } from '@/components/DateTimeStack';
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
@@ -36,7 +37,6 @@ import {
   useGetCompaniesDropdownQuery,
   useGetDirectoryClientsQuery,
 } from '@/features/clients/directoryApi';
-import { formatDate } from '@/lib/format';
 import type { DirectoryClientRow } from '@/types/domain';
 
 /**
@@ -204,7 +204,7 @@ export default function ClientsPage() {
                 <TableCell>{c.createdByName ?? <EmptyValue />}</TableCell>
 
                 {/* Created on */}
-                <TableCell className="text-sm text-muted-foreground">{formatDate(c.createdAt)}</TableCell>
+                <TableCell className="text-sm text-muted-foreground"><DateTimeStack value={c.createdAt} /></TableCell>
 
                 {/* Actions — View links to the same destination as the name
                     link above, for a client that has an onboarding request

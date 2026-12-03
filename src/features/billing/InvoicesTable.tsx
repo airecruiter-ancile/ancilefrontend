@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { DateTimeStack } from '@/components/DateTimeStack';
 import { EmptyState } from '@/components/EmptyState';
 import { InvoiceStatusBadge } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
@@ -252,7 +253,7 @@ export function InvoicesTable({
                   <span className="text-muted-foreground">to {formatDate(inv.periodEnd)}</span>
                 </div>
               </TableCell>
-              <TableCell>{formatDate(inv.issuedAt)}</TableCell>
+              <TableCell><DateTimeStack value={inv.issuedAt} /></TableCell>
               <TableCell className="text-center">
                 <InvoiceStatusBadge status={inv.status} />
               </TableCell>

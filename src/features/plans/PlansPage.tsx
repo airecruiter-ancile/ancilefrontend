@@ -16,6 +16,7 @@ import {
 import { Eye, EllipsisVertical, Plus, SquarePen, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 
+import { DateTimeStack } from '@/components/DateTimeStack';
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
@@ -64,7 +65,7 @@ import {
 } from '@/features/products/api';
 import { useAppDispatch } from '@/app/hooks';
 import { toastPushed } from '@/features/ui/toastSlice';
-import { formatCurrency, formatDate } from '@/lib/format';
+import { formatCurrency } from '@/lib/format';
 import { useDebounce } from '@/lib/useDebounce';
 import type { Package } from '@/types/domain';
 
@@ -416,7 +417,7 @@ export default function PlansPage() {
                     <PackageStatusBadge status={pkg.status} />
                   </TableCell>
                   <TableCell className="text-sm text-muted-foreground whitespace-nowrap">
-                    {formatDate(pkg.createdAt)}
+                    <DateTimeStack value={pkg.createdAt} />
                   </TableCell>
                   <TableCell className="text-center">
                     <DropdownMenu>

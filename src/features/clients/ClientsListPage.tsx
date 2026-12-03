@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { useAppDispatch } from '@/app/hooks';
+import { DateTimeStack } from '@/components/DateTimeStack';
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
@@ -45,7 +46,6 @@ import {
   useUpdateCompanyStatusMutation,
 } from '@/features/clients/directoryApi';
 import { toastPushed } from '@/features/ui/toastSlice';
-import { formatDate } from '@/lib/format';
 import type { CompanyRow, CompanyStatus } from '@/types/domain';
 
 export default function ClientsListPage() {
@@ -208,7 +208,7 @@ export default function ClientsListPage() {
                 <TableCell className="text-right tabular-nums">{c.clientUserCount}</TableCell>
 
                 {/* Created on */}
-                <TableCell className="text-sm text-muted-foreground">{formatDate(c.createdAt)}</TableCell>
+                <TableCell className="text-sm text-muted-foreground"><DateTimeStack value={c.createdAt} /></TableCell>
 
                 {/* Created by */}
                 <TableCell>{c.createdByName ?? <EmptyValue />}</TableCell>
