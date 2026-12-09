@@ -1,7 +1,5 @@
 import { useMemo } from 'react';
 
-import { useAppSelector } from '@/app/hooks';
-import { selectAccessToken } from '@/features/auth/authSlice';
 import {
   fetchFormImage,
   uploadExternalFormImage,
@@ -12,10 +10,9 @@ import { parseApiError } from '@/lib/api/apiError';
 import type { FormImageUploader } from './formImages';
 
 /** Staff hosts (internal onboarding wizard, edit response): uploads with the
- * session's Bearer token and can load stored images back for thumbnails. */
+ * staff session and can load stored images back for thumbnails. */
 export function useStaffFormImageUploader(): FormImageUploader {
   const [uploadFormImage] = useUploadFormImageMutation();
-  const accessToken = useAppSelector(selectAccessToken);
   return useMemo(
     () => ({
       upload: async (file, fieldId) => {
@@ -25,9 +22,9 @@ export function useStaffFormImageUploader(): FormImageUploader {
           throw new Error(parseApiError(err, 'Upload failed. Please try again.').message);
         }
       },
-      load: (imageId) => fetchFormImage(accessToken, imageId),
+      load: (imageId) => fetchFormImage(imageId),
     }),
-    [uploadFormImage, accessToken],
+    [uploadFormImage],
   );
 }
 

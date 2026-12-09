@@ -11,6 +11,7 @@ import {
 import type { ListSort } from '@/components/SortSelect';
 import type { StoredFormImage } from '@/features/formBuilder/formImages';
 import { auditStamp } from '@/lib/auditStamp';
+import { authFetch } from '@/lib/auth/tokenManager';
 
 // --- Backend response shapes -------------------------------------------------
 
@@ -671,14 +672,12 @@ export async function uploadExternalFormImage(file: File, fieldId: string): Prom
 }
 
 /**
- * Loads a privately stored form image for staff to view. Caller supplies the
- * access token (from `selectAccessToken`) — same pattern as
- * `downloadInvoicePdf`, since a raw binary response sits outside RTK Query.
+ * Loads a privately stored form image for staff to view. A raw binary
+ * response sits outside RTK Query, so `authFetch` adds the access token and
+ * its DPoP proof — same pattern as `downloadInvoicePdf`.
  */
-export async function fetchFormImage(accessToken: string | null, imageId: string): Promise<Blob> {
-  const res = await fetch(`${API_BASE}/form-uploads/${encodeURIComponent(imageId)}`, {
-    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
-  });
+export async function fetchFormImage(imageId: string): Promise<Blob> {
+  const res = await authFetch(`${API_BASE}/form-uploads/${encodeURIComponent(imageId)}`);
   if (!res.ok) throw await readError(res, `Could not load image (${res.status})`);
   return res.blob();
 }

@@ -549,3 +549,10 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
   - Audit export, invoice PDF and the notification socket handshake (token plus proof) are signed too.
   - Backend spec: `ancilebackend/.ai-context/specs/dpop-session-security.spec.md`.
 - **Tests (Vitest):** `dpop.test.ts`, `tokenManager.test.ts` (asserts no storage writes) and `RequireAuth.test.tsx` (reload on /form-builder, no token in storage, URL or Redux); `api.test.ts` updated. Full run: 267 of 268 pass; the 1 failure, in `staff/api.test.ts` (`azureAdStatus` mapping), is not in code this change touches. tsc and eslint on the changed files are clean.
+
+## 2026-12-09 — Form image View / staff thumbnails use `authFetch` (DPoP)
+
+- **Prompt:** (UAT log) `/auth/dev-login` 500: `ancile_bm_session` does not exist.
+- **Cause:** UAT was running a pre-DPoP backend build against a database that already had `20261208120000_dpop_session_security`, which drops `ancile_bm_session`. Deploying the current backend fixes it. While checking, `pre-prod` HEAD here did not type-check: the DPoP commit removed `selectAccessToken`, but `fetchFormImage` (image upload work) still read it and sent `Authorization: Bearer`.
+- **Change:** `fetchFormImage(imageId)` uses `authFetch` (DPoP token and proof), like `downloadInvoicePdf`. `formImageUploaders.ts` and `ClientDetailPage.tsx` no longer read a token.
+- **Checks:** tsc clean, eslint clean on the 3 files, formBuilder/clients Vitest 126/126, `npm run build` clean.

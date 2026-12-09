@@ -43,7 +43,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { selectAccessToken, selectHasPermission } from '@/features/auth/authSlice';
+import { selectHasPermission } from '@/features/auth/authSlice';
 import { ClientLogsTab } from '@/features/clients/ClientLogsTab';
 import { AddClientUserDialog } from '@/features/clients/AddClientUserDialog';
 import { exportClientCsv } from '@/features/clients/exportClientCsv';
@@ -211,14 +211,13 @@ export default function ClientDetailPage() {
     skip: !realClientId,
   });
   const dispatch = useAppDispatch();
-  const accessToken = useAppSelector(selectAccessToken);
 
-  // Image upload answers are stored privately — fetched with the session
-  // token only when staff click View, shown in the same dialog as signatures
+  // Image upload answers are stored privately — fetched with the staff
+  // session only when they click View, shown in the same dialog as signatures
   // and released when it closes.
   const openFormImage = async (label: string, imageId: string) => {
     try {
-      const blob = await fetchFormImage(accessToken, imageId);
+      const blob = await fetchFormImage(imageId);
       setSignaturePreview({ label, src: URL.createObjectURL(blob) });
     } catch (err) {
       dispatch(
