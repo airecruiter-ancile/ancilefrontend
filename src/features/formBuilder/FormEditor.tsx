@@ -19,14 +19,20 @@ import {
   AlignCenter,
   AlignLeft,
   AlignRight,
+  ArrowDown,
+  ArrowUp,
   Bold,
   Calendar,
-  ChevronDown,
+  Check,
+  CircleDot,
   Eye,
   GripVertical,
   Hash,
   Heading1,
   Heading2,
+  ImageOff,
+  ImagePlus,
+  ImageUp,
   Info,
   Italic,
   ListChecks,
@@ -54,11 +60,10 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useAppDispatch } from '@/app/hooks';
 import { Can } from '@/features/auth/Can';
@@ -83,20 +88,23 @@ import {
 } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import {
+  formExampleImageSrc,
   useAddFieldMutation,
   useDeleteFieldMutation,
   useGetProductDataRequirementsQuery,
   useReorderFieldsMutation,
   useSetFormStatusMutation,
   useUpdateFieldMutation,
+  useUploadFormExampleImageMutation,
 } from '@/features/formBuilder/api';
 import { EditFormSettingsDialog } from '@/features/formBuilder/EditFormSettingsDialog';
 import { FormAppearanceDialog } from '@/features/formBuilder/FormAppearanceDialog';
-import { FormPageProgressBar } from '@/features/formBuilder/FormPageProgressBar';
+import { checkImageFile, IMAGE_ACCEPT } from '@/features/formBuilder/formImages';
+import { FormPreview } from '@/features/formBuilder/FormPreview';
 import { ParagraphContentDialog } from '@/features/formBuilder/ParagraphContentDialog';
-import { groupFieldsIntoRows, packFieldOptions } from '@/features/formBuilder/formLayout';
-import { headingClassName } from '@/features/formBuilder/headingStyle';
-import { buildFormPages } from '@/features/formBuilder/pageFlow';
+import { groupFieldsIntoRows } from '@/features/formBuilder/formLayout';
+import { fieldOptionEntries, optionLabelFor, optionValueSlug } from '@/features/formBuilder/optionValues';
+import { COUNTRY_CODES } from '@/features/formBuilder/phoneField';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatDateTime } from '@/lib/format';
 import { richTextToPlain } from '@/lib/richText';
@@ -142,14 +150,16 @@ export const FIELD_TYPES: {
   { type: 'text', label: 'Text input', icon: Type, hint: 'Single-line answer', group: 'Text & contact' },
   { type: 'textarea', label: 'Long text', icon: TextAlignJustify, hint: 'Multi-line answer', group: 'Text & contact' },
   { type: 'email', label: 'Email', icon: Mail, hint: 'Email address, format checked', group: 'Text & contact' },
-  { type: 'phone', label: 'Phone', icon: Phone, hint: '10-digit US phone number', group: 'Text & contact' },
+  { type: 'phone', label: 'Phone', icon: Phone, hint: 'Phone number, optional country code', group: 'Text & contact' },
   { type: 'number', label: 'Number', icon: Hash, hint: 'Numbers only, optional min/max', group: 'Text & contact' },
   { type: 'dropdown', label: 'Dropdown', icon: SquareChevronDown, hint: 'Pick one option from a list', group: 'Choices' },
-  { type: 'multiselect', label: 'Multi-select', icon: ListChecks, hint: 'Pick several options from a list', group: 'Choices' },
+  { type: 'multiselect', label: 'Multi-select', icon: ListChecks, hint: 'Dropdown, pick several', group: 'Choices' },
+  { type: 'radio', label: 'Single choice', icon: CircleDot, hint: 'Radio buttons, pick one', group: 'Choices' },
   { type: 'checkbox', label: 'Checkbox', icon: SquareCheck, hint: 'A tick box, or one choice from options', group: 'Choices' },
-  { type: 'multicheckbox', label: 'Multi Checkbox', icon: ListTodo, hint: 'Tick all options that apply', group: 'Choices' },
+  { type: 'multicheckbox', label: 'Multi Checkbox', icon: ListTodo, hint: 'Checkboxes, pick several', group: 'Choices' },
   { type: 'date', label: 'Date', icon: Calendar, hint: 'A calendar date', group: 'Date & files' },
   { type: 'file', label: 'File upload', icon: Paperclip, hint: 'A file attachment', group: 'Date & files' },
+  { type: 'image', label: 'Image upload', icon: ImageUp, hint: 'Named JPG / PNG images, e.g. ID cards', group: 'Date & files' },
   { type: 'signature', label: 'Signature', icon: Signature, hint: 'A drawn signature', group: 'Date & files' },
   { type: 'heading', label: 'Heading', icon: Heading1, hint: 'Section title (can start a new page)', group: 'Layout' },
   { type: 'subheading', label: 'Sub heading', icon: Heading2, hint: 'Sub-section title (can start a new page)', group: 'Layout' },
@@ -164,6 +174,18 @@ const WIDTH_OPTIONS: { label: string; value: number }[] = [
   { label: 'Half', value: 6 },
   { label: 'Third', value: 4 },
 ];
+
+/** Choice types whose options have a Label and a separate Stored value
+ * (fbe.AC8–AC10). The older Checkbox-with-options keeps label = value. */
+const STORED_VALUE_TYPES: ReadonlySet<FormFieldType> = new Set([
+  'dropdown',
+  'multiselect',
+  'multicheckbox',
+  'radio',
+]);
+function usesStoredValues(type: FormFieldType): boolean {
+  return STORED_VALUE_TYPES.has(type);
+}
 
 interface FormEditorProps {
   form: FormTemplate;
@@ -214,6 +236,14 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
     maxValue: string;
     minLength: string;
     maxLength: string;
+    /** Phone only. */
+    countryCode: string | null;
+    /** Image upload only — parallel to `options` (the document names). */
+    optionImageUrls: string[];
+    /** Dropdown only — stored value per option, parallel to `options`. */
+    optionValues: string[];
+    /** Image upload only — string-backed like minValue etc. */
+    maxFileSizeMb: string;
   }>({
     type: 'text',
     label: '',
@@ -236,6 +266,10 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
     maxValue: '',
     minLength: '',
     maxLength: '',
+    countryCode: null,
+    optionImageUrls: [],
+    optionValues: [],
+    maxFileSizeMb: '',
   });
   // Optimistic requirement selection: set immediately on dropdown pick so the
   // chips appear before the async PATCH completes. undefined = use server value.
@@ -299,6 +333,13 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
         maxValue: f?.maxValue != null ? String(f.maxValue) : '',
         minLength: f?.minLength != null ? String(f.minLength) : '',
         maxLength: f?.maxLength != null ? String(f.maxLength) : '',
+        countryCode: f?.countryCode ?? null,
+        // Backfilled to `options`' length, same reason as optionColSpans.
+        optionImageUrls: (f?.options ?? []).map((_, i) => f?.optionImageUrls?.[i] ?? ''),
+        // A dropdown saved before stored values existed uses the label as
+        // the value — shown as such, so its existing answers keep matching.
+        optionValues: (f?.options ?? []).map((o, i) => f?.optionValues?.[i] || o),
+        maxFileSizeMb: f?.maxFileSizeMb != null ? String(f.maxFileSizeMb) : '',
       });
       setPendingReqIds(undefined);
     }
@@ -314,19 +355,12 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
     () => form.fields.filter((f) => f.pageBreak).length + 1,
     [form.fields],
   );
-  // Preview has no real react-hook-form control (every field renders
-  // disabled — form-builder.PreviewField), so it can't reuse
-  // useFormPagination's per-page validity gating; it just paginates for
-  // display, with every page freely clickable (nothing to "complete" here).
-  const [previewPageIndex, setPreviewPageIndex] = useState(0);
-  // Each preview page opens at its top, same as the real form.
-  const previewScrollRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    previewScrollRef.current?.scrollTo({ top: 0 });
-  }, [previewPageIndex]);
-  const previewPages = useMemo(() => buildFormPages(form.fields), [form.fields]);
-  const previewFields = previewPages ? previewPages[previewPageIndex].fields : form.fields;
-  const previewRows = useMemo(() => groupFieldsIntoRows(previewFields), [previewFields]);
+  // Example images for an Image upload field's documents — uploaded the
+  // moment one is picked (public store), saved with the field on Update.
+  const [uploadExampleImage] = useUploadFormExampleImageMutation();
+  const exampleInputRef = useRef<HTMLInputElement>(null);
+  const exampleTargetRef = useRef<number | null>(null);
+  const [uploadingExampleIdx, setUploadingExampleIdx] = useState<number | null>(null);
 
   // Every requirement currently tagged on the selected field — pendingReqIds
   // is set optimistically on dropdown pick/chip removal, so it wins over the
@@ -393,7 +427,8 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
   const eligibleTriggers = useMemo(
     () =>
       form.fields.filter(
-        (f, idx) => idx < selectedIndex && f.type === 'checkbox' && (f.options?.length ?? 0) > 0,
+        (f, idx) =>
+          idx < selectedIndex && (f.type === 'checkbox' || f.type === 'radio') && (f.options?.length ?? 0) > 0,
       ),
     [form.fields, selectedIndex],
   );
@@ -405,6 +440,12 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
     // so an untouched field (never customized any option's width) doesn't
     // read as "changed" just because the saved array is shorter/empty.
     const savedColSpans = savedOptions.map((_, i) => selectedField.optionColSpans?.[i] ?? 12);
+    const savedImageUrls = savedOptions.map((_, i) => selectedField.optionImageUrls?.[i] ?? '');
+    const savedValues = savedOptions.map((o, i) => selectedField.optionValues?.[i] || o);
+    const valuesChanged =
+      usesStoredValues(draft.type) &&
+      (draft.optionValues.length !== savedValues.length ||
+        draft.optionValues.some((value, i) => value !== savedValues[i]));
     return (
       draft.type !== selectedField.type ||
       draft.label !== selectedField.label ||
@@ -435,7 +476,12 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
       draft.minValue !== (selectedField.minValue != null ? String(selectedField.minValue) : '') ||
       draft.maxValue !== (selectedField.maxValue != null ? String(selectedField.maxValue) : '') ||
       draft.minLength !== (selectedField.minLength != null ? String(selectedField.minLength) : '') ||
-      draft.maxLength !== (selectedField.maxLength != null ? String(selectedField.maxLength) : '')
+      draft.maxLength !== (selectedField.maxLength != null ? String(selectedField.maxLength) : '') ||
+      valuesChanged ||
+      draft.countryCode !== (selectedField.countryCode ?? null) ||
+      draft.optionImageUrls.length !== savedImageUrls.length ||
+      draft.optionImageUrls.some((url, i) => url !== savedImageUrls[i]) ||
+      draft.maxFileSizeMb !== (selectedField.maxFileSizeMb != null ? String(selectedField.maxFileSizeMb) : '')
     );
   }, [draft, selectedField]);
 
@@ -467,6 +513,12 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
       maxValue: '',
       minLength: '',
       maxLength: '',
+      // New phone fields start as US numbers; new Image upload fields at the
+      // backend's own 5 MB default, shown so the designer sees the limit.
+      countryCode: type === 'phone' ? '+1' : null,
+      optionImageUrls: [],
+      optionValues: [],
+      maxFileSizeMb: type === 'image' ? '5' : '',
     });
   };
 
@@ -507,11 +559,31 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
       .filter((i) => i !== -1);
     const cleanedOptions = keptIndexes.map((i) => draft.options[i]!.trim());
     const cleanedOptionColSpans = keptIndexes.map((i) => draft.optionColSpans[i] ?? 12);
+    const cleanedOptionImageUrls = keptIndexes.map((i) => draft.optionImageUrls[i] ?? '');
+    // Dropdown stored values: a blank one is filled from its label; they
+    // must be unique, or two options would save the same answer.
+    const cleanedOptionValues =
+      usesStoredValues(draft.type)
+        ? keptIndexes.map(
+            (i) =>
+              (draft.optionValues[i] ?? '').trim() ||
+              optionValueSlug(draft.options[i] ?? '') ||
+              (draft.options[i] ?? '').trim(),
+          )
+        : [];
+    if (new Set(cleanedOptionValues).size !== cleanedOptionValues.length) {
+      dispatch(
+        toastPushed({ variant: 'destructive', message: 'Each option needs a different stored value.' }),
+      );
+      return;
+    }
     const hasCondition = draft.dependsOnFieldId != null && draft.dependsOnValue != null;
     // A default that no longer matches any surviving option (removed/
     // retyped since it was picked) is dropped rather than saved stale.
+    // Single choice defaults to a stored value; Checkbox-with-options to a label.
+    const defaultCandidates = usesStoredValues(draft.type) ? cleanedOptionValues : cleanedOptions;
     const validDefaultOption =
-      draft.defaultOption && cleanedOptions.includes(draft.defaultOption) ? draft.defaultOption : null;
+      draft.defaultOption && defaultCandidates.includes(draft.defaultOption) ? draft.defaultOption : null;
     // Number fields only — both sides independent, either can be left blank.
     // A non-numeric or empty string parses to NaN, which becomes `null`
     // (unbounded on that side) rather than silently saving garbage.
@@ -532,6 +604,17 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
       parsedMaxLength !== null && Number.isInteger(parsedMaxLength) && parsedMaxLength > 0
         ? parsedMaxLength
         : null;
+    // Image upload only — a whole number of MB within the backend's 1–25.
+    const parsedMaxFileSizeMb = draft.maxFileSizeMb.trim() === '' ? null : Number(draft.maxFileSizeMb);
+    const maxFileSizeMb =
+      draft.type === 'image' &&
+      parsedMaxFileSizeMb !== null &&
+      Number.isInteger(parsedMaxFileSizeMb) &&
+      parsedMaxFileSizeMb >= 1 &&
+      parsedMaxFileSizeMb <= 25
+        ? parsedMaxFileSizeMb
+        : null;
+    const countryCode = draft.type === 'phone' ? draft.countryCode : null;
 
     if (isAddingNew) {
       try {
@@ -569,6 +652,10 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
           ...(maxValue !== null && { maxValue }),
           ...(minLength !== null && { minLength }),
           ...(maxLength !== null && { maxLength }),
+          ...(countryCode !== null && { countryCode }),
+          ...(draft.type === 'image' && cleanedOptions.length > 0 && { optionImageUrls: cleanedOptionImageUrls }),
+          ...(cleanedOptionValues.length > 0 && { optionValues: cleanedOptionValues }),
+          ...(maxFileSizeMb !== null && { maxFileSizeMb }),
         }).unwrap();
         setIsAddingNew(false);
         const newField = updated.fields[updated.fields.length - 1];
@@ -601,7 +688,88 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
         maxValue,
         minLength,
         maxLength,
+        countryCode,
+        optionImageUrls: draft.type === 'image' ? cleanedOptionImageUrls : [],
+        optionValues: cleanedOptionValues,
+        maxFileSizeMb,
       });
+    }
+  };
+
+  // Image upload documents: reorder / example images. The three parallel
+  // arrays always move together.
+  const moveDocument = (idx: number, delta: -1 | 1) =>
+    setDraft((d) => {
+      const target = idx + delta;
+      if (target < 0 || target >= d.options.length) return d;
+      const swap = <T,>(list: T[], fill: T): T[] => {
+        const next = d.options.map((_, i) => list[i] ?? fill);
+        [next[idx], next[target]] = [next[target]!, next[idx]!];
+        return next;
+      };
+      return {
+        ...d,
+        options: swap(d.options, ''),
+        optionColSpans: swap(d.optionColSpans, 12),
+        optionImageUrls: swap(d.optionImageUrls, ''),
+      };
+    });
+  // Dropdown options: the stored value follows its label as a slug until
+  // it's edited by hand (fbe.AC8).
+  const setDropdownLabel = (idx: number, label: string) =>
+    setDraft((d) => {
+      const previous = d.options[idx] ?? '';
+      const value = d.optionValues[idx] ?? '';
+      const follows = value === '' || value === optionValueSlug(previous);
+      return {
+        ...d,
+        options: d.options.map((o, i) => (i === idx ? label : o)),
+        optionValues: d.options.map((_, i) =>
+          i === idx ? (follows ? optionValueSlug(label) : value) : (d.optionValues[i] ?? ''),
+        ),
+      };
+    });
+  const moveDropdownOption = (idx: number, delta: -1 | 1) =>
+    setDraft((d) => {
+      const target = idx + delta;
+      if (target < 0 || target >= d.options.length) return d;
+      const swap = <T,>(list: T[], fill: T): T[] => {
+        const next = d.options.map((_, i) => list[i] ?? fill);
+        [next[idx], next[target]] = [next[target]!, next[idx]!];
+        return next;
+      };
+      return {
+        ...d,
+        options: swap(d.options, ''),
+        optionValues: swap(d.optionValues, ''),
+        optionColSpans: swap(d.optionColSpans, 12),
+      };
+    });
+  const setDocumentExample = (idx: number, url: string) =>
+    setDraft((d) => ({
+      ...d,
+      optionImageUrls: d.options.map((_, i) => (i === idx ? url : (d.optionImageUrls[i] ?? ''))),
+    }));
+  const pickExampleImage = (idx: number) => {
+    exampleTargetRef.current = idx;
+    exampleInputRef.current?.click();
+  };
+  const handleExampleFile = async (file: File | undefined) => {
+    const idx = exampleTargetRef.current;
+    if (!file || idx === null) return;
+    const problem = checkImageFile(file, 5);
+    if (problem) {
+      dispatch(toastPushed({ variant: 'destructive', message: problem }));
+      return;
+    }
+    setUploadingExampleIdx(idx);
+    try {
+      const { url } = await uploadExampleImage(file).unwrap();
+      setDocumentExample(idx, url);
+    } catch {
+      dispatch(toastPushed({ variant: 'destructive', message: 'Could not upload the example image.' }));
+    } finally {
+      setUploadingExampleIdx(null);
     }
   };
 
@@ -912,6 +1080,12 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                                 ? form.fields.find((f) => f.id === field.dependsOnFieldId)?.label
                                 : undefined
                             }
+                            conditionValueLabel={(() => {
+                              const trigger = form.fields.find((f) => f.id === field.dependsOnFieldId);
+                              return trigger && field.dependsOnValue
+                                ? optionLabelFor(trigger, field.dependsOnValue)
+                                : undefined;
+                            })()}
                             onSelect={() => { setIsAddingNew(false); setSelectedFieldId(field.id); }}
                             onWidthChange={(colSpan) => handleFieldWidthChange(field, colSpan)}
                           />
@@ -1141,6 +1315,9 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                     value={draft.placeholder}
                     onChange={(e) => setDraft((d) => ({ ...d, placeholder: e.target.value }))}
                   />
+                  {draft.type === 'dropdown' && (
+                    <p className="text-[11px] text-muted-foreground">Shown as the empty first choice.</p>
+                  )}
                 </div>
               )}
               {visibleControls.helpText && (
@@ -1152,11 +1329,19 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                     value={draft.helpText}
                     onChange={(e) => setDraft((d) => ({ ...d, helpText: e.target.value }))}
                   />
+                  <p className="text-[11px] text-muted-foreground">Extra guidance shown below the label.</p>
                 </div>
               )}
               {visibleControls.required && (
                 <div className="flex items-center justify-between">
-                  <Label htmlFor="fld-required">Required</Label>
+                  <div>
+                    <Label htmlFor="fld-required">Required</Label>
+                    <p className="text-[11px] text-muted-foreground">
+                      {draft.type === 'image'
+                        ? 'Respondents must upload an image for every document (at least one image when no documents are listed).'
+                        : 'Respondents must answer this field.'}
+                    </p>
+                  </div>
                   <Switch
                     id="fld-required"
                     checked={draft.required}
@@ -1191,20 +1376,18 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
               )}
 
               {visibleControls.textLength && (
-                <div className={draft.type === 'text' ? 'grid grid-cols-2 gap-2' : 'space-y-1.5'}>
-                  {draft.type === 'text' && (
-                    <div className="space-y-1.5">
-                      <Label htmlFor="fld-min-length">Min characters</Label>
-                      <Input
-                        id="fld-min-length"
-                        type="number"
-                        min={1}
-                        placeholder="0"
-                        value={draft.minLength}
-                        onChange={(e) => setDraft((d) => ({ ...d, minLength: e.target.value }))}
-                      />
-                    </div>
-                  )}
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="fld-min-length">Min characters</Label>
+                    <Input
+                      id="fld-min-length"
+                      type="number"
+                      min={1}
+                      placeholder="0"
+                      value={draft.minLength}
+                      onChange={(e) => setDraft((d) => ({ ...d, minLength: e.target.value }))}
+                    />
+                  </div>
                   <div className="space-y-1.5">
                     <Label htmlFor="fld-max-length">Max characters</Label>
                     <Input
@@ -1219,7 +1402,318 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                 </div>
               )}
 
-              {visibleControls.options && (
+              {visibleControls.phone && (
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="fld-country-code">Country code</Label>
+                    <Select
+                      value={draft.countryCode ?? '__none__'}
+                      onValueChange={(v) => setDraft((d) => ({ ...d, countryCode: v === '__none__' ? null : v }))}
+                    >
+                      <SelectTrigger id="fld-country-code">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__none__">None (respondents type it if needed)</SelectItem>
+                        {COUNTRY_CODES.map((c) => (
+                          <SelectItem key={c.code} value={c.code}>
+                            {c.code} {c.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-[11px] text-muted-foreground">
+                      Shown in front of the number and saved with every answer.
+                    </p>
+                  </div>
+                  {/* Digit bounds reuse minLength/maxLength (see FormField.countryCode). */}
+                  <fieldset className="space-y-2 rounded-md border p-2.5">
+                    <legend className="px-1 text-xs font-semibold">Validation</legend>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="space-y-1.5">
+                        <Label htmlFor="fld-min-digits">Min digits</Label>
+                        <Input
+                          id="fld-min-digits"
+                          type="number"
+                          min={1}
+                          value={draft.minLength}
+                          onChange={(e) => setDraft((d) => ({ ...d, minLength: e.target.value }))}
+                        />
+                      </div>
+                      <div className="space-y-1.5">
+                        <Label htmlFor="fld-max-digits">Max digits</Label>
+                        <Input
+                          id="fld-max-digits"
+                          type="number"
+                          min={1}
+                          value={draft.maxLength}
+                          onChange={(e) => setDraft((d) => ({ ...d, maxLength: e.target.value }))}
+                        />
+                      </div>
+                    </div>
+                    <p className="text-[11px] text-muted-foreground">
+                      Only digits are counted (spaces, dashes and + are ignored). Use the same number in both
+                      for an exact length, e.g. 10. Leave both empty to allow 7–15 digits.
+                    </p>
+                  </fieldset>
+                </div>
+              )}
+
+              {visibleControls.imageDocuments && (
+                <div className="space-y-3">
+                  <div className="space-y-1.5">
+                    <Label>Document names</Label>
+                    <input
+                      ref={exampleInputRef}
+                      type="file"
+                      accept={IMAGE_ACCEPT}
+                      className="sr-only"
+                      tabIndex={-1}
+                      aria-hidden
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = '';
+                        void handleExampleFile(file);
+                      }}
+                    />
+                    {draft.options.map((doc, idx) => {
+                      const exampleUrl = draft.optionImageUrls[idx] ?? '';
+                      const iconButton =
+                        'flex h-8 w-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:text-foreground disabled:opacity-30';
+                      return (
+                        <div key={idx} className="flex items-center gap-1">
+                          <Input
+                            value={doc}
+                            aria-label={`Document ${idx + 1} name`}
+                            placeholder={`Document ${idx + 1}, e.g. PAN card`}
+                            className="h-8 min-w-0 flex-1 text-xs"
+                            onChange={(e) =>
+                              setDraft((d) => ({
+                                ...d,
+                                options: d.options.map((o, i) => (i === idx ? e.target.value : o)),
+                              }))
+                            }
+                          />
+                          <button
+                            type="button"
+                            title={exampleUrl ? 'Change the example image' : 'Add an example image'}
+                            aria-label={
+                              exampleUrl
+                                ? `Change the example image for document ${idx + 1}`
+                                : `Add an example image for document ${idx + 1}`
+                            }
+                            onClick={() => pickExampleImage(idx)}
+                            disabled={uploadingExampleIdx !== null}
+                            className="flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-md border border-dashed text-muted-foreground hover:border-primary hover:text-primary"
+                          >
+                            {uploadingExampleIdx === idx ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                            ) : exampleUrl ? (
+                              <img src={formExampleImageSrc(exampleUrl)} alt="" className="h-full w-full object-cover" />
+                            ) : (
+                              <ImagePlus className="h-3.5 w-3.5" aria-hidden />
+                            )}
+                          </button>
+                          {exampleUrl && (
+                            <button
+                              type="button"
+                              aria-label={`Remove the example image for document ${idx + 1}`}
+                              title="Remove the example image"
+                              onClick={() => setDocumentExample(idx, '')}
+                              className={iconButton}
+                            >
+                              <ImageOff className="h-3.5 w-3.5" aria-hidden />
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            aria-label={`Move document ${idx + 1} up`}
+                            disabled={idx === 0}
+                            onClick={() => moveDocument(idx, -1)}
+                            className={iconButton}
+                          >
+                            <ArrowUp className="h-3.5 w-3.5" aria-hidden />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Move document ${idx + 1} down`}
+                            disabled={idx === draft.options.length - 1}
+                            onClick={() => moveDocument(idx, 1)}
+                            className={iconButton}
+                          >
+                            <ArrowDown className="h-3.5 w-3.5" aria-hidden />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Remove document ${idx + 1}`}
+                            onClick={() =>
+                              setDraft((d) => ({
+                                ...d,
+                                options: d.options.filter((_, i) => i !== idx),
+                                optionColSpans: d.optionColSpans.filter((_, i) => i !== idx),
+                                optionImageUrls: d.optionImageUrls.filter((_, i) => i !== idx),
+                              }))
+                            }
+                            className={cn(iconButton, 'hover:text-destructive')}
+                          >
+                            <X className="h-3.5 w-3.5" aria-hidden />
+                          </button>
+                        </div>
+                      );
+                    })}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="w-full"
+                      onClick={() =>
+                        setDraft((d) => ({
+                          ...d,
+                          options: [...d.options, ''],
+                          optionColSpans: [...d.optionColSpans, 12],
+                          optionImageUrls: [...d.options.map((_, i) => d.optionImageUrls[i] ?? ''), ''],
+                        }))
+                      }
+                    >
+                      <Plus className="h-3.5 w-3.5" aria-hidden />
+                      Add document
+                    </Button>
+                    <p className="text-[11px] text-muted-foreground">
+                      Respondents upload one image for each document. Without names, they add their own images
+                      and name each one. Add an example image to a document to show respondents what to upload
+                      (they open it with the &ldquo;i&rdquo; button).
+                    </p>
+                  </div>
+                  <fieldset className="space-y-2 rounded-md border p-2.5">
+                    <legend className="px-1 text-xs font-semibold">Image rules</legend>
+                    <p className="text-[11px] text-muted-foreground">Accepts JPG, JPEG and PNG images only.</p>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="fld-max-file-size">Maximum size per image (MB)</Label>
+                      <Input
+                        id="fld-max-file-size"
+                        type="number"
+                        min={1}
+                        max={25}
+                        placeholder="5"
+                        value={draft.maxFileSizeMb}
+                        onChange={(e) => setDraft((d) => ({ ...d, maxFileSizeMb: e.target.value }))}
+                      />
+                      <p className="text-[11px] text-muted-foreground">1 to 25 MB.</p>
+                    </div>
+                  </fieldset>
+                </div>
+              )}
+
+              {visibleControls.options && usesStoredValues(draft.type) && (
+                <div className="space-y-1.5">
+                  <Label>Options</Label>
+                  <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-x-1.5 gap-y-1.5">
+                    <span className="text-[11px] text-muted-foreground">Label</span>
+                    <span className="text-[11px] text-muted-foreground">Stored value</span>
+                    <span />
+                    {draft.options.map((opt, idx) => (
+                      <Fragment key={idx}>
+                        <Input
+                          value={opt}
+                          aria-label={`Option ${idx + 1} label`}
+                          placeholder={`Option ${idx + 1}`}
+                          className="h-8 text-xs"
+                          onChange={(e) => setDropdownLabel(idx, e.target.value)}
+                        />
+                        <Input
+                          value={draft.optionValues[idx] ?? ''}
+                          aria-label={`Option ${idx + 1} stored value`}
+                          placeholder={optionValueSlug(opt) || 'value'}
+                          className="h-8 text-xs"
+                          onChange={(e) =>
+                            setDraft((d) => ({
+                              ...d,
+                              optionValues: d.options.map((_, i) =>
+                                i === idx ? e.target.value : (d.optionValues[i] ?? ''),
+                              ),
+                            }))
+                          }
+                        />
+                        <div className="flex items-center">
+                          <button
+                            type="button"
+                            aria-label={`Move option ${idx + 1} up`}
+                            disabled={idx === 0}
+                            onClick={() => moveDropdownOption(idx, -1)}
+                            className="flex h-8 w-6 items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-30"
+                          >
+                            <ArrowUp className="h-3.5 w-3.5" aria-hidden />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Move option ${idx + 1} down`}
+                            disabled={idx === draft.options.length - 1}
+                            onClick={() => moveDropdownOption(idx, 1)}
+                            className="flex h-8 w-6 items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-30"
+                          >
+                            <ArrowDown className="h-3.5 w-3.5" aria-hidden />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Remove option ${idx + 1}`}
+                            onClick={() =>
+                              setDraft((d) => ({
+                                ...d,
+                                options: d.options.filter((_, i) => i !== idx),
+                                optionValues: d.optionValues.filter((_, i) => i !== idx),
+                                optionColSpans: d.optionColSpans.filter((_, i) => i !== idx),
+                              }))
+                            }
+                            className="flex h-8 w-6 items-center justify-center text-muted-foreground hover:text-destructive"
+                          >
+                            <X className="h-3.5 w-3.5" aria-hidden />
+                          </button>
+                        </div>
+                        {/* Radio buttons / tickboxes lay their options out
+                            in a grid, so each keeps its own width. */}
+                        {(draft.type === 'radio' || draft.type === 'multicheckbox') && (
+                          <div className="col-span-3 -mt-1 flex items-center justify-end gap-1.5 text-[11px] text-muted-foreground">
+                            Width
+                            <FieldWidthSelect
+                              value={draft.optionColSpans[idx] ?? 12}
+                              onChange={(colSpan) =>
+                                setDraft((d) => ({
+                                  ...d,
+                                  optionColSpans: d.options.map((_, i) =>
+                                    i === idx ? colSpan : (d.optionColSpans[i] ?? 12),
+                                  ),
+                                }))
+                              }
+                            />
+                          </div>
+                        )}
+                      </Fragment>
+                    ))}
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setDraft((d) => ({
+                        ...d,
+                        options: [...d.options, ''],
+                        optionValues: [...d.options.map((_, i) => d.optionValues[i] ?? ''), ''],
+                        optionColSpans: [...d.optionColSpans, 12],
+                      }))
+                    }
+                  >
+                    <Plus className="h-3.5 w-3.5" aria-hidden />
+                    Add option
+                  </Button>
+                  <p className="text-[11px] text-muted-foreground">
+                    The stored value is saved with each response and used in exports. Changing it later does
+                    not update existing responses.
+                  </p>
+                </div>
+              )}
+
+              {visibleControls.options && !usesStoredValues(draft.type) && (
                 <div className="space-y-1.5">
                   <Label>
                     Options
@@ -1295,7 +1789,37 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                 </div>
               )}
 
-              {draft.type === 'checkbox' && draft.options.some((o) => o.trim().length > 0) && (
+              {visibleControls.selectionBounds && (
+                // Selection bounds reuse minLength/maxLength (fbe.AC9).
+                <fieldset className="space-y-2 rounded-md border p-2.5">
+                  <legend className="px-1 text-xs font-semibold">Validation</legend>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1.5">
+                      <Label htmlFor="fld-min-selections">Min selections</Label>
+                      <Input
+                        id="fld-min-selections"
+                        type="number"
+                        min={1}
+                        value={draft.minLength}
+                        onChange={(e) => setDraft((d) => ({ ...d, minLength: e.target.value }))}
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <Label htmlFor="fld-max-selections">Max selections</Label>
+                      <Input
+                        id="fld-max-selections"
+                        type="number"
+                        min={1}
+                        value={draft.maxLength}
+                        onChange={(e) => setDraft((d) => ({ ...d, maxLength: e.target.value }))}
+                      />
+                    </div>
+                  </div>
+                </fieldset>
+              )}
+
+              {(draft.type === 'checkbox' || draft.type === 'radio') &&
+                draft.options.some((o) => o.trim().length > 0) && (
                 <div className="space-y-1.5">
                   <Label htmlFor="fld-default-option">Default selection</Label>
                   <Select
@@ -1310,11 +1834,18 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                     <SelectContent>
                       <SelectItem value="__none__">None</SelectItem>
                       {draft.options
-                        .map((o) => o.trim())
-                        .filter((o) => o.length > 0)
+                        .map((label, i) => ({
+                          label: label.trim(),
+                          // Same value the option will be saved with.
+                          value:
+                            draft.type === 'radio'
+                              ? (draft.optionValues[i] ?? '').trim() || optionValueSlug(label) || label.trim()
+                              : label.trim(),
+                        }))
+                        .filter((o) => o.label.length > 0 && o.value.length > 0)
                         .map((opt) => (
-                          <SelectItem key={opt} value={opt}>
-                            {opt}
+                          <SelectItem key={opt.value} value={opt.value}>
+                            {opt.label}
                           </SelectItem>
                         ))}
                     </SelectContent>
@@ -1359,13 +1890,13 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                         <SelectValue placeholder="equals…" />
                       </SelectTrigger>
                       <SelectContent>
-                        {(eligibleTriggers.find((t) => t.id === draft.dependsOnFieldId)?.options ?? []).map(
-                          (opt) => (
-                            <SelectItem key={opt} value={opt}>
-                              {opt}
-                            </SelectItem>
-                          ),
-                        )}
+                        {fieldOptionEntries(
+                          eligibleTriggers.find((t) => t.id === draft.dependsOnFieldId) ?? {},
+                        ).map((opt) => (
+                          <SelectItem key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                   )}
@@ -1529,15 +2060,11 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
         </aside>
       </div>
 
-      <Dialog
-        open={previewOpen}
-        onOpenChange={(open) => {
-          setPreviewOpen(open);
-          if (open) setPreviewPageIndex(0);
-        }}
-      >
+      <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
         {/* Header / scrolling form card / footer — the card is how the form
-            itself looks to a client (its Appearance settings apply to it). */}
+            itself looks to a client (its Appearance settings apply to it).
+            FormPreview is a real, fillable form (fbe.AC1) and remounts on
+            every open, so each preview starts blank. */}
         <DialogContent className="flex max-h-[90vh] flex-col gap-0 p-0 sm:max-w-3xl">
           <DialogHeader className="space-y-1 border-b px-6 pb-4 pt-5 text-left">
             <DialogTitle className="flex items-center gap-2 text-base">
@@ -1545,81 +2072,11 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
               {form.name} — Preview
             </DialogTitle>
             <DialogDescription>
-              This is how clients will see the form. Nothing entered in the preview is saved.
+              This is how clients will see the form, with the same required-field checks. Nothing entered in
+              the preview is saved.
             </DialogDescription>
           </DialogHeader>
-          <div ref={previewScrollRef} className="min-h-0 flex-1 overflow-y-auto bg-muted/40 p-4 sm:p-6">
-            <div
-              className={cn(
-                'mx-auto overflow-hidden rounded-xl border bg-background shadow-sm',
-                form.borderWidth === 'thin' && 'border',
-                form.borderWidth === 'medium' && 'border-2',
-                form.borderWidth === 'hard' && 'border-4',
-              )}
-              style={{
-                maxWidth: form.widthPx ?? undefined,
-                backgroundColor: form.backgroundColor ?? undefined,
-              }}
-            >
-              <div className="h-1.5 bg-gradient-to-r from-primary to-sky-400" aria-hidden />
-              <div
-                className="space-y-5 p-6"
-                style={{
-                  minHeight: form.heightPx ?? undefined,
-                  // A background color set in Appearance keeps the text dark.
-                  ...(form.backgroundColor
-                    ? ({ '--foreground': '222 47% 11%', '--muted-foreground': '215 16% 47%' } as React.CSSProperties)
-                    : null),
-                }}
-              >
-                <div className="border-b pb-4">
-                  <h2 className="text-xl font-semibold text-foreground">{form.name}</h2>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {form.productName} · v{form.version}
-                  </p>
-                </div>
-                {previewPages && (
-                  <FormPageProgressBar
-                    pages={previewPages}
-                    currentIndex={previewPageIndex}
-                    furthestIndex={previewPages.length - 1}
-                    progressPct={Math.round(((previewPageIndex + 1) / previewPages.length) * 100)}
-                    onPageClick={setPreviewPageIndex}
-                  />
-                )}
-                {form.fields.length === 0 ? (
-                  <p className="py-8 text-center text-sm text-muted-foreground">
-                    No fields added yet.
-                  </p>
-                ) : (
-                  previewRows.map((row, rowIdx) => (
-                    <div key={row.map((f) => f.id).join('-') || rowIdx} className="grid grid-cols-12 gap-x-4 gap-y-5">
-                      {row.map((field) => (
-                        <div key={field.id} style={{ gridColumn: `span ${field.colSpan}` }}>
-                          <PreviewField field={field} allFields={form.fields} />
-                        </div>
-                      ))}
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-          </div>
-          <DialogFooter className="border-t px-6 py-3 sm:justify-end">
-            {previewPages && previewPageIndex > 0 && (
-              <Button variant="outline" size="sm" onClick={() => setPreviewPageIndex((i) => i - 1)}>
-                Back
-              </Button>
-            )}
-            {previewPages && previewPageIndex < previewPages.length - 1 && (
-              <Button size="sm" onClick={() => setPreviewPageIndex((i) => i + 1)}>
-                Next
-              </Button>
-            )}
-            <Button variant="outline" size="sm" onClick={() => setPreviewOpen(false)}>
-              Close
-            </Button>
-          </DialogFooter>
+          {previewOpen && <FormPreview form={form} onClose={() => setPreviewOpen(false)} />}
         </DialogContent>
       </Dialog>
 
@@ -1653,9 +2110,14 @@ export interface PropertiesPanelVisibility {
   textStyle: boolean;
   /** Min/Max value bounds — Number fields only. */
   numberRange: boolean;
-  /** Character-length limits — Text input (min + max) and Long text
-   * (max only) fields. */
+  /** Character-length limits (min + max) — Text input and Long text fields. */
   textLength: boolean;
+  /** Country code + Min/Max digits — Phone fields only. */
+  phone: boolean;
+  /** Document names (with example images) + Image rules — Image upload only. */
+  imageDocuments: boolean;
+  /** Min/Max selections — Multi-select and Multi Checkbox only. */
+  selectionBounds: boolean;
 }
 
 const OPTION_FIELD_TYPES: ReadonlySet<FormFieldType> = new Set([
@@ -1663,6 +2125,7 @@ const OPTION_FIELD_TYPES: ReadonlySet<FormFieldType> = new Set([
   'multiselect',
   'checkbox',
   'multicheckbox',
+  'radio',
 ]);
 
 /**
@@ -1683,8 +2146,9 @@ export function getVisibleFieldControls(type: FormFieldType): PropertiesPanelVis
     return {
       label: true,
       text: false,
-      // A signature pad has no placeholder concept — nothing to type into.
-      placeholder: type !== 'signature',
+      // Nothing to type into (signature, image) or every option already
+      // on screen (Single choice, Multi Checkbox) — no placeholder.
+      placeholder: !['signature', 'image', 'radio', 'multicheckbox'].includes(type),
       helpText: true,
       required: true,
       options: OPTION_FIELD_TYPES.has(type),
@@ -1694,6 +2158,9 @@ export function getVisibleFieldControls(type: FormFieldType): PropertiesPanelVis
       textStyle: false,
       numberRange: type === 'number',
       textLength: type === 'textarea' || type === 'text',
+      phone: type === 'phone',
+      imageDocuments: type === 'image',
+      selectionBounds: type === 'multiselect' || type === 'multicheckbox',
     };
   }
   return {
@@ -1713,6 +2180,9 @@ export function getVisibleFieldControls(type: FormFieldType): PropertiesPanelVis
     textStyle: type === 'heading' || type === 'subheading',
     numberRange: false,
     textLength: false,
+    phone: false,
+    imageDocuments: false,
+    selectionBounds: false,
   };
 }
 
@@ -1770,13 +2240,16 @@ export function FieldTypePalette({
                       aria-hidden
                     />
                     <span className="min-w-0 flex-1 truncate">{ft.label}</span>
-                    <Plus
-                      className={cn(
-                        'h-4 w-4 shrink-0 transition-colors group-hover:text-primary',
-                        isActive ? 'text-primary' : 'text-muted-foreground',
-                      )}
-                      aria-hidden
-                    />
+                    {/* The selected field's type shows a tick instead of "+" (fbe.AC2). */}
+                    {isActive ? (
+                      <Check data-icon="selected" className="h-4 w-4 shrink-0 text-primary" aria-hidden />
+                    ) : (
+                      <Plus
+                        data-icon="add"
+                        className="h-4 w-4 shrink-0 text-muted-foreground transition-colors group-hover:text-primary"
+                        aria-hidden
+                      />
+                    )}
                   </button>
                 </li>
               );
@@ -1818,6 +2291,7 @@ function SortableFieldCard({
   active,
   pendingType,
   conditionLabel,
+  conditionValueLabel,
   onSelect,
   onWidthChange,
 }: {
@@ -1836,6 +2310,8 @@ function SortableFieldCard({
    * as a small caption so an admin can see at a glance which fields are
    * conditionally gated, without simulating the live show/hide here. */
   conditionLabel?: string;
+  /** The condition's option label (the field stores its stored value). */
+  conditionValueLabel?: string;
   onSelect: () => void;
   onWidthChange: (colSpan: number) => void;
 }) {
@@ -1925,209 +2401,10 @@ function SortableFieldCard({
         {conditionLabel && field.dependsOnValue && (
           <div className="mt-1 text-[10px] italic text-muted-foreground">
             Shows when <span className="font-medium">{conditionLabel}</span> = "
-            {field.dependsOnValue}"
+            {conditionValueLabel ?? field.dependsOnValue}"
           </div>
         )}
       </div>
     </div>
   );
-}
-
-/**
- * `allFields` — when given, a conditional field ("Show this field only
- * when…") is labelled with its condition: Preview isn't interactive, so it
- * shows every field, and without the note a field that only appears for
- * one answer reads as always shown.
- */
-export function PreviewField({ field, allFields }: { field: FormField; allFields?: FormField[] }) {
-  if (field.kind === 'display') {
-    return <PreviewDisplayField field={field} />;
-  }
-  const trigger =
-    field.dependsOnFieldId && field.dependsOnValue
-      ? allFields?.find((f) => f.id === field.dependsOnFieldId)
-      : undefined;
-  return (
-    <div className="space-y-1.5">
-      <Label>
-        {field.label}
-        {field.required && <span className="ml-1 text-destructive" aria-hidden>*</span>}
-      </Label>
-      {trigger && (
-        <p className="text-xs italic text-muted-foreground">
-          Only shown when &ldquo;{trigger.label}&rdquo; is &ldquo;{field.dependsOnValue}&rdquo;
-          {field.required ? ' — required then' : ' — optional'}
-        </p>
-      )}
-      {field.helpText && (
-        <p className="text-xs text-muted-foreground">{field.helpText}</p>
-      )}
-      <PreviewInput field={field} />
-    </div>
-  );
-}
-
-// Layout/display types render as plain styled text using `label` as the
-// content — no Label/required-asterisk/help-text wrapper, no input control
-// (form-builder.AC3).
-function PreviewDisplayField({ field }: { field: FormField }) {
-  switch (field.type) {
-    case 'heading':
-      return <h3 className={headingClassName(field)}>{field.label}</h3>;
-    case 'subheading':
-      return <h4 className={headingClassName(field)}>{field.label}</h4>;
-    case 'paragraph':
-    default:
-      return <RichTextContent value={field.label} />;
-  }
-}
-
-function PreviewInput({ field }: { field: FormField }) {
-  switch (field.type) {
-    case 'text':
-      return <Input type="text" placeholder={field.placeholder} />;
-    case 'number':
-      return <Input type="number" placeholder={field.placeholder} />;
-    case 'email':
-      return <Input type="email" placeholder={field.placeholder} />;
-    case 'phone':
-      return <Input type="tel" placeholder={field.placeholder} />;
-    case 'date':
-      return <Input type="date" />;
-    case 'textarea':
-      return <Textarea placeholder={field.placeholder} rows={3} />;
-    case 'checkbox':
-      // A Checkbox with configured options renders as radio buttons — single
-      // choice only (2026-09-22) — instead of a single boolean toggle. See
-      // dynamicFields.tsx's DynamicField (RadioGroupInput), which renders the
-      // real (non-preview) equivalent the same way.
-      if (field.options && field.options.length > 0) {
-        return (
-          <div className="space-y-2">
-            {packFieldOptions(field.options, field.optionColSpans).map((row, rowIdx) => (
-              <div key={rowIdx} className="grid grid-cols-12 gap-x-3 gap-y-1.5">
-                {row.map((opt) => (
-                  <div
-                    key={opt.value}
-                    style={{ gridColumn: `span ${opt.colSpan}` }}
-                    className="flex items-center gap-2"
-                  >
-                    <input
-                      id={`prev-${field.id}-${opt.value}`}
-                      name={`prev-${field.id}`}
-                      type="radio"
-                      defaultChecked={opt.value === field.defaultOption}
-                      className="h-4 w-4 shrink-0 border-input"
-                    />
-                    <label htmlFor={`prev-${field.id}-${opt.value}`} className="text-sm text-foreground">
-                      {opt.value}
-                    </label>
-                  </div>
-                ))}
-              </div>
-            ))}
-          </div>
-        );
-      }
-      // No options configured — a plain single checkbox ("checklist" item),
-      // matching dynamicFields.tsx's real (non-preview) rendering exactly.
-      // Previously a Switch here, which looked like a settings toggle rather
-      // than the yes/no question a checkbox actually asks.
-      return (
-        <div className="flex items-center gap-2">
-          <input
-            id={`prev-${field.id}`}
-            type="checkbox"
-            className="h-4 w-4 rounded border-input"
-          />
-          <label htmlFor={`prev-${field.id}`} className="text-sm text-foreground">
-            {field.placeholder || field.label}
-          </label>
-        </div>
-      );
-    case 'dropdown':
-      return (
-        <Select>
-          <SelectTrigger>
-            <SelectValue placeholder={field.placeholder || 'Select an option'} />
-          </SelectTrigger>
-          <SelectContent>
-            {(field.options ?? []).map((opt) => (
-              <SelectItem key={opt} value={opt}>{opt}</SelectItem>
-            ))}
-            {(!field.options || field.options.length === 0) && (
-              <div className="px-2 py-1.5 text-xs text-muted-foreground">No options configured</div>
-            )}
-          </SelectContent>
-        </Select>
-      );
-    case 'multiselect':
-      // A real closed/collapsed dropdown (2026-09-22) — see
-      // dynamicFields.tsx's DynamicField, which wires up the actual
-      // interactive MultiSelect (components/ui/multi-select.tsx) the same
-      // way. Shown here as a static, non-interactive mock of its
-      // nothing-selected closed state, matching every other preview field's
-      // `disabled` treatment.
-      return (
-        <div className="flex min-h-9 items-center justify-between rounded-md border border-input bg-background px-3 py-2 text-sm text-muted-foreground">
-          <span>{field.placeholder || 'Select…'}</span>
-          <ChevronDown className="h-4 w-4 opacity-50" aria-hidden />
-        </div>
-      );
-    case 'multicheckbox':
-      // Always-visible tickbox list, pick as many as apply — matches
-      // dynamicFields.tsx's DynamicField (CheckboxGroupInput) exactly.
-      if (!field.options || field.options.length === 0) {
-        return (
-          <p className="rounded-md border border-dashed px-3 py-2 text-xs text-muted-foreground">
-            No options configured
-          </p>
-        );
-      }
-      return (
-        <div className="space-y-2">
-          {packFieldOptions(field.options, field.optionColSpans).map((row, rowIdx) => (
-            <div key={rowIdx} className="grid grid-cols-12 gap-x-3 gap-y-1.5">
-              {row.map((opt) => (
-                <div
-                  key={opt.value}
-                  style={{ gridColumn: `span ${opt.colSpan}` }}
-                  className="flex items-center gap-2"
-                >
-                  <input
-                    id={`prev-${field.id}-${opt.value}`}
-                    type="checkbox"
-                    className="h-4 w-4 shrink-0 rounded border-input"
-                  />
-                  <label htmlFor={`prev-${field.id}-${opt.value}`} className="text-sm text-foreground">
-                    {opt.value}
-                  </label>
-                </div>
-              ))}
-            </div>
-          ))}
-        </div>
-      );
-    case 'file':
-      return (
-        <div className="flex items-center gap-2 rounded-md border border-dashed px-3 py-2.5 text-sm text-muted-foreground opacity-60 cursor-not-allowed">
-          <Plus className="h-4 w-4" aria-hidden />
-          Choose file
-        </div>
-      );
-    case 'signature':
-      return (
-        <div className="space-y-2">
-          <div className="flex h-24 items-center justify-center gap-2 rounded-md border border-dashed text-sm text-muted-foreground opacity-60 cursor-not-allowed">
-            <Signature className="h-4 w-4" aria-hidden />
-            Signature will be collected here
-          </div>
-          <Button type="button" variant="secondary" size="sm" disabled>
-            Clear Signature
-          </Button>
-        </div>
-      );
-    default:
-      return <Input placeholder={field.placeholder} disabled />;
-  }
 }

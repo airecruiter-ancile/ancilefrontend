@@ -17,7 +17,25 @@ import { cn } from '@/lib/utils';
 import { getFieldKind, type FormField } from '@/types/domain';
 
 import { colSpanClass, packFieldOptions } from './formLayout';
+import { imageAnswerProblem } from './formImages';
 import { headingClassName } from './headingStyle';
+import { ImageUploadInput } from './ImageUploadInput';
+import { fieldOptionEntries } from './optionValues';
+
+type OptionEntry = { label: string; value: string };
+
+/** Options are laid out by stored value (unique); each row shows its label. */
+function optionLabelLookup(options: OptionEntry[]): (value: string) => string {
+  const labels = new Map(options.map((o) => [o.value, o.label]));
+  return (value) => labels.get(value) ?? value;
+}
+import {
+  joinPhoneValue,
+  phoneDigitBounds,
+  phoneDigitCount,
+  phoneDigitMessage,
+  splitPhoneValue,
+} from './phoneField';
 import { resolveFieldAutofillValue, type AutofillSource } from './requirementAutofill';
 import { SignaturePad } from './SignaturePad';
 
@@ -42,6 +60,36 @@ import { SignaturePad } from './SignaturePad';
  * checkbox field used before this existed, unchanged. */
 function isCheckboxRadioGroup(f: FormField): boolean {
   return f.type === 'checkbox' && (f.options?.length ?? 0) > 0;
+}
+
+/** One answer from a list of radio buttons — the Single choice type
+ * (2026-12-09, fbe.AC10), or the older Checkbox-with-options. Both save one
+ * string and can be a "Show this field only when…" trigger. */
+export function isSingleChoiceField(f: FormField): boolean {
+  return f.type === 'radio' || isCheckboxRadioGroup(f);
+}
+
+/** Multi-select / Multi checkbox Min/Max selections (stored in
+ * minLength/maxLength, fbe.AC9). Only checked once something is picked —
+ * an empty answer is Required's business. */
+function selectionCountValid(f: FormField, value: unknown): boolean {
+  const count = Array.isArray(value) ? value.length : 0;
+  if (count === 0) return true;
+  if (f.minLength != null && count < f.minLength) return false;
+  if (f.maxLength != null && count > f.maxLength) return false;
+  return true;
+}
+
+function selectionCountMessage(f: FormField): string {
+  const { minLength: min, maxLength: max, label } = f;
+  if (min != null && max != null) {
+    return min === max
+      ? `Select exactly ${min} options for ${label}.`
+      : `Select between ${min} and ${max} options for ${label}.`;
+  }
+  return min != null
+    ? `Select at least ${min} options for ${label}.`
+    : `Select at most ${max} options for ${label}.`;
 }
 
 /**
@@ -101,12 +149,14 @@ function textFieldValidator(f: FormField): z.ZodTypeAny {
         return !Number.isNaN(Number(v));
       case 'date':
         return !Number.isNaN(Date.parse(v));
-      // US format only — 10 digits (area code + 7 digits), or 11 with a
-      // leading country code '1' (e.g. "+1 (555) 318-9204"). Previously just
-      // ">= 7 digits", which accepted obviously-truncated numbers.
+      // Digits of the number part only (the field's country code prefix is
+      // not counted), within the field's Min/Max digits — 7–15 when unset
+      // (2026-12-09; was a fixed US 10-digit rule, which existing phone
+      // fields keep via their migrated +1 / 10–10 settings).
       case 'phone': {
-        const digits = v.replace(/\D/g, '');
-        return digits.length === 10 || (digits.length === 11 && digits.startsWith('1'));
+        const digits = phoneDigitCount(v, f.countryCode);
+        const { min, max } = phoneDigitBounds(f);
+        return digits >= min && digits <= max;
       }
       default:
         return true;
@@ -116,7 +166,7 @@ function textFieldValidator(f: FormField): z.ZodTypeAny {
     f.type === 'email' ? `Enter a valid email for ${label}.` :
     f.type === 'number' ? `Enter a valid number for ${label}.` :
     f.type === 'date' ? `Enter a valid date for ${label}.` :
-    f.type === 'phone' ? `Enter a valid 10-digit US phone number for ${label}.` :
+    f.type === 'phone' ? phoneDigitMessage(f) :
     `Invalid value for ${label}.`;
 
   // Number fields only — checked after formatCheck already confirmed the
@@ -136,16 +186,17 @@ function textFieldValidator(f: FormField): z.ZodTypeAny {
         ? `${label} must be at least ${f.minValue}.`
         : `${label} must be at most ${f.maxValue}.`;
 
-  // Text input and Long text only — admin-configured character bounds.
-  // minLength is Text-input-only (Long text's own live counter already
-  // covers "too short" implicitly via Required); maxLength applies to both.
+  // Text input and Long text only — admin-configured character bounds, both
+  // sides on both types (Long text gained Min characters 2026-12-09). On a
+  // Phone field minLength/maxLength are digit bounds instead — checked by
+  // formatCheck above, never here.
   // `.refine()` (not `base.min()`/`base.max()`) so these compose with the
   // other checks above, all of which are already `.refine()`s — zod's
   // `ZodString.min()`/`.max()` aren't callable once `.refine()` has already
   // wrapped the schema in a `ZodEffects`.
   const isLengthBounded = f.type === 'text' || f.type === 'textarea';
   const minLengthCheck = (v: string): boolean =>
-    v === '' || f.type !== 'text' || f.minLength == null || v.length >= f.minLength;
+    v === '' || !isLengthBounded || f.minLength == null || v.length >= f.minLength;
   const minLengthMessage = `${label} must be at least ${f.minLength} characters.`;
   const maxLengthCheck = (v: string): boolean =>
     !isLengthBounded || f.maxLength == null || v.length <= f.maxLength;
@@ -182,9 +233,24 @@ export function buildDynamicFormSchema(fields: FormField[]): z.ZodTypeAny {
       f.type === 'checkbox' ? `${f.label} must be checked` : `${f.label} is required`;
     const requireValue = (schema: z.ZodTypeAny): z.ZodTypeAny =>
       enforceRequired ? schema.refine((v) => !isEmptyValue(v), requiredMessage) : schema;
-    if (f.type === 'multicheckbox' || f.type === 'multiselect') {
-      shape[f.id] = requireValue(z.array(z.string()).optional());
-    } else if (isCheckboxRadioGroup(f)) {
+    if (f.type === 'image') {
+      // Every image needs a name; Required means every document (or, with
+      // no document names, at least one image) — see imageAnswerProblem.
+      shape[f.id] = z
+        .array(z.unknown())
+        .optional()
+        .superRefine((value, ctx) => {
+          const problem = imageAnswerProblem(f, value, enforceRequired);
+          if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, message: problem });
+        });
+    } else if (f.type === 'multicheckbox' || f.type === 'multiselect') {
+      shape[f.id] = requireValue(
+        z
+          .array(z.string())
+          .optional()
+          .refine((v) => selectionCountValid(f, v), selectionCountMessage(f)),
+      );
+    } else if (isSingleChoiceField(f)) {
       shape[f.id] = requireValue(z.string().optional());
     } else if (f.type === 'checkbox') {
       shape[f.id] = requireValue(z.boolean().optional());
@@ -228,6 +294,11 @@ export function buildDynamicFormSchema(fields: FormField[]): z.ZodTypeAny {
     }
     for (const f of conditionalRequired) {
       if (!isFieldVisible(f, fields, data)) continue;
+      if (f.type === 'image') {
+        const problem = imageAnswerProblem(f, data[f.id], true);
+        if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [f.id], message: problem });
+        continue;
+      }
       if (isEmptyValue(data[f.id])) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -246,12 +317,13 @@ export function buildDynamicFormSchema(fields: FormField[]): z.ZodTypeAny {
 
 export function dynamicFieldDefault(f: FormField, autofillSource?: AutofillSource): unknown {
   if (getFieldKind(f.type) === 'display') return undefined;
-  if (f.type === 'multicheckbox' || f.type === 'multiselect') return [];
+  if (f.type === 'multicheckbox' || f.type === 'multiselect' || f.type === 'image') return [];
   // A stale defaultOption (e.g. that option was since removed from
   // `options`) falls back to nothing pre-selected, rather than submitting
   // a value that's no longer a valid choice.
-  if (isCheckboxRadioGroup(f)) {
-    return f.defaultOption && f.options?.includes(f.defaultOption) ? f.defaultOption : '';
+  if (isSingleChoiceField(f)) {
+    const values = fieldOptionEntries(f).map((entry) => entry.value);
+    return f.defaultOption && values.includes(f.defaultOption) ? f.defaultOption : '';
   }
   if (f.type === 'checkbox') return false;
   // Never autofilled from AutofillSource — a signature/file value must only
@@ -283,6 +355,11 @@ export function dynamicFieldDefault(f: FormField, autofillSource?: AutofillSourc
     // (resolveHiddenAlternateContactValue). Every other field is unaffected.
     if (f.dependsOnFieldId) return '';
     const autofilled = resolveFieldAutofillValue(f, autofillSource);
+    // An autofilled phone number is saved with the field's own country code,
+    // the same shape a typed answer gets.
+    if (f.type === 'phone' && typeof autofilled === 'string') {
+      return joinPhoneValue(splitPhoneValue(autofilled, f.countryCode), f.countryCode);
+    }
     if (autofilled !== undefined) return autofilled;
   }
   return '';
@@ -298,12 +375,13 @@ function CheckboxGroupInput({
   control,
   fieldId,
 }: {
-  options: string[];
+  options: OptionEntry[];
   optionColSpans?: number[];
   control: Control<FieldValues>;
   fieldId: string;
 }) {
-  const rows = packFieldOptions(options, optionColSpans);
+  const rows = packFieldOptions(options.map((o) => o.value), optionColSpans);
+  const labelOf = optionLabelLookup(options);
   return (
     <Controller
       name={fieldId}
@@ -331,7 +409,7 @@ function CheckboxGroupInput({
                       );
                     }}
                   />
-                  {opt.value}
+                  {labelOf(opt.value)}
                 </label>
               ))}
             </div>
@@ -354,12 +432,13 @@ function RadioGroupInput({
   control,
   fieldId,
 }: {
-  options: string[];
+  options: OptionEntry[];
   optionColSpans?: number[];
   control: Control<FieldValues>;
   fieldId: string;
 }) {
-  const rows = packFieldOptions(options, optionColSpans);
+  const rows = packFieldOptions(options.map((o) => o.value), optionColSpans);
+  const labelOf = optionLabelLookup(options);
   return (
     <Controller
       name={fieldId}
@@ -381,7 +460,7 @@ function RadioGroupInput({
                     checked={cf.value === opt.value}
                     onChange={() => cf.onChange(opt.value)}
                   />
-                  {opt.value}
+                  {labelOf(opt.value)}
                 </label>
               ))}
             </div>
@@ -410,8 +489,7 @@ export function DynamicField({
   const inputType =
     field.type === 'email' ? 'email' :
     field.type === 'number' ? 'number' :
-    field.type === 'date' ? 'date' :
-    field.type === 'phone' ? 'tel' : 'text';
+    field.type === 'date' ? 'date' : 'text';
 
   const id = `df-${field.id}`;
 
@@ -458,8 +536,9 @@ export function DynamicField({
                 <SelectValue placeholder={field.placeholder ?? 'Select…'} />
               </SelectTrigger>
               <SelectContent>
-                {(field.options ?? []).map((opt) => (
-                  <SelectItem key={opt} value={opt}>{opt}</SelectItem>
+                {/* Shows each label, saves its stored value (fbe.AC8). */}
+                {fieldOptionEntries(field).map((opt) => (
+                  <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -475,7 +554,7 @@ export function DynamicField({
           defaultValue={[]}
           render={({ field: cf }) => (
             <MultiSelect
-              options={(field.options ?? []).map((opt) => ({ id: opt, label: opt }))}
+              options={fieldOptionEntries(field).map((opt) => ({ id: opt.value, label: opt.label }))}
               selected={(cf.value as string[]) ?? []}
               onChange={cf.onChange}
               placeholder={field.placeholder ?? 'Select…'}
@@ -485,17 +564,17 @@ export function DynamicField({
       ) : field.type === 'multicheckbox' ? (
         // Always-visible tickbox list — pick as many as apply.
         <CheckboxGroupInput
-          options={field.options ?? []}
+          options={fieldOptionEntries(field)}
           optionColSpans={field.optionColSpans}
           control={control}
           fieldId={field.id}
         />
-      ) : isCheckboxRadioGroup(field) ? (
-        // A Checkbox with configured options — radio buttons, single choice
-        // only. The plain single-boolean checkbox (no options) stays the
-        // else-branch below, unchanged from before this existed.
+      ) : isSingleChoiceField(field) ? (
+        // Single choice, or a Checkbox with configured options — radio
+        // buttons, one answer. The plain single-boolean checkbox (no
+        // options) stays the else-branch below, unchanged.
         <RadioGroupInput
-          options={field.options ?? []}
+          options={fieldOptionEntries(field)}
           optionColSpans={field.optionColSpans}
           control={control}
           fieldId={field.id}
@@ -514,6 +593,42 @@ export function DynamicField({
         <div className="flex h-9 items-center rounded-md border border-dashed border-border px-3 text-sm text-muted-foreground">
           File upload — configure in form builder
         </div>
+      ) : field.type === 'image' ? (
+        <Controller
+          name={field.id}
+          control={control}
+          defaultValue={[]}
+          render={({ field: cf }) => (
+            <ImageUploadInput id={id} field={field} value={cf.value} onChange={cf.onChange} />
+          )}
+        />
+      ) : field.type === 'phone' ? (
+        // The country code is a fixed prefix in front of the number box and
+        // is saved with the answer ("+91 98765 43210"); without one the box
+        // takes the whole number.
+        <Controller
+          name={field.id}
+          control={control}
+          render={({ field: cf }) => (
+            <div className="flex">
+              {field.countryCode && (
+                <span className="inline-flex items-center rounded-l-md border border-r-0 border-input bg-muted px-3 text-sm text-muted-foreground">
+                  {field.countryCode}
+                </span>
+              )}
+              <Input
+                id={id}
+                type="tel"
+                inputMode="tel"
+                className={cn(field.countryCode && 'rounded-l-none')}
+                placeholder={field.placeholder ?? undefined}
+                value={splitPhoneValue((cf.value as string | undefined) ?? '', field.countryCode)}
+                onChange={(e) => cf.onChange(joinPhoneValue(e.target.value, field.countryCode))}
+                onBlur={cf.onBlur}
+              />
+            </div>
+          )}
+        />
       ) : field.type === 'signature' ? (
         <Controller
           name={field.id}

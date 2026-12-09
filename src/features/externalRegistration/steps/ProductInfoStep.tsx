@@ -13,6 +13,8 @@ import {
   isFieldVisible,
 } from '@/features/formBuilder/dynamicFields';
 import { mergeFieldsAcrossProducts } from '@/features/formBuilder/fieldDedup';
+import { publicFormImageUploader } from '@/features/formBuilder/formImageUploaders';
+import { FormImageUploadContext } from '@/features/formBuilder/formImages';
 import { FormPageProgressBar } from '@/features/formBuilder/FormPageProgressBar';
 import { colSpanClass, groupFieldsIntoRows } from '@/features/formBuilder/formLayout';
 import { buildFormPages } from '@/features/formBuilder/pageFlow';
@@ -346,178 +348,181 @@ export function ProductInfoStep({ backendProductIds, company, billing, onSubmit,
     // header stays fixed, and the form (below) manages its own internal
     // fixed-footer/scrollable-fields split — the dynamic field list is the
     // part most likely to grow long depending on the selected products.
-    <div className="flex h-full min-h-0 flex-col gap-4 sm:gap-5">
-      <div className="shrink-0">
-        <p className="text-[11px] font-bold uppercase tracking-wider text-primary sm:text-xs">Other info</p>
-        <h2 className="client-ops-heading mt-1 text-lg font-bold text-foreground sm:text-2xl">Additional information</h2>
-        <CollapsibleDescription>
-          Please complete the product-specific onboarding information below. These questions are configured by Ancile
-          based on your selected products.
-        </CollapsibleDescription>
-      </div>
-
-      {isLoading ? (
-        <div className="flex items-center gap-2 py-8 text-sm text-slate-500">
-          <Loader2 className="h-4 w-4 animate-spin" />
-          Loading form…
+    // Image upload fields here use the public, published-forms-only route.
+    <FormImageUploadContext.Provider value={publicFormImageUploader}>
+      <div className="flex h-full min-h-0 flex-col gap-4 sm:gap-5">
+        <div className="shrink-0">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-primary sm:text-xs">Other info</p>
+          <h2 className="client-ops-heading mt-1 text-lg font-bold text-foreground sm:text-2xl">Additional information</h2>
+          <CollapsibleDescription>
+            Please complete the product-specific onboarding information below. These questions are configured by Ancile
+            based on your selected products.
+          </CollapsibleDescription>
         </div>
-      ) : (
-        <form
-          onSubmit={handleFormSubmit}
-          // Standard HTML forms behavior, not a React bug: once a
-          // type="submit" button exists anywhere in this form (the last
-          // page's footer), pressing Enter in ANY single-line text input
-          // fires that button natively — no click, no double-click race,
-          // just typing and hitting Enter out of habit. That's exactly what
-          // was reported as "submit fires on its own while filling up the
-          // form" on the last page. Textarea (a real newline is expected)
-          // and an actually-focused button (genuine keyboard activation,
-          // e.g. tabbing to Submit and pressing Enter) are left alone —
-          // every other input just gets Enter swallowed.
-          onKeyDown={(e) => {
-            if (e.key !== 'Enter') return;
-            const tag = (e.target as HTMLElement).tagName;
-            if (tag === 'TEXTAREA' || tag === 'BUTTON') return;
-            e.preventDefault();
-          }}
-          className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-5"
-        >
-          {isPaginated && (
-            <div className="shrink-0">
-              <FormPageProgressBar
-                pages={pages!}
-                currentIndex={currentIndex}
-                furthestIndex={furthestIndex}
-                progressPct={progressPct}
-                onPageClick={(index) => void handlePageClick(index)}
+
+        {isLoading ? (
+          <div className="flex items-center gap-2 py-8 text-sm text-slate-500">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Loading form…
+          </div>
+        ) : (
+          <form
+            onSubmit={handleFormSubmit}
+            // Standard HTML forms behavior, not a React bug: once a
+            // type="submit" button exists anywhere in this form (the last
+            // page's footer), pressing Enter in ANY single-line text input
+            // fires that button natively — no click, no double-click race,
+            // just typing and hitting Enter out of habit. That's exactly what
+            // was reported as "submit fires on its own while filling up the
+            // form" on the last page. Textarea (a real newline is expected)
+            // and an actually-focused button (genuine keyboard activation,
+            // e.g. tabbing to Submit and pressing Enter) are left alone —
+            // every other input just gets Enter swallowed.
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return;
+              const tag = (e.target as HTMLElement).tagName;
+              if (tag === 'TEXTAREA' || tag === 'BUTTON') return;
+              e.preventDefault();
+            }}
+            className="flex min-h-0 flex-1 flex-col gap-4 sm:gap-5"
+          >
+            {isPaginated && (
+              <div className="shrink-0">
+                <FormPageProgressBar
+                  pages={pages!}
+                  currentIndex={currentIndex}
+                  furthestIndex={furthestIndex}
+                  progressPct={progressPct}
+                  onPageClick={(index) => void handlePageClick(index)}
+                />
+              </div>
+            )}
+
+            {/* `px-1` — without it a field's own focus ring gets clipped by
+                this scroll container's edge, since `overflow-y-auto` forces
+                `overflow-x` to `auto` too per the CSS spec. Same fix already
+                applied to the internal onboarding wizard's own step
+                components (CompanyStep.tsx et al.). */}
+            <div ref={scrollRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-1 py-1 sm:space-y-5">
+            {/* Only surfaced when every bundled product's form-template fetch
+                failed outright (so we can't tell whether any of them actually
+                has a form) — a product that fetched fine but simply has no
+                form is the normal, silent "fall through to the next product"
+                case, not an error. A product that errored but wasn't going to
+                win anyway (a later one already has a real form) is correctly
+                never shown here at all. */}
+            {!winningResult && results.length > 0 && results.every((r) => r.error) ? (
+              <div className="flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-destructive">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                Failed to load the onboarding form for this package. It will be submitted with no answers.
+              </div>
+            ) : null}
+
+            {renderFields.length > 0 ? (
+              <div
+                ref={fieldsBoxRef}
+                className={cn(
+                  'space-y-4 rounded-md',
+                  winningTemplate?.borderWidth === 'thin' && 'border p-3',
+                  winningTemplate?.borderWidth === 'medium' && 'border-2 p-3',
+                  winningTemplate?.borderWidth === 'hard' && 'border-4 p-3',
+                )}
+                style={{
+                  maxWidth: winningTemplate?.widthPx ?? undefined,
+                  margin: winningTemplate?.widthPx ? '0 auto' : undefined,
+                  height: winningTemplate?.heightPx ?? undefined,
+                  overflowY: winningTemplate?.heightPx ? 'auto' : undefined,
+                  backgroundColor: winningTemplate?.backgroundColor ?? undefined,
+                  color: winningTemplate?.backgroundColor ? 'hsl(222, 47%, 11%)' : undefined,
+                  ...(winningTemplate?.backgroundColor
+                    ? ({ '--foreground': '222 47% 11%', '--muted-foreground': '215 16% 47%' } as React.CSSProperties)
+                    : null),
+                }}
+              >
+                {groupFieldsIntoRows(fieldsToRender).map((row, rowIdx) => (
+                  <div key={row.map((f) => f.id).join('-') || rowIdx} className="grid grid-cols-1 gap-4 sm:grid-cols-12">
+                    {row.map((field) => (
+                      <div key={field.id} className={colSpanClass(field.colSpan)}>
+                        <DynamicField
+                          field={field}
+                          register={register}
+                          control={control}
+                          error={(errors[field.id] as { message?: string } | undefined)?.message}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            ) : !isLoading ? (
+              // 2026-09-29 — the winning package (see getWinningPackageSelection
+              // in ExternalRegistrationPage.tsx) has no product with a published
+              // onboarding form — rather than a blank step with nothing to
+              // explain why, say so plainly; Submit & activate below still
+              // works, it just submits nothing.
+              <AppAlert
+                variant="info"
+                description="No form found for this selected package."
               />
+            ) : null}
             </div>
-          )}
 
-          {/* `px-1` — without it a field's own focus ring gets clipped by
-              this scroll container's edge, since `overflow-y-auto` forces
-              `overflow-x` to `auto` too per the CSS spec. Same fix already
-              applied to the internal onboarding wizard's own step
-              components (CompanyStep.tsx et al.). */}
-          <div ref={scrollRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto px-1 py-1 sm:space-y-5">
-          {/* Only surfaced when every bundled product's form-template fetch
-              failed outright (so we can't tell whether any of them actually
-              has a form) — a product that fetched fine but simply has no
-              form is the normal, silent "fall through to the next product"
-              case, not an error. A product that errored but wasn't going to
-              win anyway (a later one already has a real form) is correctly
-              never shown here at all. */}
-          {!winningResult && results.length > 0 && results.every((r) => r.error) ? (
-            <div className="flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-destructive">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              Failed to load the onboarding form for this package. It will be submitted with no answers.
-            </div>
-          ) : null}
-
-          {renderFields.length > 0 ? (
-            <div
-              ref={fieldsBoxRef}
-              className={cn(
-                'space-y-4 rounded-md',
-                winningTemplate?.borderWidth === 'thin' && 'border p-3',
-                winningTemplate?.borderWidth === 'medium' && 'border-2 p-3',
-                winningTemplate?.borderWidth === 'hard' && 'border-4 p-3',
+            <div className="flex shrink-0 justify-between pt-2">
+              {/* At page 1 (or unpaginated), Back leaves this step entirely
+                  (the wizard's own onBack, if any). Past page 1, Back moves to
+                  the previous page of this same form instead. */}
+              {isPaginated && currentIndex > 0 ? (
+                <Button type="button" variant="outline" onClick={goBack}>
+                  <ArrowLeft className="h-4 w-4" />
+                  Back
+                </Button>
+              ) : onBack ? (
+                <Button type="button" variant="outline" onClick={onBack}>
+                  <ArrowLeft className="h-4 w-4" />
+                  Back
+                </Button>
+              ) : (
+                <span />
               )}
-              style={{
-                maxWidth: winningTemplate?.widthPx ?? undefined,
-                margin: winningTemplate?.widthPx ? '0 auto' : undefined,
-                height: winningTemplate?.heightPx ?? undefined,
-                overflowY: winningTemplate?.heightPx ? 'auto' : undefined,
-                backgroundColor: winningTemplate?.backgroundColor ?? undefined,
-                color: winningTemplate?.backgroundColor ? 'hsl(222, 47%, 11%)' : undefined,
-                ...(winningTemplate?.backgroundColor
-                  ? ({ '--foreground': '222 47% 11%', '--muted-foreground': '215 16% 47%' } as React.CSSProperties)
-                  : null),
-              }}
-            >
-              {groupFieldsIntoRows(fieldsToRender).map((row, rowIdx) => (
-                <div key={row.map((f) => f.id).join('-') || rowIdx} className="grid grid-cols-1 gap-4 sm:grid-cols-12">
-                  {row.map((field) => (
-                    <div key={field.id} className={colSpanClass(field.colSpan)}>
-                      <DynamicField
-                        field={field}
-                        register={register}
-                        control={control}
-                        error={(errors[field.id] as { message?: string } | undefined)?.message}
-                      />
-                    </div>
-                  ))}
-                </div>
-              ))}
+              {isPaginated && !isLastPage ? (
+                // Distinct `key`s (footer-next/footer-submit) are load-bearing,
+                // not cosmetic: without them React reuses the SAME <button> DOM
+                // node across this swap and just mutates its `type` attribute
+                // button→submit in place. Confirmed live (2026-09-23): a single
+                // click on "Next" that lands on the last page can have that
+                // mutation land while the browser is still resolving that same
+                // click's default action, so the click — dispatched against a
+                // type="button" element — ends up submitting the form anyway,
+                // skipping the last page's own fields (including Agreement)
+                // entirely. Distinct keys force a real unmount/remount instead
+                // of an in-place mutation, so the Submit button is a fresh DOM
+                // node the original click was never dispatched against.
+                <Button
+                  key="footer-next"
+                  type="button"
+                  disabled={isSubmitting || isNavigating || navCooldown || !isPageValid}
+                  onClick={handleNextPage}
+                >
+                  Next
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
+              ) : (
+                // Disabled until the whole form is valid (handleFormSubmit's
+                // onInvalid stays as a safety net).
+                <Button
+                  key="footer-submit"
+                  type="submit"
+                  disabled={isSubmitting || navCooldown || !isFormValid}
+                >
+                  {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                  Submit &amp; activate
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
+              )}
             </div>
-          ) : !isLoading ? (
-            // 2026-09-29 — the winning package (see getWinningPackageSelection
-            // in ExternalRegistrationPage.tsx) has no product with a published
-            // onboarding form — rather than a blank step with nothing to
-            // explain why, say so plainly; Submit & activate below still
-            // works, it just submits nothing.
-            <AppAlert
-              variant="info"
-              description="No form found for this selected package."
-            />
-          ) : null}
-          </div>
-
-          <div className="flex shrink-0 justify-between pt-2">
-            {/* At page 1 (or unpaginated), Back leaves this step entirely
-                (the wizard's own onBack, if any). Past page 1, Back moves to
-                the previous page of this same form instead. */}
-            {isPaginated && currentIndex > 0 ? (
-              <Button type="button" variant="outline" onClick={goBack}>
-                <ArrowLeft className="h-4 w-4" />
-                Back
-              </Button>
-            ) : onBack ? (
-              <Button type="button" variant="outline" onClick={onBack}>
-                <ArrowLeft className="h-4 w-4" />
-                Back
-              </Button>
-            ) : (
-              <span />
-            )}
-            {isPaginated && !isLastPage ? (
-              // Distinct `key`s (footer-next/footer-submit) are load-bearing,
-              // not cosmetic: without them React reuses the SAME <button> DOM
-              // node across this swap and just mutates its `type` attribute
-              // button→submit in place. Confirmed live (2026-09-23): a single
-              // click on "Next" that lands on the last page can have that
-              // mutation land while the browser is still resolving that same
-              // click's default action, so the click — dispatched against a
-              // type="button" element — ends up submitting the form anyway,
-              // skipping the last page's own fields (including Agreement)
-              // entirely. Distinct keys force a real unmount/remount instead
-              // of an in-place mutation, so the Submit button is a fresh DOM
-              // node the original click was never dispatched against.
-              <Button
-                key="footer-next"
-                type="button"
-                disabled={isSubmitting || isNavigating || navCooldown || !isPageValid}
-                onClick={handleNextPage}
-              >
-                Next
-                <ArrowRight className="h-4 w-4" />
-              </Button>
-            ) : (
-              // Disabled until the whole form is valid (handleFormSubmit's
-              // onInvalid stays as a safety net).
-              <Button
-                key="footer-submit"
-                type="submit"
-                disabled={isSubmitting || navCooldown || !isFormValid}
-              >
-                {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                Submit &amp; activate
-                <ArrowRight className="h-4 w-4" />
-              </Button>
-            )}
-          </div>
-        </form>
-      )}
-    </div>
+          </form>
+        )}
+      </div>
+    </FormImageUploadContext.Provider>
   );
 }

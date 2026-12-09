@@ -19,6 +19,8 @@ import {
   dynamicFieldDefault,
   isFieldVisible,
 } from '@/features/formBuilder/dynamicFields';
+import { useStaffFormImageUploader } from '@/features/formBuilder/formImageUploaders';
+import { FormImageUploadContext } from '@/features/formBuilder/formImages';
 import { groupFieldsIntoRows } from '@/features/formBuilder/formLayout';
 import { useIsFormValid } from '@/features/onboarding/useIsFormValid';
 import { toastPushed } from '@/features/ui/toastSlice';
@@ -55,6 +57,7 @@ export function EditFormResponseDialog({
 }: EditFormResponseDialogProps) {
   const dispatch = useAppDispatch();
   const [updateFormResponse, { isLoading }] = useUpdateFormResponseMutation();
+  const imageUploader = useStaffFormImageUploader();
 
   const fields = useMemo(() => template?.fields ?? [], [template]);
   const schema = useMemo(() => buildDynamicFormSchema(fields), [fields]);
@@ -106,52 +109,54 @@ export function EditFormResponseDialog({
   });
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-3xl max-h-[85vh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Edit Form Answers — {productName}</DialogTitle>
-        </DialogHeader>
+    <FormImageUploadContext.Provider value={imageUploader}>
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="sm:max-w-3xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Edit Form Answers — {productName}</DialogTitle>
+          </DialogHeader>
 
-        {fields.length === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">
-            No form template found for this product — there's nothing to edit.
-          </p>
-        ) : (
-          <form onSubmit={onSubmit} className="space-y-4 pt-2">
-            <div className="space-y-4">
-              {groupFieldsIntoRows(visibleFields).map((row, rowIdx) => (
-                <div key={row.map((f) => f.id).join('-') || rowIdx} className="grid grid-cols-12 gap-4">
-                  {row.map((field) => (
-                    <div key={field.id} style={{ gridColumn: `span ${field.colSpan}` }}>
-                      <DynamicField
-                        field={field}
-                        register={register}
-                        control={control}
-                        error={(errors[field.id] as { message?: string } | undefined)?.message}
-                      />
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </div>
+          {fields.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">
+              No form template found for this product — there's nothing to edit.
+            </p>
+          ) : (
+            <form onSubmit={onSubmit} className="space-y-4 pt-2">
+              <div className="space-y-4">
+                {groupFieldsIntoRows(visibleFields).map((row, rowIdx) => (
+                  <div key={row.map((f) => f.id).join('-') || rowIdx} className="grid grid-cols-12 gap-4">
+                    {row.map((field) => (
+                      <div key={field.id} style={{ gridColumn: `span ${field.colSpan}` }}>
+                        <DynamicField
+                          field={field}
+                          register={register}
+                          control={control}
+                          error={(errors[field.id] as { message?: string } | undefined)?.message}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
 
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => onOpenChange(false)}
-                disabled={isLoading}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" disabled={isLoading || !isFormValid}>
-                {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                {isLoading ? 'Saving…' : 'Save Changes'}
-              </Button>
-            </DialogFooter>
-          </form>
-        )}
-      </DialogContent>
-    </Dialog>
+              <DialogFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => onOpenChange(false)}
+                  disabled={isLoading}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={isLoading || !isFormValid}>
+                  {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                  {isLoading ? 'Saving…' : 'Save Changes'}
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+    </FormImageUploadContext.Provider>
   );
 }

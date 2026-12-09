@@ -9,6 +9,7 @@ import {
   type FormTemplateStatus,
 } from '@/types/domain';
 import type { ListSort } from '@/components/SortSelect';
+import type { StoredFormImage } from '@/features/formBuilder/formImages';
 import { auditStamp } from '@/lib/auditStamp';
 
 // --- Backend response shapes -------------------------------------------------
@@ -73,6 +74,10 @@ interface BackendFormField {
   maxValue?: number | null;
   minLength?: number | null;
   maxLength?: number | null;
+  countryCode?: string | null;
+  optionImageUrls?: string[];
+  optionValues?: string[];
+  maxFileSizeMb?: number | null;
 }
 
 interface BackendFormTemplate {
@@ -154,6 +159,11 @@ export function toFrontendField(f: BackendFormField): FormField {
     maxValue: f.maxValue ?? undefined,
     minLength: f.minLength ?? undefined,
     maxLength: f.maxLength ?? undefined,
+    countryCode: f.countryCode ?? undefined,
+    optionImageUrls:
+      f.optionImageUrls && f.optionImageUrls.length > 0 ? f.optionImageUrls : undefined,
+    optionValues: f.optionValues && f.optionValues.length > 0 ? f.optionValues : undefined,
+    maxFileSizeMb: f.maxFileSizeMb ?? undefined,
   };
 }
 
@@ -273,6 +283,10 @@ interface AddFieldArgs {
   maxValue?: number;
   minLength?: number;
   maxLength?: number;
+  countryCode?: string;
+  optionImageUrls?: string[];
+  optionValues?: string[];
+  maxFileSizeMb?: number;
 }
 
 interface UpdateFieldArgs {
@@ -432,6 +446,10 @@ const formBuilderApi = baseApi.injectEndpoints({
         maxValue,
         minLength,
         maxLength,
+        countryCode,
+        optionImageUrls,
+        optionValues,
+        maxFileSizeMb,
       }) => ({
         url: `form-templates/${formId}/fields`,
         method: 'POST',
@@ -460,6 +478,10 @@ const formBuilderApi = baseApi.injectEndpoints({
           ...(maxValue !== undefined && { maxValue }),
           ...(minLength !== undefined && { minLength }),
           ...(maxLength !== undefined && { maxLength }),
+          ...(countryCode !== undefined && { countryCode }),
+          ...(optionImageUrls !== undefined && { optionImageUrls }),
+          ...(optionValues !== undefined && { optionValues }),
+          ...(maxFileSizeMb !== undefined && { maxFileSizeMb }),
         },
       }),
       transformResponse: (raw: BackendFormTemplate) => toFrontendTemplate(raw),
@@ -530,6 +552,27 @@ const formBuilderApi = baseApi.injectEndpoints({
       ],
     }),
 
+    // Example image for an Image upload document — stored publicly (shown
+    // to respondents via the "i" button); returns its /uploads path.
+    uploadFormExampleImage: build.mutation<{ url: string }, File>({
+      query: (file) => {
+        const body = new FormData();
+        body.append('file', file);
+        return { url: 'uploads/form-example', method: 'POST', body };
+      },
+    }),
+
+    // A respondent's image for an Image upload field, uploaded by staff
+    // (internal onboarding wizard / edit response). Stored privately.
+    uploadFormImage: build.mutation<StoredFormImage, { file: File; fieldId: string }>({
+      query: ({ file, fieldId }) => {
+        const body = new FormData();
+        body.append('fieldId', fieldId);
+        body.append('file', file);
+        return { url: 'form-uploads', method: 'POST', body };
+      },
+    }),
+
     getProductDataRequirements: build.query<DataRequirement[], string>({
       query: (productBackendId) => `products/${productBackendId}/data-requirements`,
       transformResponse: (raw: BackendDataRequirement[]) => raw.map(toFrontendDataRequirement),
@@ -597,7 +640,54 @@ export const {
   useReorderFieldsMutation,
   useSetFormStatusMutation,
   useUpdateFormAppearanceMutation,
+  useUploadFormExampleImageMutation,
+  useUploadFormImageMutation,
   useGetProductDataRequirementsQuery,
   useGetFormTemplateByProductQuery,
   useGetFormTemplatesByProductsQuery,
 } = formBuilderApi;
+
+const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
+
+async function readError(res: Response, fallback: string): Promise<Error> {
+  const body = (await res.json().catch(() => null)) as { message?: string | string[] } | null;
+  const message = Array.isArray(body?.message) ? body.message[0] : body?.message;
+  return new Error(message ?? fallback);
+}
+
+/**
+ * The public registration page's image upload — no session, so it goes
+ * straight to the unauthenticated, throttled `external/form-uploads` route
+ * (published forms only) instead of through RTK Query's Bearer header.
+ */
+export async function uploadExternalFormImage(file: File, fieldId: string): Promise<StoredFormImage> {
+  const body = new FormData();
+  body.append('fieldId', fieldId);
+  body.append('file', file);
+  const res = await fetch(`${API_BASE}/external/form-uploads`, { method: 'POST', body });
+  if (!res.ok) throw await readError(res, `Upload failed (${res.status})`);
+  const envelope = (await res.json()) as { data: StoredFormImage };
+  return envelope.data;
+}
+
+/**
+ * Loads a privately stored form image for staff to view. Caller supplies the
+ * access token (from `selectAccessToken`) — same pattern as
+ * `downloadInvoicePdf`, since a raw binary response sits outside RTK Query.
+ */
+export async function fetchFormImage(accessToken: string | null, imageId: string): Promise<Blob> {
+  const res = await fetch(`${API_BASE}/form-uploads/${encodeURIComponent(imageId)}`, {
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
+  });
+  if (!res.ok) throw await readError(res, `Could not load image (${res.status})`);
+  return res.blob();
+}
+
+/**
+ * An example image's public URL. Stored as a `/uploads/...` path on the API
+ * host, which differs from this app's own host when `VITE_API_BASE_URL` is
+ * absolute (UAT/production) — resolved against the API base, not the page.
+ */
+export function formExampleImageSrc(path: string): string {
+  return new URL(path, new URL(API_BASE, window.location.href)).toString();
+}

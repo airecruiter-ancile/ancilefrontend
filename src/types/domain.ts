@@ -992,6 +992,13 @@ export type FormFieldType =
    * (see formBuilder/SignaturePad.tsx). Stored the same as any other field's
    * answer, in the OnboardingFormResponse JSON blob; no schema change. */
   | 'signature'
+  /** One JPG/PNG per named document (`options`), uploaded to private
+   * storage — the answer is a `FormImageAnswer[]` (formBuilder/formImages.ts).
+   * See form-builder-field-enhancements.spec.md. */
+  | 'image'
+  /** Single choice — radio buttons, one stored value (fbe.AC10). Unlike a
+   * Checkbox-with-options, a dedicated type with its own palette entry. */
+  | 'radio'
   // Layout/display-only types (form-builder.spec.md) — presentational rows,
   // no captured value. See `getFieldKind`.
   | 'heading'
@@ -1075,6 +1082,18 @@ export interface FormField {
    * feature. */
   minLength?: number | null;
   maxLength?: number | null;
+  /** Phone only — dialling code shown in front of the number and saved
+   * with every answer (e.g. "+1"). Unset = none. On Phone fields
+   * minLength/maxLength above are digit-count bounds (unset = 7–15). */
+  countryCode?: string | null;
+  /** Image upload only — example image per document, parallel to `options`
+   * (the document names); "" = no example. */
+  optionImageUrls?: string[];
+  /** Dropdown only — stored value saved with each answer, parallel to
+   * `options` (the labels shown). Unset/"" = the label is the value. */
+  optionValues?: string[];
+  /** Image upload only — maximum size per image in MB (unset = 5). */
+  maxFileSizeMb?: number | null;
 }
 
 export type FormTemplateStatus = 'published' | 'draft' | 'archived';

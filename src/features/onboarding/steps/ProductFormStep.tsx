@@ -13,6 +13,8 @@ import {
   isFieldVisible,
 } from '@/features/formBuilder/dynamicFields';
 import { mergeFieldsAcrossProducts } from '@/features/formBuilder/fieldDedup';
+import { useStaffFormImageUploader } from '@/features/formBuilder/formImageUploaders';
+import { FormImageUploadContext } from '@/features/formBuilder/formImages';
 import { FormPageProgressBar } from '@/features/formBuilder/FormPageProgressBar';
 import { groupFieldsIntoRows } from '@/features/formBuilder/formLayout';
 import { buildFormPages } from '@/features/formBuilder/pageFlow';
@@ -419,165 +421,171 @@ export function ProductFormStep({
     };
   }, [currentIndex]);
 
+  // Staff fill this in for the client — Image upload fields upload with
+  // the session token (form-builder-field-enhancements fbe.AC6).
+  const imageUploader = useStaffFormImageUploader();
+
   return (
-    <div className="flex h-full min-h-0 flex-col gap-5">
-      <div className="shrink-0">
-        <h2 className="text-base font-semibold">Product onboarding form</h2>
-        <p className="text-sm text-muted-foreground">
-          Complete on behalf of the client. Answers are stored against the customer record and version-locked to the form revision.
-        </p>
-      </div>
+    <FormImageUploadContext.Provider value={imageUploader}>
+      <div className="flex h-full min-h-0 flex-col gap-5">
+        <div className="shrink-0">
+          <h2 className="text-base font-semibold">Product onboarding form</h2>
+          <p className="text-sm text-muted-foreground">
+            Complete on behalf of the client. Answers are stored against the customer record and version-locked to the form revision.
+          </p>
+        </div>
 
-      {backendProductIds.length === 0 ? (
-        <div className="space-y-4">
-          <div className="flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-            <AlertCircle className="h-4 w-4 shrink-0" />
-            No products selected. Please go back and select at least one product.
-          </div>
-          <Button type="button" variant="outline" onClick={onBack}>
-            Back
-          </Button>
-        </div>
-      ) : isLoading ? (
-        <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin" />
-          Loading form template…
-        </div>
-      ) : (
-        <form
-          onSubmit={handleFormSubmit}
-          // Standard HTML forms behavior, not a React bug: once a
-          // type="submit" button exists anywhere in this form (the last
-          // page's footer), pressing Enter in ANY single-line text input
-          // fires that button natively — no click, no double-click race,
-          // just typing and hitting Enter out of habit. That's exactly what
-          // was reported as "submit fires on its own while filling up the
-          // form" on the last page. Textarea (a real newline is expected)
-          // and an actually-focused button (genuine keyboard activation,
-          // e.g. tabbing to Submit and pressing Enter) are left alone —
-          // every other input just gets Enter swallowed.
-          onKeyDown={(e) => {
-            if (e.key !== 'Enter') return;
-            const tag = (e.target as HTMLElement).tagName;
-            if (tag === 'TEXTAREA' || tag === 'BUTTON') return;
-            e.preventDefault();
-          }}
-          className="flex min-h-0 flex-1 flex-col gap-6"
-        >
-          {isPaginated && (
-            <FormPageProgressBar
-              pages={pages!}
-              currentIndex={currentIndex}
-              furthestIndex={furthestIndex}
-              progressPct={progressPct}
-              onPageClick={goToPage}
-            />
-          )}
-          {/* Back/Save Draft/Submit below stays fixed — this region takes
-              whatever space is left in the wizard's viewport and scrolls
-              internally only if its own content doesn't fit. */}
-          <div
-            ref={scrollRef}
-            className={cn(
-              'min-h-0 flex-1 space-y-6 overflow-y-auto rounded-md px-1 py-1',
-              winningTemplate?.borderWidth === 'thin' && 'border',
-              winningTemplate?.borderWidth === 'medium' && 'border-2',
-              winningTemplate?.borderWidth === 'hard' && 'border-4',
-            )}
-            style={{
-              flex: winningTemplate?.heightPx ? '0 0 auto' : undefined,
-              height: winningTemplate?.heightPx ?? undefined,
-              maxWidth: winningTemplate?.widthPx ?? undefined,
-              margin: winningTemplate?.widthPx ? '0 auto' : undefined,
-              backgroundColor: winningTemplate?.backgroundColor ?? undefined,
-            }}
-          >
-          {results.filter((r) => r.error).map((r) => (
-            <div key={r.productId} className="flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-destructive">
+        {backendProductIds.length === 0 ? (
+          <div className="space-y-4">
+            <div className="flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
               <AlertCircle className="h-4 w-4 shrink-0" />
-              Failed to load the form template for one of the selected products. It will be submitted with no answers.
+              No products selected. Please go back and select at least one product.
             </div>
-          ))}
-
-          {fieldsToRender.length > 0 ? (
-            <div className="space-y-4">
-              {groupFieldsIntoRows(fieldsToRender).map((row, rowIdx) => (
-                <div key={row.map((f) => f.id).join('-') || rowIdx} className="grid grid-cols-12 gap-4">
-                  {row.map((field) => (
-                    <div key={field.id} style={{ gridColumn: `span ${field.colSpan}` }}>
-                      <DynamicField
-                        field={field}
-                        register={register}
-                        control={control}
-                        error={(errors[field.id] as { message?: string } | undefined)?.message}
-                      />
-                    </div>
-                  ))}
-                </div>
-              ))}
-            </div>
-          ) : results.every((r) => !r.error) ? (
-            // No `error` (that has its own banner above) and no fields at
-            // all — every selected product genuinely has no form template
-            // configured, not a load failure. Submitting with zero answers
-            // is still allowed (see the buttons below), just made visible
-            // instead of a silent blank area.
-            <div className="flex flex-col items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-6 py-10 text-center text-sm text-amber-800">
-              <FileQuestion className="h-6 w-6" />
-              <p className="font-medium">Form Not Found</p>
-              <p className="text-amber-700">
-                No onboarding form has been configured for the selected product(s) yet. You can still submit &amp; activate without collecting form answers.
-              </p>
-            </div>
-          ) : null}
+            <Button type="button" variant="outline" onClick={onBack}>
+              Back
+            </Button>
           </div>
-
-          {/* No Back button to a PREVIOUS WIZARD STEP here — Forms always
-              immediately follows Payment, and once Forms is reached Payment
-              is locked (see OnboardingWizardPage's `goToStep`, 2026-09-21).
-              The Back button below (only shown past page 1 of a paginated
-              form) only ever moves between this step's own pages — it never
-              reaches Payment. */}
-          <div className="flex shrink-0 items-center justify-between pt-2">
-            <div>
-              {isPaginated && currentIndex > 0 && (
-                <Button type="button" variant="outline" onClick={goBack}>
-                  Back
-                </Button>
-              )}
-            </div>
-            <div className="flex gap-2">
-              <Button type="button" variant="outline" disabled={isSubmitting || !isFormValid} onClick={handleSaveDraft}>
-                Save Draft
-              </Button>
-              {isPaginated && !isLastPage ? (
-                // Distinct `key`s (footer-next/footer-submit) are
-                // load-bearing, not cosmetic — see the identical comment in
-                // externalRegistration/steps/ProductInfoStep.tsx (this
-                // file's counterpart, fixed alongside it 2026-09-23) for the
-                // full mechanism: without them, React reuses the same
-                // <button> DOM node across this swap and mutates its `type`
-                // button→submit in place, which can let a single "Next"
-                // click that lands on the last page submit the form
-                // natively instead of just advancing to it.
-                <Button
-                  key="footer-next"
-                  type="button"
-                  disabled={isSubmitting || isNavigating || navCooldown || !isPageValid}
-                  onClick={handleNextPage}
-                >
-                  Next
-                </Button>
-              ) : (
-                <Button key="footer-submit" type="submit" disabled={isSubmitting || !isFormValid || navCooldown}>
-                  {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-                  {isSubmitting ? 'Activating…' : 'Submit & activate'}
-                </Button>
-              )}
-            </div>
+        ) : isLoading ? (
+          <div className="flex items-center gap-2 py-8 text-sm text-muted-foreground">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Loading form template…
           </div>
-        </form>
-      )}
-    </div>
+        ) : (
+          <form
+            onSubmit={handleFormSubmit}
+            // Standard HTML forms behavior, not a React bug: once a
+            // type="submit" button exists anywhere in this form (the last
+            // page's footer), pressing Enter in ANY single-line text input
+            // fires that button natively — no click, no double-click race,
+            // just typing and hitting Enter out of habit. That's exactly what
+            // was reported as "submit fires on its own while filling up the
+            // form" on the last page. Textarea (a real newline is expected)
+            // and an actually-focused button (genuine keyboard activation,
+            // e.g. tabbing to Submit and pressing Enter) are left alone —
+            // every other input just gets Enter swallowed.
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return;
+              const tag = (e.target as HTMLElement).tagName;
+              if (tag === 'TEXTAREA' || tag === 'BUTTON') return;
+              e.preventDefault();
+            }}
+            className="flex min-h-0 flex-1 flex-col gap-6"
+          >
+            {isPaginated && (
+              <FormPageProgressBar
+                pages={pages!}
+                currentIndex={currentIndex}
+                furthestIndex={furthestIndex}
+                progressPct={progressPct}
+                onPageClick={goToPage}
+              />
+            )}
+            {/* Back/Save Draft/Submit below stays fixed — this region takes
+                whatever space is left in the wizard's viewport and scrolls
+                internally only if its own content doesn't fit. */}
+            <div
+              ref={scrollRef}
+              className={cn(
+                'min-h-0 flex-1 space-y-6 overflow-y-auto rounded-md px-1 py-1',
+                winningTemplate?.borderWidth === 'thin' && 'border',
+                winningTemplate?.borderWidth === 'medium' && 'border-2',
+                winningTemplate?.borderWidth === 'hard' && 'border-4',
+              )}
+              style={{
+                flex: winningTemplate?.heightPx ? '0 0 auto' : undefined,
+                height: winningTemplate?.heightPx ?? undefined,
+                maxWidth: winningTemplate?.widthPx ?? undefined,
+                margin: winningTemplate?.widthPx ? '0 auto' : undefined,
+                backgroundColor: winningTemplate?.backgroundColor ?? undefined,
+              }}
+            >
+            {results.filter((r) => r.error).map((r) => (
+              <div key={r.productId} className="flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-destructive">
+                <AlertCircle className="h-4 w-4 shrink-0" />
+                Failed to load the form template for one of the selected products. It will be submitted with no answers.
+              </div>
+            ))}
+
+            {fieldsToRender.length > 0 ? (
+              <div className="space-y-4">
+                {groupFieldsIntoRows(fieldsToRender).map((row, rowIdx) => (
+                  <div key={row.map((f) => f.id).join('-') || rowIdx} className="grid grid-cols-12 gap-4">
+                    {row.map((field) => (
+                      <div key={field.id} style={{ gridColumn: `span ${field.colSpan}` }}>
+                        <DynamicField
+                          field={field}
+                          register={register}
+                          control={control}
+                          error={(errors[field.id] as { message?: string } | undefined)?.message}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            ) : results.every((r) => !r.error) ? (
+              // No `error` (that has its own banner above) and no fields at
+              // all — every selected product genuinely has no form template
+              // configured, not a load failure. Submitting with zero answers
+              // is still allowed (see the buttons below), just made visible
+              // instead of a silent blank area.
+              <div className="flex flex-col items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-6 py-10 text-center text-sm text-amber-800">
+                <FileQuestion className="h-6 w-6" />
+                <p className="font-medium">Form Not Found</p>
+                <p className="text-amber-700">
+                  No onboarding form has been configured for the selected product(s) yet. You can still submit &amp; activate without collecting form answers.
+                </p>
+              </div>
+            ) : null}
+            </div>
+
+            {/* No Back button to a PREVIOUS WIZARD STEP here — Forms always
+                immediately follows Payment, and once Forms is reached Payment
+                is locked (see OnboardingWizardPage's `goToStep`, 2026-09-21).
+                The Back button below (only shown past page 1 of a paginated
+                form) only ever moves between this step's own pages — it never
+                reaches Payment. */}
+            <div className="flex shrink-0 items-center justify-between pt-2">
+              <div>
+                {isPaginated && currentIndex > 0 && (
+                  <Button type="button" variant="outline" onClick={goBack}>
+                    Back
+                  </Button>
+                )}
+              </div>
+              <div className="flex gap-2">
+                <Button type="button" variant="outline" disabled={isSubmitting || !isFormValid} onClick={handleSaveDraft}>
+                  Save Draft
+                </Button>
+                {isPaginated && !isLastPage ? (
+                  // Distinct `key`s (footer-next/footer-submit) are
+                  // load-bearing, not cosmetic — see the identical comment in
+                  // externalRegistration/steps/ProductInfoStep.tsx (this
+                  // file's counterpart, fixed alongside it 2026-09-23) for the
+                  // full mechanism: without them, React reuses the same
+                  // <button> DOM node across this swap and mutates its `type`
+                  // button→submit in place, which can let a single "Next"
+                  // click that lands on the last page submit the form
+                  // natively instead of just advancing to it.
+                  <Button
+                    key="footer-next"
+                    type="button"
+                    disabled={isSubmitting || isNavigating || navCooldown || !isPageValid}
+                    onClick={handleNextPage}
+                  >
+                    Next
+                  </Button>
+                ) : (
+                  <Button key="footer-submit" type="submit" disabled={isSubmitting || !isFormValid || navCooldown}>
+                    {isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                    {isSubmitting ? 'Activating…' : 'Submit & activate'}
+                  </Button>
+                )}
+              </div>
+            </div>
+          </form>
+        )}
+      </div>
+    </FormImageUploadContext.Provider>
   );
 }

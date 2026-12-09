@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { FormField } from '@/types/domain';
 
-import { buildDynamicFormSchema, dynamicFieldDefault } from './dynamicFields';
+import { buildDynamicFormSchema, dynamicFieldDefault, isFieldVisible } from './dynamicFields';
 import type { AutofillSource } from './requirementAutofill';
 
 const SOURCE: AutofillSource = {
@@ -223,5 +223,82 @@ describe('buildDynamicFormSchema — recruiting contact switched No → Yes', ()
   it('still requires the AO (billing) Email, which is always shown', () => {
     const result = schema.safeParse({ same: 'Yes', aoEmail: '', rName: '', rEmail: '', rPhone: '' });
     expect(result.success ? [] : result.error.issues.map((i) => i.path[0])).toEqual(['aoEmail']);
+  });
+});
+
+// Spec: .ai-context/specs/form-builder-field-enhancements.spec.md (fbe.UT04–UT06, UT09)
+describe('buildDynamicFormSchema — field enhancements', () => {
+  function errorFor(field: FormField, value: unknown): string | undefined {
+    const result = buildDynamicFormSchema([field]).safeParse({ [field.id]: value });
+    return result.success ? undefined : result.error.issues[0]?.message;
+  }
+
+  it('applies Min characters to Long text', () => {
+    const longText = textField({ type: 'textarea', label: 'About', minLength: 5 });
+    expect(errorFor(longText, 'abc')).toBe('About must be at least 5 characters.');
+    expect(errorFor(longText, 'abcdef')).toBeUndefined();
+  });
+
+  it('checks a phone number’s digits against its bounds, ignoring the country code', () => {
+    const phone = textField({ type: 'phone', label: 'Phone', countryCode: '+91', minLength: 10, maxLength: 10 });
+    expect(errorFor(phone, '+91 98765 43210')).toBeUndefined();
+    expect(errorFor(phone, '+91 12345')).toBe('Phone must have 10 digits.');
+  });
+
+  it('allows 7–15 digits when a phone field sets no bounds', () => {
+    const phone = textField({ type: 'phone', label: 'Phone' });
+    expect(errorFor(phone, '1234567')).toBeUndefined();
+    expect(errorFor(phone, '123456')).toBe('Enter a valid phone number for Phone.');
+    expect(errorFor(phone, '1234567890123456')).toBe('Enter a valid phone number for Phone.');
+  });
+
+  it('words a min/max digit range', () => {
+    const phone = textField({ type: 'phone', label: 'Phone', minLength: 8, maxLength: 12 });
+    expect(errorFor(phone, '1234567')).toBe('Phone must have between 8 and 12 digits.');
+  });
+
+  it('requires an image for every document of a required Image upload field', () => {
+    const image = textField({ id: 'docs', type: 'image', label: 'Documents', required: true, options: ['Aadhaar card', 'PAN card'] });
+    const one = [{ name: 'Aadhaar card', id: 'u1', fileName: 'a.png', mimeType: 'image/png', size: 1 }];
+    expect(errorFor(image, one)).toBe('Upload an image for every document in Documents.');
+    expect(errorFor(image, [...one, { ...one[0], name: 'PAN card', id: 'u2' }])).toBeUndefined();
+    expect(dynamicFieldDefault(image)).toEqual([]);
+  });
+});
+
+// Spec: form-builder-field-enhancements.spec.md (fbe.UT15–UT17)
+describe('choice fields — stored values, selection bounds, Single choice', () => {
+  function errorFor(fields: FormField[], values: Record<string, unknown>): string | undefined {
+    const result = buildDynamicFormSchema(fields).safeParse(values);
+    return result.success ? undefined : result.error.issues[0]?.message;
+  }
+
+  it('checks the number of selections against Min/Max selections', () => {
+    const multi = textField({ id: 'm', type: 'multiselect', label: 'Skills', options: ['A', 'B', 'C', 'D'], minLength: 2, maxLength: 3 });
+    expect(errorFor([multi], { m: ['a'] })).toBe('Select between 2 and 3 options for Skills.');
+    expect(errorFor([multi], { m: ['a', 'b'] })).toBeUndefined();
+    expect(errorFor([multi], { m: ['a', 'b', 'c', 'd'] })).toBe('Select between 2 and 3 options for Skills.');
+    // Optional and left empty — the bounds only apply once something is picked.
+    expect(errorFor([multi], { m: [] })).toBeUndefined();
+  });
+
+  it('words a one-sided bound', () => {
+    const multi = textField({ id: 'm', type: 'multicheckbox', label: 'Days', options: ['Mon', 'Tue'], minLength: 2 });
+    expect(errorFor([multi], { m: ['mon'] })).toBe('Select at least 2 options for Days.');
+  });
+
+  it('defaults a Single choice field to its default stored value and requires a pick', () => {
+    const radio = textField({ id: 'r', type: 'radio', label: 'Shift', required: true, options: ['Day', 'Night'], optionValues: ['day', 'night'], defaultOption: 'night' });
+    expect(dynamicFieldDefault(radio)).toBe('night');
+    expect(dynamicFieldDefault({ ...radio, defaultOption: 'Night' })).toBe('');
+    expect(errorFor([radio], { r: '' })).toBe('Shift is required');
+    expect(errorFor([radio], { r: 'day' })).toBeUndefined();
+  });
+
+  it('shows a dependent field when a Single choice trigger saves the matching stored value', () => {
+    const radio = textField({ id: 'r', type: 'radio', label: 'Same as billing?', options: ['Yes', 'No'], optionValues: ['yes', 'no'] });
+    const dependent = textField({ id: 'd', label: 'Other contact', dependsOnFieldId: 'r', dependsOnValue: 'no' });
+    expect(isFieldVisible(dependent, [radio, dependent], { r: 'no' })).toBe(true);
+    expect(isFieldVisible(dependent, [radio, dependent], { r: 'yes' })).toBe(false);
   });
 });

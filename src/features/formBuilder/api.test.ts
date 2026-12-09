@@ -59,3 +59,43 @@ describe('toFrontendField — backend/frontend type-case contract (form-builder.
     expect(text.kind).toBe('input');
   });
 });
+
+// Spec: .ai-context/specs/form-builder-field-enhancements.spec.md (fbe.UT12)
+describe('toFrontendField — phone and Image upload settings', () => {
+  it('maps the new settings', () => {
+    const field = toFrontendField({
+      id: 'fld-img',
+      type: 'IMAGE',
+      label: 'Documents',
+      required: true,
+      options: ['Aadhaar card'],
+      optionImageUrls: ['/uploads/form-examples/a.png'],
+      maxFileSizeMb: 10,
+      countryCode: null,
+      fieldOrder: 0,
+      colSpan: 12,
+    });
+    expect(field).toMatchObject({
+      type: 'image',
+      kind: 'input',
+      options: ['Aadhaar card'],
+      optionImageUrls: ['/uploads/form-examples/a.png'],
+      maxFileSizeMb: 10,
+      countryCode: undefined,
+    });
+  });
+
+  it('keeps a phone country code', () => {
+    const field = toFrontendField({
+      id: 'fld-phone',
+      type: 'PHONE',
+      label: 'Phone',
+      required: false,
+      options: [],
+      countryCode: '+91',
+      fieldOrder: 0,
+      colSpan: 6,
+    });
+    expect(field.countryCode).toBe('+91');
+  });
+});

@@ -43,7 +43,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { selectHasPermission } from '@/features/auth/authSlice';
+import { selectAccessToken, selectHasPermission } from '@/features/auth/authSlice';
 import { ClientLogsTab } from '@/features/clients/ClientLogsTab';
 import { AddClientUserDialog } from '@/features/clients/AddClientUserDialog';
 import { exportClientCsv } from '@/features/clients/exportClientCsv';
@@ -54,7 +54,9 @@ import {
   useReactivateClientUserMutation,
   useRemoveClientUserAssignmentMutation,
 } from '@/features/clientUsers/api';
-import { useGetFormTemplatesByProductsQuery } from '@/features/formBuilder/api';
+import { fetchFormImage, useGetFormTemplatesByProductsQuery } from '@/features/formBuilder/api';
+import { isFormImageAnswer, toImageAnswers } from '@/features/formBuilder/formImages';
+import { optionLabelFor } from '@/features/formBuilder/optionValues';
 import { CancelSubscriptionDialog } from '@/features/subscriptions/CancelSubscriptionDialog';
 import { ChangeNextBillingDateDialog } from '@/features/subscriptions/ChangeNextBillingDateDialog';
 import { ChangePlanDialog, type ChangePlanIntent } from '@/features/subscriptions/ChangePlanDialog';
@@ -209,6 +211,28 @@ export default function ClientDetailPage() {
     skip: !realClientId,
   });
   const dispatch = useAppDispatch();
+  const accessToken = useAppSelector(selectAccessToken);
+
+  // Image upload answers are stored privately — fetched with the session
+  // token only when staff click View, shown in the same dialog as signatures
+  // and released when it closes.
+  const openFormImage = async (label: string, imageId: string) => {
+    try {
+      const blob = await fetchFormImage(accessToken, imageId);
+      setSignaturePreview({ label, src: URL.createObjectURL(blob) });
+    } catch (err) {
+      dispatch(
+        toastPushed({
+          variant: 'destructive',
+          message: err instanceof Error ? err.message : 'Could not load the image.',
+        }),
+      );
+    }
+  };
+  const closeImagePreview = () => {
+    if (signaturePreview?.src.startsWith('blob:')) URL.revokeObjectURL(signaturePreview.src);
+    setSignaturePreview(null);
+  };
   const [addUserOpen, setAddUserOpen] = useState(false);
   const [addSubOpen, setAddSubOpen] = useState(false);
   const [billingDateTarget, setBillingDateTarget] = useState<Subscription | null>(null);
@@ -283,6 +307,31 @@ export default function ClientDetailPage() {
       const field = template?.fields.find((f) => f.id === fieldId);
       const label = field?.label ?? fieldId;
 
+      // An Image upload answer is a list of { name, fileName, id } — each
+      // document gets its own View button (the image itself is private).
+      if (field?.type === 'image' || (Array.isArray(value) && value.some(isFormImageAnswer))) {
+        const images = toImageAnswers(value);
+        const rowValue: React.ReactNode = images.length > 0 ? (
+          <div className="space-y-1">
+            {images.map((image) => (
+              <div key={image.id} className="flex items-center gap-2">
+                <span className="min-w-0 truncate">
+                  {image.name}: <span className="text-muted-foreground">{image.fileName}</span>
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => void openFormImage(`${label} — ${image.name}`, image.id)}
+                >
+                  View
+                </Button>
+              </div>
+            ))}
+          </div>
+        ) : <EmptyValue />;
+        return { label, value: rowValue };
+      }
+
       // A signature answer is a PNG data URL (see FormField 'signature' /
       // SignaturePad.tsx) — far too long to show as text, and not useful as
       // text anyway. Detected via the template field's type, falling back to
@@ -299,6 +348,16 @@ export default function ClientDetailPage() {
           </Button>
         ) : <EmptyValue />;
         return { label, value: rowValue };
+      }
+
+      // Choice fields save each option's stored value — show the labels.
+      if (field && ['dropdown', 'radio', 'multiselect', 'multicheckbox'].includes(field.type)) {
+        if (typeof value === 'string' && value !== '') {
+          return { label, value: optionLabelFor(field, value) };
+        }
+        if (Array.isArray(value) && value.length > 0) {
+          return { label, value: value.map((v) => optionLabelFor(field, String(v))).join(', ') };
+        }
       }
 
       const displayValue = Array.isArray(value)
@@ -421,7 +480,7 @@ export default function ClientDetailPage() {
       open={cancelTarget !== null}
       onOpenChange={(open) => { if (!open) setCancelTarget(null); }}
     />
-    <Dialog open={signaturePreview !== null} onOpenChange={(open) => { if (!open) setSignaturePreview(null); }}>
+    <Dialog open={signaturePreview !== null} onOpenChange={(open) => { if (!open) closeImagePreview(); }}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{signaturePreview?.label ?? 'Signature'}</DialogTitle>

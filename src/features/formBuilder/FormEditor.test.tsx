@@ -10,8 +10,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render, screen, within } from '@testing-library/react';
 
-import { FieldTypePalette, getVisibleFieldControls, PreviewField } from './FormEditor';
-import type { FormField } from '@/types/domain';
+import { FieldTypePalette, getVisibleFieldControls } from './FormEditor';
 
 // AC2_REV1 (client feedback on the live properties panel, 2026-09-03)
 // UTs: form-builder.UT06, form-builder.UT07
@@ -32,6 +31,9 @@ describe('getVisibleFieldControls (form-builder.T09, AC2_REV1)', () => {
       textStyle: false,
       numberRange: false,
       textLength: true,
+      phone: false,
+      imageDocuments: false,
+      selectionBounds: false,
     });
   });
 
@@ -64,6 +66,9 @@ describe('getVisibleFieldControls (form-builder.T09, AC2_REV1)', () => {
         textStyle: true,
         numberRange: false,
         textLength: false,
+        phone: false,
+        imageDocuments: false,
+        selectionBounds: false,
       });
     },
   );
@@ -82,15 +87,50 @@ describe('getVisibleFieldControls (form-builder.T09, AC2_REV1)', () => {
       textStyle: false,
       numberRange: false,
       textLength: false,
+      phone: false,
+      imageDocuments: false,
+      selectionBounds: false,
     });
+  });
+
+  // Spec: form-builder-field-enhancements.spec.md (fbe.UT04, fbe.UT08)
+  it('shows Phone settings (country code + digits) for Phone fields only', () => {
+    expect(getVisibleFieldControls('phone').phone).toBe(true);
+    expect(getVisibleFieldControls('phone').textLength).toBe(false);
+    expect(getVisibleFieldControls('text').phone).toBe(false);
+  });
+
+  // fbe.AC9 / fbe.AC10
+  it('shows Min/Max selections for Multi-select and Multi Checkbox only', () => {
+    expect(getVisibleFieldControls('multiselect').selectionBounds).toBe(true);
+    expect(getVisibleFieldControls('multicheckbox').selectionBounds).toBe(true);
+    expect(getVisibleFieldControls('dropdown').selectionBounds).toBe(false);
+    expect(getVisibleFieldControls('multicheckbox').placeholder).toBe(false);
+    expect(getVisibleFieldControls('multiselect').placeholder).toBe(true);
+  });
+
+  it('shows Options but no Placeholder for Single choice', () => {
+    const controls = getVisibleFieldControls('radio');
+    expect(controls.options).toBe(true);
+    expect(controls.placeholder).toBe(false);
+    expect(controls.selectionBounds).toBe(false);
+  });
+
+  it('shows Document names instead of Placeholder/Options for Image upload', () => {
+    const controls = getVisibleFieldControls('image');
+    expect(controls.imageDocuments).toBe(true);
+    expect(controls.placeholder).toBe(false);
+    expect(controls.options).toBe(false);
+    expect(controls.required).toBe(true);
+    expect(controls.conditional).toBe(true);
   });
 });
 
 describe('FieldTypePalette (form-builder.T05, UT01)', () => {
   const SECTIONS: Record<string, string[]> = {
     'Text & contact': ['Text input', 'Long text', 'Email', 'Phone', 'Number'],
-    Choices: ['Dropdown', 'Multi-select', 'Checkbox', 'Multi Checkbox'],
-    'Date & files': ['Date', 'File upload', 'Signature'],
+    Choices: ['Dropdown', 'Multi-select', 'Single choice', 'Checkbox', 'Multi Checkbox'],
+    'Date & files': ['Date', 'File upload', 'Image upload', 'Signature'],
     Layout: ['Heading', 'Sub heading', 'Paragraph'],
   };
 
@@ -114,43 +154,16 @@ describe('FieldTypePalette (form-builder.T05, UT01)', () => {
     screen.getByRole('button', { name: 'Multi Checkbox' }).click();
     expect(onSelect).toHaveBeenCalledWith('multicheckbox');
   });
-});
 
-function makeField(overrides: Partial<FormField>): FormField {
-  return {
-    id: 'fld-1',
-    type: 'text',
-    kind: 'input',
-    label: 'Test label',
-    required: false,
-    colSpan: 12,
-    ...overrides,
-  };
-}
+  // Spec: form-builder-field-enhancements.spec.md (fbe.UT03)
+  it('shows a tick on the selected type and "+" on the others', () => {
+    render(<FieldTypePalette activeType="textarea" onSelect={vi.fn()} />);
 
-describe('PreviewField — display kind rendering (form-builder.T07, UT03/UT04)', () => {
-  it('renders a paragraph field as plain text, not an input control (form-builder.AC3)', () => {
-    const field = makeField({ type: 'paragraph', kind: 'display', label: 'Some intro copy' });
-    render(<PreviewField field={field} />);
-
-    expect(screen.getByText('Some intro copy')).toBeInTheDocument();
-    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
-  });
-
-  it('renders a heading field as plain text using the label as content (form-builder.AC3)', () => {
-    const field = makeField({ type: 'heading', kind: 'display', label: 'Section title' });
-    render(<PreviewField field={field} />);
-
-    expect(screen.getByText('Section title')).toBeInTheDocument();
-    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
-  });
-
-  it('renders an input type (text) as a real, typeable Input — preview answers are never saved (form-builder.AC4)', () => {
-    const field = makeField({ type: 'text', kind: 'input', label: 'Name', placeholder: 'Jane Doe' });
-    render(<PreviewField field={field} />);
-
-    const input = screen.getByPlaceholderText('Jane Doe');
-    expect(input.tagName).toBe('INPUT');
-    expect(input).toBeEnabled();
+    const selected = screen.getByRole('button', { name: 'Long text' });
+    expect(selected.querySelector('[data-icon="selected"]')).not.toBeNull();
+    expect(selected.querySelector('[data-icon="add"]')).toBeNull();
+    const other = screen.getByRole('button', { name: 'Email' });
+    expect(other.querySelector('[data-icon="add"]')).not.toBeNull();
+    expect(other.querySelector('[data-icon="selected"]')).toBeNull();
   });
 });
