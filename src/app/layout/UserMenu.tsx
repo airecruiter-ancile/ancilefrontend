@@ -13,7 +13,6 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { postLogout } from '@/features/auth/api';
 import { selectSession, sessionCleared } from '@/features/auth/authSlice';
-import { clearStoredToken } from '@/features/auth/RequireAuth';
 import { clearStoredWizardDraft } from '@/features/onboarding/wizardDraftStorage';
 import { cn } from '@/lib/utils';
 
@@ -26,12 +25,17 @@ export function UserMenu({ collapsed }: UserMenuProps) {
   const dispatch = useAppDispatch();
   const [profileOpen, setProfileOpen] = useState(false);
 
+  // Revokes the session server-side and wipes the in-memory token; an SSO
+  // session then continues to Microsoft's sign-out page, which returns to
+  // /login (dpop-session-security.spec.md, "Logout").
   const handleLogout = () => {
-    clearStoredToken();
     clearStoredWizardDraft();
     postLogout()
-      .catch(() => {})
-      .finally(() => dispatch(sessionCleared()));
+      .catch(() => null)
+      .then((logoutUrl) => {
+        dispatch(sessionCleared());
+        if (logoutUrl) window.location.href = logoutUrl;
+      });
   };
 
   if (!session) return null;

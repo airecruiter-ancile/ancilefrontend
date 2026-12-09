@@ -1,26 +1,49 @@
 import type { BmSession, Permission } from '@/features/auth/authSlice';
+import {
+  authFetch,
+  dpopFetch,
+  setAccessToken,
+  signOutLocally,
+  type IssuedAccessToken,
+} from '@/lib/auth/tokenManager';
 
 const BASE = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
 
+// Starts the Azure AD login with a DPoP proof: the backend records this
+// browser's key with the login state and binds the session the callback opens
+// to it (dpop-session-security.spec.md, "SSO flow"). The callback redirect
+// carries no token — RequireAuth's silent refresh fetches one.
 export async function getAuthorizationUrl(returnTo: string): Promise<string> {
   const params = new URLSearchParams({ returnTo });
-  const res = await fetch(`${BASE}/auth/login?${params}`, { credentials: 'include' });
+  const res = await dpopFetch(`${BASE}/auth/login?${params}`);
   if (!res.ok) throw new Error('Failed to start sign-in');
   const body = (await res.json()) as { data: { authorizationUrl: string } };
   return body.data.authorizationUrl;
 }
 
-export async function postLogout(): Promise<void> {
-  await fetch(`${BASE}/auth/logout`, { method: 'POST', credentials: 'include' });
+// Revokes the session server-side (every token in it stops working), clears
+// the refresh cookie and this tab's in-memory token. Returns Microsoft's
+// end-session URL for an SSO session — the caller navigates there so the
+// Microsoft sign-in ends too — or null.
+export async function postLogout(): Promise<string | null> {
+  try {
+    const res = await fetch(`${BASE}/auth/logout`, { method: 'POST', credentials: 'include' });
+    if (!res.ok) return null;
+    const body = (await res.json()) as { data?: { logoutUrl?: string | null } };
+    return body.data?.logoutUrl ?? null;
+  } finally {
+    signOutLocally();
+  }
 }
 
 // Local-dev-only bypass for the Azure AD OIDC handshake (internal-auth-sso.spec.md,
 // "Local Dev Bypass Login" revision). Backend returns 404 whenever
 // NODE_ENV !== 'development', so this only ever works against a dev backend.
-export async function devLogin(email: string, password: string): Promise<string> {
-  const res = await fetch(`${BASE}/auth/dev-login`, {
+// Opens the same DPoP-bound session SSO does: the refresh cookie is set and
+// the access token is kept in memory only.
+export async function devLogin(email: string, password: string): Promise<void> {
+  const res = await dpopFetch(`${BASE}/auth/dev-login`, {
     method: 'POST',
-    credentials: 'include', // backend also sets the real session cookie — needed for getSession()/GET /auth/me to authenticate afterward
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password }),
   });
@@ -28,8 +51,8 @@ export async function devLogin(email: string, password: string): Promise<string>
     const body = (await res.json().catch(() => null)) as { message?: string } | null;
     throw new Error(body?.message ?? 'Dev login failed');
   }
-  const body = (await res.json()) as { data: { accessToken: string } };
-  return body.data.accessToken;
+  const body = (await res.json()) as { data: IssuedAccessToken };
+  setAccessToken(body.data);
 }
 
 interface MeResponseRole {
@@ -49,12 +72,10 @@ interface MeResponse {
 }
 
 // OAuth flow: frontend → GET /auth/login → Azure AD authorize → backend /auth/callback
-// (backend exchanges code, sets httpOnly session cookie, redirects to returnTo).
-// On landing back at the frontend, call this to rehydrate Redux from the cookie.
-export async function getSession(accessToken?: string): Promise<BmSession | null> {
-  const headers: Record<string, string> = {};
-  if (accessToken) headers['Authorization'] = `Bearer ${accessToken}`;
-  const res = await fetch(`${BASE}/auth/me`, { credentials: 'include', headers });
+// (backend exchanges code, sets the HttpOnly refresh cookie, redirects to returnTo).
+// After the silent refresh, call this to rehydrate Redux from GET /auth/me.
+export async function getSession(): Promise<BmSession | null> {
+  const res = await authFetch(`${BASE}/auth/me`);
   if (res.status === 401 || res.status === 403) return null;
   if (!res.ok) throw new Error('Session check failed');
 
@@ -83,11 +104,4 @@ export async function getSession(accessToken?: string): Promise<BmSession | null
     permissions,
     lastLoginAt: raw.lastLoginAt ?? undefined,
   };
-}
-
-export async function getJwtToken(): Promise<string | null> {
-  const res = await fetch(`${BASE}/auth/token`, { credentials: 'include' });
-  if (!res.ok) return null;
-  const body = (await res.json()) as { data: { accessToken: string } };
-  return body.data.accessToken;
 }

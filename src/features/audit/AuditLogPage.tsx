@@ -1,7 +1,7 @@
 import { Bot, Download, Eye, FileText, User } from 'lucide-react';
 import { useState } from 'react';
 
-import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { useAppDispatch } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
 import { type ListSort, LOG_SORTS, SortSelect } from '@/components/SortSelect';
@@ -30,7 +30,6 @@ import {
   exportAuditLog,
   useGetAuditLogQuery,
 } from '@/features/audit/api';
-import { selectAccessToken } from '@/features/auth/authSlice';
 import { toastPushed } from '@/features/ui/toastSlice';
 import type { ChangeSource } from '@/lib/changeSource';
 import { formatDate, formatDateTime, formatTime, isTimeShown } from '@/lib/format';
@@ -145,7 +144,6 @@ function actionColorClass(action: string): string {
 
 export default function AuditLogPage() {
   const dispatch = useAppDispatch();
-  const accessToken = useAppSelector(selectAccessToken);
   const [action, setAction] = useState<AuditActionCode | 'all'>('all');
   const [actorKind, setActorKind] = useState<AuditActorKind | 'all'>('all');
   const [source, setSource] = useState<ChangeSource | 'all'>('all');
@@ -192,7 +190,7 @@ export default function AuditLogPage() {
   const handleExport = async () => {
     setIsExporting(true);
     try {
-      const blob = await exportAuditLog(accessToken, filters);
+      const blob = await exportAuditLog(filters);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;

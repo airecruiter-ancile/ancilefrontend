@@ -2,7 +2,7 @@ import { EllipsisVertical, FileDown, Info, Repeat } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { useAppDispatch } from '@/app/hooks';
 import { DateTimeStack } from '@/components/DateTimeStack';
 import { EmptyState } from '@/components/EmptyState';
 import { InvoiceStatusBadge } from '@/components/StatusBadge';
@@ -28,7 +28,6 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { selectAccessToken } from '@/features/auth/authSlice';
 import { downloadInvoicePdf, useRetryFailedPaymentMutation } from '@/features/billing/api';
 import { RefundInvoiceDialog } from '@/features/billing/RefundInvoiceDialog';
 import { toastPushed } from '@/features/ui/toastSlice';
@@ -123,7 +122,6 @@ export function InvoicesTable({
   showClientColumn = true,
 }: InvoicesTableProps) {
   const dispatch = useAppDispatch();
-  const accessToken = useAppSelector(selectAccessToken);
   const [refundTarget, setRefundTarget] = useState<Invoice | null>(null);
   const [retryFailedPayment, { isLoading: retrying }] =
     useRetryFailedPaymentMutation();
@@ -148,7 +146,7 @@ export function InvoicesTable({
 
   const handleDownload = async (invoice: Invoice) => {
     try {
-      const blob = await downloadInvoicePdf(accessToken, invoice.id);
+      const blob = await downloadInvoicePdf(invoice.id);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;

@@ -7,8 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { devLogin, getAuthorizationUrl, getSession } from '@/features/auth/api';
-import { storeToken } from '@/features/auth/RequireAuth';
-import { accessTokenSet, selectIsAuthenticated, sessionEstablished } from '@/features/auth/authSlice';
+import { selectIsAuthenticated, sessionEstablished } from '@/features/auth/authSlice';
 import { clientLogin } from '@/features/clientAuth/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 
@@ -250,15 +249,12 @@ function DevLoginForm() {
     setLoading(true);
     setError(null);
     try {
-      const accessToken = await devLogin(email, password);
-      dispatch(accessTokenSet(accessToken));
-      const session = await getSession(accessToken);
+      // Opens a DPoP-bound session: refresh cookie + in-memory access token,
+      // so a reload rehydrates through RequireAuth's silent refresh.
+      await devLogin(email, password);
+      const session = await getSession();
       if (!session) throw new Error('Could not establish a session for that user');
       dispatch(sessionEstablished(session));
-      // Redux resets on a page reload — without this, refreshing the app
-      // immediately logs you back out. RequireAuth's own rehydration reads
-      // from this same sessionStorage key.
-      storeToken(accessToken);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Dev login failed');
     } finally {

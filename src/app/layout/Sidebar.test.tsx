@@ -56,7 +56,7 @@ function renderSidebar(permissions: Permission[]) {
   };
   const store = configureStore({
     reducer: { auth: authReducer, ui: uiReducer, [baseApi.reducerPath]: baseApi.reducer },
-    preloadedState: { auth: { session, accessToken: null } },
+    preloadedState: { auth: { session } },
     middleware: (getDefault) => getDefault().concat(baseApi.middleware),
   });
   return render(

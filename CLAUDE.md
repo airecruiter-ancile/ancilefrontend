@@ -86,9 +86,11 @@ The shared parser is `src/lib/api/apiError.ts` (`parseApiError`, `isDuplicateCon
 
 The frontend does **not** talk to Azure AD directly and has no MSAL/OIDC library dependency. All of it happens on the backend (`ancilebackend`); the frontend just drives a redirect:
 
-1. `src/features/auth/LoginPage.tsx` — "Sign in with Microsoft" button calls `getAuthorizationUrl()` (`src/features/auth/api.ts`), which hits the backend's `GET /auth/login`, then does a full `window.location.href` redirect to the URL the backend returns.
-2. The backend runs the entire Azure AD OIDC exchange and redirects back to this app with an httpOnly session cookie already set.
-3. `src/features/auth/RequireAuth.tsx` calls `GET /auth/me` (`getSession()` in `api.ts`) to rehydrate the Redux session (`authSlice.ts`) from that cookie.
+1. `src/features/auth/LoginPage.tsx` — "Sign in with Microsoft" button calls `getAuthorizationUrl()` (`src/features/auth/api.ts`), which hits the backend's `GET /auth/login` **with a DPoP proof** (the backend binds the coming session to this browser's key), then does a full `window.location.href` redirect to the URL the backend returns.
+2. The backend runs the entire Azure AD OIDC exchange and redirects back to this app with the HttpOnly refresh cookie set — **never a token in the URL**.
+3. `src/features/auth/RequireAuth.tsx` runs the silent refresh (`POST /auth/refresh`, cookie + DPoP proof) for an in-memory access token, then `GET /auth/me` (`getSession()`) to rehydrate the Redux session (`authSlice.ts`).
+
+**Token rules (dpop-session-security, see `ancilebackend/.ai-context/specs/dpop-session-security.spec.md`):** the access token lives only in `src/lib/auth/tokenManager.ts`'s closure — never Redux, localStorage, sessionStorage or a URL. Every authenticated call goes through `authFetch` (RTK Query's `fetchFn`, plus the PDF/export downloads), which adds `Authorization: DPoP <token>` and a proof signed by the non-extractable ES256 key in IndexedDB (`src/lib/auth/dpop.ts`), refreshes before expiry, and shares one refresh across concurrent 401s (Web Locks across tabs). Never add a raw `fetch` with a token of its own.
 
 ### If you need to change SSO-related behavior here
 

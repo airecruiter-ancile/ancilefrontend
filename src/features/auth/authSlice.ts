@@ -14,7 +14,11 @@ import {
  * The real session comes from the backend's `/auth/me` endpoint after the
  * Azure AD OIDC redirect completes (see RequireAuth.tsx / api.ts). There is
  * no local stand-in session — if the backend can't be reached, RequireAuth
- * surfaces that and sends the visitor to /login rather than fabricating one.
+ * sends the visitor to /login rather than fabricating one.
+ *
+ * The access token is deliberately NOT here: it lives in
+ * `lib/auth/tokenManager.ts`'s closure only (dpop-session-security.spec.md),
+ * out of reach of Redux DevTools and state serialisation.
  */
 
 // Single source of truth, shared with the Role editor's matrix
@@ -49,12 +53,10 @@ export interface BmSession {
 
 interface AuthState {
   session: BmSession | null;
-  accessToken: string | null;
 }
 
 const initialState: AuthState = {
   session: null,
-  accessToken: null,
 };
 
 const authSlice = createSlice({
@@ -66,24 +68,17 @@ const authSlice = createSlice({
     },
     sessionCleared(state) {
       state.session = null;
-      state.accessToken = null;
-    },
-    accessTokenSet(state, action: PayloadAction<string>) {
-      state.accessToken = action.payload;
     },
   },
 });
 
-export const { sessionEstablished, sessionCleared, accessTokenSet } = authSlice.actions;
+export const { sessionEstablished, sessionCleared } = authSlice.actions;
 export const authReducer = authSlice.reducer;
 
 // -------- Selectors ------------------------------------------------
 
 export const selectSession = (state: RootState): BmSession | null =>
   state.auth.session;
-
-export const selectAccessToken = (state: RootState): string | null =>
-  state.auth.accessToken;
 
 export const selectIsAuthenticated = (state: RootState): boolean =>
   state.auth.session !== null;

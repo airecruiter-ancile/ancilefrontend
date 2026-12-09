@@ -2,8 +2,8 @@ import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 import type { BaseQueryFn, FetchArgs, FetchBaseQueryError } from '@reduxjs/toolkit/query';
 
 import { sessionCleared } from '@/features/auth/authSlice';
-import { clearStoredToken } from '@/features/auth/RequireAuth';
 import { clearStoredWizardDraft } from '@/features/onboarding/wizardDraftStorage';
+import { authFetch, signOutLocally } from '@/lib/auth/tokenManager';
 
 /**
  * Root RTK Query API. Every feature extends this via `injectEndpoints`.
@@ -12,9 +12,11 @@ import { clearStoredWizardDraft } from '@/features/onboarding/wizardDraftStorage
  * Existing mock endpoints use `queryFn:` — RTK Query bypasses the base query
  * for those, so they continue to work alongside real HTTP endpoints.
  *
- * Auth: the Redux auth slice holds the JWT access token acquired from
- * GET /auth/token after the Azure AD OIDC callback. prepareHeaders injects it
- * as Bearer on every request that reaches fetchBaseQuery.
+ * Auth: every request goes through `authFetch` (lib/auth/tokenManager.ts) —
+ * the in-memory access token as `Authorization: DPoP <token>` plus a fresh
+ * DPoP proof, the token renewed before it expires, and a 401 answered by one
+ * shared refresh + retry (dpop-session-security.spec.md). A 401 that still
+ * comes back here means the session itself is over.
  *
  * Cache tag scheme (constitution: never blast global cache on mutation):
  *   List queries  → { type: 'X', id: 'LIST' }
@@ -29,11 +31,7 @@ import { clearStoredWizardDraft } from '@/features/onboarding/wizardDraftStorage
 
 const rawBaseQuery = fetchBaseQuery({
   baseUrl: `${import.meta.env.VITE_API_BASE_URL ?? '/api/v1'}/`,
-  prepareHeaders: (headers, { getState }) => {
-    const token = (getState() as { auth: { accessToken: string | null } }).auth.accessToken;
-    if (token) headers.set('Authorization', `Bearer ${token}`);
-    return headers;
-  },
+  fetchFn: authFetch,
 });
 
 const baseQueryWithEnvelopeUnwrap: BaseQueryFn<string | FetchArgs, unknown, FetchBaseQueryError> = async (
@@ -44,11 +42,12 @@ const baseQueryWithEnvelopeUnwrap: BaseQueryFn<string | FetchArgs, unknown, Fetc
   const result = await rawBaseQuery(args, api, extraOptions);
   if (result.error) {
     const { status } = result.error;
-    // 401 = session expired or invalid token — force logout and clear persisted token.
+    // 401 after authFetch's own refresh + retry = the session is over (idle /
+    // absolute timeout, logout elsewhere, or revoked) — force logout.
     // FETCH_ERROR (network unreachable, CORS) is NOT treated as a logout trigger:
     // it's transient and the user's session is still valid once connectivity resumes.
     if (status === 401) {
-      clearStoredToken();
+      signOutLocally();
       clearStoredWizardDraft();
       api.dispatch(sessionCleared());
       // Outside React Router here (plain RTK Query middleware, no

@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { io, type Socket } from 'socket.io-client';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
-import { selectAccessToken } from '@/features/auth/authSlice';
+import { selectIsAuthenticated } from '@/features/auth/authSlice';
 import {
   notificationsApi,
   toFrontendNotification,
@@ -10,6 +10,8 @@ import {
 } from '@/features/notifications/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { baseApi } from '@/lib/api/baseApi';
+import { createDpopProof, dpopSupported } from '@/lib/auth/dpop';
+import { ensureFreshAccessToken } from '@/lib/auth/tokenManager';
 
 // VITE_API_BASE_URL is '/api/v1' (relative, proxied) in local dev and an
 // absolute URL in some remote setups — either way it's the API path, not a
@@ -62,13 +64,17 @@ const SEVERITY_TOAST_VARIANT = {
  */
 export function useNotificationSocket(): void {
   const dispatch = useAppDispatch();
-  const accessToken = useAppSelector(selectAccessToken);
+  const authenticated = useAppSelector(selectIsAuthenticated);
 
   useEffect(() => {
-    if (!accessToken) return;
+    if (!authenticated) return;
 
     const socket: Socket = io(`${socketOrigin() ?? ''}/notifications`, {
-      auth: { token: accessToken },
+      // Called on every (re)connect attempt: a current access token plus a
+      // fresh DPoP proof for the handshake (dpop-session-security.spec.md).
+      auth: (send) => {
+        void socketAuth().then(send, () => send({}));
+      },
       transports: ['websocket', 'polling'],
     });
 
@@ -107,5 +113,14 @@ export function useNotificationSocket(): void {
     return () => {
       socket.disconnect();
     };
-  }, [accessToken, dispatch]);
+  }, [authenticated, dispatch]);
+}
+
+/** Handshake credentials: the access token and a proof for `GET <api origin>/socket.io/`. */
+async function socketAuth(): Promise<Record<string, string>> {
+  const token = await ensureFreshAccessToken();
+  if (!token) return {};
+  if (!dpopSupported()) return { token };
+  const url = `${socketOrigin() ?? window.location.origin}/socket.io/`;
+  return { token, dpop: await createDpopProof({ method: 'GET', url, accessToken: token }) };
 }

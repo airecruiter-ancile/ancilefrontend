@@ -537,3 +537,15 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 
 - **Prompt:** (FormCraft screenshots) Multi-select and Multi checkbox like FormCraft (Label / Stored value options, Validation Min/Max selections); add Single choice.
 - **Changes:** `'radio'` field type (palette under Choices, "Radio buttons, pick one"); Label / Stored value editor for Dropdown, Multi-select, Multi checkbox, Single choice (radio / multi checkbox keep per-option width on a second line); Min/Max selections for Multi-select / Multi checkbox (in minLength/maxLength) with "Select at least / at most / between / exactly …" messages; Single choice default selection by stored value; Single choice can be a condition trigger, conditions list labels and save stored values; canvas caption shows the label; captions on Help text / Required; Multi checkbox and Single choice have no Placeholder; Client detail shows labels for every choice answer. Spec fbe.AC9–AC11.
+## 2026-12-08 — DPoP-bound staff sessions: in-memory access token, no Web Storage, no URL tokens
+
+- **Change:**
+  - `lib/auth/dpop.ts`: a non-extractable ES256 key in IndexedDB, and RFC 9449 proofs with `jti`, `htm`, `htu`, `iat`, `ath` and the server nonce.
+  - `lib/auth/tokenManager.ts`: the access token in a closure; `authFetch`/`dpopFetch` add `DPoP <token>` and the proof, refresh before expiry, share one refresh across concurrent 401s, serialise refreshes across tabs with Web Locks, and retry once on `use_dpop_nonce`.
+  - `baseApi` uses `fetchFn: authFetch`.
+  - `RequireAuth`: silent refresh on load, `ensureFresh` on each route entry, and a purge of the old `ancile_access_token`. `?token=` is ignored.
+  - Access token removed from `authSlice`.
+  - `api.ts`: login start with a proof, dev login, `/me` via `authFetch`, and logout returning Microsoft's end-session URL, which `UserMenu` follows.
+  - Audit export, invoice PDF and the notification socket handshake (token plus proof) are signed too.
+  - Backend spec: `ancilebackend/.ai-context/specs/dpop-session-security.spec.md`.
+- **Tests (Vitest):** `dpop.test.ts`, `tokenManager.test.ts` (asserts no storage writes) and `RequireAuth.test.tsx` (reload on /form-builder, no token in storage, URL or Redux); `api.test.ts` updated. Full run: 267 of 268 pass; the 1 failure, in `staff/api.test.ts` (`azureAdStatus` mapping), is not in code this change touches. tsc and eslint on the changed files are clean.

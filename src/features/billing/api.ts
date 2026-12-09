@@ -9,6 +9,7 @@ import type {
   WebhookEvent,
 } from '@/types/domain';
 import type { ListSort } from '@/components/SortSelect';
+import { authFetch } from '@/lib/auth/tokenManager';
 
 /**
  * Billing / Stripe surface. Invoice list, refund, retry-failed-payment, and
@@ -315,20 +316,12 @@ export const {
 
 /**
  * The invoice PDF is a binary response (not the app's usual `{ data }` JSON
- * envelope). Plain authenticated fetch, mirroring how `features/audit/api.ts`'s
- * `exportAuditLog` already does one-off plain fetches outside RTK Query for
- * non-standard response shapes. Caller supplies the access token (from
- * `selectAccessToken`) since this lives outside the RTK Query lifecycle that
- * would otherwise inject it via `prepareHeaders`.
+ * envelope). `authFetch` adds the in-memory access token and its DPoP proof,
+ * as it does for every RTK Query request.
  */
-export async function downloadInvoicePdf(
-  accessToken: string | null,
-  invoiceId: string,
-): Promise<Blob> {
+export async function downloadInvoicePdf(invoiceId: string): Promise<Blob> {
   const base = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
-  const res = await fetch(`${base}/billing/invoices/${invoiceId}/pdf`, {
-    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
-  });
+  const res = await authFetch(`${base}/billing/invoices/${invoiceId}/pdf`);
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { message?: string } | null;
     throw new Error(body?.message ?? `Download failed (${res.status})`);

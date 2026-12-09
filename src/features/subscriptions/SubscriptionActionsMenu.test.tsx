@@ -61,7 +61,7 @@ function renderMenu(permissions: Permission[], subscription: Subscription = make
   const store = configureStore({
     reducer: { auth: authReducer, [baseApi.reducerPath]: baseApi.reducer },
     middleware: (getDefaultMiddleware) => getDefaultMiddleware().concat(baseApi.middleware),
-    preloadedState: { auth: { session, accessToken: null } },
+    preloadedState: { auth: { session } },
   });
   return render(
     <Provider store={store}>

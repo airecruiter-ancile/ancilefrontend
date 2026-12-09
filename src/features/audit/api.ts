@@ -7,6 +7,7 @@ import type {
   AuditLogEntry,
 } from '@/types/domain';
 import type { ListSort } from '@/components/SortSelect';
+import { authFetch } from '@/lib/auth/tokenManager';
 
 /**
  * Audit log = BRD-015: tamper-proof, non-editable, non-deletable, real
@@ -168,21 +169,13 @@ export { auditApi };
 /**
  * Not an RTK Query endpoint — the response is a binary .xlsx file, not JSON,
  * so it can't go through `baseQueryWithEnvelopeUnwrap` (which expects a
- * `{ data }` JSON envelope). Plain authenticated fetch, mirroring how
- * `features/auth/api.ts` already does one-off plain fetches outside RTK
- * Query for non-standard response shapes. Caller supplies the access token
- * (from `selectAccessToken`) since this lives outside the RTK Query
- * lifecycle that would otherwise inject it via `prepareHeaders`.
+ * `{ data }` JSON envelope). `authFetch` adds the in-memory access token and
+ * its DPoP proof, as it does for every RTK Query request.
  */
-export async function exportAuditLog(
-  accessToken: string | null,
-  filters: AuditLogFilters,
-): Promise<Blob> {
+export async function exportAuditLog(filters: AuditLogFilters): Promise<Blob> {
   const base = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
   const params = new URLSearchParams(toQueryParams(filters));
-  const res = await fetch(`${base}/audit-logs/export?${params.toString()}`, {
-    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
-  });
+  const res = await authFetch(`${base}/audit-logs/export?${params.toString()}`);
   if (!res.ok) {
     throw new Error(`Export failed (${res.status})`);
   }
