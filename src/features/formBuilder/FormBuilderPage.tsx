@@ -9,7 +9,7 @@ import {
   SquarePen,
   Trash2,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { FormTemplate } from '@/types/domain';
 
 import { useAppDispatch } from '@/app/hooks';
@@ -100,6 +100,23 @@ export default function FormBuilderPage() {
     if (newFormSnapshot && editingId === newFormSnapshot.id) return newFormSnapshot;
     return editingForm;
   }, [newFormSnapshot, editingId, editingForm]);
+
+  // Opening a form brings the whole editor into view: it is sized to this
+  // page's scroll area, so once scrolled to it nothing is cut off at the bottom.
+  // Focus moves into the editor too. The row menu that opened it would
+  // otherwise hand focus back to its trigger up in the table, scrolling the
+  // page back there (see `openingEditorRef`).
+  const editorRef = useRef<HTMLElement>(null);
+  const openingEditorRef = useRef(false);
+  const editorOpen = displayForm !== null;
+  useEffect(() => {
+    if (!editingId || !editorOpen) return;
+    const timer = window.setTimeout(() => {
+      editorRef.current?.focus({ preventScroll: true });
+      editorRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    }, 150);
+    return () => window.clearTimeout(timer);
+  }, [editingId, editorOpen]);
 
 
   
@@ -276,13 +293,22 @@ export default function FormBuilderPage() {
                           <EllipsisVertical className="h-4 w-4" />
                         </Button>
                       </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
+                      <DropdownMenuContent
+                        align="end"
+                        onCloseAutoFocus={(event) => {
+                          if (openingEditorRef.current) {
+                            openingEditorRef.current = false;
+                            event.preventDefault();
+                          }
+                        }}
+                      >
                         {/* Not <Can>-gated on purpose — opening the editor is a
                             view action (forms:view already gates the whole page);
                             the editor's own Add/Save/Publish/Delete buttons are
                             what actually require forms:add/edit/delete. */}
                         <DropdownMenuItem
                           onClick={() => {
+                            openingEditorRef.current = true;
                             setEditingId(f.id);
                             setPreFilledFormId(null);
                             setNewFormSnapshot(null);
@@ -389,7 +415,7 @@ export default function FormBuilderPage() {
       </div>
 
       {displayForm && (
-        <section className="mt-4">
+        <section ref={editorRef} tabIndex={-1} aria-label="Form editor" className="mt-4 outline-none xl:h-full">
           <FormEditor
             form={displayForm}
             preFilled={editingId === preFilledFormId}

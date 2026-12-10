@@ -886,7 +886,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
   };
 
   return (
-    <div className="rounded-md border">
+    <div className="rounded-md border xl:flex xl:h-full xl:min-h-[440px] xl:flex-col">
       <div className="flex flex-wrap items-center justify-between gap-3 border-b p-4">
         <div>
           <div className="flex items-center gap-2">
@@ -974,17 +974,20 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
       )}
 
       {/* 2026-09-22 — a long field list previously grew this whole grid to
-          full content height, pushing the page far past one screen. Each
-          column now caps at the viewport (same `calc(100vh-22rem)` offset
-          this page's own form-list table already uses above) and scrolls
-          its own content internally, so the three columns stay aligned and
+          full content height, pushing the page far past one screen. From xl
+          the editor fills the page's scroll area (FormBuilderPage sizes the
+          section to it) and each column scrolls its own content internally.
+          A fixed `calc(100vh-…)` guess left the editor taller than that area,
+          cutting off the bottom of every column. The three columns stay aligned and
           the field list becomes a scrollable panel instead of an
           ever-growing page.
           Responsive: phones stack all three; tablets/small laptops (md–xl)
           put the palette in a strip on top and the canvas beside the
           properties; only from xl is there room for three columns.
-          `minmax(0,…)` lets the canvas column shrink instead of overflowing. */}
-      <div className="grid grid-cols-1 gap-0 md:grid-cols-[minmax(0,1fr)_minmax(0,280px)] xl:h-[calc(100vh-22rem)] xl:min-h-[480px] xl:grid-cols-[240px_minmax(0,1fr)_280px]">
+          `minmax(0,…)` lets the canvas column shrink instead of overflowing.
+          Field properties takes ¾ of the canvas width (never under 320px),
+          the same split as the FormCraft builder, so its controls get room. */}
+      <div className="grid grid-cols-1 gap-0 md:grid-cols-[minmax(0,1fr)_minmax(320px,0.75fr)] xl:min-h-0 xl:flex-1 xl:grid-cols-[250px_minmax(0,1fr)_minmax(320px,0.75fr)] xl:grid-rows-[minmax(0,1fr)]">
         <aside className="flex min-w-0 flex-col border-b bg-muted/40 p-4 md:col-span-2 xl:col-span-1 xl:border-b-0 xl:border-r xl:overflow-hidden">
           <div className="mb-3 shrink-0">
             <p className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -1002,28 +1005,30 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
         </aside>
 
         <div className="flex min-w-0 flex-col border-b bg-background p-4 md:h-[min(72vh,680px)] md:min-h-[420px] md:border-b-0 md:border-r md:overflow-hidden xl:h-auto xl:min-h-0">
-          <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
+          <div className="-mx-4 -mt-4 mb-3 flex shrink-0 items-center justify-between gap-2 border-b px-4 py-3">
             <span className="text-xs font-semibold text-muted-foreground">
               Form canvas — click a field to edit
             </span>
-            {pageCount > 1 && (
-              <Badge variant="outline" className="shrink-0 text-[10px] font-normal">
-                {pageCount} pages
-              </Badge>
-            )}
-            <Can permission="forms:add">
-              <button
-                type="button"
-                aria-label="Add field"
-                onClick={() => startAddingField('text')}
-                className="flex h-6 w-6 items-center justify-center rounded-md border text-muted-foreground hover:border-primary hover:text-primary transition-colors"
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden />
-              </button>
-            </Can>
+            <div className="flex shrink-0 items-center gap-2">
+              {pageCount > 1 && (
+                <Badge variant="outline" className="shrink-0 text-[10px] font-normal">
+                  {pageCount} pages
+                </Badge>
+              )}
+              <Can permission="forms:add">
+                <button
+                  type="button"
+                  aria-label="Add field"
+                  onClick={() => startAddingField('text')}
+                  className="flex h-7 w-7 items-center justify-center rounded-md border text-muted-foreground hover:border-primary hover:text-primary transition-colors"
+                >
+                  <Plus className="h-3.5 w-3.5" aria-hidden />
+                </button>
+              </Can>
+            </div>
           </div>
 
-          <div className="max-h-[60vh] min-h-0 overflow-y-auto md:max-h-none md:flex-1">
+          <div className="max-h-[60vh] min-h-0 overflow-y-auto pr-1 md:max-h-none md:flex-1">
           {form.fields.length === 0 && !isAddingNew ? (
             <div className="flex flex-col items-center rounded-md border border-dashed p-8 text-center">
               <p className="text-sm text-muted-foreground">No fields yet — start building your form.</p>
@@ -1040,7 +1045,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
               </Can>
             </div>
           ) : (
-            <div className="space-y-2">
+            <div className="space-y-3">
               <DndContext
                 sensors={dndSensors}
                 collisionDetection={closestCenter}
@@ -1050,9 +1055,9 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                   items={form.fields.map((f) => f.id)}
                   strategy={verticalListSortingStrategy}
                 >
-                  <div className="space-y-2">
+                  <div className="space-y-3">
                     {canvasRows.map((row, rowIdx) => (
-                      <div key={row.map((f) => f.id).join('-') || rowIdx} className="grid grid-cols-12 gap-2">
+                      <div key={row.map((f) => f.id).join('-') || rowIdx} className="grid grid-cols-12 gap-3">
                         {row.map((field) => (
                           <SortableFieldCard
                             key={field.id}

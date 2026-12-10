@@ -578,3 +578,29 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
   - New: `useIdleSession.test.tsx` (6 tests), `sessionEnd.test.ts` (3) and `LoginPage.test.tsx` (4).
   - `tokenManager.test.ts`: one test added.
   - Auth, lib/auth and app tests pass, 42/42. `tsc` and eslint are clean.
+
+## 2026-12-10: Form builder column spacing to match FormCraft
+
+- **Prompt:** (FormCraft UAT screenshot of the canvas and Field properties panels) Keep this spacing in the form builder, and test it with Playwright.
+- **Cause:** BM's editor grid was `240px | 1fr | 280px`, so at 1920px the canvas took about 1015px and Field properties was squeezed into 280px. FormCraft uses `250px | 1fr | minmax(320px, 0.75fr)`.
+- **Change (`FormEditor.tsx`):**
+  - Grid: xl `250px | minmax(0,1fr) | minmax(320px,0.75fr)`; md `minmax(0,1fr) | minmax(320px,0.75fr)`.
+  - The canvas header is a full-width bar with a bottom border (as in FormCraft). The page badge and the "+" button are grouped on the right.
+  - Field cards are now spaced 12px apart, both between rows and inside a row (was 8px).
+- **Playwright check (local, form with 14 fields):**
+  - 1920px: columns 250 / 734 / 551px (was 240 / 1015 / 280).
+  - 1366px: columns 250 / 454 / 341px.
+  - 1100px: canvas and properties side by side, 445 / 334px.
+  - 390px: stacked.
+  - No horizontal overflow at any width.
+- **Checks:** `tsc` clean; eslint has no errors (2 existing warnings); formBuilder Vitest 126/126.
+
+## 2026-12-10: Form builder bottom cut off
+
+- **Prompt:** (screenshot) The lower part of the form builder isn't clearly visible; check and fix.
+- **Cause:** The editor grid used a fixed `xl:h-[calc(100vh-22rem)]`, but the editor lives inside the page's own scroll area, below the forms table. With its header the card was taller than that area (about 683px at 1920×946, and more on shorter screens), so the bottom of all three columns was always cut off. Opening a form also never scrolled to the editor.
+- **Change:**
+  - `FormEditor.tsx`: from xl the card is a flex column that fills its section (`xl:h-full`, minimum 440px). The grid takes the remaining height (`flex-1`, `grid-rows-[minmax(0,1fr)]`), and each column still scrolls on its own. The `calc` guess is removed.
+  - `FormBuilderPage.tsx`: the editor `<section>` is sized to the scroll area (`xl:h-full`). Opening a form scrolls the editor into view and moves focus to it (`tabIndex=-1`). "Edit fields" stops the row menu from handing focus back to its trigger, which had been scrolling the page back up to the table.
+- **Playwright check (Edit fields on a form with 14 fields):** the whole card fits the scroll area at 1920×946 (235–918 of 235–922), 1440×900 and 1366×768 (235–740 of 235–744). Update Field and Delete field are visible, and the Field properties panel scrolls on its own when it's taller than the panel.
+- **Checks:** `tsc` clean; eslint has no errors; formBuilder Vitest 126/126.
