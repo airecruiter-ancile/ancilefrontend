@@ -1,7 +1,7 @@
 import { ChevronsUpDown, LogOut, UserRound } from 'lucide-react';
 import { useState } from 'react';
 
-import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { useAppSelector } from '@/app/hooks';
 import { AccountProfileDialog } from '@/app/layout/AccountProfileDialog';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import {
@@ -11,9 +11,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { postLogout } from '@/features/auth/api';
-import { selectSession, sessionCleared } from '@/features/auth/authSlice';
-import { clearStoredWizardDraft } from '@/features/onboarding/wizardDraftStorage';
+import { selectSession } from '@/features/auth/authSlice';
+import { useSignOut } from '@/features/auth/useSignOut';
 import { cn } from '@/lib/utils';
 
 interface UserMenuProps {
@@ -22,21 +21,8 @@ interface UserMenuProps {
 
 export function UserMenu({ collapsed }: UserMenuProps) {
   const session = useAppSelector(selectSession);
-  const dispatch = useAppDispatch();
   const [profileOpen, setProfileOpen] = useState(false);
-
-  // Revokes the session server-side and wipes the in-memory token; an SSO
-  // session then continues to Microsoft's sign-out page, which returns to
-  // /login (dpop-session-security.spec.md, "Logout").
-  const handleLogout = () => {
-    clearStoredWizardDraft();
-    postLogout()
-      .catch(() => null)
-      .then((logoutUrl) => {
-        dispatch(sessionCleared());
-        if (logoutUrl) window.location.href = logoutUrl;
-      });
-  };
+  const handleLogout = useSignOut();
 
   if (!session) return null;
 

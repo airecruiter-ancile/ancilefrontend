@@ -2,6 +2,7 @@ import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 import type { BaseQueryFn, FetchArgs, FetchBaseQueryError } from '@reduxjs/toolkit/query';
 
 import { sessionCleared } from '@/features/auth/authSlice';
+import { loginPath } from '@/features/auth/sessionEnd';
 import { clearStoredWizardDraft } from '@/features/onboarding/wizardDraftStorage';
 import { authFetch, signOutLocally } from '@/lib/auth/tokenManager';
 
@@ -51,14 +52,11 @@ const baseQueryWithEnvelopeUnwrap: BaseQueryFn<string | FetchArgs, unknown, Fetc
       clearStoredWizardDraft();
       api.dispatch(sessionCleared());
       // Outside React Router here (plain RTK Query middleware, no
-      // useNavigate available), and a bare '/login' ignores the app's
-      // basename (router.tsx) on a deployment reverse-proxied under a
-      // sub-path (e.g. /ancile_bm_dev/) — both the comparison and the
-      // redirect target need that same prefix or this 404s, or worse,
-      // loops (the pathname check never matches, so it re-fires every time).
-      const loginPath = `${import.meta.env.BASE_URL}login`.replace(/\/{2,}/g, '/');
-      if (window.location.pathname !== loginPath) {
-        window.location.href = loginPath;
+      // useNavigate available). `loginPath` carries the app's basename, so
+      // the comparison matches under a sub-path deployment and this never
+      // loops; `?session=expired` lets the login page say why.
+      if (window.location.pathname !== loginPath()) {
+        window.location.href = loginPath('expired');
       }
     }
     return result;

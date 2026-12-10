@@ -6,6 +6,7 @@ import { Sidebar } from '@/app/layout/Sidebar';
 import { TopBar } from '@/app/layout/TopBar';
 import { ErrorBoundary } from '@/components/ErrorBoundary';
 import { RouteFallback } from '@/components/RouteFallback';
+import { IdleSessionGuard } from '@/features/auth/IdleSessionGuard';
 import { useNotificationSocket } from '@/features/notifications/useNotificationSocket';
 import { useGetDisplaySettingsQuery } from '@/features/settings/api';
 import { selectSidebarCollapsed, sidebarCollapseSet } from '@/features/ui/uiSlice';
@@ -67,6 +68,7 @@ export function AppShell() {
           </main>
         </div>
       </div>
+      <IdleSessionGuard />
     </div>
   );
 }

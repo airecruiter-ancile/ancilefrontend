@@ -556,3 +556,25 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 - **Cause:** UAT was running a pre-DPoP backend build against a database that already had `20261208120000_dpop_session_security`, which drops `ancile_bm_session`. Deploying the current backend fixes it. While checking, `pre-prod` HEAD here did not type-check: the DPoP commit removed `selectAccessToken`, but `fetchFormImage` (image upload work) still read it and sent `Authorization: Bearer`.
 - **Change:** `fetchFormImage(imageId)` uses `authFetch` (DPoP token and proof), like `downloadInvoicePdf`. `formImageUploaders.ts` and `ClientDetailPage.tsx` no longer read a token.
 - **Checks:** tsc clean, eslint clean on the 3 files, formBuilder/clients Vitest 126/126, `npm run build` clean.
+
+## 2026-12-10: Idle timeout warning and "signed out after inactivity" login notice (as in FormCraft)
+
+- **Prompt:** (FormCraft screenshot) FormCraft's login page shows "You were signed out after a period of inactivity", and BM shows nothing.
+- **Cause:** BM had no idle tracking in the browser. The server simply ended the session after 15 minutes with no refresh, and the next API call sent the user to a plain `/login`. The server session was also renewed only by API calls, so someone typing in the form builder without saving could be signed out while active.
+- **Change:**
+  - `useIdleSession`, ported from FormCraft: activity in any tab, shared over BroadcastChannel; background keep-alive at most once a minute while active; warning for the last 2 minutes; `onTimeout` once.
+  - `IdleSessionGuard`, mounted in `AppShell`: an "Are you still there?" dialog with a countdown, **Sign out** and **Stay signed in**.
+  - `sessionEnd.ts`:
+    - `loginPath(reason)`;
+    - `sessionEndReason`;
+    - `formatCountdown`;
+    - `endSessionForInactivity`, which runs `POST /auth/logout`, clears the wizard draft and reloads to `/login?session=idle`.
+  - `useSignOut`: UserMenu's logout moved into a hook, shared with the dialog.
+  - `tokenManager`: `tokenIssuedAt()`, and `sessionIdleTimeoutSeconds()` from the new `idleTimeoutSeconds` in token responses (default 900).
+  - `baseApi`: a `401` now redirects to `/login?session=expired`.
+  - `LoginPage`: an amber `role="status"` notice for `idle` or `expired`, after which `session` is removed from the URL. This follows FormCraft and the user's request; other login errors still go to the toast.
+- **Spec:** `ancilebackend/.ai-context/specs/dpop-session-security.spec.md`, section "Idle timeout warning (revision 2026-12-10)".
+- **Tests:** tests written first, then the change.
+  - New: `useIdleSession.test.tsx` (6 tests), `sessionEnd.test.ts` (3) and `LoginPage.test.tsx` (4).
+  - `tokenManager.test.ts`: one test added.
+  - Auth, lib/auth and app tests pass, 42/42. `tsc` and eslint are clean.

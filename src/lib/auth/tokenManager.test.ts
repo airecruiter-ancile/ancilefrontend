@@ -9,7 +9,9 @@ import {
   getAccessToken,
   refreshAccessToken,
   resetTokenManagerForTests,
+  sessionIdleTimeoutSeconds,
   setAccessToken,
+  tokenIssuedAt,
 } from './tokenManager';
 
 const API = 'https://uat.bm-api.example.com/api/v1';
@@ -173,5 +175,16 @@ describe('tokenManager — in-memory DPoP access token', () => {
     await refreshAccessToken();
 
     expect(request).toHaveBeenCalledWith('ancile-bm-refresh', expect.any(Function));
+  });
+
+  it('remembers when the token was issued and the server idle limit (for the idle warning)', () => {
+    expect(tokenIssuedAt()).toBe(0);
+    expect(sessionIdleTimeoutSeconds()).toBe(900);
+
+    const before = Date.now();
+    setAccessToken({ accessToken: 't', tokenType: 'DPoP', expiresIn: 300, idleTimeoutSeconds: 600 });
+
+    expect(tokenIssuedAt()).toBeGreaterThanOrEqual(before);
+    expect(sessionIdleTimeoutSeconds()).toBe(600);
   });
 });

@@ -15,12 +15,16 @@ const BASE = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
 /** Refresh this long before expiry so a request never leaves with a dying token. */
 const EXPIRY_MARGIN_MS = 30_000;
 const REFRESH_LOCK = 'ancile-bm-refresh';
+/** The backend's SESSION_IDLE_TIMEOUT_SECONDS default, until a token response says otherwise. */
+const DEFAULT_IDLE_TIMEOUT_SECONDS = 900;
 
 export interface IssuedAccessToken {
   accessToken: string;
   tokenType: 'DPoP' | 'Bearer';
   /** Seconds until the access token expires. */
   expiresIn: number;
+  /** Seconds without activity after which the server ends the session. */
+  idleTimeoutSeconds?: number;
 }
 
 export type RefreshResult = 'refreshed' | 'signed-out' | 'offline';
@@ -28,6 +32,8 @@ export type RefreshResult = 'refreshed' | 'signed-out' | 'offline';
 let accessToken: string | null = null;
 let tokenType: IssuedAccessToken['tokenType'] = 'DPoP';
 let expiresAt = 0;
+let issuedAt = 0;
+let idleTimeoutSeconds = DEFAULT_IDLE_TIMEOUT_SECONDS;
 let inflightRefresh: Promise<RefreshResult> | null = null;
 const listeners = new Set<(token: string | null) => void>();
 
@@ -38,13 +44,26 @@ export function getAccessToken(): string | null {
 export function setAccessToken(issued: IssuedAccessToken): void {
   accessToken = issued.accessToken;
   tokenType = issued.tokenType;
-  expiresAt = Date.now() + issued.expiresIn * 1000;
+  issuedAt = Date.now();
+  expiresAt = issuedAt + issued.expiresIn * 1000;
+  if (issued.idleTimeoutSeconds) idleTimeoutSeconds = issued.idleTimeoutSeconds;
   listeners.forEach((listener) => listener(accessToken));
+}
+
+/** When the current token was issued (0 when there is none) — each issue renewed the server session. */
+export function tokenIssuedAt(): number {
+  return issuedAt;
+}
+
+/** The server's idle limit, as the last token response reported it. */
+export function sessionIdleTimeoutSeconds(): number {
+  return idleTimeoutSeconds;
 }
 
 export function clearAccessToken(): void {
   accessToken = null;
   expiresAt = 0;
+  issuedAt = 0;
   listeners.forEach((listener) => listener(null));
 }
 
@@ -172,6 +191,8 @@ async function isNonceChallenge(response: Response): Promise<boolean> {
 export function resetTokenManagerForTests(): void {
   accessToken = null;
   expiresAt = 0;
+  issuedAt = 0;
+  idleTimeoutSeconds = DEFAULT_IDLE_TIMEOUT_SECONDS;
   inflightRefresh = null;
   listeners.clear();
 }

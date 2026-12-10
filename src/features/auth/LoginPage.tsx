@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { devLogin, getAuthorizationUrl, getSession } from '@/features/auth/api';
 import { selectIsAuthenticated, sessionEstablished } from '@/features/auth/authSlice';
+import { sessionEndReason, type SessionEndReason } from '@/features/auth/sessionEnd';
 import { clientLogin } from '@/features/clientAuth/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 
@@ -21,6 +22,11 @@ const ERROR_MESSAGES: Record<string, string> = {
 };
 
 type LoginTab = 'staff' | 'user';
+
+const SESSION_END_MESSAGES: Record<SessionEndReason, string> = {
+  idle: 'You were signed out after a period of inactivity. Sign in again to continue.',
+  expired: 'Your session has ended. Sign in again to continue.',
+};
 
 /**
  * `token` must never ride along in `returnTo` — it's the JWT the backend's
@@ -59,6 +65,18 @@ export default function LoginPage() {
   const [showDevLogin, setShowDevLogin] = useState(false);
 
   const errorCode = searchParams.get('error');
+
+  // `?session=idle|expired` — set when the app signed this user out (idle
+  // timeout, or the server ended the session). Kept for this visit, dropped
+  // from the URL so a reload or bookmark doesn't repeat it.
+  const [endReason] = useState(() => sessionEndReason(searchParams.get('session')));
+  useEffect(() => {
+    if (!searchParams.has('session')) return;
+    const next = new URLSearchParams(searchParams);
+    next.delete('session');
+    setSearchParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // `.search` (e.g. `?resume=<uuid>` for the onboarding resume-link email)
   // must round-trip too, or a redirect through SSO login silently drops it —
@@ -141,6 +159,14 @@ export default function LoginPage() {
         </div>
 
         <div className="space-y-6 px-8 py-8">
+            {endReason && (
+              <div
+                role="status"
+                className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800"
+              >
+                {SESSION_END_MESSAGES[endReason]}
+              </div>
+            )}
             <Tabs value={tab} onValueChange={(v) => setTab(v as LoginTab)}>
               {clientOnly ? null : (
                 <TabsList className="grid w-full grid-cols-2">
