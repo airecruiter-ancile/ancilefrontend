@@ -19,6 +19,7 @@ import { useGetCompaniesDropdownQuery, useGetDirectoryClientsDropdownQuery } fro
 import { useCheckClientUserEmailStatusQuery } from '@/features/clientUsers/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { isDuplicateConflict, isFieldValidationError, parseApiError } from '@/lib/api/apiError';
+import { maskStoredPhone } from '@/lib/phoneMask';
 import { useResetScrollOnResize } from '@/lib/useResetScrollOnResize';
 import { cn } from '@/lib/utils';
 
@@ -463,6 +464,9 @@ export function CompanyStep({
                 setValue('existingClientId', picked.id, { shouldValidate: true });
                 setValue('clientName', picked.clientName, { shouldValidate: true });
                 setValue('clientEmail', picked.email ?? '', { shouldValidate: true });
+                // The phone on file (primary user's, else the client's) —
+                // still editable: it is sent and updates the primary user.
+                setValue('contactPhone', maskStoredPhone(picked.phone), { shouldValidate: true });
               }}
               disabled={isSubmitting || companyClientsLoading}
             >

@@ -38,6 +38,17 @@ export function formatPhoneNumber(rawDigits: string): string {
  * `\D`-strip can't tell it apart from a real typed digit and silently
  * prepends a phantom "1" to every number (e.g. "+1 (89" → "189" instead of
  * "89"). */
+/** A phone number as stored (`+1 (555) 123-4567`, `+15551234567`,
+ * `15551234567`, `5551234567` …) in the field's masked format, to prefill
+ * a phone input; empty when there is none. */
+export function maskStoredPhone(stored: string | null | undefined): string {
+  let digits = (stored ?? '').replace(/\D/g, '');
+  if (digits.length === MAX_PHONE_DIGITS + 1 && digits.startsWith('1')) {
+    digits = digits.slice(1);
+  }
+  return formatPhoneNumber(digits);
+}
+
 export function digitsFromMasked(masked: string): string {
   const withoutPrefix = masked.startsWith('+1') ? masked.slice(2) : masked;
   return withoutPrefix.replace(/\D/g, '').slice(0, MAX_PHONE_DIGITS);

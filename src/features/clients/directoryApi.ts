@@ -119,6 +119,9 @@ export interface DirectoryClientDropdownItem {
   clientId: number;
   clientName: string;
   email: string | null;
+  /** The primary user's phone, else the client's own — prefills the
+   * onboarding wizard's Billing Phone Number. */
+  phone: string | null;
 }
 
 export interface CompanyDropdownItem {
