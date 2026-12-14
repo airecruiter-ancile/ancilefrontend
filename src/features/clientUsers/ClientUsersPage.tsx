@@ -331,8 +331,15 @@ export default function ClientUsersPage() {
               <TableRow key={u.id}>
                 {/* User */}
                 <TableCell>
-                  <div className="flex items-center gap-1.5">
-                    <span className="font-semibold text-foreground">{u.fullName}</span>
+                  {/* min-w-0 + overflow-wrap:anywhere: a long unbroken name
+                      (e.g. an email address used as the name) wraps inside
+                      the cell instead of running under the Primary badge
+                      and into the Client column; the email itself stays on
+                      one line, truncated, with the full address on hover. */}
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                    <span className="min-w-0 font-semibold text-foreground [overflow-wrap:anywhere]">
+                      {u.fullName}
+                    </span>
                     {u.assignments.some((a) => a.isPrimary) && (
                       <TooltipProvider delayDuration={300}>
                         <Tooltip>
@@ -347,13 +354,17 @@ export default function ClientUsersPage() {
                       </TooltipProvider>
                     )}
                   </div>
-                  <div className="text-xs text-muted-foreground">{u.email}</div>
+                  <div className="truncate text-xs text-muted-foreground" title={u.email}>
+                    {u.email}
+                  </div>
                 </TableCell>
 
                 {/* Client */}
                 <TableCell className="text-[13px]">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate">{u.assignments[0]?.clientName ?? <EmptyValue />}</span>
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="min-w-0 truncate" title={u.assignments[0]?.clientName}>
+                      {u.assignments[0]?.clientName ?? <EmptyValue />}
+                    </span>
                     {u.assignments.length > 1 && (
                       <TooltipProvider delayDuration={200}>
                         <Tooltip>
@@ -375,7 +386,7 @@ export default function ClientUsersPage() {
 
                 {/* Company — a person is only ever mapped to clients within
                     one company, so show it once, not once per client. */}
-                <TableCell className="text-[13px]">
+                <TableCell className="text-[13px] [overflow-wrap:anywhere]">
                   {[...new Set(u.assignments.map((a) => a.companyName))].join(', ')}
                 </TableCell>
 

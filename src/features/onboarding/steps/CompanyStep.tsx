@@ -26,6 +26,7 @@ import { useCheckClientEmailAvailableQuery } from '../api';
 import { companySchema, type CompanyFormInput } from '../schemas';
 import type { CompanySection } from '../types';
 import { useIsFormValid } from '../useIsFormValid';
+import { clientChoiceComplete, mustPickExistingClient } from './existingClientRule';
 
 /** Debounce for this step's live email-availability checks (Client email,
  * Contact email) — querying on every keystroke would spam the backend.
@@ -318,7 +319,16 @@ export function CompanyStep({
     setValue('contactPhone', '');
   };
 
+  // A company that already has clients: one of them must be picked (no new
+  // client under it here) — see existingClientRule.ts.
+  const existingClientRequired = mustPickExistingClient({
+    companySelected: selectedCompanyUuid !== undefined,
+    clientsLoading: companyClientsLoading,
+    clientCount: companyClients.length,
+  });
+
   const canSubmit =
+    clientChoiceComplete({ mustPick: existingClientRequired, existingClientId }) &&
     isFormValid &&
     isClientEmailAvailable &&
     !isCheckingClientEmail &&
@@ -432,7 +442,7 @@ export function CompanyStep({
 
         {selectedCompanyUuid && companyClients.length > 0 ? (
           <div className="space-y-1.5">
-            <Label htmlFor="f-prefill-client">Use an existing client</Label>
+            <Label htmlFor="f-prefill-client">Use an existing client *</Label>
             <Select
               // '' shows the placeholder — no client picked means a new
               // client is created from the fields below.
@@ -456,9 +466,9 @@ export function CompanyStep({
               }}
               disabled={isSubmitting || companyClientsLoading}
             >
-              <SelectTrigger id="f-prefill-client">
+              <SelectTrigger id="f-prefill-client" aria-required>
                 <SelectValue
-                  placeholder={companyClientsLoading ? 'Loading clients…' : 'Add a subscription for an existing client'}
+                  placeholder={companyClientsLoading ? 'Loading clients…' : 'Select a client'}
                 />
               </SelectTrigger>
               <SelectContent>
@@ -470,6 +480,10 @@ export function CompanyStep({
                 ))}
               </SelectContent>
             </Select>
+            <p className="text-xs text-muted-foreground">
+              This company already has clients. The new subscription is added to the client you pick
+              and paid with its payment method on file.
+            </p>
           </div>
         ) : null}
 
@@ -482,7 +496,7 @@ export function CompanyStep({
         <FieldRow label="Billing Contact *" error={errors.clientName?.message}>
           <Input
             placeholder="John Smith"
-            disabled={isSubmitting || existingClientId !== undefined}
+            disabled={isSubmitting || existingClientId !== undefined || existingClientRequired}
             aria-invalid={!!errors.clientName}
             {...register('clientName')}
           />
@@ -492,7 +506,7 @@ export function CompanyStep({
           <Input
             type="email"
             placeholder="client@company.com"
-            disabled={isSubmitting || existingClientId !== undefined}
+            disabled={isSubmitting || existingClientId !== undefined || existingClientRequired}
             aria-invalid={!!errors.clientEmail}
             {...register('clientEmail')}
           />
