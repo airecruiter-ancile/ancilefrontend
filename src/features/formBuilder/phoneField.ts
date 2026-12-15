@@ -33,6 +33,27 @@ export const COUNTRY_CODES: { code: string; label: string }[] = [
   { code: '+234', label: 'Nigeria' },
 ];
 
+/**
+ * The Country code picker's search. Digits (ignoring `+`, spaces, brackets and
+ * dashes) match codes that start with them ("91", "+9"); anything else matches
+ * country names containing it, case-insensitive, names with a word starting
+ * with it first ("states", "canada" → +1). An empty query gives every code.
+ */
+export function searchCountryCodes(query: string): { code: string; label: string }[] {
+  const text = query.trim();
+  if (text === '') return COUNTRY_CODES;
+  const digits = text.replace(/[+\s()-]/g, '');
+  if (digits === '') return COUNTRY_CODES;
+  if (/^\d+$/.test(digits)) {
+    return COUNTRY_CODES.filter((c) => c.code.slice(1).startsWith(digits));
+  }
+  const needle = text.toLowerCase();
+  const matches = COUNTRY_CODES.filter((c) => c.label.toLowerCase().includes(needle));
+  const startsWord = (label: string) =>
+    label.toLowerCase().split(/[^a-z]+/).some((word) => word.startsWith(needle));
+  return [...matches.filter((c) => startsWord(c.label)), ...matches.filter((c) => !startsWord(c.label))];
+}
+
 /** With no Min/Max digits configured, any number of 7–15 digits is accepted. */
 const DEFAULT_MIN_DIGITS = 7;
 const DEFAULT_MAX_DIGITS = 15;

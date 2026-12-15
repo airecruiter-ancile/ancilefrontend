@@ -615,3 +615,26 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 - **Tests:** written first; Red confirmed (5 failing). `formChanges.test.ts`, `StaffFormDialog.dirty.test.tsx`, `EditTriggerDialog.test.tsx` — 19/19. Full suite 343/344. The one failure, `staff/api.test.ts` "derives pending when ACTIVE but not yet verified", was already there before this change: it tests `toFrontendStaffUser` in an untouched file.
 - **Checks:** `tsc` clean; eslint has no errors (one existing react-refresh warning in `StaffFormDialog.tsx`).
 - **Not checked in a browser:** only the staff and trigger dialogs are covered by component tests; the other forms are covered by type-check only.
+
+## 2026-12-15: Form Date picker, ⓘ help text, searchable Phone country code
+
+- **Prompt:** replace the Date question's native date input with our own picker (month / year pick returns straight to the days), move help text behind an ⓘ button, and make the Phone question's Country code setting searchable; then check it in the Playwright browser.
+- **Change:**
+  - `DateQuestionInput` + `datePicker.ts` helpers: typed date in the browser's order (Intl), calendar with Month / Year grids, Clear / Today, keyboard roving focus. The answer is still `YYYY-MM-DD`.
+  - `FieldHelp` (ⓘ after the label, popup on click, help kept in the DOM for `aria-describedby`). `DynamicField` now sets `aria-describedby` / `aria-invalid` and names its choice groups.
+  - `CountryCodePicker` + `searchCountryCodes` (digits match code prefixes, text matches names, word starts first); used in FormEditor. The Help text hint now mentions the ⓘ.
+  - All three popups use the app's Radix `Popover`, so they are never clipped by the form card and also work inside the builder Preview dialog.
+- **Kept on purpose:** a plain single checkbox still shows its help text as the text next to the tick box (no ⓘ) — that text is the checkbox's statement on live forms.
+- **Tests:** helpers 10, phone search 3, components 26. Component tests use `src/test/popoverDouble.tsx` (real Radix popovers cost 15–20 s per opening in jsdom). Full suite: 384/385 (the staff `toFrontendStaffUser` failure is unrelated and pre-existing).
+- **Browser (Playwright, local, nothing written):** 46/46 at 1920×1080, 768×1024, 390×844 and 844×390 (the last in the builder Preview — the onboarding wizard leaves its form area 0 px tall at that size, a pre-existing layout issue), en-IN order, a submitted answer captured as `1988-12-24`, and the builder country-code search.
+
+## 2026-12-15: "Start a new page here" only where it really starts a page
+
+- **Prompt:** a heading at the very top with "Start a new page here" does nothing (the form already starts on page 1), yet the builder let it be switched on and the card said "New page starts here". Make the builder count pages exactly like the published form.
+- **Rule followed:** this app's splitter (`buildFormPages`). There is no page-break block; the flag is `pageBreak` on a Heading / Sub heading, and the flagged heading is the first block of its new page — so it starts a page only when something comes before it. Conditions are ignored for the builder's count.
+- **Change:**
+  - `pageFlow.ts`: `pageStarts(fields)` (field id → page number it opens) and `canStartPage(fields, id)`.
+  - `PageBreakControl` (extracted from FormEditor): with `canStartPage` false the switch is disabled and shown off, with "This heading is at the top of the form, which is already page 1. Use this on a heading further down to start page 2." The stored flag is not touched.
+  - Canvas cards: "Page N starts here" from one `pageStarts` map (including the selected field's unsaved toggle); the old "New page starts here" chip is gone. The "N pages" header badge uses the same map (it used to count every flag).
+- **Tests:** written first — `pageStarts` / `canStartPage` (incl. agreement with `buildFormPages`), `PageBreakControl`. 178/178 in formBuilder.
+

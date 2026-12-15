@@ -101,10 +101,12 @@ import { EditFormSettingsDialog } from '@/features/formBuilder/EditFormSettingsD
 import { FormAppearanceDialog } from '@/features/formBuilder/FormAppearanceDialog';
 import { checkImageFile, IMAGE_ACCEPT } from '@/features/formBuilder/formImages';
 import { FormPreview } from '@/features/formBuilder/FormPreview';
+import { PageBreakControl } from '@/features/formBuilder/PageBreakControl';
+import { canStartPage, pageStarts } from '@/features/formBuilder/pageFlow';
 import { ParagraphContentDialog } from '@/features/formBuilder/ParagraphContentDialog';
 import { groupFieldsIntoRows } from '@/features/formBuilder/formLayout';
 import { fieldOptionEntries, optionLabelFor, optionValueSlug } from '@/features/formBuilder/optionValues';
-import { COUNTRY_CODES } from '@/features/formBuilder/phoneField';
+import { CountryCodePicker } from '@/features/formBuilder/CountryCodePicker';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatDateTime } from '@/lib/format';
 import { richTextToPlain } from '@/lib/richText';
@@ -351,10 +353,21 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
   );
 
   const canvasRows = useMemo(() => groupFieldsIntoRows(form.fields), [form.fields]);
-  const pageCount = useMemo(
-    () => form.fields.filter((f) => f.pageBreak).length + 1,
-    [form.fields],
+  // The page each block really opens, by the public form's own rule
+  // (pageFlow.ts) — a "new page" heading at the very top opens nothing. The
+  // field being edited counts with its unsaved "Start a new page here".
+  const editingPageBreak =
+    selectedFieldId !== null && selectedFieldId === draftFieldId && !isAddingNew ? draft.pageBreak : undefined;
+  const pageStartMap = useMemo(
+    () =>
+      pageStarts(
+        editingPageBreak === undefined
+          ? form.fields
+          : form.fields.map((f) => (f.id === selectedFieldId ? { ...f, pageBreak: editingPageBreak } : f)),
+      ),
+    [form.fields, selectedFieldId, editingPageBreak],
   );
+  const pageCount = pageStartMap.size + 1;
   // Example images for an Image upload field's documents — uploaded the
   // moment one is picked (public store), saved with the field on Update.
   const [uploadExampleImage] = useUploadFormExampleImageMutation();
@@ -1091,6 +1104,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                                 ? optionLabelFor(trigger, field.dependsOnValue)
                                 : undefined;
                             })()}
+                            startsPage={pageStartMap.get(field.id)}
                             onSelect={() => { setIsAddingNew(false); setSelectedFieldId(field.id); }}
                             onWidthChange={(colSpan) => handleFieldWidthChange(field, colSpan)}
                           />
@@ -1251,21 +1265,11 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                 </div>
               )}
               {visibleControls.pageBreak && (
-                <div className="flex items-center justify-between gap-2 rounded-md border border-dashed px-2.5 py-2">
-                  <div>
-                    <Label htmlFor="fld-page-break">Start a new page here</Label>
-                    <p className="text-[11px] text-muted-foreground">
-                      Splits a long form into pages — this field becomes the
-                      first field of a new page, with a progress bar shown
-                      while filling it out.
-                    </p>
-                  </div>
-                  <Switch
-                    id="fld-page-break"
-                    checked={draft.pageBreak}
-                    onCheckedChange={(next) => setDraft((d) => ({ ...d, pageBreak: next }))}
-                  />
-                </div>
+                <PageBreakControl
+                  checked={draft.pageBreak}
+                  canStartPage={canStartPage(form.fields, isAddingNew ? '' : (selectedFieldId ?? ''))}
+                  onChange={(next) => setDraft((d) => ({ ...d, pageBreak: next }))}
+                />
               )}
               {visibleControls.text && (
                 <div className="space-y-1.5">
@@ -1334,7 +1338,9 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                     value={draft.helpText}
                     onChange={(e) => setDraft((d) => ({ ...d, helpText: e.target.value }))}
                   />
-                  <p className="text-[11px] text-muted-foreground">Extra guidance shown below the label.</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Extra guidance respondents open with the ⓘ button next to the label.
+                  </p>
                 </div>
               )}
               {visibleControls.required && (
@@ -1411,22 +1417,11 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                 <div className="space-y-3">
                   <div className="space-y-1.5">
                     <Label htmlFor="fld-country-code">Country code</Label>
-                    <Select
-                      value={draft.countryCode ?? '__none__'}
-                      onValueChange={(v) => setDraft((d) => ({ ...d, countryCode: v === '__none__' ? null : v }))}
-                    >
-                      <SelectTrigger id="fld-country-code">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__none__">None (respondents type it if needed)</SelectItem>
-                        {COUNTRY_CODES.map((c) => (
-                          <SelectItem key={c.code} value={c.code}>
-                            {c.code} {c.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <CountryCodePicker
+                      id="fld-country-code"
+                      value={draft.countryCode}
+                      onChange={(code) => setDraft((d) => ({ ...d, countryCode: code }))}
+                    />
                     <p className="text-[11px] text-muted-foreground">
                       Shown in front of the number and saved with every answer.
                     </p>
@@ -2297,6 +2292,7 @@ function SortableFieldCard({
   pendingType,
   conditionLabel,
   conditionValueLabel,
+  startsPage,
   onSelect,
   onWidthChange,
 }: {
@@ -2317,6 +2313,10 @@ function SortableFieldCard({
   conditionLabel?: string;
   /** The condition's option label (the field stores its stored value). */
   conditionValueLabel?: string;
+  /** The page this block really opens in the published form (pageFlow.ts
+   * `pageStarts`), or undefined when it opens none — e.g. a "new page"
+   * heading at the very top, which is page 1 anyway. */
+  startsPage?: number;
   onSelect: () => void;
   onWidthChange: (colSpan: number) => void;
 }) {
@@ -2380,7 +2380,7 @@ function SortableFieldCard({
             <FieldWidthSelect value={field.colSpan} onChange={onWidthChange} />
           </div>
         </div>
-        {(field.required || (field.requirementCodes && field.requirementCodes.length > 0) || field.pageBreak) && (
+        {(field.required || (field.requirementCodes && field.requirementCodes.length > 0) || startsPage !== undefined) && (
           <div className="mt-1 flex flex-wrap items-center gap-1.5">
             {field.required && (
               <span className="text-[10px] font-semibold text-destructive">Required</span>
@@ -2396,9 +2396,9 @@ function SortableFieldCard({
                 {code}
               </span>
             ))}
-            {field.pageBreak && (
+            {startsPage !== undefined && (
               <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
-                New page starts here
+                Page {startsPage} starts here
               </span>
             )}
           </div>

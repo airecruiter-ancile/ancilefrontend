@@ -1,7 +1,13 @@
 // Spec: .ai-context/specs/form-builder-field-enhancements.spec.md (fbe.UT07)
 import { describe, expect, it } from 'vitest';
 
-import { joinPhoneValue, phoneDigitBounds, phoneDigitCount, splitPhoneValue } from './phoneField';
+import {
+  joinPhoneValue,
+  phoneDigitBounds,
+  phoneDigitCount,
+  searchCountryCodes,
+  splitPhoneValue,
+} from './phoneField';
 
 describe('phone value helpers', () => {
   it('joins the country code in front of the number', () => {
@@ -28,5 +34,34 @@ describe('phone value helpers', () => {
     expect(phoneDigitBounds({})).toEqual({ min: 7, max: 15 });
     expect(phoneDigitBounds({ minLength: 10, maxLength: 10 })).toEqual({ min: 10, max: 10 });
     expect(phoneDigitBounds({ minLength: 8 })).toEqual({ min: 8, max: 15 });
+  });
+});
+
+describe('searchCountryCodes', () => {
+  const codes = (query: string) => searchCountryCodes(query).map((c) => c.code);
+
+  it('matches codes that start with the typed digits (+, spaces, brackets, dashes ignored)', () => {
+    expect(codes('91')).toEqual(['+91']);
+    expect(codes('+91')).toEqual(['+91']);
+    expect(codes('(+9 1)')).toEqual(['+91']);
+    const nine = codes('+9');
+    expect(nine).toEqual(expect.arrayContaining(['+91', '+971', '+966', '+977', '+94', '+92']));
+    expect(nine.every((code) => code.startsWith('+9'))).toBe(true);
+  });
+
+  it('matches names containing the text, case-insensitive, word starts first', () => {
+    expect(codes('india')).toEqual(['+91']);
+    expect(codes('INDIA')).toEqual(['+91']);
+    expect(codes('states')).toContain('+1');
+    expect(codes('canada')).toEqual(['+1']);
+    // "ne" starts a word of New Zealand / Nepal / Netherlands (first), and is inside Philippines (after).
+    const ne = searchCountryCodes('ne').map((c) => c.label);
+    expect(ne.slice(0, 3).every((label) => /\bne/i.test(label))).toBe(true);
+    expect(ne.slice(3).every((label) => !/\bne/i.test(label))).toBe(true);
+  });
+
+  it('gives every code for an empty query and nothing for an unknown name', () => {
+    expect(searchCountryCodes('').length).toBeGreaterThan(20);
+    expect(searchCountryCodes('atlantis')).toEqual([]);
   });
 });

@@ -16,6 +16,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { cn } from '@/lib/utils';
 import { getFieldKind, type FormField } from '@/types/domain';
 
+import { DateQuestionInput } from './DateQuestionInput';
+import { FieldHelp } from './FieldHelp';
 import { colSpanClass, packFieldOptions } from './formLayout';
 import { imageAnswerProblem } from './formImages';
 import { headingClassName } from './headingStyle';
@@ -23,6 +25,12 @@ import { ImageUploadInput } from './ImageUploadInput';
 import { fieldOptionEntries } from './optionValues';
 
 type OptionEntry = { label: string; value: string };
+
+/** How a group of choices is named and described (the question label, its help text and error). */
+interface GroupA11y {
+  labelledBy: string;
+  describedBy: string | undefined;
+}
 
 /** Options are laid out by stored value (unique); each row shows its label. */
 function optionLabelLookup(options: OptionEntry[]): (value: string) => string {
@@ -374,11 +382,13 @@ function CheckboxGroupInput({
   optionColSpans,
   control,
   fieldId,
+  a11y,
 }: {
   options: OptionEntry[];
   optionColSpans?: number[];
   control: Control<FieldValues>;
   fieldId: string;
+  a11y: GroupA11y;
 }) {
   const rows = packFieldOptions(options.map((o) => o.value), optionColSpans);
   const labelOf = optionLabelLookup(options);
@@ -388,7 +398,12 @@ function CheckboxGroupInput({
       control={control}
       defaultValue={[]}
       render={({ field: cf }) => (
-        <div className="space-y-2">
+        <div
+          role="group"
+          aria-labelledby={a11y.labelledBy}
+          aria-describedby={a11y.describedBy}
+          className="space-y-2"
+        >
           {rows.map((row, rowIdx) => (
             <div key={rowIdx} className="grid grid-cols-1 gap-x-3 gap-y-1 sm:grid-cols-12">
               {row.map((opt) => (
@@ -431,11 +446,13 @@ function RadioGroupInput({
   optionColSpans,
   control,
   fieldId,
+  a11y,
 }: {
   options: OptionEntry[];
   optionColSpans?: number[];
   control: Control<FieldValues>;
   fieldId: string;
+  a11y: GroupA11y;
 }) {
   const rows = packFieldOptions(options.map((o) => o.value), optionColSpans);
   const labelOf = optionLabelLookup(options);
@@ -445,7 +462,12 @@ function RadioGroupInput({
       control={control}
       defaultValue=""
       render={({ field: cf }) => (
-        <div className="space-y-2">
+        <div
+          role="radiogroup"
+          aria-labelledby={a11y.labelledBy}
+          aria-describedby={a11y.describedBy}
+          className="space-y-2"
+        >
           {rows.map((row, rowIdx) => (
             <div key={rowIdx} className="grid grid-cols-1 gap-x-3 gap-y-1 sm:grid-cols-12">
               {row.map((opt) => (
@@ -488,16 +510,30 @@ export function DynamicField({
 
   const inputType =
     field.type === 'email' ? 'email' :
-    field.type === 'number' ? 'number' :
-    field.type === 'date' ? 'date' : 'text';
+    field.type === 'number' ? 'number' : 'text';
 
   const id = `df-${field.id}`;
+  const labelId = `${id}-label`;
+  const helpId = `${id}-help`;
+  const errorId = `${id}-error`;
+  // A plain single checkbox shows its help text as the text next to the tick
+  // box (below), so it gets no ⓘ; every other question opens it from the ⓘ.
+  const helpText = field.type === 'checkbox' && !isCheckboxRadioGroup(field) ? undefined : field.helpText;
+  const describedBy = [helpText && helpId, error && errorId].filter(Boolean).join(' ') || undefined;
+  const a11y = {
+    'aria-describedby': describedBy,
+    'aria-invalid': error ? true : undefined,
+  };
+  const groupA11y: GroupA11y = { labelledBy: labelId, describedBy };
 
   return (
     <div className="space-y-1.5">
-      <Label htmlFor={id}>
-        {field.label}{field.required ? ' *' : ''}
-      </Label>
+      <div className="flex items-center gap-1">
+        <Label id={labelId} htmlFor={id}>
+          {field.label}{field.required ? ' *' : ''}
+        </Label>
+        {helpText ? <FieldHelp text={helpText} label={field.label} describedById={helpId} /> : null}
+      </div>
 
       {field.type === 'textarea' ? (
         // Controller (not plain register) only so the live character count
@@ -511,6 +547,7 @@ export function DynamicField({
             <>
               <Textarea
                 id={id}
+                {...a11y}
                 rows={3}
                 placeholder={field.placeholder ?? undefined}
                 maxLength={field.maxLength ?? undefined}
@@ -532,7 +569,7 @@ export function DynamicField({
           control={control}
           render={({ field: cf }) => (
             <Select value={(cf.value as string) ?? ''} onValueChange={cf.onChange}>
-              <SelectTrigger id={id}>
+              <SelectTrigger id={id} aria-labelledby={labelId} {...a11y}>
                 <SelectValue placeholder={field.placeholder ?? 'Select…'} />
               </SelectTrigger>
               <SelectContent>
@@ -553,12 +590,14 @@ export function DynamicField({
           control={control}
           defaultValue={[]}
           render={({ field: cf }) => (
+            <div role="group" aria-labelledby={labelId} aria-describedby={describedBy}>
             <MultiSelect
               options={fieldOptionEntries(field).map((opt) => ({ id: opt.value, label: opt.label }))}
               selected={(cf.value as string[]) ?? []}
               onChange={cf.onChange}
               placeholder={field.placeholder ?? 'Select…'}
             />
+            </div>
           )}
         />
       ) : field.type === 'multicheckbox' ? (
@@ -568,6 +607,7 @@ export function DynamicField({
           optionColSpans={field.optionColSpans}
           control={control}
           fieldId={field.id}
+          a11y={groupA11y}
         />
       ) : isSingleChoiceField(field) ? (
         // Single choice, or a Checkbox with configured options — radio
@@ -578,6 +618,7 @@ export function DynamicField({
           optionColSpans={field.optionColSpans}
           control={control}
           fieldId={field.id}
+          a11y={groupA11y}
         />
       ) : field.type === 'checkbox' ? (
         <label className="flex items-center gap-2 text-sm">
@@ -585,6 +626,7 @@ export function DynamicField({
             type="checkbox"
             id={id}
             className="h-4 w-4 rounded border-gray-300"
+            {...a11y}
             {...register(field.id)}
           />
           {field.helpText ?? field.label}
@@ -618,6 +660,7 @@ export function DynamicField({
               )}
               <Input
                 id={id}
+                {...a11y}
                 type="tel"
                 inputMode="tel"
                 className={cn(field.countryCode && 'rounded-l-none')}
@@ -627,6 +670,23 @@ export function DynamicField({
                 onBlur={cf.onBlur}
               />
             </div>
+          )}
+        />
+      ) : field.type === 'date' ? (
+        // Our own picker (DateQuestionInput) instead of <input type="date">;
+        // the answer is still stored as YYYY-MM-DD.
+        <Controller
+          name={field.id}
+          control={control}
+          render={({ field: cf }) => (
+            <DateQuestionInput
+              id={id}
+              value={(cf.value as string | undefined) ?? ''}
+              onChange={cf.onChange}
+              onBlur={cf.onBlur}
+              required={field.required}
+              {...a11y}
+            />
           )}
         />
       ) : field.type === 'signature' ? (
@@ -640,6 +700,7 @@ export function DynamicField({
       ) : (
         <Input
           id={id}
+          {...a11y}
           type={inputType}
           placeholder={field.placeholder ?? undefined}
           {...(field.type === 'number' ? { min: field.minValue ?? undefined, max: field.maxValue ?? undefined } : null)}
@@ -681,10 +742,7 @@ export function DynamicField({
         />
       )}
 
-      {field.helpText && !(field.type === 'checkbox' && !isCheckboxRadioGroup(field)) ? (
-        <p className="text-xs text-muted-foreground">{field.helpText}</p>
-      ) : null}
-      {error ? <p className="text-xs font-medium text-destructive">{error}</p> : null}
+      {error ? <p id={errorId} className="text-xs font-medium text-destructive">{error}</p> : null}
     </div>
   );
 }

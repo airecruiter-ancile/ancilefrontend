@@ -49,3 +49,37 @@ export function buildFormPages(fields: FormField[]): FormPage[] | null {
   }
   return pages;
 }
+
+/**
+ * The page each block really opens in the published form: field id → page
+ * number (2, 3 …), by the same rule as `buildFormPages` — a `pageBreak` field
+ * starts a new page only when the current page already has something on it,
+ * and that field is itself the new page's first block. So a "new page"
+ * heading at the very top opens nothing. Show-when / hide-when conditions are
+ * ignored here (they depend on the answers); the builder shows the layout as
+ * written.
+ */
+export function pageStarts(fields: FormField[]): Map<string, number> {
+  const starts = new Map<string, number>();
+  let page = 1;
+  let pageHasContent = false;
+  for (const field of fields) {
+    if (field.pageBreak && pageHasContent) {
+      page += 1;
+      starts.set(field.id, page);
+    }
+    pageHasContent = true;
+  }
+  return starts;
+}
+
+/**
+ * Whether "Start a new page here" can take effect on this field: something
+ * must come before it (page 1 already starts at the top). A field not in the
+ * list yet is one being added, which goes at the end.
+ */
+export function canStartPage(fields: FormField[], fieldId: string): boolean {
+  const index = fields.findIndex((f) => f.id === fieldId);
+  return index === -1 ? fields.length > 0 : index > 0;
+}
+
