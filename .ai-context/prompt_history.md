@@ -604,3 +604,14 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
   - `FormBuilderPage.tsx`: the editor `<section>` is sized to the scroll area (`xl:h-full`). Opening a form scrolls the editor into view and moves focus to it (`tabIndex=-1`). "Edit fields" stops the row menu from handing focus back to its trigger, which had been scrolling the page back up to the table.
 - **Playwright check (Edit fields on a form with 14 fields):** the whole card fits the scroll area at 1920×946 (235–918 of 235–922), 1440×900 and 1366×768 (235–740 of 235–744). Update Field and Delete field are visible, and the Field properties panel scrolls on its own when it's taller than the panel.
 - **Checks:** `tsc` clean; eslint has no errors; formBuilder Vitest 126/126.
+
+## 2026-12-15: Edit forms — Save disabled until something changes
+
+- **Prompt:** (UAT screenshot of Edit staff member) If the user doesn't change anything, the update button should be disabled; check other pages for the same unnecessary update button. Follow-up, confirmed: a change of letter case only ("Int Test" → "INT TEST") counts as a change and enables Save.
+- **Spec/tasks:** `.ai-context/specs/save-unchanged-disabled.spec.md`, `.ai-context/tasks/save-unchanged-disabled.tasks.md`.
+- **Change:** new `src/lib/formChanges.ts` `hasChanges(initial, current)`. It ignores surrounding whitespace, treats `''`/`null`/`undefined`/`NaN` as the same empty value, treats a number and its text as equal, and ignores list order. It is case-sensitive. Applied to every edit form's save button: react-hook-form forms compare `formState.defaultValues` with `watch()`, and plain-state forms compare against the values they opened with or the stored server values.
+  - Forms: `StaffFormDialog`, `EditClientDialog`, `AddClientUserDialog` (edit mode; a company change counts), `EditFormResponseDialog`, `ClientsListPage` (company rename), `EditFormSettingsDialog`, `FormAppearanceDialog`, `EditTriggerDialog`, `CreateEditPackageCategoryDialog`, `CreateEditPlanDialog`, `CreateEditProductDialog` (edit mode only for the last three), `IntegrationCards` (Azure/Stripe/SMTP/ATS through `EditDialog`'s new `changed` prop), `SettingsPage` (General, Date/time format).
+  - Already had it, left as is: `RoleEditor`, `ErrorAlertsCard`, `FormEditor` "Update Field", `ChangePlanDialog`.
+- **Tests:** written first; Red confirmed (5 failing). `formChanges.test.ts`, `StaffFormDialog.dirty.test.tsx`, `EditTriggerDialog.test.tsx` — 19/19. Full suite 343/344. The one failure, `staff/api.test.ts` "derives pending when ACTIVE but not yet verified", was already there before this change: it tests `toFrontendStaffUser` in an untouched file.
+- **Checks:** `tsc` clean; eslint has no errors (one existing react-refresh warning in `StaffFormDialog.tsx`).
+- **Not checked in a browser:** only the staff and trigger dialogs are covered by component tests; the other forms are covered by type-check only.

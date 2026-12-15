@@ -229,10 +229,17 @@ const directoryApi = baseApi.injectEndpoints({
      * (true), to exclude INACTIVE companies from its own picker; every
      * other caller of this same query omits it, unaffected.
      */
-    getCompaniesDropdown: build.query<CompanyDropdownItem[], { activeOnly?: boolean } | void>({
+    getCompaniesDropdown: build.query<
+      CompanyDropdownItem[],
+      { activeOnly?: boolean; withClientUsers?: boolean } | void
+    >({
       query: (args) => ({
         url: 'companies/dropdown',
-        ...(args?.activeOnly && { params: { activeOnly: true } }),
+        params: {
+          ...(args?.activeOnly && { activeOnly: true }),
+          // Onboarding wizard only: companies with an active client that has a client user.
+          ...(args?.withClientUsers && { withClientUsers: true }),
+        },
       }),
       transformResponse: (raw: BackendCompanyDropdownItem[]) =>
         raw.map((c) => ({ id: c.id, companyId: c.companyId, companyName: c.companyName })),
@@ -282,13 +289,15 @@ const directoryApi = baseApi.injectEndpoints({
      */
     getDirectoryClientsDropdown: build.query<
       DirectoryClientDropdownItem[],
-      { companyId?: string; activeOnly?: boolean } | void
+      { companyId?: string; activeOnly?: boolean; withUsers?: boolean } | void
     >({
       query: (filters) => ({
         url: 'clients/dropdown',
         params: {
           ...(filters?.companyId !== undefined && { companyId: filters.companyId }),
           ...(filters?.activeOnly && { activeOnly: true }),
+          // Onboarding wizard only: clients that have a client user.
+          ...(filters?.withUsers && { withUsers: true }),
         },
       }),
       providesTags: [{ type: 'DirectoryClient' as const, id: 'LIST' }],

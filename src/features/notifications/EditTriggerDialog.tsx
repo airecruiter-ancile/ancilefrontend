@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { useGetRolesDropdownQuery } from '@/features/roles/api';
+import { hasChanges } from '@/lib/formChanges';
 import type { NotificationTrigger } from '@/types/domain';
 
 import { EVENT_VARIABLES } from './eventVariables';
@@ -73,7 +74,27 @@ export function EditTriggerDialog({ trigger, open, onOpenChange, onSave, saving 
   const roleOptions = (rolesQ.data ?? []).map((r) => ({ id: r.id, label: r.name }));
 
   const trimmedDescription = description.trim();
-  const canSave = trimmedDescription.length > 0 && !saving;
+  const changed = hasChanges(
+    {
+      description: trigger.description,
+      channel: trigger.channel,
+      roleIds: trigger.roleIds,
+      inAppTitleTemplate: trigger.inAppTitleTemplate,
+      inAppDetailTemplate: trigger.inAppDetailTemplate,
+      emailSubjectTemplate: trigger.emailSubjectTemplate,
+      emailBodyTemplate: trigger.emailBodyTemplate,
+    },
+    {
+      description,
+      channel,
+      roleIds,
+      inAppTitleTemplate,
+      inAppDetailTemplate,
+      emailSubjectTemplate,
+      emailBodyTemplate,
+    },
+  );
+  const canSave = trimmedDescription.length > 0 && changed && !saving;
   const availableVariables = EVENT_VARIABLES[trigger.event] ?? [];
 
   return (

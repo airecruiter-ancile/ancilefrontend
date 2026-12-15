@@ -38,6 +38,7 @@ import {
 import { toastPushed } from '@/features/ui/toastSlice';
 import { parseApiError } from '@/lib/api/apiError';
 import { formatDateTime } from '@/lib/format';
+import { hasChanges } from '@/lib/formChanges';
 
 /**
  * Settings' integration cards. Each shows the values in use and has an
@@ -158,6 +159,7 @@ function EditDialog({
   source,
   error,
   saving,
+  changed,
   onSave,
   children,
 }: {
@@ -169,6 +171,8 @@ function EditDialog({
   source: IntegrationSource['source'];
   error: string | null;
   saving: boolean;
+  /** False while every field still holds what the dialog opened with — Test & save stays disabled (save-unchanged-disabled.spec.md). */
+  changed: boolean;
   onSave: () => void;
   children: ReactNode;
 }) {
@@ -219,7 +223,7 @@ function EditDialog({
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={saving}>
+              <Button type="submit" disabled={saving || !changed}>
                 {saving ? 'Testing connection…' : 'Test & save'}
               </Button>
             </div>
@@ -289,12 +293,13 @@ export function AzureAdCard() {
 }
 
 function AzureAdDialog({ current, onClose }: { current: AzureAdConfig; onClose: () => void }) {
-  const [form, setForm] = useState({
+  const [initial] = useState({
     tenantId: current.tenantId,
     clientId: current.clientId,
     redirectUri: current.redirectUri,
     clientSecret: '',
   });
+  const [form, setForm] = useState(initial);
   const [update, { isLoading }] = useUpdateAzureAdSettingsMutation();
   const { error, run } = useSave('Azure AD configuration', onClose);
 
@@ -308,6 +313,7 @@ function AzureAdDialog({ current, onClose }: { current: AzureAdConfig; onClose: 
       source={current.source}
       error={error}
       saving={isLoading}
+      changed={hasChanges(initial, form)}
       onSave={() => void run(() => update(form).unwrap())}
     >
       <Field id="az-tenant" label="Tenant ID">
@@ -381,7 +387,8 @@ export function StripeConfigCard() {
 }
 
 function StripeDialog({ current, onClose }: { current: StripeSettingsView; onClose: () => void }) {
-  const [form, setForm] = useState({ publishableKey: current.publishableKey, secretKey: '', webhookSecret: '' });
+  const [initial] = useState({ publishableKey: current.publishableKey, secretKey: '', webhookSecret: '' });
+  const [form, setForm] = useState(initial);
   const [update, { isLoading }] = useUpdateStripeSettingsMutation();
   const { error, run } = useSave('Stripe configuration', onClose);
 
@@ -395,6 +402,7 @@ function StripeDialog({ current, onClose }: { current: StripeSettingsView; onClo
       source={current.source}
       error={error}
       saving={isLoading}
+      changed={hasChanges(initial, form)}
       onSave={() => void run(() => update(form).unwrap())}
     >
       <div className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
@@ -484,7 +492,7 @@ export function EmailCard() {
 }
 
 function EmailDialog({ current, onClose }: { current: EmailConfig; onClose: () => void }) {
-  const [form, setForm] = useState({
+  const [initial] = useState({
     host: current.host ?? '',
     port: String(current.port),
     secure: current.secure,
@@ -493,6 +501,7 @@ function EmailDialog({ current, onClose }: { current: EmailConfig; onClose: () =
     username: current.username ?? '',
     password: '',
   });
+  const [form, setForm] = useState(initial);
   const [update, { isLoading }] = useUpdateEmailSettingsMutation();
   const { error, run } = useSave('Email configuration', onClose);
 
@@ -506,6 +515,7 @@ function EmailDialog({ current, onClose }: { current: EmailConfig; onClose: () =
       source={current.source}
       error={error}
       saving={isLoading}
+      changed={hasChanges(initial, form)}
       onSave={() => void run(() => update({ ...form, port: Number(form.port) }).unwrap())}
     >
       <div className="grid grid-cols-3 gap-3">
@@ -634,7 +644,7 @@ function EnabledBadge({ enabled }: { enabled: boolean }) {
 }
 
 function AtsFunnelDialog({ current, onClose }: { current: AtsFunnelSettingsView; onClose: () => void }) {
-  const [form, setForm] = useState({
+  const [initial] = useState({
     atsEnabled: current.ats.enabled,
     atsUrl: current.ats.url,
     atsApiKey: '',
@@ -642,6 +652,7 @@ function AtsFunnelDialog({ current, onClose }: { current: AtsFunnelSettingsView;
     funnelUrl: current.funnel.url ?? '',
     funnelSecret: '',
   });
+  const [form, setForm] = useState(initial);
   const [update, { isLoading }] = useUpdateAtsFunnelSettingsMutation();
   const { error, run } = useSave('ATS & Funnel configuration', onClose);
 
@@ -655,6 +666,7 @@ function AtsFunnelDialog({ current, onClose }: { current: AtsFunnelSettingsView;
       source={current.source}
       error={error}
       saving={isLoading}
+      changed={hasChanges(initial, form)}
       onSave={() => void run(() => update(form).unwrap())}
     >
       <div className="space-y-3 rounded-md border p-3">

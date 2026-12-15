@@ -25,6 +25,7 @@ import {
 import { useUpdateFormSettingsMutation } from '@/features/formBuilder/api';
 import { useGetProductsQuery } from '@/features/products/api';
 import { toastPushed } from '@/features/ui/toastSlice';
+import { hasChanges } from '@/lib/formChanges';
 import type { FormTemplate } from '@/types/domain';
 
 const schema = z.object({
@@ -56,7 +57,14 @@ export function EditFormSettingsDialog({ form, open, onOpenChange }: EditFormSet
 
   const products = productsQ.data ?? [];
 
-  const { register, handleSubmit, control, reset, formState: { errors } } = useForm<Values>({
+  const {
+    register,
+    handleSubmit,
+    control,
+    reset,
+    watch,
+    formState: { errors, defaultValues },
+  } = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: { name: form?.name ?? '', productFrontendId: form?.productId ?? '' },
   });
@@ -66,6 +74,8 @@ export function EditFormSettingsDialog({ form, open, onOpenChange }: EditFormSet
       reset({ name: form.name, productFrontendId: form.productId });
     }
   }, [open, form, reset]);
+
+  const unchanged = !hasChanges(defaultValues, watch());
 
   if (!form) return null;
 
@@ -143,7 +153,7 @@ export function EditFormSettingsDialog({ form, open, onOpenChange }: EditFormSet
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={isLoading || products.length === 0}>
+            <Button type="submit" disabled={isLoading || products.length === 0 || unchanged}>
               {isLoading ? 'Saving…' : 'Save changes'}
             </Button>
           </DialogFooter>

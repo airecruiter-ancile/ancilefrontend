@@ -25,6 +25,7 @@ import { groupFieldsIntoRows } from '@/features/formBuilder/formLayout';
 import { useIsFormValid } from '@/features/onboarding/useIsFormValid';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { parseApiError } from '@/lib/api/apiError';
+import { hasChanges } from '@/lib/formChanges';
 import { getFieldKind } from '@/types/domain';
 import type { FormTemplate } from '@/types/domain';
 
@@ -77,7 +78,7 @@ export function EditFormResponseDialog({
     [fields, open],
   );
 
-  const { register, control, handleSubmit, reset, formState: { errors } } = useForm({
+  const { register, control, handleSubmit, reset, formState: { errors, defaultValues: openedWith } } = useForm({
     resolver: zodResolver(schema),
     defaultValues,
   });
@@ -90,6 +91,7 @@ export function EditFormResponseDialog({
 
   const watchedValues = (useWatch({ control }) ?? {}) as Record<string, unknown>;
   const visibleFields = fields.filter((f) => isFieldVisible(f, fields, watchedValues));
+  const unchanged = !hasChanges(openedWith, watchedValues);
 
   const onSubmit = handleSubmit(async (values) => {
     const responses: Record<string, unknown> = {};
@@ -148,7 +150,7 @@ export function EditFormResponseDialog({
                 >
                   Cancel
                 </Button>
-                <Button type="submit" disabled={isLoading || !isFormValid}>
+                <Button type="submit" disabled={isLoading || !isFormValid || unchanged}>
                   {isLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                   {isLoading ? 'Saving…' : 'Save Changes'}
                 </Button>

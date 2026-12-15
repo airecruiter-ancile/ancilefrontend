@@ -21,6 +21,7 @@ import {
 } from '@/features/packageCategories/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { parseApiError } from '@/lib/api/apiError';
+import { hasChanges } from '@/lib/formChanges';
 import { displayNameSchema } from '@/lib/validation';
 import type { PackageCategory } from '@/types/domain';
 
@@ -50,7 +51,8 @@ export function CreateEditPackageCategoryDialog({ open, onOpenChange, category }
     control,
     handleSubmit,
     reset,
-    formState: { errors },
+    watch,
+    formState: { errors, defaultValues },
   } = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: { name: '', code: '', isPrimary: true, isActive: true },
@@ -70,6 +72,8 @@ export function CreateEditPackageCategoryDialog({ open, onOpenChange, category }
       );
     }
   }, [open, category, reset]);
+
+  const unchanged = isEdit && !hasChanges(defaultValues, watch());
 
   const onSubmit = async (values: Values) => {
     try {
@@ -187,7 +191,7 @@ export function CreateEditPackageCategoryDialog({ open, onOpenChange, category }
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={isLoading}>
+            <Button type="submit" disabled={isLoading || unchanged}>
               {isLoading ? 'Saving…' : isEdit ? 'Save Changes' : 'Create Category'}
             </Button>
           </DialogFooter>

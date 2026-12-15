@@ -34,6 +34,7 @@ import {
 } from '@/features/products/api';
 import type { PricingEntry } from '@/features/products/api';
 import { toastPushed } from '@/features/ui/toastSlice';
+import { hasChanges } from '@/lib/formChanges';
 import { displayNameSchema } from '@/lib/validation';
 import type { Feature, Package, Product } from '@/types/domain';
 
@@ -472,10 +473,13 @@ export function CreateEditPlanDialog(props: Props) {
     watch,
     setValue,
     clearErrors,
-    formState: { errors },
+    formState: { errors, defaultValues: openedWith },
     reset,
     handleSubmit,
   } = form;
+  // Edit only: Save stays disabled until something differs from what the
+  // dialog opened with (save-unchanged-disabled.spec.md).
+  const unchanged = mode === 'edit' && !hasChanges(openedWith, watch());
 
   useEffect(() => {
     if (open) reset(defaultValues());
@@ -994,7 +998,7 @@ export function CreateEditPlanDialog(props: Props) {
                 <Button type="button" variant="outline" onClick={onClose} disabled={isSubmitting}>
                   Cancel
                 </Button>
-                <Button type="submit" disabled={isSubmitting}>
+                <Button type="submit" disabled={isSubmitting || unchanged}>
                   {isSubmitting ? 'Saving…' : 'Save Package'}
                 </Button>
               </>

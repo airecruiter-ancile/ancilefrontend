@@ -24,6 +24,7 @@ import { ColorSwatchInput } from '@/features/formBuilder/ColorSwatchInput';
 import { FormThankYouScreen } from '@/features/formBuilder/FormThankYouScreen';
 import { useUpdateFormAppearanceMutation } from '@/features/formBuilder/api';
 import { toastPushed } from '@/features/ui/toastSlice';
+import { hasChanges } from '@/lib/formChanges';
 import type { FormTemplate } from '@/types/domain';
 
 interface FormAppearanceDialogProps {
@@ -280,7 +281,11 @@ export function FormAppearanceDialog({ form, open, onOpenChange }: FormAppearanc
           <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
             Close
           </Button>
-          <Button size="sm" onClick={handleSave} disabled={isLoading}>
+          <Button
+            size="sm"
+            onClick={handleSave}
+            disabled={isLoading || !hasChanges(draftFromForm(form), draft)}
+          >
             {isLoading ? 'Saving…' : 'Save appearance settings'}
           </Button>
         </DialogFooter>

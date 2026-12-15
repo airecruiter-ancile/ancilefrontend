@@ -290,7 +290,10 @@ export default function ClientsListPage() {
             <Button variant="outline" onClick={() => setEditing(null)} disabled={isRenaming}>
               Cancel
             </Button>
-            <Button onClick={() => void handleRename()} disabled={isRenaming || newName.trim() === ''}>
+            <Button
+              onClick={() => void handleRename()}
+              disabled={isRenaming || newName.trim() === '' || newName.trim() === editing?.companyName}
+            >
               {isRenaming ? 'Saving…' : 'Save'}
             </Button>
           </DialogFooter>

@@ -28,6 +28,7 @@ import { useGetRolesDropdownQuery } from '@/features/roles/api';
 import { useUpsertStaffMutation } from '@/features/staff/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { isFieldValidationError, parseApiError } from '@/lib/api/apiError';
+import { hasChanges } from '@/lib/formChanges';
 import { displayNameSchema } from '@/lib/validation';
 import type { StaffDepartment, StaffStatus, StaffUser } from '@/types/domain';
 
@@ -103,10 +104,13 @@ export function StaffFormDialog({
     watch,
     setValue,
     setError,
-    formState: { errors },
+    formState: { errors, defaultValues },
   } = form;
   const selectedRoles = watch('roles');
   const selectedClientIds = watch('assignedClientIds');
+  // Edit only: Save stays disabled until something differs from what the
+  // dialog opened with (save-unchanged-disabled.spec.md).
+  const unchanged = isEdit && !hasChanges(defaultValues, watch());
   // A Super Admin bypasses RBAC entirely at runtime (see roles/api.ts's
   // fullMatrix doc comment) and is never meaningfully "suspended"/"pending"
   // — the Status control is locked to Active while this role is checked,
@@ -386,7 +390,7 @@ export function StaffFormDialog({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={isLoading}>
+            <Button type="submit" disabled={isLoading || unchanged}>
               {isLoading ? 'Saving…' : isEdit ? 'Save changes' : 'Add staff'}
             </Button>
           </DialogFooter>

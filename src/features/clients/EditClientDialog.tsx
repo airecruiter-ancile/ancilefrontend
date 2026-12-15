@@ -27,6 +27,7 @@ import {
 } from '@/features/clients/directoryApi';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { isDuplicateConflict, parseApiError } from '@/lib/api/apiError';
+import { hasChanges } from '@/lib/formChanges';
 import { displayNameSchema } from '@/lib/validation';
 import type { DirectoryClientRow } from '@/types/domain';
 
@@ -62,7 +63,8 @@ export function EditClientDialog({ client, open, onOpenChange }: EditClientDialo
     control,
     reset,
     setError,
-    formState: { errors },
+    watch,
+    formState: { errors, defaultValues },
   } = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: { clientName: '', companyId: '', status: 'active' },
@@ -73,6 +75,8 @@ export function EditClientDialog({ client, open, onOpenChange }: EditClientDialo
     const currentCompany = companies.find((c) => c.companyId === client.companyId);
     reset({ clientName: client.clientName, companyId: currentCompany?.id ?? '', status: client.status });
   }, [open, client, companies, reset]);
+
+  const unchanged = !hasChanges(defaultValues, watch());
 
   if (!client) return null;
 
@@ -181,7 +185,7 @@ export function EditClientDialog({ client, open, onOpenChange }: EditClientDialo
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={isLoading}>
+            <Button type="submit" disabled={isLoading || unchanged}>
               {isLoading ? 'Saving…' : 'Save Changes'}
             </Button>
           </DialogFooter>

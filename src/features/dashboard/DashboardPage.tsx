@@ -74,6 +74,9 @@ const activityDotByKind: Record<string, string> = {
 
 type RevenuePeriod = 'monthly' | 'quarterly' | 'yearly';
 
+/** Hidden for now (2026-12-15, user request) — the button has no export behind it yet. */
+const SHOW_EXPORT_REPORT = false;
+
 export default function DashboardPage() {
   const kpisQ = useGetDashboardKpisQuery();
   const actionsQ = useGetActionItemsQuery();
@@ -97,10 +100,12 @@ export default function DashboardPage() {
         description="Platform overview · Ancile Business Manager"
         actions={
           <>
-            <Button variant="outline">
-              <Download className="h-4 w-4" />
-              Export Report
-            </Button>
+            {SHOW_EXPORT_REPORT && (
+              <Button variant="outline">
+                <Download className="h-4 w-4" />
+                Export Report
+              </Button>
+            )}
             <Button asChild>
               <Link to="/onboarding-requests">
                 <Plus className="h-4 w-4" />

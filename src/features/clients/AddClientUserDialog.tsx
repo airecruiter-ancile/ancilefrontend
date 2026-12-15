@@ -18,6 +18,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { parseApiError } from '@/lib/api/apiError';
+import { hasChanges } from '@/lib/formChanges';
 import { selectSession } from '@/features/auth/authSlice';
 import { useAddClientUserMutation, useGetClientsQuery } from '@/features/clients/api';
 import { useGetCompaniesDropdownQuery, useGetDirectoryClientsQuery } from '@/features/clients/directoryApi';
@@ -257,13 +258,19 @@ export function AddClientUserDialog({
     reset,
     setValue,
     watch,
-    formState: { errors },
+    formState: { errors, defaultValues },
   } = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: emptyValues(defaultClientId),
   });
 
   const mode = watch('mode');
+  // Edit only: Save stays disabled until a field or the company differs
+  // from what the dialog opened with (save-unchanged-disabled.spec.md).
+  const unchanged =
+    !!editingPerson &&
+    selectedCompany?.companyId === editingCompanyOption?.companyId &&
+    !hasChanges(defaultValues, watch());
 
   // The pre-checked baseline at dialog-open time — everyone already mapped
   // to defaultClientId. Diffed against the live `personIds` field on submit
@@ -769,7 +776,7 @@ export function AddClientUserDialog({
             >
               Cancel
             </Button>
-            <Button type="submit" disabled={isLoading}>
+            <Button type="submit" disabled={isLoading || unchanged}>
               {isLoading
                 ? 'Saving…'
                 : editingPerson

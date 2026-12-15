@@ -32,6 +32,7 @@ import {
   useUpdateQueueLogVisibilityMutation,
 } from '@/features/settings/api';
 import { toastPushed } from '@/features/ui/toastSlice';
+import { hasChanges } from '@/lib/formChanges';
 import {
   DATE_FORMAT_LABEL,
   TIME_FORMAT_LABEL,
@@ -236,7 +237,10 @@ export default function SettingsPage() {
                 </div>
               </div>
             )}
-            <Button onClick={handleSaveGeneral} disabled={isSavingGeneral || !general}>
+            <Button
+              onClick={handleSaveGeneral}
+              disabled={isSavingGeneral || !general || !hasChanges(generalQ.data, general)}
+            >
               {isSavingGeneral ? 'Saving…' : 'Save settings'}
             </Button>
 
@@ -290,7 +294,11 @@ export default function SettingsPage() {
               <Button
                 className="mt-4"
                 onClick={handleSaveDateTimeFormat}
-                disabled={isSavingDateTimeFormat || !dateTimeFormat}
+                disabled={
+                  isSavingDateTimeFormat ||
+                  !dateTimeFormat ||
+                  !hasChanges(dateTimeFormatQ.data, dateTimeFormat)
+                }
               >
                 {isSavingDateTimeFormat ? 'Saving…' : 'Save date/time format'}
               </Button>

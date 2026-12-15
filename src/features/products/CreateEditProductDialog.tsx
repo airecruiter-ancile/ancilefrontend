@@ -30,6 +30,7 @@ import {
 } from '@/features/products/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { parseApiError } from '@/lib/api/apiError';
+import { hasChanges } from '@/lib/formChanges';
 import { displayNameSchema } from '@/lib/validation';
 import type { Product } from '@/types/domain';
 
@@ -80,7 +81,14 @@ export function CreateEditProductDialog({ open, onOpenChange, product, readOnly 
   const categoriesQ = useGetProductCategoriesQuery(undefined, { skip: !open });
   const categories = categoriesQ.data ?? [];
 
-  const { register, handleSubmit, reset, clearErrors, formState: { errors } } = useForm<Values>({
+  const {
+    register,
+    handleSubmit,
+    reset,
+    clearErrors,
+    watch,
+    formState: { errors, defaultValues },
+  } = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: { name: '', description: '', categoryId: '', status: 'ACTIVE' },
   });
@@ -108,6 +116,8 @@ export function CreateEditProductDialog({ open, onOpenChange, product, readOnly 
       clearErrors();
     }
   }, [open, product, reset, clearErrors]);
+
+  const unchanged = isEdit && !hasChanges(defaultValues, watch());
 
   const onSubmit = async (values: Values) => {
     try {
@@ -355,7 +365,7 @@ export function CreateEditProductDialog({ open, onOpenChange, product, readOnly 
                 <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                   Cancel
                 </Button>
-                <Button type="submit" disabled={isLoading}>
+                <Button type="submit" disabled={isLoading || unchanged}>
                   {isLoading ? 'Saving…' : isEdit ? 'Save Changes' : 'Register Product'}
                 </Button>
               </>
