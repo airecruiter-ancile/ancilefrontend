@@ -43,7 +43,11 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { TableCell, TableHead, TableRow } from '@/components/ui/table';
-import { useGetOnboardingRequestsListQuery, useResendOnboardingResumeLinkMutation } from '@/features/clients/api';
+import {
+  useGetOnboardingRequestsListQuery,
+  useResendOnboardingResumeLinkMutation,
+  useSendFirstPaymentLinkMutation,
+} from '@/features/clients/api';
 import {
   useActivateOnboardingCustomerMutation,
   useGetOnboardingDraftsQuery,
@@ -103,6 +107,9 @@ interface OnboardingListRow {
    * how it's rendered and Client.formStatus (types/domain.ts) for the full
    * priority-order reasoning. Null outside PENDING_FORMS/PENDING_ACTIVATION. */
   formStatus: 'FORM_NOT_FOUND' | 'FORM_PENDING' | 'FORM_SUBMISSION_FAILED' | 'ACTIVATION_PENDING' | null;
+  /** Derived server-side — the first payment failed, or it's an unpaid
+   * Payment Link: "Send payment link" collects it again. */
+  canSendPaymentLink: boolean;
   /** True for a row sourced from GET onboarding/staging-requests (a
    * company/client-mismatch deferral, onboarding-staging-review.spec.md) —
    * a THIRD row source alongside real requests and drafts above. No real
@@ -216,6 +223,28 @@ export default function OnboardingRequestsListPage() {
     }
   };
 
+  // A failed first payment (returned bank debit, unverified micro-deposits)
+  // or an unpaid Payment Link: the client gets the invoice to pay; once paid
+  // the Stripe webhook activates the request as usual.
+  const [sendFirstPaymentLink, { isLoading: isSendingPaymentLink }] =
+    useSendFirstPaymentLinkMutation();
+
+  const handleSendPaymentLink = async (id: string, name: string) => {
+    try {
+      const { sentTo } = await sendFirstPaymentLink(id).unwrap();
+      dispatch(
+        toastPushed(
+          sentTo
+            ? { variant: 'success', message: `Payment link emailed to ${sentTo}.` }
+            : { variant: 'success', message: `Payment link sent for ${name}.` },
+        ),
+      );
+    } catch (err) {
+      const parsed = parseApiError(err, 'Could not send the payment link.');
+      dispatch(toastPushed({ variant: 'destructive', message: parsed.message }));
+    }
+  };
+
   // A leftover same-browser wizard session (page reloaded, tab navigated
   // away from, or crashed mid-fill) with no real backend row behind it yet —
   // surfaced here as something to explicitly continue, rather than silently
@@ -295,6 +324,7 @@ export default function OnboardingRequestsListPage() {
       conflictReason: c.conflictReason ?? null,
       lastActivationError: c.lastActivationError ?? null,
       formStatus: c.formStatus ?? null,
+      canSendPaymentLink: c.canSendPaymentLink ?? false,
       isStaging: false,
     }));
 
@@ -327,6 +357,7 @@ export default function OnboardingRequestsListPage() {
             conflictReason: null,
             lastActivationError: null,
             formStatus: null,
+            canSendPaymentLink: false,
             isStaging: false,
           }))
       : [];
@@ -358,6 +389,7 @@ export default function OnboardingRequestsListPage() {
         conflictReason: null,
         lastActivationError: null,
         formStatus: null,
+        canSendPaymentLink: false,
         isStaging: true,
         stagingRequestId: r.id,
         stagingStatus: r.status === 'ERROR' ? 'ERROR' : 'PENDING',
@@ -576,6 +608,7 @@ export default function OnboardingRequestsListPage() {
                   <TableCell className="text-sm text-muted-foreground"><DateTimeStack value={r.updatedAt} /></TableCell>
                   <TableCell className="text-right">
                     {r.onboardingStatus !== 'PENDING_ACTIVATION' &&
+                    !r.canSendPaymentLink &&
                     !canResendForm &&
                     !canSendContinueLink &&
                     !r.pendingSubscriptionConflict &&
@@ -598,6 +631,14 @@ export default function OnboardingRequestsListPage() {
                               onClick={() => handleRetryActivation(r.id, r.name)}
                             >
                               Retry Activation
+                            </DropdownMenuItem>
+                          ) : null}
+                          {r.canSendPaymentLink ? (
+                            <DropdownMenuItem
+                              disabled={isSendingPaymentLink}
+                              onClick={() => handleSendPaymentLink(r.id, r.name)}
+                            >
+                              Send Payment Link
                             </DropdownMenuItem>
                           ) : null}
                           {canResendForm ? (

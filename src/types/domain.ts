@@ -147,6 +147,9 @@ export interface Client {
    * order reasoning (FORM_SUBMISSION_FAILED > FORM_NOT_FOUND >
    * FORM_PENDING). List-endpoint only. */
   formStatus?: 'FORM_NOT_FOUND' | 'FORM_PENDING' | 'FORM_SUBMISSION_FAILED' | 'ACTIVATION_PENDING' | null;
+  /** Not active yet, and the first payment failed or is an unpaid Payment
+   * Link — the list offers "Send payment link". List-endpoint only. */
+  canSendPaymentLink?: boolean;
 }
 
 // ------------------------------------------------------------ Product / Plan / Package

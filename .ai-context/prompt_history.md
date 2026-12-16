@@ -692,6 +692,12 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 - **Prompt:** (screenshot of the dark-header login) don't look anywhere, just make it like that
 - **Change:** `LoginPage.tsx` restored to its version before the 2026-12-10 redesign (`8e727c1^`): navy header with "Ancile · Business Manager", "Welcome back", "Sign in to continue"; white body with the Staff / User tabs, Microsoft button, staff-only note, email-and-password link and register link. Labels back to "Username" / "Forgot password?". The redesign changed looks only, so sign-in behaviour is unchanged.
 - **Tests:** the two layout tests in `LoginPage.test.tsx` now expect "Sign in to continue", "Username" and "Forgot password?" (failed against the redesign, pass now); auth tests 24/24; tsc and eslint clean. Local screenshot matches the requested image.
+## 2026-12-17: Onboarding Requests — "Send Payment Link" action
+
+- **Prompt:** sure — fix the failed-payment gaps (collect a failed first payment again; re-send an unpaid Payment Link).
+- **Change:** `canSendPaymentLink` from the list API (`clients/api.ts`, `types/domain.ts`); new `sendFirstPaymentLink` mutation (`POST onboarding/:id/first-payment-link`); `OnboardingRequestsListPage.tsx` row menu shows **Send Payment Link** for those rows, toast "Payment link emailed to <email>." or the API's reason.
+- **Checks:** tsc and eslint clean; clients/onboarding tests 31/31. Browser (local; list response patched to flag one row, POST answered locally — nothing sent): 4/4 — only the flagged row offers it, it posts to that row's id, the toast names the recipient.
+
 ## 2026-12-10: Login page redesign
 
 - **Prompt:** (design screenshot, plus the current UAT login) Use this design for the login page.

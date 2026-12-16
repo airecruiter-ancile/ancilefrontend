@@ -123,6 +123,8 @@ interface BackendCustomer {
   // Derived server-side (OnboardingRequestListDto.formStatus) — see
   // Client.formStatus's own doc comment in types/domain.ts.
   formStatus?: 'FORM_NOT_FOUND' | 'FORM_PENDING' | 'FORM_SUBMISSION_FAILED' | 'ACTIVATION_PENDING' | null;
+  // Derived server-side (OnboardingRequestListDto.canSendPaymentLink).
+  canSendPaymentLink?: boolean;
 }
 
 /** One product's submitted Forms-step answers — `responses` is keyed by that
@@ -348,6 +350,7 @@ function toFrontendClient(c: BackendCustomer | BackendCustomerDetail, subs: Back
     conflictReason: c.conflictReason ?? null,
     lastActivationError: c.lastActivationError ?? null,
     formStatus: c.formStatus ?? null,
+    canSendPaymentLink: c.canSendPaymentLink ?? false,
   };
 }
 
@@ -666,6 +669,16 @@ const clientsApi = baseApi.injectEndpoints({
       }),
     }),
 
+    /** Onboarding Requests list's "Send payment link" — collects a first
+     * payment again: e-mails the open invoice after a failed (returned /
+     * unverified) payment, or has Stripe re-send an unpaid Payment Link. */
+    sendFirstPaymentLink: build.mutation<{ hostedInvoiceUrl: string | null; sentTo: string | null }, string>({
+      query: (onboardingRequestId) => ({
+        url: `onboarding/${onboardingRequestId}/first-payment-link`,
+        method: 'POST',
+      }),
+    }),
+
     // ---- Write mutations (still mock — no backend update endpoints yet) ----
 
     // Real backend call — POST onboarding-requests/:onboarding_request_id/users
@@ -739,6 +752,7 @@ export const {
   useGetClientsQuery,
   useGetOnboardingRequestsListQuery,
   useResendOnboardingResumeLinkMutation,
+  useSendFirstPaymentLinkMutation,
   useGetClientByIdQuery,
   useGetClientCreditsQuery,
   useAddClientUserMutation,
