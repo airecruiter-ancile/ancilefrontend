@@ -681,3 +681,18 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
   - The form is reset only when the dialog opens; the default role, default client and pre-checked people fill in their own field when they load. Re-resetting on those wiped typed name/email (found in the browser check).
 - **Tests:** clientUsers API tests pass (12/12); tsc and eslint clean.
 - **Browser (Playwright, local; writes captured, nothing saved, no email):** 16/16 — "Test Company 1" (39 onboarding requests, 8 clients) shows its 8 clients once each in Add and Edit; role defaults to Data Operator, Admin is sent as `clientRoleId: 1` with the real client id; Edit switches a person to another client (role not sent) and a role-only change enables Save and sends the role; from a client's page that client is pre-checked and typed text survives loading.
+## 2026-12-10: Login page redesign
+
+- **Prompt:** (design screenshot, plus the current UAT login) Use this design for the login page.
+- **Change (`LoginPage.tsx`):**
+  - **Backdrop:** warm grid (orange lines every 24px) under a soft white glow.
+  - **Card:** a narrower (26rem) centred white card. The logo row is centred, followed by a large "Welcome back" and the subtitle "Choose your account type to sign in.". On the client-portal link the subtitle is "Sign in to your account.".
+  - **Tabs:** a peach segmented Staff / User switch.
+  - **Client sign-in form:** "Email address" (was "Username"), and "Forgot your password?" aligned right under Sign in.
+  - **Staff form:** the dev sign-in uses the same field and button styles.
+  - **Behaviour:** unchanged. That covers Microsoft SSO, dev sign-in, client sign-in, the idle/expired notice, `?error=` toasts, `?portal=client` and the register link.
+  - **Left out from the design:** its preview-only text ("Use sample values only.", "Preview only · No accounts are connected").
+- **Tests:** written first. Two new layout tests in `LoginPage.test.tsx` (account-type heading and tabs; client-portal view with labelled email/password fields and the forgot-password link). Auth tests pass, 24/24. `tsc` and eslint are clean.
+- **Playwright:**
+  - Staff and User tabs at 1642px, a 390px phone (no horizontal overflow) and `?session=idle` all render as expected.
+  - Signing in with the dev staff form still leaves `/login`.
