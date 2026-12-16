@@ -36,6 +36,7 @@ import {
   useGetCompaniesDropdownQuery,
   useGetDirectoryClientsQuery,
 } from '@/features/clients/directoryApi';
+import { clientUsersPath } from '@/features/clientUsers/filterLink';
 import type { DirectoryClientRow } from '@/types/domain';
 
 /**
@@ -193,8 +194,21 @@ export default function ClientsPage() {
                 {/* Company name */}
                 <TableCell className="font-semibold">{c.companyName}</TableCell>
 
-                {/* Users */}
-                <TableCell className="text-right tabular-nums">{c.userCount}</TableCell>
+                {/* Users — opens Client Users filtered to this client (its
+                    company and client); 0 has nothing to show, so no link. */}
+                <TableCell className="text-right tabular-nums">
+                  {c.userCount > 0 ? (
+                    <Link
+                      to={clientUsersPath({ companyId: c.companyId, companyName: c.companyName, clientId: c.id })}
+                      aria-label={`${c.userCount} ${c.userCount === 1 ? 'user' : 'users'} of ${c.clientName}`}
+                      className="font-medium text-primary hover:underline"
+                    >
+                      {c.userCount}
+                    </Link>
+                  ) : (
+                    c.userCount
+                  )}
+                </TableCell>
 
                 {/* Status */}
                 <TableCell>

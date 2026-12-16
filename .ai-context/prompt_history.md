@@ -656,3 +656,10 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 - **Tests:** written first — 21 masking cases, 3 component tests (typed / partial / pasted), 3 validation tests. 211/211 in formBuilder.
 - **Browser (Playwright, local, onboarding forms step with a test Date question; nothing written):** 13/13 — key-by-key `38/89/8999` → `03/08/` then `2024` → `03/08/2024`, `02302023` → `02/03/2023`, `02292023` → `02/29/202`, Backspace through the slashes, an unfinished date shows "Enter a valid date (MM/DD/YYYY)" with Submit disabled, `12/24/1988` submitted as `1988-12-24`.
 
+## 2026-12-16: Clients list — Users count opens Client Users filtered to that client
+
+- **Prompt:** "make them clickable if this is 0 then this should not be clickable and when click user navigate to the client user page with the proper filter applied".
+- **Change:** `clientUsersPath` / `readClientUsersFilters` (clientUsers/filterLink.ts). The Clients list's Users count (> 0) links to `/client-users?companyId&companyName&clientId` (client uuid); 0 stays plain text. ClientUsersPage starts its Company and Client filters from those params. The address is left in place: changing the query string remounts the page and dropped the filters (found in the browser check).
+- **Tests:** written first, 4 for the link helpers; Client Users / Clients tests pass.
+- **Browser (Playwright, local; one row shown as 0 in the page only):** 7/7 — 0 is not a link, a count is, clicking opens Client Users with "test company" + "Test Client 61" selected and 1 user listed.
+

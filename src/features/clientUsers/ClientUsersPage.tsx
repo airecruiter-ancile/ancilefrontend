@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 
 import { useAppDispatch } from '@/app/hooks';
 import { auditCells, auditHeads } from '@/components/AuditColumns';
@@ -58,6 +59,7 @@ import {
   useGetClientUsersQuery,
   useReactivateClientUserMutation,
 } from '@/features/clientUsers/api';
+import { readClientUsersFilters } from '@/features/clientUsers/filterLink';
 import { NamesWithMore } from '@/features/clientUsers/NamesWithMore';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { useDebounce } from '@/lib/useDebounce';
@@ -73,9 +75,15 @@ function personStatus(u: ClientUserPerson): ClientUserStatus {
 export default function ClientUsersPage() {
   const dispatch = useAppDispatch();
 
+  // A link from the Clients list's Users count (filterLink.ts) starts the
+  // list on that client's company and client. The address is left as it is:
+  // changing it remounts this page, which would drop the filters again.
+  const [searchParams] = useSearchParams();
+  const [linked] = useState(() => readClientUsersFilters(searchParams));
+
   const [status, setStatus] = useState<ClientUserStatus | 'all'>('all');
-  const [company, setCompany] = useState<CompanyOption | null>(null);
-  const [clientIds, setClientIds] = useState<string[]>([]);
+  const [company, setCompany] = useState<CompanyOption | null>(linked.company);
+  const [clientIds, setClientIds] = useState<string[]>(linked.clientIds);
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<ListSort>('newest');
