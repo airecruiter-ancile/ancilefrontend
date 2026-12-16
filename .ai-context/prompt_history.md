@@ -604,3 +604,19 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
   - `FormBuilderPage.tsx`: the editor `<section>` is sized to the scroll area (`xl:h-full`). Opening a form scrolls the editor into view and moves focus to it (`tabIndex=-1`). "Edit fields" stops the row menu from handing focus back to its trigger, which had been scrolling the page back up to the table.
 - **Playwright check (Edit fields on a form with 14 fields):** the whole card fits the scroll area at 1920×946 (235–918 of 235–922), 1440×900 and 1366×768 (235–740 of 235–744). Update Field and Delete field are visible, and the Field properties panel scrolls on its own when it's taller than the panel.
 - **Checks:** `tsc` clean; eslint has no errors; formBuilder Vitest 126/126.
+
+## 2026-12-10: Login page redesign
+
+- **Prompt:** (design screenshot, plus the current UAT login) Use this design for the login page.
+- **Change (`LoginPage.tsx`):**
+  - **Backdrop:** warm grid (orange lines every 24px) under a soft white glow.
+  - **Card:** a narrower (26rem) centred white card. The logo row is centred, followed by a large "Welcome back" and the subtitle "Choose your account type to sign in.". On the client-portal link the subtitle is "Sign in to your account.".
+  - **Tabs:** a peach segmented Staff / User switch.
+  - **Client sign-in form:** "Email address" (was "Username"), and "Forgot your password?" aligned right under Sign in.
+  - **Staff form:** the dev sign-in uses the same field and button styles.
+  - **Behaviour:** unchanged. That covers Microsoft SSO, dev sign-in, client sign-in, the idle/expired notice, `?error=` toasts, `?portal=client` and the register link.
+  - **Left out from the design:** its preview-only text ("Use sample values only.", "Preview only · No accounts are connected").
+- **Tests:** written first. Two new layout tests in `LoginPage.test.tsx` (account-type heading and tabs; client-portal view with labelled email/password fields and the forgot-password link). Auth tests pass, 24/24. `tsc` and eslint are clean.
+- **Playwright:**
+  - Staff and User tabs at 1642px, a 390px phone (no horizontal overflow) and `?session=idle` all render as expected.
+  - Signing in with the dev staff form still leaves `/login`.

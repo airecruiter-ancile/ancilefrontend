@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
@@ -27,6 +27,25 @@ const SESSION_END_MESSAGES: Record<SessionEndReason, string> = {
   idle: 'You were signed out after a period of inactivity. Sign in again to continue.',
   expired: 'Your session has ended. Sign in again to continue.',
 };
+
+// Warm grid backdrop: faint orange lines every 24px under a soft white glow
+// behind the card.
+const LOGIN_BACKDROP: CSSProperties = {
+  backgroundImage: [
+    'radial-gradient(ellipse 55% 50% at 50% 45%, rgba(255,255,255,0.95), rgba(255,255,255,0) 72%)',
+    'linear-gradient(to right, rgba(234,88,12,0.10) 1px, transparent 1px)',
+    'linear-gradient(to bottom, rgba(234,88,12,0.10) 1px, transparent 1px)',
+  ].join(', '),
+  backgroundSize: '100% 100%, 24px 24px, 24px 24px',
+};
+
+// Shared by the staff dev sign-in and the client sign-in forms.
+const FIELD_LABEL = 'text-xs font-medium text-slate-800';
+const FIELD_INPUT = 'h-10 border-slate-300 bg-white focus-visible:ring-orange-500';
+const PRIMARY_BUTTON = 'h-10 w-full bg-orange-600 text-white hover:bg-orange-700';
+const TEXT_LINK = 'text-sm font-medium text-orange-700 hover:text-orange-800 hover:underline';
+const TAB_TRIGGER =
+  'h-full rounded-lg text-sm text-slate-600 focus-visible:ring-orange-500 data-[state=active]:bg-white data-[state=active]:text-slate-900 data-[state=active]:shadow-sm';
 
 /**
  * `token` must never ride along in `returnTo` — it's the JWT the backend's
@@ -145,103 +164,112 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
-      <div className="w-full max-w-xl overflow-hidden rounded-2xl bg-white shadow-xl ring-1 ring-slate-200">
-        <div className="bg-slate-900 px-8 py-8 text-white">
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-orange-500">
-            <span className="flex h-5 w-5 items-center justify-center rounded bg-orange-600 text-[11px] font-bold text-white">
+    <div
+      className="flex min-h-screen items-center justify-center bg-orange-50 px-4 py-10"
+      style={LOGIN_BACKDROP}
+    >
+      <div className="w-full max-w-[26rem] rounded-2xl border border-orange-100 bg-white px-6 py-8 shadow-[0_24px_60px_-28px_rgba(194,65,12,0.35)] sm:px-7">
+        <div className="text-center">
+          <div className="flex items-center justify-center gap-2 text-xs font-semibold uppercase tracking-wider text-orange-800">
+            <span className="flex h-6 w-6 items-center justify-center rounded-md bg-orange-600 text-xs font-bold text-white">
               A
             </span>
             Ancile · Business Manager
           </div>
-          <h1 className="mt-3 text-3xl font-bold">Welcome back</h1>
-          <p className="mt-2 text-sm text-slate-300">Sign in to continue</p>
+          <h1 className="mt-4 text-4xl font-bold tracking-tight text-slate-900">Welcome back</h1>
+          <p className="mt-2 text-sm text-slate-600">
+            {clientOnly ? 'Sign in to your account.' : 'Choose your account type to sign in.'}
+          </p>
         </div>
 
-        <div className="space-y-6 px-8 py-8">
-            {endReason && (
-              <div
-                role="status"
-                className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800"
-              >
-                {SESSION_END_MESSAGES[endReason]}
-              </div>
-            )}
-            <Tabs value={tab} onValueChange={(v) => setTab(v as LoginTab)}>
-              {clientOnly ? null : (
-                <TabsList className="grid w-full grid-cols-2">
-                  <TabsTrigger value="staff">Staff</TabsTrigger>
-                  <TabsTrigger value="user">User</TabsTrigger>
-                </TabsList>
-              )}
-
-              <TabsContent value="staff" className="space-y-6">
-                {/* TEMPORARY: dev sign-in shown in every build (not just
-                    import.meta.env.DEV) while the ancile_bm_dev staging
-                    deployment's Azure AD redirect URI isn't registered yet.
-                    Re-gate behind import.meta.env.DEV once real Microsoft
-                    sign-in works there — this bypass must never ship to an
-                    actual production deployment. The backend's own
-                    NODE_ENV==='development' hard-gate on /auth/dev-login still
-                    applies regardless of this frontend condition. */}
-                {showDevLogin ? (
-                  <>
-                    <DevLoginForm />
-                    <button
-                      type="button"
-                      className="block w-full text-center text-sm font-medium text-orange-600 hover:underline"
-                      onClick={() => setShowDevLogin(false)}
-                    >
-                      Back to Microsoft sign-in
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="h-12 w-full gap-3 text-base font-medium"
-                      onClick={handleSignIn}
-                      disabled={loading}
-                    >
-                      {loading ? (
-                        <span className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                      ) : (
-                        <MicrosoftLogo className="h-5 w-5" />
-                      )}
-                      {loading ? 'Redirecting to sign-in…' : 'Sign in with Microsoft'}
-                    </Button>
-
-                    <div className="rounded-lg border border-orange-200 bg-orange-50 p-4 text-sm text-slate-600">
-                      Internal Ancile staff only. Authentication is managed via
-                      Microsoft Azure Active Directory.
-                    </div>
-
-                    <button
-                      type="button"
-                      className="block w-full text-center text-sm font-medium text-orange-600 hover:underline"
-                      onClick={() => setShowDevLogin(true)}
-                    >
-                      Sign in with email and password
-                    </button>
-                  </>
-                )}
-              </TabsContent>
-
-              <TabsContent value="user" className="space-y-6">
-                <ClientLoginForm />
-              </TabsContent>
-            </Tabs>
-
-            <div className="text-center text-sm text-slate-600">
-              Prospective client?{' '}
-              <Link to="/register" className="font-semibold text-orange-600 hover:underline">
-                Register your company
-              </Link>
+        <div className="mt-7 space-y-5">
+          {endReason && (
+            <div
+              role="status"
+              className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800"
+            >
+              {SESSION_END_MESSAGES[endReason]}
             </div>
-          </div>
+          )}
+          <Tabs value={tab} onValueChange={(v) => setTab(v as LoginTab)}>
+            {clientOnly ? null : (
+              <TabsList className="grid h-11 w-full grid-cols-2 rounded-xl bg-orange-100/70 p-1">
+                <TabsTrigger value="staff" className={TAB_TRIGGER}>
+                  Staff
+                </TabsTrigger>
+                <TabsTrigger value="user" className={TAB_TRIGGER}>
+                  User
+                </TabsTrigger>
+              </TabsList>
+            )}
+
+            <TabsContent value="staff" className="mt-5 space-y-5">
+              {/* TEMPORARY: dev sign-in shown in every build (not just
+                  import.meta.env.DEV) while the ancile_bm_dev staging
+                  deployment's Azure AD redirect URI isn't registered yet.
+                  Re-gate behind import.meta.env.DEV once real Microsoft
+                  sign-in works there — this bypass must never ship to an
+                  actual production deployment. The backend's own
+                  NODE_ENV==='development' hard-gate on /auth/dev-login still
+                  applies regardless of this frontend condition. */}
+              {showDevLogin ? (
+                <>
+                  <DevLoginForm />
+                  <button
+                    type="button"
+                    className={`block w-full text-center ${TEXT_LINK}`}
+                    onClick={() => setShowDevLogin(false)}
+                  >
+                    Back to Microsoft sign-in
+                  </button>
+                </>
+              ) : (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-11 w-full gap-3 border-slate-300 text-sm font-medium"
+                    onClick={handleSignIn}
+                    disabled={loading}
+                  >
+                    {loading ? (
+                      <span className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent" />
+                    ) : (
+                      <MicrosoftLogo className="h-5 w-5" />
+                    )}
+                    {loading ? 'Redirecting to sign-in…' : 'Sign in with Microsoft'}
+                  </Button>
+
+                  <p className="rounded-lg border border-orange-100 bg-orange-50/70 px-4 py-3 text-xs leading-relaxed text-slate-600">
+                    Internal Ancile staff only. Authentication is managed via
+                    Microsoft Azure Active Directory.
+                  </p>
+
+                  <button
+                    type="button"
+                    className={`block w-full text-center ${TEXT_LINK}`}
+                    onClick={() => setShowDevLogin(true)}
+                  >
+                    Sign in with email and password
+                  </button>
+                </>
+              )}
+            </TabsContent>
+
+            <TabsContent value="user" className="mt-5 space-y-5">
+              <ClientLoginForm />
+            </TabsContent>
+          </Tabs>
+
+          <p className="text-center text-sm text-slate-600">
+            Prospective client?{' '}
+            <Link to="/register" className="font-semibold text-orange-700 hover:text-orange-800 hover:underline">
+              Register your company
+            </Link>
+          </p>
         </div>
       </div>
+    </div>
   );
 }
 
@@ -291,10 +319,13 @@ function DevLoginForm() {
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div className="space-y-1.5">
-        <Label htmlFor="dev-login-email">Email</Label>
+        <Label htmlFor="dev-login-email" className={FIELD_LABEL}>
+          Email address
+        </Label>
         <Input
           id="dev-login-email"
           type="email"
+          className={FIELD_INPUT}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           required
@@ -302,10 +333,13 @@ function DevLoginForm() {
         />
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="dev-login-password">Password</Label>
+        <Label htmlFor="dev-login-password" className={FIELD_LABEL}>
+          Password
+        </Label>
         <Input
           id="dev-login-password"
           type="password"
+          className={FIELD_INPUT}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           required
@@ -320,7 +354,7 @@ function DevLoginForm() {
 
       <Button
         type="submit"
-        className="w-full bg-orange-600 text-white hover:bg-orange-700"
+        className={PRIMARY_BUTTON}
         disabled={loading}
       >
         {loading ? 'Signing in…' : 'Sign in'}
@@ -360,10 +394,13 @@ function ClientLoginForm() {
   return (
     <form className="space-y-4" onSubmit={handleSubmit}>
       <div className="space-y-1.5">
-        <Label htmlFor="client-login-email">Username</Label>
+        <Label htmlFor="client-login-email" className={FIELD_LABEL}>
+          Email address
+        </Label>
         <Input
           id="client-login-email"
           type="email"
+          className={FIELD_INPUT}
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           autoComplete="username"
@@ -371,10 +408,13 @@ function ClientLoginForm() {
         />
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="client-login-password">Password</Label>
+        <Label htmlFor="client-login-password" className={FIELD_LABEL}>
+          Password
+        </Label>
         <Input
           id="client-login-password"
           type="password"
+          className={FIELD_INPUT}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           autoComplete="current-password"
@@ -390,18 +430,17 @@ function ClientLoginForm() {
 
       <Button
         type="submit"
-        className="w-full bg-orange-600 text-white hover:bg-orange-700"
+        className={PRIMARY_BUTTON}
         disabled={loading}
       >
         {loading ? 'Signing in…' : 'Sign in'}
       </Button>
 
-      <Link
-        to="/set-password"
-        className="block text-center text-sm font-medium text-orange-600 hover:underline"
-      >
-        Forgot password?
-      </Link>
+      <div className="flex justify-end">
+        <Link to="/set-password" className={TEXT_LINK}>
+          Forgot your password?
+        </Link>
+      </div>
     </form>
   );
 }
