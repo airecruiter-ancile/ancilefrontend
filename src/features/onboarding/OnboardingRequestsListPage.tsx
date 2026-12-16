@@ -632,7 +632,12 @@ export default function OnboardingRequestsListPage() {
                           </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                          {r.onboardingStatus === 'PENDING_ACTIVATION' && !r.pendingSubscriptionConflict ? (
+                          {/* A failed first payment can't be activated — collect
+                              it again (Send Payment Link) instead; Retry
+                              Activation is for a paid request whose activation failed. */}
+                          {r.onboardingStatus === 'PENDING_ACTIVATION' &&
+                          !r.pendingSubscriptionConflict &&
+                          !r.paymentFailed ? (
                             <DropdownMenuItem
                               disabled={isRetryingActivation}
                               onClick={() => handleRetryActivation(r.id, r.name)}

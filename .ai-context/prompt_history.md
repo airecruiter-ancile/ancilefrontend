@@ -704,6 +704,12 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 - **Change:** `paymentFailed` from the list API (`clients/api.ts`, `types/domain.ts`); `OnboardingRequestsListPage.tsx` Payment column shows a red Failed badge instead of Paid for it.
 - **Checks:** tsc, eslint clean; 31/31 tests. Browser (local, one row patched as failed): Payment cell shows FAILED; the real API returns `paymentFailed` on every row.
 
+## 2026-12-17: Onboarding list — Retry Activation only when the payment went through
+
+- **Prompt:** (UAT) if payment failed, only Send Payment Link; if payment succeeded and activation failed, Retry Activation.
+- **Change (`OnboardingRequestsListPage.tsx`):** Retry Activation is hidden when `paymentFailed`; Send Payment Link already shows only for a failed / unpaid-link payment.
+- **Checks:** tsc, eslint clean. Browser (local, rows patched): failed payment → menu = [Send Payment Link]; paid + activation failed → [Retry Activation].
+
 ## 2026-12-10: Login page redesign
 
 - **Prompt:** (design screenshot, plus the current UAT login) Use this design for the login page.
