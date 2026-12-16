@@ -638,3 +638,10 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
   - Canvas cards: "Page N starts here" from one `pageStarts` map (including the selected field's unsaved toggle); the old "New page starts here" chip is gone. The "N pages" header badge uses the same map (it used to count every flag).
 - **Tests:** written first — `pageStarts` / `canStartPage` (incl. agreement with `buildFormPages`), `PageBreakControl`. 178/178 in formBuilder.
 
+## 2026-12-16: Client Users table — one client / company name and "+N"
+
+- **Prompts:** the Company column listed every company (an ATS-migrated user on 50 clients made the row huge) — "make it one ... rest need to showing in the number and when user hover user check the list"; then "first one need to be properly visible if it is not fitting in the first line make it in the second line".
+- **Change:** `NamesWithMore` (clientUsers): the first name shown whole (wraps, never cut off), a "+N" chip for the rest; hovering or focusing the chip lists them all (scrolls inside a fixed height). Repeats are shown once. Used for both the Client and Company cells (the old "one company per person" comment was wrong for migrated users).
+- **Tests:** written first, 3 for `NamesWithMore`; Client Users tests pass.
+- **Browser (Playwright, local, list response patched in the page only):** 10/10 — a user with 51 clients / 51 companies keeps an 85 px row, a long first name wraps to 3 lines fully visible, "+50" chips, the hover list shows all 51 and fits on screen, keyboard focus works.
+

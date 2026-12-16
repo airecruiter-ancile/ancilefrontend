@@ -7,8 +7,8 @@ import {
 } from '@/components/ui/tooltip';
 
 /**
- * A table cell's list of names kept to one line: the first name (truncated,
- * full text on hover) and a "+N" chip for the rest. Hovering or focusing the
+ * A table cell's list of names kept short: the first name in full (wrapping
+ * onto a second line when it doesn't fit) and a "+N" chip for the rest. Hovering or focusing the
  * chip lists every name, scrolling when there are many — a migrated ATS user
  * can be on 50+ clients across many companies.
  */
@@ -21,7 +21,9 @@ export function NamesWithMore({ names, label }: { names: string[]; label: string
 
   return (
     <div className="flex min-w-0 items-center gap-1.5">
-      <span className="min-w-0 truncate" title={first}>
+      {/* Shown whole: wraps onto the next line instead of being cut off. Only
+          this one name is printed, so the row stays short. */}
+      <span className="min-w-0 [overflow-wrap:anywhere]" title={first}>
         {first}
       </span>
       {unique.length > 1 && (
