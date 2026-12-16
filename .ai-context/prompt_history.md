@@ -687,6 +687,11 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 - **Cause:** real requests come paginated from `onboarding-requests`, but drafts (`onboarding/draft`) and staging rows are fetched unpaginated and were merged into whichever page was showing. The header count was the on-screen row count ("11 requests").
 - **Change (`OnboardingRequestsListPage.tsx`):** drafts and staging rows are merged into page 1 only, sorted with it. The header count and the footer total are the server total plus those rows.
 - **Checks:** tsc and eslint clean. Browser (local, read-only): page 1 = 10 requests + 3 drafts, pages 2 and 3 = 10 rows each, header "107 requests" matches the footer.
+## 2026-12-17: Login page back to the dark-header card
+
+- **Prompt:** (screenshot of the dark-header login) don't look anywhere, just make it like that
+- **Change:** `LoginPage.tsx` restored to its version before the 2026-12-10 redesign (`8e727c1^`): navy header with "Ancile · Business Manager", "Welcome back", "Sign in to continue"; white body with the Staff / User tabs, Microsoft button, staff-only note, email-and-password link and register link. Labels back to "Username" / "Forgot password?". The redesign changed looks only, so sign-in behaviour is unchanged.
+- **Tests:** the two layout tests in `LoginPage.test.tsx` now expect "Sign in to continue", "Username" and "Forgot password?" (failed against the redesign, pass now); auth tests 24/24; tsc and eslint clean. Local screenshot matches the requested image.
 ## 2026-12-10: Login page redesign
 
 - **Prompt:** (design screenshot, plus the current UAT login) Use this design for the login page.

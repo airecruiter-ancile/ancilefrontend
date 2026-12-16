@@ -68,11 +68,11 @@ describe('LoginPage — why the last session ended', () => {
 });
 
 describe('LoginPage — layout', () => {
-  it('asks the visitor to pick an account type, Staff first', () => {
+  it('dark header with "Welcome back", then the Staff / User tabs, Staff first', () => {
     renderLogin('/login');
 
     expect(screen.getByRole('heading', { level: 1, name: 'Welcome back' })).toBeInTheDocument();
-    expect(screen.getByText('Choose your account type to sign in.')).toBeInTheDocument();
+    expect(screen.getByText('Sign in to continue')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Staff' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('tab', { name: 'User' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign in with Microsoft' })).toBeInTheDocument();
@@ -83,10 +83,10 @@ describe('LoginPage — layout', () => {
     renderLogin('/login?portal=client');
 
     expect(screen.queryByRole('tablist')).toBeNull();
-    expect(screen.getByText('Sign in to your account.')).toBeInTheDocument();
-    expect(screen.getByLabelText('Email address')).toHaveAttribute('type', 'email');
+    expect(screen.getByText('Sign in to continue')).toBeInTheDocument();
+    expect(screen.getByLabelText('Username')).toHaveAttribute('type', 'email');
     expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password');
-    expect(screen.getByRole('link', { name: 'Forgot your password?' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Forgot password?' })).toHaveAttribute(
       'href',
       '/set-password',
     );
