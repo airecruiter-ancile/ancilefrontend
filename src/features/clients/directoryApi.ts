@@ -146,6 +146,7 @@ const COMPANY_STATUS_TO_FRONTEND: Record<BackendCompany['status'], CompanyStatus
 function toFrontendCompany(c: BackendCompany): CompanyRow {
   return {
     id: c.id,
+    companyId: c.companyId,
     companyCode: c.companyCode,
     companyName: c.companyName,
     status: COMPANY_STATUS_TO_FRONTEND[c.status],

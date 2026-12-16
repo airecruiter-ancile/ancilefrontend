@@ -9,6 +9,7 @@ import { FilterBar } from '@/components/FilterBar';
 import { type ListSort, NAMED_LIST_SORTS, SortSelect } from '@/components/SortSelect';
 import { PageHeader } from '@/components/PageHeader';
 import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
+import { CountLink } from '@/components/CountLink';
 import { CompanyStatusBadge } from '@/components/StatusBadge';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Button } from '@/components/ui/button';
@@ -46,6 +47,7 @@ import {
 } from '@/features/clients/directoryApi';
 import { toastPushed } from '@/features/ui/toastSlice';
 import type { CompanyRow, CompanyStatus } from '@/types/domain';
+import { clientsPath, clientUsersPath } from '@/features/clientUsers/filterLink';
 
 export default function ClientsListPage() {
   const dispatch = useAppDispatch();
@@ -201,11 +203,22 @@ export default function ClientsListPage() {
                 {/* Code */}
                 <TableCell className="truncate font-mono text-xs text-muted-foreground" title={c.companyCode}>{c.companyCode}</TableCell>
 
-                {/* No of clients */}
-                <TableCell className="text-right tabular-nums">{c.clientCount}</TableCell>
-
-                {/* No of client users */}
-                <TableCell className="text-right tabular-nums">{c.clientUserCount}</TableCell>
+                {/* No of clients / client users — open those lists filtered to
+                    this company; 0 has nothing to show, so no link. */}
+                <TableCell className="text-right tabular-nums">
+                  <CountLink
+                    count={c.clientCount}
+                    to={clientsPath(c.id)}
+                    label={`${c.clientCount} ${c.clientCount === 1 ? 'client' : 'clients'} of ${c.companyName}`}
+                  />
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  <CountLink
+                    count={c.clientUserCount}
+                    to={clientUsersPath({ companyId: c.companyId, companyName: c.companyName })}
+                    label={`${c.clientUserCount} client ${c.clientUserCount === 1 ? 'user' : 'users'} of ${c.companyName}`}
+                  />
+                </TableCell>
 
                 {/* Status */}
                 <TableCell className="text-center">

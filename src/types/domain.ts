@@ -234,6 +234,8 @@ export type CompanyStatus = 'active' | 'inactive';
 
 export interface CompanyRow extends AuditStamp {
   id: string;
+  /** The numeric company_id (Client Users filters on it). */
+  companyId: number;
   companyCode: string;
   companyName: string;
   status: CompanyStatus;

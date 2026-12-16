@@ -1,8 +1,9 @@
 import { ClipboardCheck, Eye, EllipsisVertical, SquarePen } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 
 import { auditCells, auditHeads } from '@/components/AuditColumns';
+import { CountLink } from '@/components/CountLink';
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
 import { type ListSort, NAMED_LIST_SORTS, SortSelect } from '@/components/SortSelect';
@@ -36,7 +37,7 @@ import {
   useGetCompaniesDropdownQuery,
   useGetDirectoryClientsQuery,
 } from '@/features/clients/directoryApi';
-import { clientUsersPath } from '@/features/clientUsers/filterLink';
+import { clientUsersPath, readClientsCompanyFilter } from '@/features/clientUsers/filterLink';
 import type { DirectoryClientRow } from '@/types/domain';
 
 /**
@@ -46,7 +47,10 @@ import type { DirectoryClientRow } from '@/types/domain';
  */
 export default function ClientsPage() {
   const [search, setSearch] = useState('');
-  const [companyFilter, setCompanyFilter] = useState<string>('all');
+  // A link from the Companies list's client count (filterLink.ts) starts the
+  // list on that company.
+  const [searchParams] = useSearchParams();
+  const [companyFilter, setCompanyFilter] = useState<string>(() => readClientsCompanyFilter(searchParams));
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<ListSort>('newest');
   // Only a non-default sort goes to the API — the default is the list's own order.
@@ -197,17 +201,11 @@ export default function ClientsPage() {
                 {/* Users — opens Client Users filtered to this client (its
                     company and client); 0 has nothing to show, so no link. */}
                 <TableCell className="text-right tabular-nums">
-                  {c.userCount > 0 ? (
-                    <Link
-                      to={clientUsersPath({ companyId: c.companyId, companyName: c.companyName, clientId: c.id })}
-                      aria-label={`${c.userCount} ${c.userCount === 1 ? 'user' : 'users'} of ${c.clientName}`}
-                      className="font-medium text-primary hover:underline"
-                    >
-                      {c.userCount}
-                    </Link>
-                  ) : (
-                    c.userCount
-                  )}
+                  <CountLink
+                    count={c.userCount}
+                    to={clientUsersPath({ companyId: c.companyId, companyName: c.companyName, clientId: c.id })}
+                    label={`${c.userCount} ${c.userCount === 1 ? 'user' : 'users'} of ${c.clientName}`}
+                  />
                 </TableCell>
 
                 {/* Status */}

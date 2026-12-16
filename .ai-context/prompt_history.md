@@ -663,3 +663,10 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 - **Tests:** written first, 4 for the link helpers; Client Users / Clients tests pass.
 - **Browser (Playwright, local; one row shown as 0 in the page only):** 7/7 — 0 is not a link, a count is, clicking opens Client Users with "test company" + "Test Client 61" selected and 1 user listed.
 
+## 2026-12-16: Companies list — client and client-user counts open the filtered lists
+
+- **Prompt:** "same need to be for this one" (Companies list's No of clients / No of client users).
+- **Change:** shared `CountLink` (components) — a count > 0 links, 0 stays text; used by the Clients list's Users and both Companies list counts. No of clients → `/client-contacts?companyId=<company uuid>` (the Clients list's company filter now starts from it, `readClientsCompanyFilter`); No of client users → `/client-users?companyId&companyName` (company only, no client). `CompanyRow` now keeps the numeric `companyId` the API already sent.
+- **Tests:** written first, link helpers (6); Clients / Client Users tests pass.
+- **Browser (Playwright, local; one company shown with 0 in the page only):** 0 counts are not links; "Omni Dynamic Labs" → Clients list with that company selected (its 1 client), and → Client Users with that company (its 1 user).
+
