@@ -681,6 +681,12 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
   - The form is reset only when the dialog opens; the default role, default client and pre-checked people fill in their own field when they load. Re-resetting on those wiped typed name/email (found in the browser check).
 - **Tests:** clientUsers API tests pass (12/12); tsc and eslint clean.
 - **Browser (Playwright, local; writes captured, nothing saved, no email):** 16/16 — "Test Company 1" (39 onboarding requests, 8 clients) shows its 8 clients once each in Add and Edit; role defaults to Data Operator, Admin is sent as `clientRoleId: 1` with the real client id; Edit switches a person to another client (role not sent) and a role-only change enables Save and sends the role; from a client's page that client is pre-checked and typed text survives loading.
+## 2026-12-16: Onboarding Requests — draft rows no longer repeat on every page
+
+- **Prompt:** (3 UAT screenshots: "Int Test" draft at the bottom of pages 1, 2 and 3) why this is showing in every page need to fix this issue
+- **Cause:** real requests come paginated from `onboarding-requests`, but drafts (`onboarding/draft`) and staging rows are fetched unpaginated and were merged into whichever page was showing. The header count was the on-screen row count ("11 requests").
+- **Change (`OnboardingRequestsListPage.tsx`):** drafts and staging rows are merged into page 1 only, sorted with it. The header count and the footer total are the server total plus those rows.
+- **Checks:** tsc and eslint clean. Browser (local, read-only): page 1 = 10 requests + 3 drafts, pages 2 and 3 = 10 rows each, header "107 requests" matches the footer.
 ## 2026-12-10: Login page redesign
 
 - **Prompt:** (design screenshot, plus the current UAT login) Use this design for the login page.

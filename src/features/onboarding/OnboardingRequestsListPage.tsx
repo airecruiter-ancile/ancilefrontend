@@ -276,7 +276,7 @@ export default function OnboardingRequestsListPage() {
   // Real committed rows come pre-filtered from the server (search/status are
   // sent as query params to onboarding-requests) — only the still-unpaginated
   // drafts side needs its own client-side search/status filtering here.
-  const rows = useMemo<OnboardingListRow[]>(() => {
+  const { rows, extraCount } = useMemo(() => {
     const realRows: OnboardingListRow[] = (data?.rows ?? []).map((c) => ({
       id: c.id,
       name: c.name,
@@ -363,11 +363,17 @@ export default function OnboardingRequestsListPage() {
         stagingStatus: r.status === 'ERROR' ? 'ERROR' : 'PENDING',
       }));
 
-    // Drafts and staging rows are merged in here, so the merged list is
-    // ordered by the same "Sort by" the server used for its own rows
-    // (default: most recently changed first).
-    return [...realRows, ...draftRows, ...stagingRows].sort(compareOnboardingRows(sort));
-  }, [data, drafts, stagingData, statusFilter, search, sort]);
+    // Drafts and staging rows aren't paginated server-side, so they're merged
+    // into page 1 only — appending them to every page repeated them on each
+    // one. The merged list is ordered by the same "Sort by" the server used
+    // for its own rows (default: most recently changed first).
+    const extraRows = [...draftRows, ...stagingRows];
+    return {
+      rows: (page === 1 ? [...realRows, ...extraRows] : realRows).sort(compareOnboardingRows(sort)),
+      extraCount: extraRows.length,
+    };
+  }, [data, drafts, stagingData, statusFilter, search, sort, page]);
+  const total = (data?.total ?? 0) + extraCount;
 
   const tableHeader = (
     <TableRow>
@@ -459,7 +465,7 @@ export default function OnboardingRequestsListPage() {
                 </SelectContent>
               </Select>
             }
-            count={`${rows.length} requests`}
+            count={`${total.toLocaleString('en-US')} requests`}
           />
         </CardContent>
       </Card>
@@ -640,7 +646,7 @@ export default function OnboardingRequestsListPage() {
           <PaginationFooter
             page={data.page}
             totalPages={data.totalPages}
-            total={data.total}
+            total={total}
             onPageChange={setPage}
             pageSize={pageSize}
             onPageSizeChange={resetToFirstPage(setPageSize)}
