@@ -123,8 +123,9 @@ interface BackendCustomer {
   // Derived server-side (OnboardingRequestListDto.formStatus) — see
   // Client.formStatus's own doc comment in types/domain.ts.
   formStatus?: 'FORM_NOT_FOUND' | 'FORM_PENDING' | 'FORM_SUBMISSION_FAILED' | 'ACTIVATION_PENDING' | null;
-  // Derived server-side (OnboardingRequestListDto.canSendPaymentLink).
+  // Derived server-side (OnboardingRequestListDto.canSendPaymentLink / paymentFailed).
   canSendPaymentLink?: boolean;
+  paymentFailed?: boolean;
 }
 
 /** One product's submitted Forms-step answers — `responses` is keyed by that
@@ -351,6 +352,7 @@ function toFrontendClient(c: BackendCustomer | BackendCustomerDetail, subs: Back
     lastActivationError: c.lastActivationError ?? null,
     formStatus: c.formStatus ?? null,
     canSendPaymentLink: c.canSendPaymentLink ?? false,
+    paymentFailed: c.paymentFailed ?? false,
   };
 }
 

@@ -698,6 +698,12 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 - **Change:** `canSendPaymentLink` from the list API (`clients/api.ts`, `types/domain.ts`); new `sendFirstPaymentLink` mutation (`POST onboarding/:id/first-payment-link`); `OnboardingRequestsListPage.tsx` row menu shows **Send Payment Link** for those rows, toast "Payment link emailed to <email>." or the API's reason.
 - **Checks:** tsc and eslint clean; clients/onboarding tests 31/31. Browser (local; list response patched to flag one row, POST answered locally — nothing sent): 4/4 — only the flagged row offers it, it posts to that row's id, the toast names the recipient.
 
+## 2026-12-17: Onboarding list — Payment column shows "Failed" for a failed first payment
+
+- **Prompt:** (UAT) already-paid rows offer Send Payment Link — wrong, fix ASAP.
+- **Change:** `paymentFailed` from the list API (`clients/api.ts`, `types/domain.ts`); `OnboardingRequestsListPage.tsx` Payment column shows a red Failed badge instead of Paid for it.
+- **Checks:** tsc, eslint clean; 31/31 tests. Browser (local, one row patched as failed): Payment cell shows FAILED; the real API returns `paymentFailed` on every row.
+
 ## 2026-12-10: Login page redesign
 
 - **Prompt:** (design screenshot, plus the current UAT login) Use this design for the login page.

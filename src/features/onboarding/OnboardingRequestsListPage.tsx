@@ -110,6 +110,8 @@ interface OnboardingListRow {
   /** Derived server-side — the first payment failed, or it's an unpaid
    * Payment Link: "Send payment link" collects it again. */
   canSendPaymentLink: boolean;
+  /** Derived server-side — submitted, then failed; shown as Failed, not Paid. */
+  paymentFailed: boolean;
   /** True for a row sourced from GET onboarding/staging-requests (a
    * company/client-mismatch deferral, onboarding-staging-review.spec.md) —
    * a THIRD row source alongside real requests and drafts above. No real
@@ -325,6 +327,7 @@ export default function OnboardingRequestsListPage() {
       lastActivationError: c.lastActivationError ?? null,
       formStatus: c.formStatus ?? null,
       canSendPaymentLink: c.canSendPaymentLink ?? false,
+      paymentFailed: c.paymentFailed ?? false,
       isStaging: false,
     }));
 
@@ -358,6 +361,7 @@ export default function OnboardingRequestsListPage() {
             lastActivationError: null,
             formStatus: null,
             canSendPaymentLink: false,
+            paymentFailed: false,
             isStaging: false,
           }))
       : [];
@@ -390,6 +394,7 @@ export default function OnboardingRequestsListPage() {
         lastActivationError: null,
         formStatus: null,
         canSendPaymentLink: false,
+        paymentFailed: false,
         isStaging: true,
         stagingRequestId: r.id,
         stagingStatus: r.status === 'ERROR' ? 'ERROR' : 'PENDING',
@@ -566,7 +571,9 @@ export default function OnboardingRequestsListPage() {
                   <TableCell className="font-medium text-foreground">{r.name}</TableCell>
                   <TableCell>{formatProducts(r.productNames)}</TableCell>
                   <TableCell>
-                    {r.paid ? (
+                    {r.paymentFailed ? (
+                      <Badge variant="destructive">Failed</Badge>
+                    ) : r.paid ? (
                       <Badge variant="success">
                         Paid{r.amount !== null ? ` ${formatCurrency(r.amount)}` : ''}
                       </Badge>

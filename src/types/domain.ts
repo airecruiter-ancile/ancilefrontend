@@ -150,6 +150,9 @@ export interface Client {
   /** Not active yet, and the first payment failed or is an unpaid Payment
    * Link — the list offers "Send payment link". List-endpoint only. */
   canSendPaymentLink?: boolean;
+  /** The first payment was submitted but then failed (returned bank debit,
+   * unverified micro-deposits) — shown as Failed, not Paid. List-endpoint only. */
+  paymentFailed?: boolean;
 }
 
 // ------------------------------------------------------------ Product / Plan / Package
