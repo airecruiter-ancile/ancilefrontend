@@ -670,3 +670,14 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 - **Tests:** written first, link helpers (6); Clients / Client Users tests pass.
 - **Browser (Playwright, local; one company shown with 0 in the page only):** 0 counts are not links; "Omni Dynamic Labs" → Clients list with that company selected (its 1 client), and → Client Users with that company (its 1 user).
 
+## 2026-12-16: Add / Edit Client User — one row per client, every client in Edit, Role dropdown
+
+- **Prompt (UAT screenshots):** (1) Add Client User listed "MikNik Inc" three times under the company's clients; (2) Edit Client User showed only the person's current client, so they couldn't be switched to another; (3) add a Role dropdown (Admin / Data Operator).
+- **Causes:** (1) Add listed onboarding requests (`onboarding-requests/dropdown`), not clients — a client with several requests appeared once per request, labelled with the company name when the request had no client name. (2) Edit listed the first 100 clients of all companies (`clients?limit=100`), so a company's other clients were usually missing.
+- **Change:**
+  - Both modes list the chosen company's real clients from `clients/dropdown?companyId=<company uuid>` — one row each, real `Client.id`s. Edit pre-checks by the assignments' own client ids.
+  - Add creates through the new `POST client-users/assignments` (`createClientUser`), one call per checked client, with `clientRoleId`. From a client's own page, that client is found by name in its company and pre-checked.
+  - Role dropdown (`client-roles/dropdown`) under Clients: Add defaults to Data Operator; Edit shows the person's role and sends `clientRoleId` on `PATCH client-users/:id/company` only when it was changed. `ClientUserAssignment.roleId` now kept from the list API.
+  - The form is reset only when the dialog opens; the default role, default client and pre-checked people fill in their own field when they load. Re-resetting on those wiped typed name/email (found in the browser check).
+- **Tests:** clientUsers API tests pass (12/12); tsc and eslint clean.
+- **Browser (Playwright, local; writes captured, nothing saved, no email):** 16/16 — "Test Company 1" (39 onboarding requests, 8 clients) shows its 8 clients once each in Add and Edit; role defaults to Data Operator, Admin is sent as `clientRoleId: 1` with the real client id; Edit switches a person to another client (role not sent) and a role-only change enables Save and sends the role; from a client's page that client is pre-checked and typed text survives loading.

@@ -63,6 +63,25 @@ export interface ChangeClientUserCompanyArgs {
   id: string;
   companyId: number;
   clientIds: string[];
+  /** The role on every non-primary mapping (`ClientRole.clientRoleId`); omitted = unchanged. */
+  clientRoleId?: number;
+}
+
+/** Adds one person to one real Client (`Client.id`, the directory id space),
+ * with their role there. An existing email reuses the person. */
+export interface CreateClientUserArgs {
+  clientId: string;
+  fullName: string;
+  email: string;
+  clientRoleId?: number;
+}
+
+/** An active client role, for a picker (`GET client-roles/dropdown`). */
+export interface ClientRoleOption {
+  clientRoleId: number;
+  roleCode: string;
+  roleName: string;
+  isSystem: boolean;
 }
 
 // --- Backend response shape ---------------------------------------------
@@ -109,6 +128,7 @@ function toFrontendAssignment(a: BackendClientUserAssignmentItem): ClientUserAss
     status: a.status.toLowerCase() as ClientUserStatus,
     isPrimary: a.isPrimary,
     roleName: a.role.name,
+    roleId: a.role.id,
     invitedAt: a.invitedAt ?? '',
     activatedAt: a.activatedAt ?? undefined,
   };
@@ -222,11 +242,36 @@ const clientUsersApi = baseApi.injectEndpoints({
       ],
     }),
 
+    createClientUser: build.mutation<{ id: string }, CreateClientUserArgs>({
+      query: ({ clientId, fullName, email, clientRoleId }) => ({
+        url: 'client-users/assignments',
+        method: 'POST',
+        body: { clientId, name: fullName, email, ...(clientRoleId !== undefined && { clientRoleId }) },
+      }),
+      invalidatesTags: [
+        { type: 'ClientUser', id: 'LIST' },
+        { type: 'Client', id: 'LIST' },
+        { type: 'Company', id: 'LIST' },
+        { type: 'DirectoryClient', id: 'LIST' },
+      ],
+    }),
+
+    getClientRolesDropdown: build.query<ClientRoleOption[], void>({
+      query: () => 'client-roles/dropdown',
+      transformResponse: (raw: ClientRoleOption[]) =>
+        raw.map(({ clientRoleId, roleCode, roleName, isSystem }) => ({
+          clientRoleId,
+          roleCode,
+          roleName,
+          isSystem,
+        })),
+    }),
+
     changeClientUserCompany: build.mutation<{ id: string }, ChangeClientUserCompanyArgs>({
-      query: ({ id, companyId, clientIds }) => ({
+      query: ({ id, companyId, clientIds, clientRoleId }) => ({
         url: `client-users/${id}/company`,
         method: 'PATCH',
-        body: { companyId, clientIds },
+        body: { companyId, clientIds, ...(clientRoleId !== undefined && { clientRoleId }) },
       }),
       invalidatesTags: (_r, _e, { id }) => [
         { type: 'ClientUser', id },
@@ -275,6 +320,8 @@ export const {
   useGetClientUsersDropdownQuery,
   useCheckClientUserEmailStatusQuery,
   useUpdateClientUserMutation,
+  useCreateClientUserMutation,
+  useGetClientRolesDropdownQuery,
   useChangeClientUserCompanyMutation,
   useRemoveClientUserAssignmentMutation,
   useDeactivateClientUserMutation,

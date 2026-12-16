@@ -620,6 +620,8 @@ export interface ClientUserAssignment {
   isPrimary: boolean;
   /** The user's role on this client (Admin for the primary user). */
   roleName: string;
+  /** That role's id (`ClientRole.clientRoleId`); null if the role row is missing. */
+  roleId?: number | null;
   invitedAt: string;
   activatedAt?: string;
 }

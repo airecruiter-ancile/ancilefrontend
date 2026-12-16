@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 
-import { useAppDispatch, useAppSelector } from '@/app/hooks';
+import { useAppDispatch } from '@/app/hooks';
 import { CompanySearchInput, type CompanyOption } from '@/components/CompanySearchInput';
 import { Button } from '@/components/ui/button';
 import {
@@ -16,20 +16,31 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { parseApiError } from '@/lib/api/apiError';
 import { hasChanges } from '@/lib/formChanges';
-import { selectSession } from '@/features/auth/authSlice';
-import { useAddClientUserMutation, useGetClientsQuery } from '@/features/clients/api';
-import { useGetCompaniesDropdownQuery, useGetDirectoryClientsQuery } from '@/features/clients/directoryApi';
+import { useGetClientsQuery } from '@/features/clients/api';
+import {
+  useGetCompaniesDropdownQuery,
+  useGetDirectoryClientsDropdownQuery,
+} from '@/features/clients/directoryApi';
 import {
   useChangeClientUserCompanyMutation,
+  useCreateClientUserMutation,
+  useGetClientRolesDropdownQuery,
   useRemoveClientUserAssignmentMutation,
   useGetClientUsersDropdownQuery,
   useUpdateClientUserMutation,
 } from '@/features/clientUsers/api';
 import { toastPushed } from '@/features/ui/toastSlice';
-import type { ClientUserPerson, DirectoryClientRow } from '@/types/domain';
+import type { ClientUserPerson } from '@/types/domain';
 
 // 2026-09-10 (redesign) — two tabs instead of one form + a dropdown toggle:
 // "New user" (the original single fullName/email form) and "Existing user"
@@ -44,6 +55,8 @@ const schema = z
     email: z.string().optional(),
     personIds: z.array(z.string()).optional(),
     clientIds: z.array(z.string()).min(1, 'Select at least one client'),
+    /** `ClientRole.clientRoleId` as text (a Select value). */
+    clientRoleId: z.string().min(1, 'Select a role'),
   })
   .superRefine((data, ctx) => {
     if (data.mode === 'new') {
@@ -119,29 +132,33 @@ interface AddClientUserDialogProps {
   editingPerson?: ClientUserPerson | null;
 }
 
-const emptyValues = (defaultClientId: string): Values => ({
+// The Clients checklist (Add and Edit) holds real Client ids (`Client.id`,
+// `clients/dropdown` for the chosen company) — one row per client. It used
+// to list onboarding requests, so a client with several of them showed up
+// several times, under the company name.
+const emptyValues = (clientId: string | undefined, roleId: number | undefined): Values => ({
   mode: 'new',
   fullName: '',
   email: '',
   personIds: [],
-  clientIds: defaultClientId ? [defaultClientId] : [],
+  clientIds: clientId ? [clientId] : [],
+  clientRoleId: roleId !== undefined ? String(roleId) : '',
 });
 
-// Edit mode's Clients checklist is sourced from the real Client-id space
-// (`directoryClients`, `useGetDirectoryClientsQuery` — see
-// `changeClientUserCompany`'s DTO), not `allClients` (an onboarding-request
-// id space, kept only for the Add flow below). `ClientUserAssignment`
-// doesn't carry a Client uuid either, so the pre-checked state is still
-// resolved via clientName, same reasoning as the Add flow's own id-space
-// comments elsewhere in this file.
-const editValues = (person: ClientUserPerson, directoryClients: DirectoryClientRow[]): Values => ({
+/** The role shown for a person: their role on a non-primary client (a
+ * primary client is always Admin), else the first one's. */
+const personRoleId = (person: ClientUserPerson): string => {
+  const assignment = person.assignments.find((a) => !a.isPrimary) ?? person.assignments[0];
+  return assignment?.roleId != null ? String(assignment.roleId) : '';
+};
+
+const editValues = (person: ClientUserPerson): Values => ({
   mode: 'new',
   fullName: person.fullName,
   email: person.email,
   personIds: [],
-  clientIds: person.assignments
-    .map((a) => directoryClients.find((c) => c.clientName === a.clientName)?.id)
-    .filter((id): id is string => !!id),
+  clientIds: person.assignments.map((a) => a.clientId),
+  clientRoleId: personRoleId(person),
 });
 
 export function AddClientUserDialog({
@@ -151,18 +168,13 @@ export function AddClientUserDialog({
   editingPerson = null,
 }: AddClientUserDialogProps) {
   const dispatch = useAppDispatch();
-  const session = useAppSelector(selectSession);
   const { data: allClients = EMPTY } = useGetClientsQuery();
   const { data: existingUsers = EMPTY } = useGetClientUsersDropdownQuery();
   const { data: allCompanies = EMPTY } = useGetCompaniesDropdownQuery();
-  // Edit mode's Clients checklist needs the real Client-id space — see
-  // editValues' comment. Skipped outside edit mode: the Add flow never uses it.
-  const { data: directoryData } = useGetDirectoryClientsQuery(
-    { pageSize: 100 },
-    { skip: !editingPerson },
-  );
-  const directoryClients = directoryData?.rows ?? (EMPTY as DirectoryClientRow[]);
-  const [addClientUser, { isLoading: adding }] = useAddClientUserMutation();
+  const { data: roles = EMPTY } = useGetClientRolesDropdownQuery(undefined, { skip: !open });
+  // New users start as Data Operator.
+  const defaultRoleId = roles.find((r) => r.roleCode === 'NON_PRIMARY')?.clientRoleId;
+  const [createClientUser, { isLoading: adding }] = useCreateClientUserMutation();
   const [updateClientUser, { isLoading: updating }] = useUpdateClientUserMutation();
   const [changeCompany, { isLoading: changingCompany }] = useChangeClientUserCompanyMutation();
   const [removeAssignment] = useRemoveClientUserAssignmentMutation();
@@ -195,6 +207,19 @@ export function AddClientUserDialog({
   const [selectedCompany, setSelectedCompany] = useState<CompanyOption | null>(null);
   const effectiveCompanyId =
     editingPerson || isGlobalEntry ? selectedCompany?.companyId : defaultCompanyId;
+  // `clients/dropdown` filters by the Company uuid.
+  const effectiveCompanyUuid = allCompanies.find((c) => c.companyId === effectiveCompanyId)?.id;
+  const { data: companyClients = EMPTY } = useGetDirectoryClientsDropdownQuery(
+    { companyId: effectiveCompanyUuid ?? '' },
+    { skip: !open || effectiveCompanyUuid === undefined },
+  );
+  // Opened from one client's Users tab (`defaultClientId` is its onboarding
+  // request): that client, found by name within its company (unique there).
+  const defaultClient = allClients.find((c) => c.id === defaultClientId);
+  const defaultClientName = defaultClient?.clientName ?? defaultClient?.name;
+  const defaultClientUuid = defaultClientName
+    ? companyClients.find((c) => c.clientName === defaultClientName)?.id
+    : undefined;
 
   // 2026-09-15 — switched from deriving the company list off allClients
   // (which silently hid any company with zero clients yet) to the real
@@ -216,21 +241,9 @@ export function AddClientUserDialog({
     };
   };
 
-  // Edit mode renders from `directoryClients` (real Client.id — see
-  // editValues' comment); the Add flow keeps using `allClients` (the
-  // onboarding-request id space `addClientUser`/`removeAssignment` below
-  // still expect) — unchanged, so the ordinary onboarding Add path has no
-  // regression risk from this feature.
   const clientOptions = useMemo(
-    () =>
-      editingPerson
-        ? directoryClients
-            .filter((c) => c.companyId === effectiveCompanyId)
-            .map((c) => ({ id: c.id, label: c.clientName }))
-        : allClients
-            .filter((c) => c.companyId === effectiveCompanyId)
-            .map((c) => ({ id: c.id, label: c.clientName ?? c.name })),
-    [editingPerson, directoryClients, allClients, effectiveCompanyId],
+    () => companyClients.map((c) => ({ id: c.id, label: c.clientName })),
+    [companyClients],
   );
 
   // The "Existing user" picker (only offered when opened from a specific
@@ -256,12 +269,13 @@ export function AddClientUserDialog({
     handleSubmit,
     control,
     reset,
+    getValues,
     setValue,
     watch,
     formState: { errors, defaultValues },
   } = useForm<Values>({
     resolver: zodResolver(schema),
-    defaultValues: emptyValues(defaultClientId),
+    defaultValues: emptyValues(undefined, undefined),
   });
 
   const mode = watch('mode');
@@ -278,55 +292,51 @@ export function AddClientUserDialog({
   // of checking someone new (see onSubmit below).
   const [initialPersonIds, setInitialPersonIds] = useState<string[]>([]);
 
-  // Opened from a specific client (not the global Add User flow) whose
-  // Users tab already lists someone — pre-check that same person in the
-  // "Existing user" tab, since they're the obvious default: staff opening
-  // "Add User" from here most often means "map this person to one more
-  // client too," not "start from a blank slate." Matched by clientName (not
-  // the assignment's own clientId — a different uuid space entirely, see
-  // this file's other company-scoping comments), which the backend only
-  // guarantees unique per company — safe here since a defaultClientId
-  // always pins one specific company anyway.
+  // The whole form is reset only when the dialog opens. What loads after
+  // that (the default role, the default client, existing users) fills in
+  // just its own field below — a reset then would wipe what staff typed.
   useEffect(() => {
     if (!open) return;
 
     if (editingPerson) {
       setSelectedCompany(editingCompanyOption);
-      reset(editValues(editingPerson, directoryClients));
+      reset(editValues(editingPerson));
       return;
     }
 
     setSelectedCompany(null);
-    const defaultClient = allClients.find((c) => c.id === defaultClientId);
-    const defaultClientName = defaultClient?.clientName ?? defaultClient?.name;
-    const defaultPersonIds = defaultClientName
-      ? sortedExistingUsers
-          .filter((u) => u.assignments.some((a) => a.clientName === defaultClientName))
-          .map((u) => u.id)
-      : [];
-    setInitialPersonIds(defaultPersonIds);
-    reset({ ...emptyValues(defaultClientId), personIds: defaultPersonIds });
-    // `directoryClients` is intentionally a dependency, not just read: it
-    // loads asynchronously (query is skipped until editingPerson is set), so
-    // this effect must re-run once it arrives to actually populate the
-    // pre-checked clientIds — the first run right after open still sees it
-    // empty. Re-seeding with the same editingPerson a moment later is a
-    // no-op from the user's perspective (they haven't had time to edit yet).
-  }, [
-    open,
-    defaultClientId,
-    reset,
-    allClients,
-    sortedExistingUsers,
-    editingPerson,
-    editingCompanyOption,
-    directoryClients,
-  ]);
+    setInitialPersonIds([]);
+    reset(emptyValues(undefined, undefined));
+  }, [open, reset, editingPerson, editingCompanyOption]);
 
-  const nameFor = (clientId: string) => {
-    const c = allClients.find((c2) => c2.id === clientId);
-    return c ? (c.clientName ?? c.name) : clientId;
-  };
+  useEffect(() => {
+    if (!open || editingPerson || defaultRoleId === undefined) return;
+    if (getValues('clientRoleId') === '') setValue('clientRoleId', String(defaultRoleId));
+  }, [open, editingPerson, defaultRoleId, getValues, setValue]);
+
+  useEffect(() => {
+    if (!open || editingPerson || defaultClientUuid === undefined) return;
+    if (getValues('clientIds').length === 0) setValue('clientIds', [defaultClientUuid]);
+  }, [open, editingPerson, defaultClientUuid, getValues, setValue]);
+
+  // Opened from a specific client (not the global Add User flow) whose
+  // Users tab already lists someone — pre-check that same person in the
+  // "Existing user" tab, since they're the obvious default: staff opening
+  // "Add User" from here most often means "map this person to one more
+  // client too," not "start from a blank slate." Matched by clientName,
+  // which the backend only guarantees unique per company — safe here since
+  // a defaultClientId always pins one specific company anyway.
+  useEffect(() => {
+    if (!open || editingPerson || !defaultClientName) return;
+    const defaultPersonIds = sortedExistingUsers
+      .filter((u) => u.assignments.some((a) => a.clientName === defaultClientName))
+      .map((u) => u.id);
+    setInitialPersonIds(defaultPersonIds);
+    setValue('personIds', defaultPersonIds);
+  }, [open, editingPerson, defaultClientName, sortedExistingUsers, setValue]);
+
+  const nameFor = (clientId: string) =>
+    companyClients.find((c) => c.id === clientId)?.clientName ?? clientId;
 
   // Identity fields (if changed) and the company/client set are independent
   // calls, run together — a name/email typo shouldn't block saving a
@@ -352,11 +362,15 @@ export function AddClientUserDialog({
         label: 'identity',
       });
     }
+    // The role is only sent when it was changed, so a person whose role
+    // shows as Admin only because they are primary keeps their other roles.
+    const roleChanged = values.clientRoleId !== personRoleId(person);
     jobs.push({
       promise: changeCompany({
         id: person.id,
         companyId: effectiveCompanyId,
         clientIds: values.clientIds,
+        ...(roleChanged && { clientRoleId: Number(values.clientRoleId) }),
       }).unwrap(),
       label: 'company/clients',
     });
@@ -420,8 +434,7 @@ export function AddClientUserDialog({
     const jobs = allJobs.filter((job) => {
       if (job.personId === undefined) return true;
       const person = sortedExistingUsers.find((u) => u.id === job.personId);
-      const clientName = nameFor(job.clientId);
-      return !person?.assignments.some((a) => a.clientName === clientName);
+      return !person?.assignments.some((a) => a.clientId === job.clientId);
     });
     const alreadyMapped = allJobs.filter((job) => !jobs.includes(job));
 
@@ -436,9 +449,7 @@ export function AddClientUserDialog({
     const removeJobs = uncheckedPersonIds
       .map((personId) => {
         const person = sortedExistingUsers.find((u) => u.id === personId);
-        const assignment = person?.assignments.find(
-          (a) => a.clientName === nameFor(defaultClientId),
-        );
+        const assignment = person?.assignments.find((a) => a.clientId === defaultClientUuid);
         return assignment && person
           ? { assignmentId: assignment.assignmentId, personLabel: person.fullName }
           : null;
@@ -461,11 +472,11 @@ export function AddClientUserDialog({
     const [addResults, removeResults] = await Promise.all([
       Promise.allSettled(
         jobs.map((job) =>
-          addClientUser({
+          createClientUser({
             clientId: job.clientId,
             fullName: job.fullName,
             email: job.email,
-            actor: session?.displayName ?? 'BM Admin',
+            clientRoleId: Number(values.clientRoleId),
           })
             .unwrap()
             .then(() => job),
@@ -764,6 +775,40 @@ export function AddClientUserDialog({
             />
             {errors.clientIds && (
               <p className="text-xs text-destructive">{errors.clientIds.message}</p>
+            )}
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="acu-role">
+              Role <span className="text-destructive">*</span>
+            </Label>
+            <Controller
+              name="clientRoleId"
+              control={control}
+              render={({ field }) => (
+                <Select value={field.value} onValueChange={field.onChange}>
+                  <SelectTrigger
+                    id="acu-role"
+                    aria-invalid={!!errors.clientRoleId}
+                    aria-describedby="acu-role-hint"
+                  >
+                    <SelectValue placeholder="Select a role" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {roles.map((r) => (
+                      <SelectItem key={r.clientRoleId} value={String(r.clientRoleId)}>
+                        {r.roleName}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+            />
+            <p id="acu-role-hint" className="text-xs text-muted-foreground">
+              Applies to every client checked above. A client&apos;s primary user is always Admin.
+            </p>
+            {errors.clientRoleId && (
+              <p className="text-xs text-destructive">{errors.clientRoleId.message}</p>
             )}
           </div>
 
