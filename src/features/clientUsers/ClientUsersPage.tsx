@@ -58,6 +58,7 @@ import {
   useGetClientUsersQuery,
   useReactivateClientUserMutation,
 } from '@/features/clientUsers/api';
+import { NamesWithMore } from '@/features/clientUsers/NamesWithMore';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { useDebounce } from '@/lib/useDebounce';
 import type { ClientUserPerson, ClientUserStatus } from '@/types/domain';
@@ -359,35 +360,13 @@ export default function ClientUsersPage() {
                   </div>
                 </TableCell>
 
-                {/* Client */}
+                {/* Client and Company: one name and "+N" (all of them on hover) —
+                    a migrated ATS user can be on 50+ clients across many companies. */}
                 <TableCell className="text-[13px]">
-                  <div className="flex min-w-0 items-center gap-1.5">
-                    <span className="min-w-0 truncate" title={u.assignments[0]?.clientName}>
-                      {u.assignments[0]?.clientName ?? <EmptyValue />}
-                    </span>
-                    {u.assignments.length > 1 && (
-                      <TooltipProvider delayDuration={200}>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <span className="shrink-0 cursor-default rounded-full bg-muted px-1.5 py-0.5 text-[11px] font-semibold text-muted-foreground">
-                              +{u.assignments.length - 1}
-                            </span>
-                          </TooltipTrigger>
-                          <TooltipContent className="space-y-0.5">
-                            {u.assignments.map((a) => (
-                              <div key={a.assignmentId}>{a.clientName}</div>
-                            ))}
-                          </TooltipContent>
-                        </Tooltip>
-                      </TooltipProvider>
-                    )}
-                  </div>
+                  <NamesWithMore names={u.assignments.map((a) => a.clientName)} label="clients" />
                 </TableCell>
-
-                {/* Company — a person is only ever mapped to clients within
-                    one company, so show it once, not once per client. */}
-                <TableCell className="text-[13px] [overflow-wrap:anywhere]">
-                  {[...new Set(u.assignments.map((a) => a.companyName))].join(', ')}
+                <TableCell className="text-[13px]">
+                  <NamesWithMore names={u.assignments.map((a) => a.companyName)} label="companies" />
                 </TableCell>
 
                 {/* Role — usually one across their clients; each distinct one otherwise. */}
