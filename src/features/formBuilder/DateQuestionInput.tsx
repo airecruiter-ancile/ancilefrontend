@@ -14,6 +14,7 @@ import {
   datePlaceholder,
   formatDisplayDate,
   formatStoredDate,
+  maskTypedDate,
   monthGrid,
   monthNames,
   parseStoredDate,
@@ -87,10 +88,12 @@ export function DateQuestionInput({
   const popupRef = useRef<HTMLDivElement>(null);
 
   // An answer set from outside (a prefill link, a reset) shows in the box;
-  // the box's own typing is left alone (a partial date keeps its text).
+  // the box's own typing is left alone (an unfinished date is reported as
+  // its own text, so that value must not overwrite what is being typed).
   const textRef = useRef(text);
   textRef.current = text;
   useEffect(() => {
+    if (value === textRef.current) return;
     const typed = parseTypedDate(textRef.current, order);
     if (value === (typed ? formatStoredDate(typed) : '')) return;
     if (value === '') {
@@ -158,10 +161,14 @@ export function DateQuestionInput({
     if (moveFocus) setFocusRequest((n) => n + 1);
   };
 
+  // Only a real date can be typed (maskTypedDate). A complete one is
+  // reported as YYYY-MM-DD; an unfinished one as the text itself, so the
+  // answer check says "Enter a valid date (…)" rather than "required".
   const onType = (next: string) => {
-    setText(next);
-    const typed = parseTypedDate(next, order);
-    onChange(typed ? formatStoredDate(typed) : '');
+    const masked = maskTypedDate(next, order);
+    setText(masked);
+    const typed = parseTypedDate(masked, order);
+    onChange(typed ? formatStoredDate(typed) : masked);
   };
 
   const onBoxBlur = () => {
@@ -199,6 +206,7 @@ export function DateQuestionInput({
         inputMode="numeric"
         autoComplete="off"
         placeholder={datePlaceholder(order)}
+        maxLength={10}
         value={text}
         disabled={disabled}
         readOnly={readOnly}

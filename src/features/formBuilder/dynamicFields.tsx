@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils';
 import { getFieldKind, type FormField } from '@/types/domain';
 
 import { DateQuestionInput } from './DateQuestionInput';
+import { dateFieldOrder, datePlaceholder, parseStoredDate } from './datePicker';
 import { FieldHelp } from './FieldHelp';
 import { colSpanClass, packFieldOptions } from './formLayout';
 import { imageAnswerProblem } from './formImages';
@@ -155,8 +156,10 @@ function textFieldValidator(f: FormField): z.ZodTypeAny {
         return z.string().email().safeParse(v).success;
       case 'number':
         return !Number.isNaN(Number(v));
+      // The Date box reports a complete date as YYYY-MM-DD and an
+      // unfinished one as its text, which must not pass.
       case 'date':
-        return !Number.isNaN(Date.parse(v));
+        return parseStoredDate(v) !== null;
       // Digits of the number part only (the field's country code prefix is
       // not counted), within the field's Min/Max digits — 7–15 when unset
       // (2026-12-09; was a fixed US 10-digit rule, which existing phone
@@ -173,7 +176,7 @@ function textFieldValidator(f: FormField): z.ZodTypeAny {
   const formatMessage =
     f.type === 'email' ? `Enter a valid email for ${label}.` :
     f.type === 'number' ? `Enter a valid number for ${label}.` :
-    f.type === 'date' ? `Enter a valid date for ${label}.` :
+    f.type === 'date' ? `Enter a valid date (${datePlaceholder(dateFieldOrder())})` :
     f.type === 'phone' ? phoneDigitMessage(f) :
     `Invalid value for ${label}.`;
 

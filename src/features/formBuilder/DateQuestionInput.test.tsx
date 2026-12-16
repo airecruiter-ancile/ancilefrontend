@@ -114,24 +114,48 @@ describe('DateQuestionInput', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('typing a whole date sets the answer, a partial one empties it; blur reformats', async () => {
+  it('only a real date can be typed; an unfinished one is reported as typed', async () => {
     const user = userEvent.setup();
     render(<Harness />);
 
     expect(box()).toHaveAttribute('placeholder', 'MM/DD/YYYY');
-    await user.type(box(), '5/3/1988');
-    expect(answer).toBe('1988-05-03');
+    expect(box()).toHaveAttribute('maxLength', '10');
+    await user.type(box(), '38/89/8999');
+    expect(box()).toHaveValue('03/08/');
+    expect(answer).toBe('03/08/');
 
-    await user.type(box(), '{Backspace}');
-    expect(answer).toBe('');
-    await user.type(box(), '8');
-    await user.tab();
+    await user.type(box(), '2024');
+    expect(box()).toHaveValue('03/08/2024');
+    expect(answer).toBe('2024-03-08');
+  });
+
+  it('a partial date reports the partial text (not ""); Backspace works through the slashes', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    await user.type(box(), '5/3/1988');
     expect(box()).toHaveValue('05/03/1988');
     expect(answer).toBe('1988-05-03');
 
-    await user.clear(box());
-    await user.type(box(), '02/31/1988');
-    expect(answer).toBe('');
+    await user.type(box(), '{Backspace}{Backspace}{Backspace}{Backspace}');
+    expect(box()).toHaveValue('05/03/');
+    expect(answer).toBe('05/03/');
+    await user.type(box(), '{Backspace}');
+    expect(box()).toHaveValue('05/03');
+    expect(answer).toBe('05/03');
+    await user.type(box(), '{Backspace}{Backspace}{Backspace}');
+    expect(box()).toHaveValue('05');
+  });
+
+  it('a pasted stored date (YYYY-MM-DD) is shown in the box order and reported as is', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+
+    await user.click(box());
+    await user.paste('1988-12-24');
+
+    expect(box()).toHaveValue('12/24/1988');
+    expect(answer).toBe('1988-12-24');
   });
 
   it('Escape after a month pick closes it, and the next click opens it again', async () => {

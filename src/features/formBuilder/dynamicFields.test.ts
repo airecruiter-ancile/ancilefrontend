@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { FormField } from '@/types/domain';
 
+import { dateFieldOrder, datePlaceholder } from './datePicker';
 import { buildDynamicFormSchema, dynamicFieldDefault, isFieldVisible } from './dynamicFields';
 import type { AutofillSource } from './requirementAutofill';
 
@@ -302,3 +303,31 @@ describe('choice fields — stored values, selection bounds, Single choice', () 
     expect(isFieldVisible(dependent, [radio, dependent], { r: 'yes' })).toBe(false);
   });
 });
+
+describe('Date answers', () => {
+  const date = textField({ id: 'dob', type: 'date', label: 'Date of birth', required: true });
+  const schema = buildDynamicFormSchema([date]);
+  // The box's own order in this browser (MM/DD/YYYY in en-US, DD/MM/YYYY in en-IN / en-GB).
+  const pattern = datePlaceholder(dateFieldOrder());
+  const messages = (value: string): string[] => {
+    const result = schema.safeParse({ dob: value });
+    return result.success ? [] : result.error.issues.map((issue) => issue.message);
+  };
+
+  it('an unfinished date says "Enter a valid date (<pattern>)", not "required"', () => {
+    expect(messages('03/08/')).toEqual([`Enter a valid date (${pattern})`]);
+    expect(messages('05/03/198')).toEqual([`Enter a valid date (${pattern})`]);
+  });
+
+  it('only a real stored date (YYYY-MM-DD) passes', () => {
+    expect(messages('1988-12-24')).toEqual([]);
+    expect(messages('1988-02-30')).toEqual([`Enter a valid date (${pattern})`]);
+    expect(messages('0225266262626262')).toEqual([`Enter a valid date (${pattern})`]);
+  });
+
+  it('an empty required date is still "required"', () => {
+    expect(messages('')).toHaveLength(1);
+    expect(messages('')[0]).not.toMatch(/valid date/);
+  });
+});
+

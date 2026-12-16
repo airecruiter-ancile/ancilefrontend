@@ -645,3 +645,14 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 - **Tests:** written first, 3 for `NamesWithMore`; Client Users tests pass.
 - **Browser (Playwright, local, list response patched in the page only):** 10/10 — a user with 51 clients / 51 companies keeps an 85 px row, a long first name wraps to 3 lines fully visible, "+50" chips, the hover list shows all 51 and fits on screen, keyboard focus works.
 
+## 2026-12-16: Date question — only real dates can be typed; clear "Enter a valid date" message
+
+- **Prompt:** typing into the Date box accepted any text (`0225266262626262`) and impossible dates (`38/89/8999`), and the form then said "<Question> is required"; make impossible dates untypeable and report unfinished ones as "Enter a valid date (format)". The same was asked for a Time question.
+- **Change:**
+  - `maskTypedDate(text, order)` (datePicker.ts) rebuilds the box text digit by digit. Digits only, "/" between parts but never at the end unless typed (Backspace works). A digit that can't lead to a real date (year 1900–2100) is ignored. A day / month digit that can't start a 2-digit one is padded ("4" → "04"), as is a 1-digit part followed by a separator. A pasted YYYY-MM-DD is shown in the box order.
+  - `DateQuestionInput` masks every change and has maxLength 10. It reports a complete date as YYYY-MM-DD and an unfinished one as its text; the outside-value sync skips that text.
+  - Validation (`dynamicFields.tsx`) accepts only a real YYYY-MM-DD, with the message "Enter a valid date (MM/DD/YYYY)" in the browser's order.
+- **Not done — Time:** this app has no Time question type (no TIME in the backend FormFieldType enum, none in the builder), so there was no `<input type="time">` to replace. Adding one needs a backend field type (API change), which the brief ruled out.
+- **Tests:** written first — 21 masking cases, 3 component tests (typed / partial / pasted), 3 validation tests. 211/211 in formBuilder.
+- **Browser (Playwright, local, onboarding forms step with a test Date question; nothing written):** 13/13 — key-by-key `38/89/8999` → `03/08/` then `2024` → `03/08/2024`, `02302023` → `02/03/2023`, `02292023` → `02/29/202`, Backspace through the slashes, an unfinished date shows "Enter a valid date (MM/DD/YYYY)" with Submit disabled, `12/24/1988` submitted as `1988-12-24`.
+

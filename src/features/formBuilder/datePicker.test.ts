@@ -5,6 +5,7 @@ import {
   datePlaceholder,
   formatDisplayDate,
   formatStoredDate,
+  maskTypedDate,
   monthGrid,
   parseStoredDate,
   parseTypedDate,
@@ -101,3 +102,63 @@ describe('year paging', () => {
     expect(yearPage(1980)).toEqual([1980, 1981, 1982, 1983, 1984, 1985, 1986, 1987, 1988, 1989, 1990, 1991]);
   });
 });
+
+describe('maskTypedDate — only real dates can be typed', () => {
+  const dmy = (text: string) => maskTypedDate(text, [...IN]);
+  const mdy = (text: string) => maskTypedDate(text, [...US]);
+
+  it.each([
+    ['38/89/8999', '03/08/'],
+    ['38/89/89992024', '03/08/2024'],
+    ['0225266262626262', '02/02/2'],
+    ['3104', '31/0'],
+    ['29022023', '29/02/202'],
+    ['29022024', '29/02/2024'],
+    ['01011899', '01/01/199'],
+    ['01012101', '01/01/210'],
+    ['01012100', '01/01/2100'],
+    ['00', '0'],
+    ['4', '04'],
+    ['15121988', '15/12/1988'],
+    ['5/3/1988', '05/03/1988'],
+    ['ab1c5x', '15'],
+    ['/', ''],
+    ['15/', '15/'],
+    ['15//', '15/'],
+  ])('DD/MM/YYYY: %s → %s', (typed, shown) => {
+    expect(dmy(typed)).toBe(shown);
+  });
+
+  it.each([
+    ['0225266262626262', '02/25/2'],
+    ['13', '1'],
+    ['02/30', '02/03'],
+    ['2', '02'],
+    ['29', '02/09'],
+    ['02302023', '02/03/2023'],
+    ['02292023', '02/29/202'],
+    ['02292024', '02/29/2024'],
+  ])('MM/DD/YYYY: %s → %s', (typed, shown) => {
+    expect(mdy(typed)).toBe(shown);
+  });
+
+  it('never adds a trailing "/" by itself, so Backspace works through the slashes', () => {
+    expect(dmy('1512')).toBe('15/12');
+    expect(dmy('15/12/')).toBe('15/12/');
+    expect(dmy('15/12')).toBe('15/12');
+    expect(dmy('15/')).toBe('15/');
+    expect(dmy('15')).toBe('15');
+  });
+
+  it('is stable: masking the shown text again gives the same text', () => {
+    for (const typed of ['38/89/8999', '29022023', '5/3/1988', '15/']) {
+      expect(dmy(dmy(typed))).toBe(dmy(typed));
+    }
+  });
+
+  it('a pasted stored date (YYYY-MM-DD) is shown in the box order', () => {
+    expect(dmy('1988-12-24')).toBe('24/12/1988');
+    expect(mdy(' 1988-12-24 ')).toBe('12/24/1988');
+  });
+});
+

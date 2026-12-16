@@ -115,6 +115,83 @@ export function parseTypedDate(text: string, order: DatePart[]): Ymd | null {
   return isRealDate(year, month, day) ? { year, month, day } : null;
 }
 
+const PART_LENGTH: Record<DatePart, number> = { day: 2, month: 2, year: 4 };
+const SEPARATOR = /[/.\-\s]/;
+
+/**
+ * Whether a number typed so far (`digits`, `length` digits of `fullLength`)
+ * can still be finished as one between `min` and `max`.
+ */
+function canReach(digits: string, fullLength: number, min: number, max: number): boolean {
+  if (digits === '') return true;
+  const scale = 10 ** (fullLength - digits.length);
+  const low = Number(digits) * scale;
+  const high = low + scale - 1;
+  return low <= max && high >= min;
+}
+
+/** Whether the parts typed so far (in the box's order) can still become a real date. */
+function canBecomeDate(parts: string[], order: DatePart[]): boolean {
+  const value: Record<DatePart, string> = { day: '', month: '', year: '' };
+  order.forEach((part, index) => {
+    value[part] = parts[index] ?? '';
+  });
+  if (!canReach(value.year, 4, MIN_YEAR, MAX_YEAR)) return false;
+  if (!canReach(value.month, 2, 1, 12)) return false;
+  const month = value.month.length === 2 ? Number(value.month) : null;
+  const year = value.year.length === 4 ? Number(value.year) : 2000; // 2000: a leap year, so 29 Feb stays possible
+  const maxDay = month === null ? 31 : daysInMonth(year, month - 1);
+  return canReach(value.day, 2, 1, maxDay);
+}
+
+/**
+ * Rebuilds the Date box's text from what was typed, one character at a
+ * time, so only a real date (year 1900–2100) can be typed:
+ * - digits only (2 + 2 + 4), letters and other characters dropped;
+ * - a digit that can't lead to a real date is ignored (no month 13, no 31
+ *   April, 29 February only in a leap year once the year is complete);
+ * - a day / month digit that can't start a 2-digit one is the whole part
+ *   ("4" as a day → "04"), and a separator after a 1-digit part pads it;
+ * - "/" goes in between parts, but never at the end unless a separator was
+ *   typed — so Backspace works through the slashes;
+ * - a pasted stored date (YYYY-MM-DD) is shown in the box's order.
+ */
+export function maskTypedDate(text: string, order: DatePart[]): string {
+  const stored = parseStoredDate(text.trim());
+  if (stored) return formatDisplayDate(stored, order);
+
+  const parts = ['', '', ''];
+  let current = 0;
+  const lengthOf = (index: number): number => PART_LENGTH[order[index] ?? 'year'];
+  const fits = (candidate: string[]): boolean => canBecomeDate(candidate, order);
+
+  for (const char of text) {
+    if (/\d/.test(char)) {
+      const full = parts[current]!.length === lengthOf(current);
+      const index = full ? current + 1 : current;
+      if (index > 2) continue;
+      const typed = (full ? '' : parts[index]!) + char;
+      const tries = [typed];
+      if (typed.length === 1 && lengthOf(index) === 2) tries.push(`0${char}`);
+      const accepted = tries.find((part) => fits(parts.map((p, i) => (i === index ? part : p))));
+      if (accepted !== undefined) {
+        parts[index] = accepted;
+        current = index;
+      }
+    } else if (SEPARATOR.test(char)) {
+      const part = parts[current]!;
+      if (part === '' || current === 2) continue;
+      if (part.length < lengthOf(current)) {
+        const padded = part.padStart(lengthOf(current), '0');
+        if (!fits(parts.map((p, i) => (i === current ? padded : p)))) continue;
+        parts[current] = padded;
+      }
+      current += 1;
+    }
+  }
+  return parts.slice(0, current + 1).join('/');
+}
+
 /** 6 weeks × 7 days, Sunday first, starting on or before the 1st of the month. */
 export function monthGrid(year: number, month: number): Ymd[] {
   const first: Ymd = { year, month, day: 1 };
