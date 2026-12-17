@@ -749,3 +749,15 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 - **Playwright:**
   - Staff and User tabs at 1642px, a 390px phone (no horizontal overflow) and `?session=idle` all render as expected.
   - Signing in with the dev staff form still leaves `/login`.
+
+## 2026-12-17: Upgrade / downgrade dialog says why the preview is missing
+
+- **Prompt:** (dev server screenshots: the upgrade billing breakdown and the downgrade schedule) this needs to show in UAT; there it doesn't.
+- **Cause:** `ChangePlanDialog` rendered nothing below the packages when the preview request failed, or came back as the other kind (`kind !== intent`), and Save stayed enabled. On UAT the preview fails for migrated subscriptions: not linked to a Stripe subscription, card kept on the Stripe subscription (backend fix not yet deployed), or a sandbox customer id on the live key.
+- **Change (`ChangePlanDialog.tsx`):**
+  - "Working out the price change…" while it loads.
+  - The server's message when it fails.
+  - When the server prices it as the other kind: says so, with the current amount, and names the menu action to use instead.
+  - Save is enabled only with a matching preview.
+  - For a subscription billed in Stripe at its own price (`amountBreakdown.stripePrice`), "current" (header, current card, which packages are offered) is Stripe's amount — the same rule the backend decides by.
+- **Tests (written first):** new `ChangePlanDialog.test.tsx`, 5 cases; subscriptions 33/33; tsc and eslint clean.

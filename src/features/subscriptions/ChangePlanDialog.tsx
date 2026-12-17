@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Check, TrendingDown, TrendingUp } from 'lucide-react';
+import { Check, Loader2, TrendingDown, TrendingUp } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { z } from 'zod';
@@ -127,6 +127,12 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
   // only ever happens server-side in resolveUpdatePlanTarget — this just
   // keeps staff from picking a plan that obviously doesn't match the action
   // they clicked.
+  // What the client pays now: Stripe's amount when the subscription is
+  // billed there at its own price (e.g. migrated from ATS) — the same
+  // "current" the backend decides upgrade vs downgrade against.
+  const currentAmount = subscription?.amountBreakdown?.stripePrice
+    ? subscription.amountBreakdown.recurringTotal
+    : (subscription?.amount ?? 0);
   const lowestTierPrice = (pricing: { priceValue: number }[]): number =>
     Math.min(...pricing.filter((p) => p.priceValue > 0).map((p) => p.priceValue));
   const eligiblePlans = useMemo(
@@ -137,9 +143,9 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
         }
         if (!subscription || p.pricing.length === 0) return true;
         const price = lowestTierPrice(p.pricing);
-        return intent === 'upgrade' ? price >= subscription.amount : price < subscription.amount;
+        return intent === 'upgrade' ? price >= currentAmount : price < currentAmount;
       }),
-    [allPackages, currentCategoryId, subscription, intent],
+    [allPackages, currentCategoryId, subscription, intent, currentAmount],
   );
 
   const {
@@ -241,7 +247,7 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
           </div>
           <div className="text-muted-foreground">
             {subscription
-              ? `Current: ${formatCurrency(subscription.amount)} / ${subscription.billingCycle}`
+              ? `Current: ${formatCurrency(currentAmount)} / ${subscription.billingCycle}`
               : ''}
           </div>
         </div>
@@ -290,7 +296,7 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
                     <div className="mt-auto flex items-center justify-between gap-2 border-t pt-2">
                       <span className="text-muted-foreground">Price</span>
                       <span className="font-semibold">
-                        {formatCurrency(subscription.amount)}/{subscription.billingCycle}
+                        {formatCurrency(currentAmount)}/{subscription.billingCycle}
                       </span>
                     </div>
                   </div>
@@ -377,6 +383,34 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
                 <p className="text-xs text-destructive">{errors.priceType.message}</p>
               )}
             </div>
+
+            {/* 2026-12-17 — nothing at all used to show here when the
+                preview failed or came back as the other kind (UAT: migrated
+                subscriptions); now it says why. */}
+            {selectedPlanId && effectivePriceType && !preview ? (
+              previewQ.isFetching ? (
+                <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+                  Working out the price change…
+                </p>
+              ) : previewQ.isError ? (
+                <Alert variant="destructive">
+                  <AlertDescription>
+                    {parseApiError(previewQ.error, 'Could not preview this change.').message}
+                  </AlertDescription>
+                </Alert>
+              ) : previewQ.data ? (
+                <Alert variant="warning">
+                  <AlertDescription>
+                    Compared with what the client pays now (
+                    {formatCurrency(previewQ.data.currentAmountCents / 100)}), this is a{' '}
+                    {previewQ.data.kind}. Use “
+                    {previewQ.data.kind === 'upgrade' ? 'Upgrade package' : 'Downgrade package'}”
+                    instead.
+                  </AlertDescription>
+                </Alert>
+              ) : null
+            ) : null}
 
             {preview ? (
               <div className="space-y-3">
@@ -612,7 +646,10 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
               >
                 Cancel
               </Button>
-              <Button type="submit" disabled={isLoading || !selectedPlanId || !effectivePriceType}>
+              <Button
+                type="submit"
+                disabled={isLoading || !selectedPlanId || !effectivePriceType || !preview}
+              >
                 {isLoading ? 'Saving…' : saveLabel}
               </Button>
             </DialogFooter>
