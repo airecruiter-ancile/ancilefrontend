@@ -406,6 +406,9 @@ export interface Subscription {
     cardFeePercent: number | null;
     setupFee: number;
     firstPaymentTotal: number;
+    /** Billed in Stripe at its own price, not the package's (e.g. migrated
+     * from ATS) — packagePrice / recurringTotal are Stripe's amount. */
+    stripePrice?: boolean;
   };
   billingCycle: BillingCycle;
   status: SubscriptionStatus;

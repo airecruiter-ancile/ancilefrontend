@@ -46,7 +46,12 @@ export function SubscriptionAmount({ subscription }: { subscription: Subscriptio
         </TooltipTrigger>
         <TooltipContent side="left" className="w-64 space-y-1 text-xs">
           <p className="mb-1 font-semibold">Billed every {unit}</p>
-          {row('Package price', formatCurrencyExact(b.packagePrice))}
+          {b.stripePrice ? (
+            <p className="mb-1 text-muted-foreground">
+              Billed in Stripe at this client's own price, not the package price.
+            </p>
+          ) : null}
+          {row(b.stripePrice ? 'Stripe price' : 'Package price', formatCurrencyExact(b.packagePrice))}
           {b.cardFeePercent !== null
             ? row(`Card processing fee (${b.cardFeePercent}%)`, formatCurrencyExact(b.cardFee))
             : null}
@@ -69,7 +74,7 @@ export function SubscriptionAmount({ subscription }: { subscription: Subscriptio
               </div>
             </>
           ) : null}
-          {b.cardFeePercent === null ? (
+          {b.cardFeePercent === null && !b.stripePrice ? (
             <p className="mt-1 text-muted-foreground">Not card-billed — no card processing fee.</p>
           ) : null}
         </TooltipContent>

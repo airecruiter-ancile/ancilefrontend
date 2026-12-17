@@ -595,8 +595,11 @@ const productsApi = baseApi.injectEndpoints({
     }),
 
     // "Sync with Stripe" — pulls each linked Stripe Product's name,
-    // description, active state and price states into its Package.
-    syncPackagesWithStripe: build.mutation<{ updated: number; failed: number }, void>({
+    // description, active state and prices (amount and state) into its Package.
+    syncPackagesWithStripe: build.mutation<
+      { updated: number; failed: number; pricesUpdated?: number },
+      void
+    >({
       query: () => ({ url: 'packages/sync-stripe', method: 'POST' }),
       invalidatesTags: [{ type: 'Package', id: 'LIST' }],
     }),

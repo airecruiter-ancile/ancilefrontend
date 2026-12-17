@@ -453,9 +453,17 @@ const subscriptionsApi = baseApi.injectEndpoints({
     }),
 
     // "Sync with Stripe" — pulls every Stripe-linked subscription's current
-    // status and plan from Stripe and corrects BM. Changes nothing in Stripe.
+    // status, plan and billed amount from Stripe (the account BM is connected
+    // to) and corrects BM. Changes nothing in Stripe. `notInStripe`: linked
+    // ids that aren't in that account (e.g. live ids, sandbox keys).
     syncSubscriptionsWithStripe: build.mutation<
-      { statusCorrected: number; planCorrected: number; paymentMethodCorrected?: number },
+      {
+        statusCorrected: number;
+        planCorrected: number;
+        paymentMethodCorrected?: number;
+        amountCorrected?: number;
+        notInStripe?: number;
+      },
       void
     >({
       query: () => ({ url: 'subscriptions/sync-stripe', method: 'POST' }),

@@ -710,6 +710,12 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 - **Change (`OnboardingRequestsListPage.tsx`):** Retry Activation is hidden when `paymentFailed`; Send Payment Link already shows only for a failed / unpaid-link payment.
 - **Checks:** tsc, eslint clean. Browser (local, rows patched): failed payment → menu = [Send Payment Link]; paid + activation failed → [Retry Activation].
 
+## 2026-12-17: Sync with Stripe — prices and amounts from Stripe
+
+- **Prompt:** Sync should take a Stripe price that differs from BM's (packages and the Subscriptions list); live keys → live, sandbox → sandbox.
+- **Change:** `SyncWithStripeButton` counts amounts / prices taken from Stripe and warns about records not in the connected Stripe account (`notInStripe`); `SubscriptionAmount` labels a Stripe-own price ("Billed in Stripe at this client's own price") — `amountBreakdown.stripePrice`; API result types extended.
+- **Tests:** new `SyncWithStripeButton.test.tsx` (3) and `SubscriptionAmount.test.tsx` (2); subscriptions/products/components 25/25; tsc and eslint clean.
+
 ## 2026-12-10: Login page redesign
 
 - **Prompt:** (design screenshot, plus the current UAT login) Use this design for the login page.
