@@ -761,3 +761,9 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
   - Save is enabled only with a matching preview.
   - For a subscription billed in Stripe at its own price (`amountBreakdown.stripePrice`), "current" (header, current card, which packages are offered) is Stripe's amount — the same rule the backend decides by.
 - **Tests (written first):** new `ChangePlanDialog.test.tsx`, 5 cases; subscriptions 33/33; tsc and eslint clean.
+
+## 2026-12-17: Subscriptions list — Stripe mode filter and Test badge
+
+- **Prompt:** live and test / sandbox Stripe subscriptions shouldn't mix in the subscriptions list (backend change alongside).
+- **Change:** `StripeModeFilterSelect` (Live Stripe / Test Stripe / All Stripe modes, the key's mode marked "(active)") next to the Sources filter; until one is picked the list and cards send no mode, so the API uses the key's (`activeStripeMode` from stats). `StripeModeBadge` ("Test") beside SUB-id on test-mode rows. `subscriptionListParams` / `subscriptionStatsParams` extracted from the queries (both send `stripeMode` when set); `Subscription.stripeMode`; types `StripeMode`, `StripeModeFilter`.
+- **Tests (written first):** `stripeMode.test.tsx`, 5 cases; subscriptions 38/38; tsc and eslint clean. Playwright on real local data: 11/11.

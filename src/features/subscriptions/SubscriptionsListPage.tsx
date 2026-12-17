@@ -35,11 +35,12 @@ import { ResumeSubscriptionDialog } from '@/features/subscriptions/ResumeSubscri
 import { SubscriptionActionsMenu } from '@/features/subscriptions/SubscriptionActionsMenu';
 import { SubscriptionAmount } from '@/features/subscriptions/SubscriptionAmount';
 import { SubscriptionSource } from '@/features/subscriptions/SubscriptionSource';
+import { StripeModeBadge, StripeModeFilterSelect } from '@/features/subscriptions/StripeModeFilter';
 import { useGetSubscriptionsQuery, useGetSubscriptionStatsQuery } from '@/features/subscriptions/api';
 import { useGetPackageCategoriesDropdownQuery } from '@/features/packageCategories/api';
 import { SUBSCRIPTION_SOURCES, type ChangeSource } from '@/lib/changeSource';
 import { formatDate } from '@/lib/format';
-import type { BillingCycle, Subscription, SubscriptionStatus } from '@/types/domain';
+import type { BillingCycle, StripeModeFilter, Subscription, SubscriptionStatus } from '@/types/domain';
 
 export default function SubscriptionsListPage() {
   // Polls while this page is open so a subscription paused/cancelled directly
@@ -56,6 +57,10 @@ export default function SubscriptionsListPage() {
   const [cycle, setCycle] = useState<BillingCycle | 'all'>('all');
   const [packageCategoryFilter, setPackageCategoryFilter] = useState<number | 'all'>('all');
   const [sourceFilter, setSourceFilter] = useState<ChangeSource | 'all'>('all');
+  // null = follow the mode of the Stripe key in use (the API's default), so
+  // live and test / sandbox subscriptions never show mixed by default.
+  const [stripeModeFilter, setStripeModeFilter] = useState<StripeModeFilter | null>(null);
+  const stripeModeParam = stripeModeFilter !== null ? { stripeMode: stripeModeFilter } : {};
 
   const resetToFirstPage = <T,>(setter: (value: T) => void) => (value: T) => {
     setter(value);
@@ -71,6 +76,7 @@ export default function SubscriptionsListPage() {
       cycle,
       packageCategoryId: packageCategoryFilter,
       source: sourceFilter,
+      ...stripeModeParam,
       sort: sortParam,
       page,
       pageSize,
@@ -82,7 +88,13 @@ export default function SubscriptionsListPage() {
   // searched/filtered set's status breakdown, not just what the table's
   // own status filter and pagination currently narrow it down to.
   const { data: stats } = useGetSubscriptionStatsQuery(
-    { search, cycle, packageCategoryId: packageCategoryFilter, source: sourceFilter },
+    {
+      search,
+      cycle,
+      packageCategoryId: packageCategoryFilter,
+      source: sourceFilter,
+      ...stripeModeParam,
+    },
     { pollingInterval: 20000 },
   );
 
@@ -240,6 +252,12 @@ export default function SubscriptionsListPage() {
                     onChange={resetToFirstPage(setSourceFilter)}
                     sources={SUBSCRIPTION_SOURCES}
                   />
+
+                  <StripeModeFilterSelect
+                    value={stripeModeFilter ?? stats?.activeStripeMode ?? 'live'}
+                    active={stats?.activeStripeMode ?? 'live'}
+                    onChange={resetToFirstPage<StripeModeFilter | null>(setStripeModeFilter)}
+                  />
                 </>
               }
               count={`${data?.total ?? rows.length} subscriptions`}
@@ -258,12 +276,13 @@ export default function SubscriptionsListPage() {
               isError={isError}
               errorState={<TableError entity="subscriptions" onRetry={refetch} />}
               isEmpty={rows.length === 0}
-              emptyState={<TableEmpty entity="subscriptions" filtered={search.length > 0 || statusFilter !== 'all' || cycle !== 'all' || packageCategoryFilter !== 'all' || sourceFilter !== 'all'} onRetry={refetch} />}
+              emptyState={<TableEmpty entity="subscriptions" filtered={search.length > 0 || statusFilter !== 'all' || cycle !== 'all' || packageCategoryFilter !== 'all' || sourceFilter !== 'all' || stripeModeFilter !== null} onRetry={refetch} />}
             >
               {rows.map((s) => (
                 <TableRow key={s.id}>
                   <TableCell className="font-mono text-xs text-muted-foreground">
                     {`SUB-${s.subscriptionId}`}
+                    <StripeModeBadge mode={s.stripeMode} />
                   </TableCell>
                   <TableCell className="font-mono text-xs text-muted-foreground">
                     {s.onboardingRequestId !== undefined ? `REQ-${s.onboardingRequestId}` : <EmptyValue />}

@@ -4,6 +4,8 @@ import type {
   BillingCycle,
   CancelReason,
   PriceType,
+  StripeMode,
+  StripeModeFilter,
   Subscription,
   SubscriptionStatus,
 } from '@/types/domain';
@@ -27,6 +29,8 @@ export interface SubscriptionListFilters {
   packageCategoryId?: number | 'all';
   /** Created from, or last changed from, this source (ChangeSource), or 'all'. */
   source?: string;
+  /** Stripe mode; unset = the mode of the Stripe key in use (the API's default). */
+  stripeMode?: StripeModeFilter;
   page?: number;
   pageSize?: number;
 }
@@ -64,12 +68,49 @@ export interface SubscriptionStats {
   paused: number;
   paymentFailedOrSuspended: number;
   cancelled: number;
+  /** The mode of the Stripe key in use — what the list shows by default
+   * (absent from an older API). */
+  activeStripeMode?: StripeMode;
 }
 
 export type SubscriptionStatsFilters = Pick<
   SubscriptionListFilters,
-  'search' | 'cycle' | 'packageCategoryId' | 'source'
+  'search' | 'cycle' | 'packageCategoryId' | 'source' | 'stripeMode'
 >;
+
+/** `GET subscriptions` query parameters — an 'all' filter is left out. */
+export function subscriptionListParams(
+  filters: SubscriptionListFilters | void,
+): Record<string, string | number> {
+  return {
+    limit: filters?.pageSize ?? DEFAULT_PAGE_SIZE,
+    page: filters?.page ?? 1,
+    ...(filters?.sort && { sort: filters.sort }),
+    ...(filters?.search && { search: filters.search }),
+    ...(filters?.status &&
+      filters.status !== 'all' &&
+      STATUS_TO_BACKEND[filters.status] && { status: STATUS_TO_BACKEND[filters.status] }),
+    ...(filters?.cycle && filters.cycle !== 'all' && { cycle: filters.cycle }),
+    ...(filters?.packageCategoryId !== undefined &&
+      filters.packageCategoryId !== 'all' && { packageCategoryId: filters.packageCategoryId }),
+    ...(filters?.source && filters.source !== 'all' && { source: filters.source }),
+    ...(filters?.stripeMode && { stripeMode: filters.stripeMode }),
+  };
+}
+
+/** `GET subscriptions/stats` query parameters — same filters as the list's, no status / page. */
+export function subscriptionStatsParams(
+  filters: SubscriptionStatsFilters | void,
+): Record<string, string | number> {
+  return {
+    ...(filters?.search && { search: filters.search }),
+    ...(filters?.cycle && filters.cycle !== 'all' && { cycle: filters.cycle }),
+    ...(filters?.packageCategoryId !== undefined &&
+      filters.packageCategoryId !== 'all' && { packageCategoryId: filters.packageCategoryId }),
+    ...(filters?.source && filters.source !== 'all' && { source: filters.source }),
+    ...(filters?.stripeMode && { stripeMode: filters.stripeMode }),
+  };
+}
 
 interface PauseArgs {
   id: string;
@@ -246,6 +287,8 @@ interface BackendSubscriptionDto {
   currentBillingDate: string | null;
   nextBillingDate: string | null;
   stripeSubscriptionId: string | null;
+  /** Absent from an older API. */
+  stripeMode?: StripeMode | null;
   paymentMethod?: Subscription['paymentMethod'];
   pauseReason: string | null;
   cancellation: { reason: BackendCancelReason; notes: string | null; at: string } | null;
@@ -318,7 +361,7 @@ const DEFERRAL_TYPE_TO_FRONTEND: Record<
   CHARGED_WITH_CREDIT: 'charged_with_credit',
 };
 
-function toFrontendSubscription(s: BackendSubscriptionDto): Subscription {
+export function toFrontendSubscription(s: BackendSubscriptionDto): Subscription {
   return {
     id: s.id,
     subscriptionId: s.subscriptionId,
@@ -336,6 +379,7 @@ function toFrontendSubscription(s: BackendSubscriptionDto): Subscription {
     currentBillingDate: s.currentBillingDate ? s.currentBillingDate.slice(0, 10) : null,
     nextBillingDate: s.nextBillingDate ? s.nextBillingDate.slice(0, 10) : null,
     stripeSubscriptionId: s.stripeSubscriptionId ?? undefined,
+    stripeMode: s.stripeMode ?? null,
     ...(s.paymentMethod && { paymentMethod: s.paymentMethod }),
     pauseReason: s.pauseReason ?? undefined,
     ...(s.cancellation && {
@@ -371,22 +415,7 @@ function toFrontendSubscription(s: BackendSubscriptionDto): Subscription {
 const subscriptionsApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     getSubscriptions: build.query<SubscriptionsPageResult, SubscriptionListFilters | void>({
-      query: (filters) => ({
-        url: 'subscriptions',
-        params: {
-          limit: filters?.pageSize ?? DEFAULT_PAGE_SIZE,
-          page: filters?.page ?? 1,
-          ...(filters?.sort && { sort: filters.sort }),
-          ...(filters?.search && { search: filters.search }),
-          ...(filters?.status &&
-            filters.status !== 'all' &&
-            STATUS_TO_BACKEND[filters.status] && { status: STATUS_TO_BACKEND[filters.status] }),
-          ...(filters?.cycle && filters.cycle !== 'all' && { cycle: filters.cycle }),
-          ...(filters?.packageCategoryId !== undefined &&
-            filters.packageCategoryId !== 'all' && { packageCategoryId: filters.packageCategoryId }),
-          ...(filters?.source && filters.source !== 'all' && { source: filters.source }),
-        },
-      }),
+      query: (filters) => ({ url: 'subscriptions', params: subscriptionListParams(filters) }),
       transformResponse: (raw: PaginatedResponse<BackendSubscriptionDto>): SubscriptionsPageResult => ({
         rows: raw.data.map(toFrontendSubscription),
         page: raw.page,
@@ -403,16 +432,7 @@ const subscriptionsApi = baseApi.injectEndpoints({
     }),
 
     getSubscriptionStats: build.query<SubscriptionStats, SubscriptionStatsFilters | void>({
-      query: (filters) => ({
-        url: 'subscriptions/stats',
-        params: {
-          ...(filters?.search && { search: filters.search }),
-          ...(filters?.cycle && filters.cycle !== 'all' && { cycle: filters.cycle }),
-          ...(filters?.packageCategoryId !== undefined &&
-            filters.packageCategoryId !== 'all' && { packageCategoryId: filters.packageCategoryId }),
-          ...(filters?.source && filters.source !== 'all' && { source: filters.source }),
-        },
-      }),
+      query: (filters) => ({ url: 'subscriptions/stats', params: subscriptionStatsParams(filters) }),
       providesTags: [{ type: 'Subscription' as const, id: 'LIST' }],
     }),
 

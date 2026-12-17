@@ -382,6 +382,11 @@ export interface SubscriptionLifecycleEntry {
   cancelReason?: CancelReason;
 }
 
+/** A Stripe account mode — live, or test / sandbox. */
+export type StripeMode = 'live' | 'test';
+/** A list filter's Stripe mode — one mode, or every one. */
+export type StripeModeFilter = StripeMode | 'all';
+
 export interface Subscription {
   id: string;
   /** The internal numeric Subscription id (`ancile_subscription.subscription_id`) — distinct from `stripeSubscriptionId`, which is Stripe's own id for the recurring object. */
@@ -397,6 +402,8 @@ export interface Subscription {
   packageCategoryName?: string | null;
   /** The package's list price for its cycle (before any card fee). */
   amount: number;
+  /** Which Stripe mode its Stripe subscription is in; null = not on Stripe. */
+  stripeMode?: StripeMode | null;
   /** What the client is actually billed, matching Stripe — only from the
    * Subscriptions list endpoint. */
   amountBreakdown?: {
