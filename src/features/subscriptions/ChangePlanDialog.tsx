@@ -17,7 +17,10 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useGetPackageCategoriesDropdownQuery } from '@/features/packageCategories/api';
-import { useGetPackagesDropdownQuery } from '@/features/products/api';
+import {
+  useGetPackagesDropdownQuery,
+  useGetPackagesStripeStatusQuery,
+} from '@/features/products/api';
 import { useGetUpdatePlanPreviewQuery, useUpdatePlanMutation } from '@/features/subscriptions/api';
 import { LifecycleRuleList } from '@/features/subscriptions/LifecycleRuleList';
 import { toastPushed } from '@/features/ui/toastSlice';
@@ -135,7 +138,7 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
     : (subscription?.amount ?? 0);
   const lowestTierPrice = (pricing: { priceValue: number }[]): number =>
     Math.min(...pricing.filter((p) => p.priceValue > 0).map((p) => p.priceValue));
-  const eligiblePlans = useMemo(
+  const candidatePlans = useMemo(
     () =>
       allPackages.filter((p) => {
         if (p.packageCategoryId !== currentCategoryId || p.name === subscription?.planName) {
@@ -147,6 +150,12 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
       }),
     [allPackages, currentCategoryId, subscription, intent, currentAmount],
   );
+  // 2026-12-17 — a package whose Stripe product isn't in the connected Stripe
+  // account (e.g. only in the sandbox while BM uses the live key) can't be
+  // billed: not offered. Until the check answers, nothing is hidden.
+  const { data: stripeStatus } = useGetPackagesStripeStatusQuery(undefined, { skip: !open });
+  const eligiblePlans = candidatePlans.filter((p) => stripeStatus?.packages[p.id] !== false);
+  const hiddenForStripe = candidatePlans.length - eligiblePlans.length;
 
   const {
     handleSubmit,
@@ -376,6 +385,12 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
                 <p className="text-xs text-muted-foreground">
                   No {intent === 'upgrade' ? 'higher-priced' : 'lower-priced'} plans available in
                   this package category.
+                </p>
+              ) : null}
+              {hiddenForStripe > 0 && stripeStatus ? (
+                <p className="text-xs text-muted-foreground">
+                  {hiddenForStripe} {hiddenForStripe === 1 ? 'package' : 'packages'} not shown — not
+                  set up in the {stripeStatus.stripeMode} Stripe account yet.
                 </p>
               ) : null}
               {errors.planId && <p className="text-xs text-destructive">{errors.planId.message}</p>}

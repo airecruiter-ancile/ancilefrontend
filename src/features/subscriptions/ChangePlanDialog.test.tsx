@@ -12,6 +12,7 @@ import { ChangePlanDialog } from './ChangePlanDialog';
 
 const dispatch = vi.fn();
 const updatePlan = vi.fn();
+let stripeStatus: { stripeMode: 'live' | 'test'; packages: Record<string, boolean> } | undefined;
 let previewState: {
   data?: unknown;
   isFetching?: boolean;
@@ -26,6 +27,7 @@ vi.mock('@/features/packageCategories/api', () => ({
   }),
 }));
 vi.mock('@/features/products/api', () => ({
+  useGetPackagesStripeStatusQuery: () => ({ data: stripeStatus }),
   useGetPackagesDropdownQuery: () => ({
     data: [
       {
@@ -83,6 +85,7 @@ function pickPro() {
 
 describe('ChangePlanDialog', () => {
   beforeEach(() => {
+    stripeStatus = undefined;
     previewState = {};
     dispatch.mockReset();
     updatePlan.mockReset();
@@ -131,6 +134,26 @@ describe('ChangePlanDialog', () => {
 
     expect(screen.getByText('Upgrade billing')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save & bill $400' })).toBeEnabled();
+  });
+
+  // 2026-12-17, UAT: packages whose Stripe product is only in the sandbox
+  // account ("No such product" on the live key) aren't offered.
+  it("a package Stripe can't bill (product only in the other account) isn't offered, and says so", () => {
+    stripeStatus = { stripeMode: 'live', packages: { 'plan-pro': false, 'plan-max': true } };
+    render(<ChangePlanDialog subscription={subscription()} open onOpenChange={vi.fn()} intent="upgrade" />);
+
+    expect(screen.queryByRole('button', { name: '$800/mo' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '$2,000/mo' })).toBeInTheDocument();
+    expect(
+      screen.getByText('1 package not shown — not set up in the live Stripe account yet.'),
+    ).toBeInTheDocument();
+  });
+
+  it('while that is still being checked, nothing is hidden', () => {
+    render(<ChangePlanDialog subscription={subscription()} open onOpenChange={vi.fn()} intent="upgrade" />);
+
+    expect(screen.getByRole('button', { name: '$800/mo' })).toBeInTheDocument();
+    expect(screen.queryByText(/not shown/)).toBeNull();
   });
 
   it('a subscription billed in Stripe at its own price is compared against what Stripe bills', () => {

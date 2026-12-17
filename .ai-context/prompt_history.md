@@ -773,3 +773,9 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 - **Prompt:** (UAT: update-plan-preview "This client has no Stripe customer on file.") "do it urself and test it".
 - **Change (`SubscriptionActionsMenu.tsx`):** an active subscription with no Stripe subscription has Upgrade / Downgrade disabled, with a hint row — "Link to Stripe first to upgrade or downgrade." (migrated from ATS) or "Not billed in Stripe — the plan can't be changed here."; clicking says the same. Hint gated declaratively (`Can` upgrade, else downgrade).
 - **Tests (written first):** 3 cases; the menu fixture now has a Stripe id (an active subscription normally does) and the Link-to-Stripe test sets none explicitly.
+
+## 2026-12-17: Upgrade / Downgrade picker hides packages Stripe can't bill
+
+- **Prompt:** sandbox-testing ones must not appear in the list.
+- **Change:** `getPackagesStripeStatus` (`GET packages/stripe-status`); `ChangePlanDialog` leaves out packages whose Stripe product isn't in the connected account (only in the sandbox while UAT is live) and says "N packages not shown — not set up in the live Stripe account yet."; nothing hidden until the check answers.
+- **Tests (written first):** 2 dialog cases; dialog 7/7; tsc and eslint clean.

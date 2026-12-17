@@ -384,6 +384,12 @@ export interface DeletePackageArgs {
 
 // ---- API slice --------------------------------------------------------------
 
+/** Per package id: whether Stripe can bill it (its product is in the connected account). */
+export interface PackagesStripeStatus {
+  stripeMode: 'live' | 'test';
+  packages: Record<string, boolean>;
+}
+
 const productsApi = baseApi.injectEndpoints({
   endpoints: (build) => ({
     /**
@@ -555,6 +561,14 @@ const productsApi = baseApi.injectEndpoints({
         return list.map(toFrontendPackage);
       },
       providesTags: [{ type: 'Package', id: 'LIST' }],
+    }),
+
+    /** Which packages Stripe can bill — their product is in the Stripe
+     * account BM is connected to (not one made with the other key, sandbox
+     * vs live). `GET packages/stripe-status`; checked in Stripe by the API. */
+    getPackagesStripeStatus: build.query<PackagesStripeStatus, void>({
+      query: () => ({ url: 'packages/stripe-status' }),
+      providesTags: [{ type: 'Package', id: 'STRIPE_STATUS' }],
     }),
 
     getPackagesList: build.query<PackagesPageResult, PackagesListFilters | void>({
@@ -754,6 +768,7 @@ export const {
   useRevealProductSecretMutation,
   useUpdateProductMutation,
   useGetPackagesDropdownQuery,
+  useGetPackagesStripeStatusQuery,
   useGetPackagesListQuery,
   useReorderPackagesMutation,
   useSyncPackagesWithStripeMutation,
