@@ -728,6 +728,12 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 - **Change:** `invoiceQueryParams` (shared by the list and the export; days → local start / end instants); From → To date inputs (same as the audit log); Export menu (Excel (.xlsx) / PDF) → `downloadInvoicesExport` (authFetch, the page's filters, all pages).
 - **Tests:** `invoiceQueryParams.test.ts` (3); billing + components 10/10; tsc and eslint clean. Browser (local, real export): both files downloaded and valid.
 
+## 2026-12-17: Subscriptions — "Link to Stripe" for migrated subscriptions
+
+- **Prompt:** build the manual "Link to Stripe" (two companies on will@spartanlgx.com share one Stripe customer with an active and a cancelled subscription).
+- **Change:** `LinkToStripeDialog` (emails looked up; every Stripe subscription with status, amount / interval, started / canceled / renews, "Linked to X" (move needs a confirm checkbox), shared-customer note, current link; Link / Unlink); row menu "Link to Stripe…" / "Stripe link…" for `source === 'ATS_MIGRATION'` — also on a cancelled row — behind `<Can permission="billing:edit">`; hooks `useGetStripeLinkCandidatesQuery`, `useLinkSubscriptionToStripeMutation`, `useUnlinkSubscriptionFromStripeMutation`.
+- **Tests:** `LinkToStripeDialog.test.tsx` (3), 3 more in `SubscriptionActionsMenu.test.tsx`; tsc and eslint clean. Browser (local, a row patched as migrated, Stripe answers and the link call captured): menu item on a cancelled migrated row, both subscriptions listed, "Linked to AG Logistics" shown, linking the cancelled one posts `{ stripeSubscriptionId }` without `move`.
+
 ## 2026-12-10: Login page redesign
 
 - **Prompt:** (design screenshot, plus the current UAT login) Use this design for the login page.

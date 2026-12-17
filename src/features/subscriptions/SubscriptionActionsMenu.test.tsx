@@ -49,7 +49,11 @@ function makeSubscription(overrides: Partial<Subscription> = {}): Subscription {
   };
 }
 
-function renderMenu(permissions: Permission[], subscription: Subscription = makeSubscription()) {
+function renderMenu(
+  permissions: Permission[],
+  subscription: Subscription = makeSubscription(),
+  onLinkToStripeRequested?: (s: Subscription) => void,
+) {
   const session: BmSession = {
     userId: 'usr-1',
     displayName: 'Test User',
@@ -72,6 +76,7 @@ function renderMenu(permissions: Permission[], subscription: Subscription = make
         onResumeRequested={vi.fn()}
         onCancelRequested={vi.fn()}
         onChangePlanRequested={vi.fn()}
+        onLinkToStripeRequested={onLinkToStripeRequested}
       />
     </Provider>,
   );
@@ -334,5 +339,48 @@ describe('SubscriptionActionsMenu — gated by granular subscriptions:* permissi
     },
     DROPDOWN_TEST_TIMEOUT_MS,
   );
+});
+
+// 2026-12-17: "Link to Stripe" — subscriptions migrated from ATS only, with
+// billing:edit; offered on a cancelled one too (its Stripe history).
+describe('SubscriptionActionsMenu — Link to Stripe', () => {
+  it(
+    'a migrated, cancelled, unlinked subscription offers Link to Stripe',
+    () => {
+      const onLink = vi.fn();
+      const migrated = makeSubscription({ source: 'ATS_MIGRATION', status: 'cancelled' });
+      renderMenu(['billing:edit'], migrated, onLink);
+
+      openMenu();
+      fireEvent.click(screen.getByText('Link to Stripe…'));
+
+      expect(onLink).toHaveBeenCalledWith(migrated);
+    },
+    DROPDOWN_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'a linked migrated subscription offers its Stripe link',
+    () => {
+      renderMenu(
+        ['billing:edit'],
+        makeSubscription({ source: 'ATS_MIGRATION', stripeSubscriptionId: 'sub_1' }),
+        vi.fn(),
+      );
+
+      openMenu();
+
+      expect(screen.getByText('Stripe link…')).toBeInTheDocument();
+    },
+    DROPDOWN_TEST_TIMEOUT_MS,
+  );
+
+  it('not offered without billing:edit, or for a subscription BM created', () => {
+    renderMenu(['subscriptions:view'], makeSubscription({ source: 'ATS_MIGRATION', status: 'cancelled' }), vi.fn());
+    expect(screen.queryByRole('button', { name: /subscription actions/i })).toBeNull();
+
+    renderMenu(['billing:edit'], makeSubscription({ source: 'BM', status: 'cancelled' }), vi.fn());
+    expect(screen.queryAllByRole('button', { name: /subscription actions/i })).toHaveLength(0);
+  });
 });
 

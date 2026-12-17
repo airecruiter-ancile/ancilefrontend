@@ -29,6 +29,7 @@ import {
 import { CancelSubscriptionDialog } from '@/features/subscriptions/CancelSubscriptionDialog';
 import { ChangeNextBillingDateDialog } from '@/features/subscriptions/ChangeNextBillingDateDialog';
 import { ChangePlanDialog, type ChangePlanIntent } from '@/features/subscriptions/ChangePlanDialog';
+import { LinkToStripeDialog } from '@/features/subscriptions/LinkToStripeDialog';
 import { PauseSubscriptionDialog } from '@/features/subscriptions/PauseSubscriptionDialog';
 import { ResumeSubscriptionDialog } from '@/features/subscriptions/ResumeSubscriptionDialog';
 import { SubscriptionActionsMenu } from '@/features/subscriptions/SubscriptionActionsMenu';
@@ -91,6 +92,7 @@ export default function SubscriptionsListPage() {
   const [cancelTarget, setCancelTarget] = useState<Subscription | null>(null);
   const [changePlanTarget, setChangePlanTarget] = useState<Subscription | null>(null);
   const [changePlanIntent, setChangePlanIntent] = useState<ChangePlanIntent>('upgrade');
+  const [linkTarget, setLinkTarget] = useState<Subscription | null>(null);
 
   const rows = useMemo(() => data?.rows ?? [], [data]);
 
@@ -323,6 +325,7 @@ export default function SubscriptionsListPage() {
                         setChangePlanIntent(intent);
                         setChangePlanTarget(target);
                       }}
+                      onLinkToStripeRequested={setLinkTarget}
                     />
                   </TableCell>
                 </TableRow>
@@ -354,6 +357,13 @@ export default function SubscriptionsListPage() {
         open={pauseTarget !== null}
         onOpenChange={(open) => {
           if (!open) setPauseTarget(null);
+        }}
+      />
+      <LinkToStripeDialog
+        subscription={linkTarget}
+        open={linkTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setLinkTarget(null);
         }}
       />
       <ResumeSubscriptionDialog

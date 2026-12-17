@@ -38,6 +38,9 @@ interface SubscriptionActionsMenuProps {
   onResumeRequested: (s: Subscription) => void;
   onCancelRequested: (s: Subscription) => void;
   onChangePlanRequested: (s: Subscription, intent: ChangePlanIntent) => void;
+  /** "Link to Stripe" for a subscription migrated from ATS — even a
+   * cancelled one (its Stripe history can still be linked). */
+  onLinkToStripeRequested?: (s: Subscription) => void;
 }
 
 /**
@@ -64,6 +67,7 @@ export function SubscriptionActionsMenu({
   onResumeRequested,
   onCancelRequested,
   onChangePlanRequested,
+  onLinkToStripeRequested,
 }: SubscriptionActionsMenuProps) {
   const dispatch = useAppDispatch();
   const [revertScheduledDowngrade, { isLoading: revertingDowngrade }] =
@@ -174,8 +178,34 @@ export function SubscriptionActionsMenu({
     }
   };
 
+  const canLinkToStripe =
+    subscription.source === 'ATS_MIGRATION' && onLinkToStripeRequested !== undefined;
+  const linkToStripeItem = canLinkToStripe ? (
+    <Can permission="billing:edit">
+      <DropdownMenuItem onClick={() => onLinkToStripeRequested(subscription)}>
+        {subscription.stripeSubscriptionId ? 'Stripe link…' : 'Link to Stripe…'}
+      </DropdownMenuItem>
+    </Can>
+  ) : null;
+
   if (isTerminal) {
-    return <EmptyValue />;
+    // A migrated, cancelled subscription can still be linked to its Stripe history.
+    return canLinkToStripe ? (
+      <Can permission="billing:edit" fallback={<EmptyValue />}>
+      <div className="flex items-center justify-end gap-1">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button size="icon" variant="ghost" className="h-8 w-8" aria-label="Subscription actions">
+              <EllipsisVertical className="h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">{linkToStripeItem}</DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+      </Can>
+    ) : (
+      <EmptyValue />
+    );
   }
 
   return (
@@ -192,6 +222,7 @@ export function SubscriptionActionsMenu({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          {linkToStripeItem}
           {/* 2026-10-27 — hidden entirely once a pause is scheduled or the
               subscription is already paused (nothing left to bill until it
               resumes, same reasoning showChangePlan's own doc comment

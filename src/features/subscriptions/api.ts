@@ -452,6 +452,36 @@ const subscriptionsApi = baseApi.injectEndpoints({
       }),
     }),
 
+    // "Link to Stripe" (a subscription migrated from ATS): every Stripe
+    // subscription — live or ended — under the client's emails.
+    getStripeLinkCandidates: build.query<StripeLinkCandidates, string>({
+      query: (id) => `subscriptions/${id}/stripe-link-candidates`,
+      providesTags: (_r, _e, id) => [{ type: 'Subscription', id: `stripe-link-${id}` }],
+    }),
+
+    linkSubscriptionToStripe: build.mutation<
+      unknown,
+      { id: string; stripeSubscriptionId: string; move?: boolean }
+    >({
+      query: ({ id, ...body }) => ({ url: `subscriptions/${id}/stripe-link`, method: 'POST', body }),
+      invalidatesTags: (_r, _e, { id }) => [
+        { type: 'Subscription', id: 'LIST' },
+        { type: 'Subscription', id },
+        { type: 'Subscription', id: `stripe-link-${id}` },
+        { type: 'Client', id: 'LIST' },
+      ],
+    }),
+
+    unlinkSubscriptionFromStripe: build.mutation<unknown, { id: string }>({
+      query: ({ id }) => ({ url: `subscriptions/${id}/stripe-unlink`, method: 'POST' }),
+      invalidatesTags: (_r, _e, { id }) => [
+        { type: 'Subscription', id: 'LIST' },
+        { type: 'Subscription', id },
+        { type: 'Subscription', id: `stripe-link-${id}` },
+        { type: 'Client', id: 'LIST' },
+      ],
+    }),
+
     // "Sync with Stripe" — pulls every Stripe-linked subscription's current
     // status, plan and billed amount from Stripe (the account BM is connected
     // to) and corrects BM. Changes nothing in Stripe. `notInStripe`: linked
@@ -593,6 +623,9 @@ export const {
   useGetHasActiveMainPackageQuery,
   useGetCancellationImpactQuery,
   useSyncSubscriptionsWithStripeMutation,
+  useGetStripeLinkCandidatesQuery,
+  useLinkSubscriptionToStripeMutation,
+  useUnlinkSubscriptionFromStripeMutation,
   usePauseSubscriptionMutation,
   useResumeSubscriptionMutation,
   useCancelSubscriptionMutation,
@@ -601,3 +634,30 @@ export const {
   useUpdatePlanMutation,
   useRevertScheduledDowngradeMutation,
 } = subscriptionsApi;
+
+/** One Stripe subscription a migrated subscription can be linked to. */
+export interface StripeLinkCandidate {
+  stripeSubscriptionId: string;
+  stripeCustomerId: string;
+  /** Stripe's status: active, past_due, canceled, … */
+  status: string;
+  startDate: string;
+  canceledAt: string | null;
+  currentPeriodEnd: string | null;
+  amount: number;
+  currency: string;
+  interval: string | null;
+  paymentMethodType: string | null;
+  /** This subscription's own current link. */
+  current: boolean;
+  /** Another BM subscription that has it already. */
+  linkedTo: { subscriptionId: string; clientName: string } | null;
+  /** Another BM client that has its Stripe customer. */
+  customerLinkedTo: string | null;
+}
+
+export interface StripeLinkCandidates {
+  emails: string[];
+  linkedStripeSubscriptionId: string | null;
+  candidates: StripeLinkCandidate[];
+}
