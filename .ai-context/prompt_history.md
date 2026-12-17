@@ -767,3 +767,9 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 - **Prompt:** live and test / sandbox Stripe subscriptions shouldn't mix in the subscriptions list (backend change alongside).
 - **Change:** `StripeModeFilterSelect` (Live Stripe / Test Stripe / All Stripe modes, the key's mode marked "(active)") next to the Sources filter; until one is picked the list and cards send no mode, so the API uses the key's (`activeStripeMode` from stats). `StripeModeBadge` ("Test") beside SUB-id on test-mode rows. `subscriptionListParams` / `subscriptionStatsParams` extracted from the queries (both send `stripeMode` when set); `Subscription.stripeMode`; types `StripeMode`, `StripeModeFilter`.
 - **Tests (written first):** `stripeMode.test.tsx`, 5 cases; subscriptions 38/38; tsc and eslint clean. Playwright on real local data: 11/11.
+
+## 2026-12-17: Upgrade / Downgrade wait for the Stripe link
+
+- **Prompt:** (UAT: update-plan-preview "This client has no Stripe customer on file.") "do it urself and test it".
+- **Change (`SubscriptionActionsMenu.tsx`):** an active subscription with no Stripe subscription has Upgrade / Downgrade disabled, with a hint row — "Link to Stripe first to upgrade or downgrade." (migrated from ATS) or "Not billed in Stripe — the plan can't be changed here."; clicking says the same. Hint gated declaratively (`Can` upgrade, else downgrade).
+- **Tests (written first):** 3 cases; the menu fixture now has a Stripe id (an active subscription normally does) and the Link-to-Stripe test sets none explicitly.

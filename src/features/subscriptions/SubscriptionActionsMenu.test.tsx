@@ -45,6 +45,7 @@ function makeSubscription(overrides: Partial<Subscription> = {}): Subscription {
     currentBillingDate: '2026-10-05',
     nextBillingDate: '2026-11-04',
     isMainPackage: true,
+    stripeSubscriptionId: 'sub_default',
     ...overrides,
   };
 }
@@ -343,12 +344,78 @@ describe('SubscriptionActionsMenu — gated by granular subscriptions:* permissi
 
 // 2026-12-17: "Link to Stripe" — subscriptions migrated from ATS only, with
 // billing:edit; offered on a cancelled one too (its Stripe history).
+// 2026-12-17, UAT: Upgrade on a migrated subscription not linked to Stripe
+// ended in "This client has no Stripe customer on file." — the plan is
+// changed in Stripe, so it waits for the link, and the menu says so.
+describe('SubscriptionActionsMenu — plan change needs Stripe', () => {
+  const PLAN_PERMISSIONS: Permission[] = ['subscriptions:upgrade', 'subscriptions:downgrade'];
+
+  it(
+    'a migrated subscription not linked yet: Upgrade / Downgrade disabled, "link to Stripe first"',
+    () => {
+      renderMenu(
+        PLAN_PERMISSIONS,
+        makeSubscription({ source: 'ATS_MIGRATION', stripeSubscriptionId: undefined }),
+      );
+
+      openMenu();
+
+      expect(screen.getByRole('menuitem', { name: /Upgrade Package/ })).toHaveAttribute(
+        'data-disabled',
+      );
+      expect(screen.getByRole('menuitem', { name: /Downgrade Package/ })).toHaveAttribute(
+        'data-disabled',
+      );
+      expect(
+        screen.getByText('Link to Stripe first to upgrade or downgrade.'),
+      ).toBeInTheDocument();
+    },
+    DROPDOWN_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'any other subscription not on Stripe: disabled, says why',
+    () => {
+      renderMenu(PLAN_PERMISSIONS, makeSubscription({ stripeSubscriptionId: undefined }));
+
+      openMenu();
+
+      expect(screen.getByRole('menuitem', { name: /Upgrade Package/ })).toHaveAttribute(
+        'data-disabled',
+      );
+      expect(
+        screen.getByText("Not billed in Stripe — the plan can't be changed here."),
+      ).toBeInTheDocument();
+    },
+    DROPDOWN_TEST_TIMEOUT_MS,
+  );
+
+  it(
+    'linked to Stripe: both enabled, no hint',
+    () => {
+      renderMenu(PLAN_PERMISSIONS, makeSubscription({ source: 'ATS_MIGRATION' }));
+
+      openMenu();
+
+      expect(screen.getByRole('menuitem', { name: /Upgrade Package/ })).not.toHaveAttribute(
+        'data-disabled',
+      );
+      expect(screen.queryByText(/Link to Stripe first/)).toBeNull();
+    },
+    DROPDOWN_TEST_TIMEOUT_MS,
+  );
+});
+
 describe('SubscriptionActionsMenu — Link to Stripe', () => {
   it(
     'a migrated, cancelled, unlinked subscription offers Link to Stripe',
     () => {
       const onLink = vi.fn();
-      const migrated = makeSubscription({ source: 'ATS_MIGRATION', status: 'cancelled' });
+      const migrated = makeSubscription({
+        source: 'ATS_MIGRATION',
+        status: 'cancelled',
+        stripeSubscriptionId: undefined,
+      });
       renderMenu(['billing:edit'], migrated, onLink);
 
       openMenu();

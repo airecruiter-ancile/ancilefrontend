@@ -117,12 +117,20 @@ export function SubscriptionActionsMenu({
     !subscription.pendingPlanChange &&
     !subscription.pendingPause &&
     subscription.status !== 'paused';
+  // 2026-12-17 — the plan is changed in Stripe, so a subscription with no
+  // Stripe subscription can't be (UAT: "This client has no Stripe customer on
+  // file." on a migrated one); said up front, with what to do.
+  const notOnStripeReason = subscription.stripeSubscriptionId
+    ? null
+    : subscription.source === 'ATS_MIGRATION'
+      ? 'Link to Stripe first to upgrade or downgrade.'
+      : "Not billed in Stripe — the plan can't be changed here.";
   const changePlanBlockedReason =
     subscription.status !== 'active'
       ? `Only available once the subscription is active (currently ${SUBSCRIPTION_STATUS_LABEL[subscription.status]}).`
       : subscription.pendingCancellation
         ? 'A cancellation is already scheduled for this subscription.'
-        : null;
+        : notOnStripeReason;
   // A subscription already mid-way through the 10-day-notice deferred
   // cancellation flow (subscription-cancellation-notice-period.spec.md)
   // can't be re-cancelled — the backend itself rejects it — so Cancel is
@@ -273,6 +281,24 @@ export function SubscriptionActionsMenu({
                   Downgrade Package
                 </DropdownMenuItem>
               </Can>
+              {subscription.status === 'active' &&
+                !subscription.pendingCancellation &&
+                notOnStripeReason && (
+                  <Can
+                    permission="subscriptions:upgrade"
+                    fallback={
+                      <Can permission="subscriptions:downgrade">
+                        <DropdownMenuItem disabled className="text-xs text-muted-foreground">
+                          {notOnStripeReason}
+                        </DropdownMenuItem>
+                      </Can>
+                    }
+                  >
+                    <DropdownMenuItem disabled className="text-xs text-muted-foreground">
+                      {notOnStripeReason}
+                    </DropdownMenuItem>
+                  </Can>
+                )}
             </>
           )}
           {canPause && (
