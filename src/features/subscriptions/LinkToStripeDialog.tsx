@@ -286,8 +286,7 @@ function CandidateRow({
       ) : null}
       {c.customerLinkedTo && !c.linkedTo ? (
         <div className="mt-1 text-xs text-muted-foreground">
-          Stripe customer shared with {c.customerLinkedTo} — links by
-          subscription only.
+          Same Stripe customer as {c.customerLinkedTo}.
         </div>
       ) : null}
     </button>
