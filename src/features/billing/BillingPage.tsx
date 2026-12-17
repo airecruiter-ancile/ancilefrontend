@@ -4,16 +4,26 @@ import {
   CalendarClock,
   CheckCircle2,
   CreditCard,
+  Download,
   Link2,
   Search,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
+import { useAppDispatch } from '@/app/hooks';
+
 import { PageHeader } from '@/components/PageHeader';
 import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
 import { StatCard } from '@/components/StatCard';
+import { SyncWithStripeButton } from '@/components/SyncWithStripeButton';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import {
   Select,
@@ -24,26 +34,48 @@ import {
 } from '@/components/ui/select';
 
 import {
+  downloadInvoicesExport,
+  type InvoiceFilters,
   useGetBillingKpisQuery,
   useGetInvoicesQuery,
 } from '@/features/billing/api';
 import { CreatePaymentLinkDialog } from '@/features/billing/CreatePaymentLinkDialog';
+import { InvoiceClientFilter } from '@/features/billing/InvoiceClientFilter';
 import { InvoicesTable } from '@/features/billing/InvoicesTable';
 import { WebhookStatusPanel } from '@/features/billing/WebhookStatusPanel';
+import { toastPushed } from '@/features/ui/toastSlice';
 import { formatCurrency, formatPercent } from '@/lib/format';
 import type { InvoiceStatus } from '@/types/domain';
 
-const STATUS_TABS: { value: InvoiceStatus | 'all'; label: string }[] = [
+type StatusFilter = InvoiceStatus | 'all' | 'last_paid' | 'last_failed';
+
+const STATUS_TABS: { value: StatusFilter; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'paid', label: 'Paid' },
   { value: 'failed', label: 'Failed' },
   { value: 'refunded', label: 'Refunded' },
   { value: 'pending_ach', label: 'ACH processing' },
+  // Each client's newest paid / failed invoice only.
+  { value: 'last_paid', label: 'Last paid (per client)' },
+  { value: 'last_failed', label: 'Last failed (per client)' },
 ];
+
+/** The invoices endpoint's status / latestPerClient for a status filter. */
+const STATUS_QUERY: Partial<
+  Record<StatusFilter, { status: InvoiceStatus; latestPerClient: true }>
+> = {
+  last_paid: { status: 'paid', latestPerClient: true },
+  last_failed: { status: 'failed', latestPerClient: true },
+};
 
 export default function BillingPage() {
   const kpis = useGetBillingKpisQuery().data;
-  const [status, setStatus] = useState<InvoiceStatus | 'all'>('all');
+  const [status, setStatus] = useState<StatusFilter>('all');
+  const [clientId, setClientId] = useState<string | null>(null);
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [exporting, setExporting] = useState(false);
+  const dispatch = useAppDispatch();
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
@@ -54,7 +86,35 @@ export default function BillingPage() {
     setPage(1);
   };
 
-  const invoicesQ = useGetInvoicesQuery({ status, search, page, pageSize });
+  const filters: InvoiceFilters = {
+    ...(STATUS_QUERY[status] ?? { status: status as InvoiceStatus | 'all' }),
+    ...(clientId !== null && { clientId }),
+    ...(dateFrom && { dateFrom }),
+    ...(dateTo && { dateTo }),
+    search,
+  };
+  const invoicesQ = useGetInvoicesQuery({ ...filters, page, pageSize });
+
+  // The whole filtered list (every page) as a file.
+  const handleExport = async (format: 'xlsx' | 'pdf') => {
+    setExporting(true);
+    try {
+      const blob = await downloadInvoicesExport(filters, format);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `invoices-${new Date().toISOString().slice(0, 10)}.${format}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Could not export the invoices.';
+      dispatch(toastPushed({ variant: 'destructive', message }));
+    } finally {
+      setExporting(false);
+    }
+  };
   const rows = useMemo(() => invoicesQ.data?.rows ?? [], [invoicesQ.data]);
 
   return (
@@ -143,9 +203,9 @@ export default function BillingPage() {
                   </div>
                   <Select
                     value={status}
-                    onValueChange={resetToFirstPage((v: string) => setStatus(v as InvoiceStatus | 'all'))}
+                    onValueChange={resetToFirstPage((v: string) => setStatus(v as StatusFilter))}
                   >
-                    <SelectTrigger className="w-[140px]">
+                    <SelectTrigger className="w-[190px]" aria-label="Filter by status">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -156,6 +216,43 @@ export default function BillingPage() {
                       ))}
                     </SelectContent>
                   </Select>
+                  <InvoiceClientFilter value={clientId} onChange={resetToFirstPage(setClientId)} />
+                  <div className="flex max-w-full items-center gap-1">
+                    <Input
+                      type="date"
+                      value={dateFrom}
+                      max={dateTo || undefined}
+                      onChange={(e) => resetToFirstPage(setDateFrom)(e.target.value)}
+                      className="h-9 w-[150px] min-w-0"
+                      aria-label="From date"
+                    />
+                    <span className="text-xs text-muted-foreground">→</span>
+                    <Input
+                      type="date"
+                      value={dateTo}
+                      min={dateFrom || undefined}
+                      onChange={(e) => resetToFirstPage(setDateTo)(e.target.value)}
+                      className="h-9 w-[150px] min-w-0"
+                      aria-label="To date"
+                    />
+                  </div>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="outline" className="h-9 gap-2" disabled={exporting}>
+                        <Download className="h-4 w-4" aria-hidden />
+                        {exporting ? 'Exporting…' : 'Export'}
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onClick={() => void handleExport('xlsx')}>
+                        Excel (.xlsx)
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={() => void handleExport('pdf')}>
+                        PDF
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                  <SyncWithStripeButton target="invoices" />
                 </div>
               </CardHeader>
               <CardContent className="min-h-0 flex-1 overflow-hidden p-0">

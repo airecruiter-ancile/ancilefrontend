@@ -2,6 +2,7 @@ import { RefreshCw } from 'lucide-react';
 
 import { useAppDispatch } from '@/app/hooks';
 import { Button } from '@/components/ui/button';
+import { useSyncInvoicesWithStripeMutation } from '@/features/billing/api';
 import { useSyncPackagesWithStripeMutation } from '@/features/products/api';
 import { useSyncSubscriptionsWithStripeMutation } from '@/features/subscriptions/api';
 import { toastPushed } from '@/features/ui/toastSlice';
@@ -17,21 +18,40 @@ const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ?
  * status, plan and billed amount (Subscriptions and Clients pages);
  * `packages` refreshes every Stripe-linked package, prices included, from
  * its Stripe Product (Packages and Products pages — a BM Product has no
- * Stripe counterpart of its own, its packages do).
+ * Stripe counterpart of its own, its packages do); `invoices` brings every
+ * Stripe-linked subscription's invoices into Invoice history (Billing page).
  */
-export function SyncWithStripeButton({ target }: { target: 'subscriptions' | 'packages' }) {
+export function SyncWithStripeButton({
+  target,
+}: {
+  target: 'subscriptions' | 'packages' | 'invoices';
+}) {
   const dispatch = useAppDispatch();
   const [syncSubscriptions, subscriptionsState] = useSyncSubscriptionsWithStripeMutation();
   const [syncPackages, packagesState] = useSyncPackagesWithStripeMutation();
-  const isSyncing =
-    target === 'subscriptions' ? subscriptionsState.isLoading : packagesState.isLoading;
+  const [syncInvoices, invoicesState] = useSyncInvoicesWithStripeMutation();
+  const isSyncing = {
+    subscriptions: subscriptionsState.isLoading,
+    packages: packagesState.isLoading,
+    invoices: invoicesState.isLoading,
+  }[target];
 
   const handleClick = async () => {
     try {
       let updated: number;
       let failed = 0;
+      // What a "not found" count is of — invoices come per subscription.
+      let failedNoun: string = target === 'packages' ? 'package' : 'subscription';
       const details: string[] = [];
-      if (target === 'subscriptions') {
+      if (target === 'invoices') {
+        const result = await syncInvoices().unwrap();
+        updated = result.created + result.updated;
+        failed = result.notInStripe + result.failed;
+        failedNoun = 'subscription';
+        if (result.created > 0) {
+          details.push(`${result.created} new`);
+        }
+      } else if (target === 'subscriptions') {
         const result = await syncSubscriptions().unwrap();
         const amounts = result.amountCorrected ?? 0;
         updated =
@@ -50,7 +70,9 @@ export function SyncWithStripeButton({ target }: { target: 'subscriptions' | 'pa
           details.push(`${plural(result.pricesUpdated ?? 0, 'price')} taken from Stripe`);
         }
       }
-      const noun = target === 'subscriptions' ? 'subscription' : 'package';
+      const noun = { subscriptions: 'subscription', packages: 'package', invoices: 'invoice' }[
+        target
+      ];
       const summary =
         updated === 0
           ? 'everything was already up to date'
@@ -61,7 +83,7 @@ export function SyncWithStripeButton({ target }: { target: 'subscriptions' | 'pa
             ? { variant: 'success', message: `Synced with Stripe — ${summary}.` }
             : {
                 variant: 'warning',
-                message: `Synced with Stripe — ${summary}; ${plural(failed, noun)} not found in the connected Stripe account.`,
+                message: `Synced with Stripe — ${summary}; ${plural(failed, failedNoun)} not found in the connected Stripe account.`,
               },
         ),
       );

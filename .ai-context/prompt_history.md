@@ -716,6 +716,18 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 - **Change:** `SyncWithStripeButton` counts amounts / prices taken from Stripe and warns about records not in the connected Stripe account (`notInStripe`); `SubscriptionAmount` labels a Stripe-own price ("Billed in Stripe at this client's own price") — `amountBreakdown.stripePrice`; API result types extended.
 - **Tests:** new `SyncWithStripeButton.test.tsx` (3) and `SubscriptionAmount.test.tsx` (2); subscriptions/products/components 25/25; tsc and eslint clean.
 
+## 2026-12-17: Billing — Invoice history sync, last paid / failed per client, client filter
+
+- **Prompt:** add a sync button on Invoice history; filter for the last failed / succeeded payment; client-specific list.
+- **Change:** `SyncWithStripeButton target="invoices"` (`useSyncInvoicesWithStripeMutation`, refreshes invoices + KPIs; "N invoices updated (M new)", not-found subscriptions warned); status filter adds "Last paid (per client)" / "Last failed (per client)" (`latestPerClient`); new `InvoiceClientFilter` (searchable, `clients/dropdown`, clear button) → `clientId`.
+- **Tests:** `InvoiceClientFilter.test.tsx` (2), 2 more in `SyncWithStripeButton.test.tsx`; tsc and eslint clean. Browser (local, sync answered locally): button, client filter and both new options shown; "Last failed" + a client → `status=FAILED&latestPerClient=true&clientId=…`; sync toast "4 invoices updated (3 new)".
+
+## 2026-12-17: Billing — Invoice history date range and Excel / PDF export
+
+- **Prompt:** add a from-date / to-date filter, and with it and a specific client, export as Excel or PDF.
+- **Change:** `invoiceQueryParams` (shared by the list and the export; days → local start / end instants); From → To date inputs (same as the audit log); Export menu (Excel (.xlsx) / PDF) → `downloadInvoicesExport` (authFetch, the page's filters, all pages).
+- **Tests:** `invoiceQueryParams.test.ts` (3); billing + components 10/10; tsc and eslint clean. Browser (local, real export): both files downloaded and valid.
+
 ## 2026-12-10: Login page redesign
 
 - **Prompt:** (design screenshot, plus the current UAT login) Use this design for the login page.

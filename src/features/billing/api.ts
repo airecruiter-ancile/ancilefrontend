@@ -33,8 +33,32 @@ export interface InvoiceFilters {
   status?: InvoiceStatus | 'all';
   clientId?: string;
   search?: string;
+  /** Only each client's newest matching invoice (with a status: their last
+   * paid / last failed payment). */
+  latestPerClient?: boolean;
+  /** Invoice date range — calendar days (`YYYY-MM-DD`) in the browser's
+   * timezone, both included. */
+  dateFrom?: string;
+  dateTo?: string;
   page?: number;
   pageSize?: number;
+}
+
+/** The invoices endpoints' filter params — shared by the list and the export,
+ * so a file always holds what the page shows. A day range becomes the start
+ * of the first day and the end of the last, in the browser's timezone. */
+export function invoiceQueryParams(filters: InvoiceFilters | void): URLSearchParams {
+  const params = new URLSearchParams();
+  if (filters?.status && filters.status !== 'all') {
+    params.set('status', INVOICE_STATUS_TO_BACKEND[filters.status]);
+  }
+  if (filters?.clientId) params.set('clientId', filters.clientId);
+  if (filters?.search) params.set('search', filters.search);
+  if (filters?.sort) params.set('sort', filters.sort);
+  if (filters?.latestPerClient) params.set('latestPerClient', 'true');
+  if (filters?.dateFrom) params.set('dateFrom', new Date(`${filters.dateFrom}T00:00:00`).toISOString());
+  if (filters?.dateTo) params.set('dateTo', new Date(`${filters.dateTo}T23:59:59.999`).toISOString());
+  return params;
 }
 
 export interface InvoicesPageResult {
@@ -187,13 +211,9 @@ const billingApi = baseApi.injectEndpoints({
 
     getInvoices: build.query<InvoicesPageResult, InvoiceFilters | void>({
       query: (filters) => {
-        const params = new URLSearchParams({ limit: String(filters?.pageSize ?? DEFAULT_PAGE_SIZE), page: String(filters?.page ?? 1) });
-        if (filters?.status && filters.status !== 'all') {
-          params.set('status', INVOICE_STATUS_TO_BACKEND[filters.status]);
-        }
-        if (filters?.clientId) params.set('clientId', filters.clientId);
-        if (filters?.search) params.set('search', filters.search);
-        if (filters?.sort) params.set('sort', filters.sort);
+        const params = invoiceQueryParams(filters);
+        params.set('limit', String(filters?.pageSize ?? DEFAULT_PAGE_SIZE));
+        params.set('page', String(filters?.page ?? 1));
         return `billing/invoices?${params}`;
       },
       transformResponse: (raw: BackendPaginatedResponse<BackendInvoice>): InvoicesPageResult => ({
@@ -209,6 +229,21 @@ const billingApi = baseApi.injectEndpoints({
               { type: 'Invoice' as const, id: 'LIST' },
             ]
           : [{ type: 'Invoice' as const, id: 'LIST' }],
+    }),
+
+    // "Sync with Stripe" — every Stripe-linked subscription's invoices, from
+    // the account BM is connected to (live / sandbox), into Invoice history.
+    // Reads Stripe only. `notInStripe`: linked subscriptions not in that
+    // account; `failed`: ones Stripe couldn't be read for.
+    syncInvoicesWithStripe: build.mutation<
+      { created: number; updated: number; notInStripe: number; failed: number },
+      void
+    >({
+      query: () => ({ url: 'billing/invoices/sync-stripe', method: 'POST' }),
+      invalidatesTags: [
+        { type: 'Invoice', id: 'LIST' },
+        { type: 'BillingKpis', id: 'CURRENT' },
+      ],
     }),
 
     getWebhookEvents: build.query<WebhookEvent[], WebhookEventFilters | void>({
@@ -312,6 +347,7 @@ export const {
   useRefundInvoiceMutation,
   useRetryFailedPaymentMutation,
   useRetryWebhookDeliveryMutation,
+  useSyncInvoicesWithStripeMutation,
 } = billingApi;
 
 /**
@@ -325,6 +361,22 @@ export async function downloadInvoicePdf(invoiceId: string): Promise<Blob> {
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { message?: string } | null;
     throw new Error(body?.message ?? `Download failed (${res.status})`);
+  }
+  return res.blob();
+}
+
+/** Invoice history as an Excel / PDF file, with the page's filters (all pages). */
+export async function downloadInvoicesExport(
+  filters: InvoiceFilters,
+  format: 'xlsx' | 'pdf',
+): Promise<Blob> {
+  const base = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
+  const params = invoiceQueryParams(filters);
+  params.set('format', format);
+  const res = await authFetch(`${base}/billing/invoices/export?${params}`);
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { message?: string } | null;
+    throw new Error(body?.message ?? `Export failed (${res.status})`);
   }
   return res.blob();
 }
