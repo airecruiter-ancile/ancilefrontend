@@ -95,7 +95,9 @@ export default function SettingsPage() {
 
       <div className="scrollbar-hide -mx-1 min-h-0 flex-1 space-y-4 overflow-y-auto px-1 pb-1 [@media(max-height:600px)]:overflow-visible">
         <TabPanel tab="integrations" current={tab}>
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          {/* items-start: each card keeps its own height — opening one card's
+              folded details mustn't stretch the card beside it. */}
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
             <AzureAdCard />
             <StripeConfigCard />
             <EmailCard />

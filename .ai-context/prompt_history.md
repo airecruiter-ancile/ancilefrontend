@@ -807,3 +807,10 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 - **Prompt:** remove the "Manage Stripe settings" button (not needed); the status strip + tabs section "also need to be fixed".
 - **Change:** Stripe payments card header has no action (each Live / Test row has its own Add / Edit keys). The status strip and tab bar moved out of the scrolling area — they stay put with the header; only the open tab's cards scroll.
 - **Checks:** settings 13/13; tsc and eslint clean; Playwright 5/5 (button gone, row buttons present, strip and tabs keep their position while the cards scroll).
+
+## 2026-12-18: Settings — opening one card's details no longer stretches the card beside it
+
+- **Prompt:** opening "Connection details" on the left also "opens" the right side (Stripe card grows with empty space under "Keys in use").
+- **Cause:** the Integrations grid stretched both cards in a row to the taller one's height; nothing else opened.
+- **Change (`SettingsPage.tsx`):** the grid uses `items-start` — each card keeps its own height.
+- **Checks:** tsc and eslint clean; Playwright 4/4 (Entra card grows 272 → 462 px, Stripe card stays 265 px, Keys in use stays folded and opens on its own).
