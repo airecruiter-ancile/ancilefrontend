@@ -365,12 +365,6 @@ export function StripeConfigCard() {
       icon={CreditCard}
       title="Stripe payments"
       description="Billing credentials by environment."
-      aside={
-        <EditAction
-          label="Manage Stripe settings"
-          onClick={() => setEditing(q.data?.mode ?? 'live')}
-        />
-      }
     >
       {q.isLoading ? (
         <Skeleton className="h-36" />

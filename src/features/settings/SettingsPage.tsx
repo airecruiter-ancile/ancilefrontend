@@ -86,10 +86,14 @@ export default function SettingsPage() {
         breadcrumbs={[{ label: 'Dashboard', href: '/' }, { label: 'Settings' }]}
       />
 
-      <div className="scrollbar-hide -mx-1 min-h-0 flex-1 space-y-4 overflow-y-auto px-1 pb-1 [@media(max-height:600px)]:overflow-visible">
+      {/* The status strip and tabs stay put with the header; only the open
+          tab's cards scroll. */}
+      <div className="mb-4 shrink-0 space-y-4">
         <SettingsStatusStrip onSelect={selectTab} />
         <SettingsTabs value={tab} onChange={selectTab} />
+      </div>
 
+      <div className="scrollbar-hide -mx-1 min-h-0 flex-1 space-y-4 overflow-y-auto px-1 pb-1 [@media(max-height:600px)]:overflow-visible">
         <TabPanel tab="integrations" current={tab}>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <AzureAdCard />

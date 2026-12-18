@@ -801,3 +801,9 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 - **Prompt:** (Settings → Stripe payments, Test (sandbox) "Not configured") add the test option: pick which set to use with a checkbox, and add / update the test credentials.
 - **Change (`IntegrationCards.tsx`):** each row (Live, Test (sandbox)) has a checkbox — ticked = in use; ticking the other set opens the confirm dialog and switches (`POST settings/stripe/mode`); a set with no keys can't be ticked; the ticked one stays ticked. Each row has "Add / Edit {mode} keys" opening `StripeDialog` for that set: empty and all three fields required when none are saved; saved publishable key prefilled and secrets kept when left empty otherwise; keys of the other mode refused before sending ("These are live keys — …"); reset-to-env and the different-account warning only for the set in use. "Manage Stripe settings" edits the set in use. `SecretField` takes `required`.
 - **Tests (written first):** `StripeConfigCard.test.tsx` 7; settings 13/13; tsc and eslint clean. Playwright (local, sandbox in use, nothing saved): 8/8.
+
+## 2026-12-18: Settings — no "Manage Stripe settings"; strip and tabs pinned
+
+- **Prompt:** remove the "Manage Stripe settings" button (not needed); the status strip + tabs section "also need to be fixed".
+- **Change:** Stripe payments card header has no action (each Live / Test row has its own Add / Edit keys). The status strip and tab bar moved out of the scrolling area — they stay put with the header; only the open tab's cards scroll.
+- **Checks:** settings 13/13; tsc and eslint clean; Playwright 5/5 (button gone, row buttons present, strip and tabs keep their position while the cards scroll).
