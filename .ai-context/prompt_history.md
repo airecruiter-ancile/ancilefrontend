@@ -824,3 +824,9 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 - **`WebhookStatusPanel.tsx`:** health banner ("All webhooks up to date", x/y on the first attempt, or the failed delivery with Retry), "Recent deliveries" timeline in plain words; each opens to the event type, attempt and message, failed ones with Retry delivery.
 - **API:** `Invoice.number` / `planName` mapped from the backend's `invoiceNumber` / `planName`.
 - **Checks:** tsc and eslint clean; billing vitest 21/21; Playwright 54/54 at 1600, 1024 and 390 px wide (tab counts match the pager, Paid tab filters, Dates popover, paging, timeline opens, no sideways page scroll, nothing past the viewport, no page errors).
+
+## 2026-12-18: Packages "Sync with Stripe" — products added to Stripe, failures with reasons
+
+- **Prompt:** make the Packages sync button sync with the live Stripe products (UAT answered `failed: 11`).
+- **Change:** `syncPackagesWithStripe` response gains `created` and `failures[]`, and also refreshes `STRIPE_STATUS` so the upgrade / downgrade picker shows newly made products at once (`features/products/api.ts`). `SyncWithStripeButton` toast: "N packages added to the connected Stripe account", and failures list "name: reason".
+- **Checks:** button tests 7/7 (2 new); tsc and eslint clean; Playwright on the local Packages page (toast and response as expected, no page errors).

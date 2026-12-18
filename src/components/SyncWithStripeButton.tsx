@@ -13,13 +13,14 @@ const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ?
 
 /**
  * "Sync with Stripe" — pulls Stripe's current state into BM from the Stripe
- * account BM is connected to (live or sandbox keys); nothing is written to
- * Stripe. `subscriptions` refreshes every Stripe-linked subscription's
- * status, plan and billed amount (Subscriptions and Clients pages);
- * `packages` refreshes every Stripe-linked package, prices included, from
- * its Stripe Product (Packages and Products pages — a BM Product has no
- * Stripe counterpart of its own, its packages do); `invoices` brings every
- * Stripe-linked subscription's invoices into Invoice history (Billing page).
+ * account BM is connected to (live or sandbox keys). `subscriptions`
+ * refreshes every Stripe-linked subscription's status, plan and billed
+ * amount (Subscriptions and Clients pages); `packages` works both ways — a
+ * package whose Stripe Product isn't in the connected account gets one
+ * there, then every package is refreshed, prices included, from its Product
+ * (Packages and Products pages — a BM Product has no Stripe counterpart of
+ * its own, its packages do); `invoices` brings every Stripe-linked
+ * subscription's invoices into Invoice history (Billing page).
  */
 export function SyncWithStripeButton({
   target,
@@ -43,6 +44,8 @@ export function SyncWithStripeButton({
       // What a "not found" count is of — invoices come per subscription.
       let failedNoun: string = target === 'packages' ? 'package' : 'subscription';
       const details: string[] = [];
+      // Why things failed, when the API says (packages).
+      let failureReasons: string[] = [];
       if (target === 'invoices') {
         const result = await syncInvoices().unwrap();
         updated = result.created + result.updated;
@@ -65,7 +68,13 @@ export function SyncWithStripeButton({
         }
       } else {
         const result = await syncPackages().unwrap();
-        ({ updated, failed } = result);
+        const created = result.created ?? 0;
+        updated = result.updated + created;
+        failed = result.failed;
+        failureReasons = (result.failures ?? []).map((f) => `${f.name}: ${f.reason}`);
+        if (created > 0) {
+          details.push(`${plural(created, 'package')} added to the connected Stripe account`);
+        }
         if ((result.pricesUpdated ?? 0) > 0) {
           details.push(`${plural(result.pricesUpdated ?? 0, 'price')} taken from Stripe`);
         }
@@ -81,10 +90,15 @@ export function SyncWithStripeButton({
         toastPushed(
           failed === 0
             ? { variant: 'success', message: `Synced with Stripe — ${summary}.` }
-            : {
-                variant: 'warning',
-                message: `Synced with Stripe — ${summary}; ${plural(failed, failedNoun)} not found in the connected Stripe account.`,
-              },
+            : failureReasons.length > 0
+              ? {
+                  variant: 'warning',
+                  message: `Synced with Stripe — ${summary}; ${plural(failed, failedNoun)} failed (${failureReasons.slice(0, 3).join('; ')}${failureReasons.length > 3 ? '; …' : ''}).`,
+                }
+              : {
+                  variant: 'warning',
+                  message: `Synced with Stripe — ${summary}; ${plural(failed, failedNoun)} not found in the connected Stripe account.`,
+                },
         ),
       );
     } catch (err) {

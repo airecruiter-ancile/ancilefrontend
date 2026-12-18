@@ -87,6 +87,47 @@ describe('SyncWithStripeButton', () => {
     });
   });
 
+  // 2026-12-18: packages sync both ways — products missing from the
+  // connected account (sandbox ids on the live key) are made there.
+  it('packages: says how many were added to the connected Stripe account', async () => {
+    syncPackages.mockReturnValue({
+      unwrap: () =>
+        Promise.resolve({ updated: 0, created: 11, failed: 0, pricesUpdated: 0, failures: [] }),
+    });
+    const { getByRole } = render(<SyncWithStripeButton target="packages" />);
+
+    fireEvent.click(getByRole('button', { name: 'Sync with Stripe' }));
+
+    await waitFor(() => expect(dispatch).toHaveBeenCalled());
+    expect(toastOf()).toMatchObject({
+      variant: 'success',
+      message: 'Synced with Stripe — 11 packages updated (11 packages added to the connected Stripe account).',
+    });
+  });
+
+  it('packages: a failure says why', async () => {
+    syncPackages.mockReturnValue({
+      unwrap: () =>
+        Promise.resolve({
+          updated: 0,
+          created: 0,
+          failed: 1,
+          pricesUpdated: 0,
+          failures: [{ packageId: 'p1', name: 'P&d Lite Plan', reason: 'Invalid API Key provided' }],
+        }),
+    });
+    const { getByRole } = render(<SyncWithStripeButton target="packages" />);
+
+    fireEvent.click(getByRole('button', { name: 'Sync with Stripe' }));
+
+    await waitFor(() => expect(dispatch).toHaveBeenCalled());
+    expect(toastOf()).toMatchObject({
+      variant: 'warning',
+      message:
+        'Synced with Stripe — everything was already up to date; 1 package failed (P&d Lite Plan: Invalid API Key provided).',
+    });
+  });
+
   it('invoices: counts new and updated invoices', async () => {
     syncInvoices.mockReturnValue({
       unwrap: () => Promise.resolve({ created: 5, updated: 2, notInStripe: 0, failed: 0 }),
