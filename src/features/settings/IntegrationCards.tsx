@@ -24,7 +24,6 @@ import {
   type IntegrationGroup,
   type IntegrationSource,
   type StripeProfileView,
-  type StripeSettingsView,
   useGetAtsFunnelSettingsQuery,
   useGetAzureAdConfigQuery,
   useGetEmailConfigQuery,
@@ -125,6 +124,7 @@ function SecretField({
   value,
   onChange,
   placeholder,
+  required = false,
 }: {
   id: string;
   label: string;
@@ -132,6 +132,7 @@ function SecretField({
   value: string;
   onChange: (v: string) => void;
   placeholder?: string;
+  required?: boolean;
 }) {
   return (
     <Field id={id} label={label} {...(configured && { hint: 'Leave empty to keep the current value.' })}>
@@ -142,6 +143,7 @@ function SecretField({
         value={value}
         placeholder={configured ? MASKED : placeholder}
         onChange={(e) => onChange(e.target.value)}
+        required={required}
       />
     </Field>
   );
@@ -356,19 +358,27 @@ function AzureAdDialog({ current, onClose }: { current: AzureAdConfig; onClose: 
 
 export function StripeConfigCard() {
   const q = useGetStripeSettingsQuery();
-  const [open, setOpen] = useState(false);
+  // Which set's keys are being added / edited.
+  const [editing, setEditing] = useState<'live' | 'test' | null>(null);
   return (
     <SettingsSectionCard
       icon={CreditCard}
       title="Stripe payments"
       description="Billing credentials by environment."
-      aside={<EditAction label="Manage Stripe settings" onClick={() => setOpen(true)} />}
+      aside={
+        <EditAction
+          label="Manage Stripe settings"
+          onClick={() => setEditing(q.data?.mode ?? 'live')}
+        />
+      }
     >
       {q.isLoading ? (
         <Skeleton className="h-36" />
       ) : q.data ? (
         <>
-          {q.data.profiles ? <StripeProfiles profiles={q.data.profiles} /> : null}
+          {q.data.profiles ? (
+            <StripeProfiles profiles={q.data.profiles} onEdit={setEditing} />
+          ) : null}
           <DetailsToggle summary="Keys in use">
             <SettingRow label="Stripe mode">
               <Badge variant={q.data.mode === 'live' ? 'success' : 'warning'}>
@@ -388,7 +398,15 @@ export function StripeConfigCard() {
               <SourceNote source={q.data.source} updatedAt={q.data.updatedAt} />
             </div>
           </DetailsToggle>
-          {open ? <StripeDialog current={q.data} onClose={() => setOpen(false)} /> : null}
+          {editing ? (
+            <StripeDialog
+              mode={editing}
+              profile={q.data.profiles?.[editing] ?? null}
+              active={editing === q.data.mode}
+              source={q.data.source}
+              onClose={() => setEditing(null)}
+            />
+          ) : null}
         </>
       ) : (
         <p className="text-sm text-destructive">Could not load the Stripe configuration.</p>
@@ -404,47 +422,74 @@ const STRIPE_MODE_LABEL = { live: 'Live', test: 'Test' } as const;
  * between them: no env file edit, no restart. The backend tests the keys with
  * Stripe before switching.
  */
+const STRIPE_SET_LABEL = { live: 'Live', test: 'Test (sandbox)' } as const;
+
+/**
+ * The live and test (sandbox) key sets: a checkbox picks the one BM uses
+ * (one at a time — ticking the other asks, then switches), and each set has
+ * its own Add / Edit keys.
+ */
 function StripeProfiles({
   profiles,
+  onEdit,
 }: {
   profiles: { live: StripeProfileView | null; test: StripeProfileView | null };
+  onEdit: (mode: 'live' | 'test') => void;
 }) {
   const [confirm, setConfirm] = useState<'live' | 'test' | null>(null);
   return (
     <div className="divide-y rounded-md border">
       {(['live', 'test'] as const).map((mode) => {
         const profile = profiles[mode];
+        const checkbox = (enabled: boolean) => (
+          <input
+            type="checkbox"
+            aria-label={`Use ${STRIPE_SET_LABEL[mode]} keys`}
+            className="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-primary disabled:cursor-not-allowed"
+            checked={profile?.active === true}
+            // The set in use stays ticked (and shows so); unticking it does
+            // nothing — ticking the other set is how to switch.
+            disabled={!enabled || profile === null}
+            onChange={() => {
+              if (!profile?.active) setConfirm(mode);
+            }}
+          />
+        );
         return (
           <div
             key={mode}
             data-testid={`stripe-profile-${mode}`}
-            className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm"
+            className="flex flex-wrap items-start justify-between gap-2 px-3 py-2.5 text-sm"
           >
-            <div className="min-w-0 space-y-0.5">
-              <div className="font-medium">{mode === 'live' ? 'Live' : 'Test (sandbox)'}</div>
-              {profile ? (
-                <p className="text-xs text-muted-foreground">
-                  {mode === 'live' ? 'Production credentials configured' : 'Sandbox credentials configured'}
-                  {' · '}
-                  <code className="font-mono">{profile.secretKeyMasked}</code>
-                </p>
-              ) : (
-                <p className="text-xs text-muted-foreground">
-                  Not saved — add {mode} keys with Manage Stripe settings.
-                </p>
-              )}
+            <div className="flex min-w-0 items-start gap-2.5">
+              <Can permission="settings:edit" fallback={checkbox(false)}>
+                {checkbox(true)}
+              </Can>
+              <div className="min-w-0 space-y-0.5">
+                <div className="font-medium">{STRIPE_SET_LABEL[mode]}</div>
+                {profile ? (
+                  <p className="text-xs text-muted-foreground">
+                    {mode === 'live' ? 'Production credentials configured' : 'Sandbox credentials configured'}
+                    {' · '}
+                    <code className="font-mono">{profile.secretKeyMasked}</code>
+                  </p>
+                ) : (
+                  <p className="text-xs text-muted-foreground">No {mode} keys saved yet.</p>
+                )}
+              </div>
             </div>
-            {profile?.active ? (
-              <Badge variant={mode === 'live' ? 'success' : 'warning'}>In use</Badge>
-            ) : profile ? (
+            <div className="flex items-center gap-2">
+              {profile?.active ? (
+                <Badge variant={mode === 'live' ? 'success' : 'warning'}>In use</Badge>
+              ) : profile === null ? (
+                <Badge variant="muted">Not configured</Badge>
+              ) : null}
               <Can permission="settings:edit">
-                <Button size="sm" variant="outline" onClick={() => setConfirm(mode)}>
-                  Switch to {STRIPE_MODE_LABEL[mode]}
+                <Button size="sm" variant="outline" onClick={() => onEdit(mode)}>
+                  {profile ? 'Edit' : 'Add'} {mode} keys
                 </Button>
               </Can>
-            ) : (
-              <Badge variant="muted">Not configured</Badge>
-            )}
+            </div>
           </div>
         );
       })}
@@ -499,36 +544,75 @@ function SwitchStripeModeDialog({ mode, onClose }: { mode: 'live' | 'test'; onCl
   );
 }
 
-function StripeDialog({ current, onClose }: { current: StripeSettingsView; onClose: () => void }) {
-  const [initial] = useState({ publishableKey: current.publishableKey, secretKey: '', webhookSecret: '' });
+/** Why keys don't belong in this set (a live key in the Test set, or the
+ * other way round); null when they fit. Checked before anything is sent. */
+function stripeKeyModeMismatch(
+  keys: { publishableKey: string; secretKey: string },
+  mode: 'live' | 'test',
+): string | null {
+  const other = mode === 'live' ? 'test' : 'live';
+  const publishable = keys.publishableKey.trim();
+  const secret = keys.secretKey.trim();
+  const wrong =
+    (publishable !== '' && !publishable.startsWith(`pk_${mode}_`)) ||
+    (secret !== '' && !new RegExp(`^(sk|rk)_${mode}_`).test(secret));
+  return wrong
+    ? `These are ${other} keys — the ${STRIPE_SET_LABEL[mode]} set takes pk_${mode}_… and sk_${mode}_… keys.`
+    : null;
+}
+
+/** Adds or edits one set's keys (live or test). Keys of the set in use apply
+ * at once; the other set's are kept until it's ticked. */
+function StripeDialog({
+  mode,
+  profile,
+  active,
+  source,
+  onClose,
+}: {
+  mode: 'live' | 'test';
+  profile: StripeProfileView | null;
+  active: boolean;
+  source: IntegrationSource['source'];
+  onClose: () => void;
+}) {
+  const [initial] = useState({ publishableKey: profile?.publishableKey ?? '', secretKey: '', webhookSecret: '' });
   const [form, setForm] = useState(initial);
   const [update, { isLoading }] = useUpdateStripeSettingsMutation();
-  const { error, run } = useSave('Stripe configuration', onClose);
+  const { error, run } = useSave(`${STRIPE_SET_LABEL[mode]} Stripe keys`, onClose);
+  const mismatch = stripeKeyModeMismatch(form, mode);
+  const saved = profile !== null;
 
   return (
     <EditDialog
       open
       onOpenChange={(o) => !o && onClose()}
-      title="Stripe configuration"
-      description="Keys from Stripe → Developers → API keys, both live or both test. They're saved under their mode; keys for the mode not in use are kept until you switch to it. BM checks the secret key with Stripe before saving."
+      title={`${STRIPE_SET_LABEL[mode]} Stripe keys`}
+      description={`Keys from Stripe → Developers → API keys, in ${mode} mode. BM checks them with Stripe before saving. ${
+        active ? 'These are the keys in use — saving applies at once.' : `Kept until you tick ${STRIPE_SET_LABEL[mode]}.`
+      }`}
       group="STRIPE"
-      source={current.source}
+      // Reset to the env file only concerns the keys in use.
+      source={active ? source : 'environment'}
       error={error}
       saving={isLoading}
-      changed={hasChanges(initial, form)}
+      changed={hasChanges(initial, form) && mismatch === null}
       onSave={() => void run(() => update(form).unwrap())}
     >
-      <div className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
-        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-        <span>
-          Keys from a <span className="font-semibold">different Stripe account</span> disconnect BM from the customers,
-          subscriptions and products already in this one. Only change accounts deliberately.
-        </span>
-      </div>
-      <Field id="st-pk" label="Publishable key" hint="Starts with pk_live_ or pk_test_. Used by the payment pages.">
+      {active ? (
+        <div className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+          <span>
+            Keys from a <span className="font-semibold">different Stripe account</span> disconnect BM from the customers,
+            subscriptions and products already in this one. Only change accounts deliberately.
+          </span>
+        </div>
+      ) : null}
+      <Field id="st-pk" label="Publishable key" hint={`Starts with pk_${mode}_. Used by the payment pages.`}>
         <Input
           id="st-pk"
           value={form.publishableKey}
+          placeholder={`pk_${mode}_…`}
           onChange={(e) => setForm({ ...form, publishableKey: e.target.value })}
           required
         />
@@ -536,18 +620,22 @@ function StripeDialog({ current, onClose }: { current: StripeSettingsView; onClo
       <SecretField
         id="st-sk"
         label="Secret key"
-        configured
+        configured={saved}
+        required={!saved}
         value={form.secretKey}
         onChange={(secretKey) => setForm({ ...form, secretKey })}
+        placeholder={`sk_${mode}_…`}
       />
       <SecretField
         id="st-wh"
         label="Webhook signing secret"
-        configured={current.webhookSecretConfigured}
+        configured={saved}
+        required={!saved}
         value={form.webhookSecret}
         onChange={(webhookSecret) => setForm({ ...form, webhookSecret })}
         placeholder="whsec_…"
       />
+      {mismatch ? <p className="text-xs text-destructive">{mismatch}</p> : null}
     </EditDialog>
   );
 }
