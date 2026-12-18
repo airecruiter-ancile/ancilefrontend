@@ -1,10 +1,9 @@
-import { Plus, Send, X } from 'lucide-react';
+import { Mail, Plus, Send, X } from 'lucide-react';
 import { useState, type KeyboardEvent } from 'react';
 
 import { useAppDispatch } from '@/app/hooks';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -25,6 +24,7 @@ import {
   useUpdateErrorAlertSettingsMutation,
 } from '@/features/settings/api';
 import { SettingRow } from '@/features/settings/IntegrationCards';
+import { SettingsSectionCard } from '@/features/settings/SettingsLayout';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { parseApiError } from '@/lib/api/apiError';
 import { formatDateTime } from '@/lib/format';
@@ -52,28 +52,29 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export function ErrorAlertsCard() {
   const q = useGetErrorAlertSettingsQuery();
   return (
-    <Card className="lg:col-span-2">
-      <CardHeader className="space-y-1">
-        <CardTitle>Error alert emails</CardTitle>
-        <p className="text-sm text-muted-foreground">
-          Get an email whenever an error is recorded in the Error Log. Each email says whether it
-          is a database, deployment, API or code problem, explains it in plain words, and points
-          to the line of code when there is one.
-        </p>
-      </CardHeader>
-      <CardContent>
-        {q.isLoading ? (
-          <Skeleton className="h-56" />
-        ) : q.data ? (
-          <Can permission="settings:edit" fallback={<ReadOnly settings={q.data} />}>
-            {/* Keyed so a save (or someone else's) resets the form to what is stored. */}
-            <ErrorAlertsForm key={q.data.updatedAt ?? 'never'} settings={q.data} />
-          </Can>
-        ) : (
-          <p className="text-sm text-destructive">Could not load the error alert settings.</p>
-        )}
-      </CardContent>
-    </Card>
+    <SettingsSectionCard
+      icon={Mail}
+      title="Error alert emails"
+      description="Choose which errors trigger an email and who receives it. Each email explains the problem in plain words (database, deployment, API or code) with the code line when there is one."
+      aside={
+        q.data ? (
+          <Badge variant={q.data.enabled ? 'success' : 'muted'}>
+            {q.data.enabled ? 'Alerts on' : 'Alerts off'}
+          </Badge>
+        ) : null
+      }
+    >
+      {q.isLoading ? (
+        <Skeleton className="h-56" />
+      ) : q.data ? (
+        <Can permission="settings:edit" fallback={<ReadOnly settings={q.data} />}>
+          {/* Keyed so a save (or someone else's) resets the form to what is stored. */}
+          <ErrorAlertsForm key={q.data.updatedAt ?? 'never'} settings={q.data} />
+        </Can>
+      ) : (
+        <p className="text-sm text-destructive">Could not load the error alert settings.</p>
+      )}
+    </SettingsSectionCard>
   );
 }
 

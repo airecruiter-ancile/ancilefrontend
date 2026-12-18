@@ -785,3 +785,13 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 - **Prompt:** switch Stripe between live and sandbox from Settings, without the env file.
 - **Change:** Stripe card shows "Saved keys" — Live and Test (sandbox), masked, "In use" or "Switch to …" (settings:edit), "Not saved — add … keys with Update" otherwise; confirm dialog explains the effect; `useSwitchStripeModeMutation` (refetches Stripe settings, webhooks, subscriptions, packages). Update dialog text: keys are saved under their mode.
 - **Tests (written first):** `StripeConfigCard.test.tsx`, 4 cases; tsc and eslint clean. Playwright (local, sandbox key): profiles returned masked, Test in use, Live not saved — 4/4.
+
+## 2026-12-18: Settings page redesign (status strip + tabs)
+
+- **Prompt:** (four mockups: Integrations, Webhooks, Notifications, General) update the Settings page to match.
+- **Change:**
+  - `SettingsPage`: status strip (Single sign-on Connected / Not configured, Stripe environment Live / Test mode, Latest webhook status; each opens its tab) and four tabs — Integrations, Webhooks, Notifications, General — kept in the URL (`?tab=`); only the open tab renders.
+  - New `SettingsLayout.tsx` (section card with icon header, `CopyField`, `DetailsToggle`, status strip, tab bar) and `settingsTabs.ts`.
+  - Integrations: Microsoft Entra ID (redirect URI with copy, secret status, Connection details folded), Stripe payments (Live / Test rows: In use / Switch / Not configured; Keys in use folded), Email delivery, ATS & Funnel (sync + SSO panels with copyable URLs). Webhooks: latest delivery panel, endpoints side by side, URL copy, "View N subscribed events" folded. Notifications: error alerts card with Alerts on / off. General: Workspace defaults, Date & time display with a live preview (`formatDateTimeAs`), Show Queue Log; one "Save general settings" with unsaved-changes note (saves whichever part changed); Save and the Queue Log switch shown to settings:edit only.
+  - The app's blue accent instead of the mockup's orange; every dialog, test-before-save, reset and the Live / Test switch unchanged.
+- **Tests (written first):** `SettingsLayout.test.tsx` 6; Stripe card test updated; settings 10/10; tsc and eslint clean. Playwright on the real app: 17/17 (strip, tabs, URL, reload, each panel, Save enabling, 390 px no sideways scroll, no page errors).

@@ -68,7 +68,8 @@ describe('StripeConfigCard — live / test keys', () => {
     render(<StripeConfigCard />);
 
     const test = screen.getByTestId('stripe-profile-test');
-    expect(within(test).getByText('Not saved — add test keys with Update.')).toBeInTheDocument();
+    expect(within(test).getByText('Not saved — add test keys with Manage Stripe settings.')).toBeInTheDocument();
+    expect(within(test).getByText('Not configured')).toBeInTheDocument();
     expect(within(test).queryByRole('button')).toBeNull();
   });
 

@@ -80,6 +80,19 @@ export function formatDateTime(
   return opts?.short ? `${day} · ${time}` : `${day} ${time}`;
 }
 
+/** Date and time in the given formats rather than the saved ones — for
+ * previewing a format before it's saved (Settings → General). */
+export function formatDateTimeAs(
+  value: string | Date,
+  dateFormat: DateFormat,
+  timeFormat: TimeFormat,
+): string {
+  const date = toDate(value);
+  const day = format(date, DATE_FORMAT_PATTERNS[dateFormat]);
+  const time = TIME_FORMAT_PATTERNS[timeFormat];
+  return time === null ? day : `${day} ${format(date, time)}`;
+}
+
 function toDate(value: string | Date): Date {
   return typeof value === 'string' ? parseISO(value) : value;
 }

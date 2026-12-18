@@ -1,10 +1,9 @@
-import { AlertTriangle, Pencil } from 'lucide-react';
+import { AlertTriangle, CreditCard, Mail, Pencil, RefreshCw, ShieldCheck } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 
 import { useAppDispatch } from '@/app/hooks';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Dialog,
   DialogContent,
@@ -37,6 +36,7 @@ import {
   useSwitchStripeModeMutation,
   useUpdateStripeSettingsMutation,
 } from '@/features/settings/api';
+import { CopyField, DetailsToggle, SettingsSectionCard } from '@/features/settings/SettingsLayout';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { parseApiError } from '@/lib/api/apiError';
 import { formatDateTime } from '@/lib/format';
@@ -61,25 +61,21 @@ export function SettingRow({ label, children }: { label: string; children: React
   );
 }
 
-function IntegrationCardHeader({
-  title,
-  actionLabel,
-  onEdit,
-}: {
-  title: string;
-  actionLabel: 'Add' | 'Update';
-  onEdit: () => void;
-}) {
+/** A card's edit action (settings:edit only). */
+function EditAction({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
-      <CardTitle>{title}</CardTitle>
-      <Can permission="settings:edit">
-        <Button size="sm" variant="outline" onClick={onEdit}>
-          <Pencil className="h-3.5 w-3.5" aria-hidden />
-          {actionLabel}
-        </Button>
-      </Can>
-    </CardHeader>
+    <Can permission="settings:edit">
+      <Button size="sm" variant="outline" onClick={onClick}>
+        <Pencil className="h-3.5 w-3.5" aria-hidden />
+        {label}
+      </Button>
+    </Can>
+  );
+}
+
+function ConfiguredBadge({ configured }: { configured: boolean }) {
+  return (
+    <Badge variant={configured ? 'success' : 'muted'}>{configured ? 'Configured' : 'Not configured'}</Badge>
   );
 }
 
@@ -259,38 +255,46 @@ export function AzureAdCard() {
   const q = useGetAzureAdConfigQuery();
   const [open, setOpen] = useState(false);
   return (
-    <Card>
-      <IntegrationCardHeader title="Azure AD / SSO configuration" actionLabel="Update" onEdit={() => setOpen(true)} />
-      <CardContent className="space-y-4">
-        {q.isLoading ? (
-          <Skeleton className="h-36" />
-        ) : q.data ? (
-          <>
-            <SourceNote source={q.data.source} updatedAt={q.data.updatedAt} />
-            <div>
-              <SettingRow label="Status">
-                <Badge variant="success">Active</Badge>
-              </SettingRow>
-              <SettingRow label="Tenant ID">
-                <code className="font-mono text-xs">{q.data.tenantId}</code>
-              </SettingRow>
-              <SettingRow label="Client (application) ID">
-                <code className="font-mono text-xs">{q.data.clientId}</code>
-              </SettingRow>
-              <SettingRow label="Redirect URI">
-                <code className="break-all font-mono text-xs">{q.data.redirectUri}</code>
-              </SettingRow>
-              <SettingRow label="Client secret">
-                <Secret configured={q.data.clientSecretConfigured} masked={q.data.clientSecretMasked} />
-              </SettingRow>
+    <SettingsSectionCard
+      icon={ShieldCheck}
+      title="Microsoft Entra ID"
+      description="Single sign-on for BM staff."
+      aside={<EditAction label="Edit SSO settings" onClick={() => setOpen(true)} />}
+    >
+      {q.isLoading ? (
+        <Skeleton className="h-36" />
+      ) : q.data ? (
+        <>
+          <div className="space-y-1.5">
+            <p className="text-sm font-medium">Redirect URI</p>
+            <CopyField value={q.data.redirectUri} label="Redirect URI" />
+          </div>
+          <SettingRow label="Client secret">
+            <ConfiguredBadge configured={q.data.clientSecretConfigured} />
+          </SettingRow>
+          <DetailsToggle summary="Connection details">
+            <SettingRow label="Status">
+              <Badge variant="success">Active</Badge>
+            </SettingRow>
+            <SettingRow label="Tenant ID">
+              <code className="font-mono text-xs">{q.data.tenantId}</code>
+            </SettingRow>
+            <SettingRow label="Client (application) ID">
+              <code className="font-mono text-xs">{q.data.clientId}</code>
+            </SettingRow>
+            <SettingRow label="Client secret">
+              <Secret configured={q.data.clientSecretConfigured} masked={q.data.clientSecretMasked} />
+            </SettingRow>
+            <div className="pt-2">
+              <SourceNote source={q.data.source} updatedAt={q.data.updatedAt} />
             </div>
-            {open ? <AzureAdDialog current={q.data} onClose={() => setOpen(false)} /> : null}
-          </>
-        ) : (
-          <p className="text-sm text-destructive">Could not load the Azure AD configuration.</p>
-        )}
-      </CardContent>
-    </Card>
+          </DetailsToggle>
+          {open ? <AzureAdDialog current={q.data} onClose={() => setOpen(false)} /> : null}
+        </>
+      ) : (
+        <p className="text-sm text-destructive">Could not load the Azure AD configuration.</p>
+      )}
+    </SettingsSectionCard>
   );
 }
 
@@ -354,38 +358,42 @@ export function StripeConfigCard() {
   const q = useGetStripeSettingsQuery();
   const [open, setOpen] = useState(false);
   return (
-    <Card>
-      <IntegrationCardHeader title="Stripe configuration" actionLabel="Update" onEdit={() => setOpen(true)} />
-      <CardContent className="space-y-4">
-        {q.isLoading ? (
-          <Skeleton className="h-36" />
-        ) : q.data ? (
-          <>
-            <SourceNote source={q.data.source} updatedAt={q.data.updatedAt} />
-            <div>
-              <SettingRow label="Stripe mode">
-                <Badge variant={q.data.mode === 'live' ? 'success' : 'warning'}>
-                  {q.data.mode === 'live' ? 'Live' : 'Test'}
-                </Badge>
-              </SettingRow>
-              <SettingRow label="Publishable key">
-                <code className="font-mono text-xs">{q.data.publishableKeyMasked}</code>
-              </SettingRow>
-              <SettingRow label="Secret key">
-                <code className="font-mono text-xs">{q.data.secretKeyMasked}</code>
-              </SettingRow>
-              <SettingRow label="Webhook signing secret">
-                <Secret configured={q.data.webhookSecretConfigured} masked={q.data.webhookSecretMasked} />
-              </SettingRow>
+    <SettingsSectionCard
+      icon={CreditCard}
+      title="Stripe payments"
+      description="Billing credentials by environment."
+      aside={<EditAction label="Manage Stripe settings" onClick={() => setOpen(true)} />}
+    >
+      {q.isLoading ? (
+        <Skeleton className="h-36" />
+      ) : q.data ? (
+        <>
+          {q.data.profiles ? <StripeProfiles profiles={q.data.profiles} /> : null}
+          <DetailsToggle summary="Keys in use">
+            <SettingRow label="Stripe mode">
+              <Badge variant={q.data.mode === 'live' ? 'success' : 'warning'}>
+                {q.data.mode === 'live' ? 'Live' : 'Test'}
+              </Badge>
+            </SettingRow>
+            <SettingRow label="Publishable key">
+              <code className="font-mono text-xs">{q.data.publishableKeyMasked}</code>
+            </SettingRow>
+            <SettingRow label="Secret key">
+              <code className="font-mono text-xs">{q.data.secretKeyMasked}</code>
+            </SettingRow>
+            <SettingRow label="Webhook signing secret">
+              <Secret configured={q.data.webhookSecretConfigured} masked={q.data.webhookSecretMasked} />
+            </SettingRow>
+            <div className="pt-2">
+              <SourceNote source={q.data.source} updatedAt={q.data.updatedAt} />
             </div>
-            {q.data.profiles ? <StripeProfiles profiles={q.data.profiles} /> : null}
-            {open ? <StripeDialog current={q.data} onClose={() => setOpen(false)} /> : null}
-          </>
-        ) : (
-          <p className="text-sm text-destructive">Could not load the Stripe configuration.</p>
-        )}
-      </CardContent>
-    </Card>
+          </DetailsToggle>
+          {open ? <StripeDialog current={q.data} onClose={() => setOpen(false)} /> : null}
+        </>
+      ) : (
+        <p className="text-sm text-destructive">Could not load the Stripe configuration.</p>
+      )}
+    </SettingsSectionCard>
   );
 }
 
@@ -403,24 +411,27 @@ function StripeProfiles({
 }) {
   const [confirm, setConfirm] = useState<'live' | 'test' | null>(null);
   return (
-    <div className="space-y-2">
-      <p className="text-sm font-medium">Saved keys</p>
+    <div className="divide-y rounded-md border">
       {(['live', 'test'] as const).map((mode) => {
         const profile = profiles[mode];
         return (
           <div
             key={mode}
             data-testid={`stripe-profile-${mode}`}
-            className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm"
+            className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm"
           >
-            <div className="space-y-0.5">
-              <div className="font-medium">
-                {mode === 'live' ? 'Live' : 'Test (sandbox)'}
-              </div>
+            <div className="min-w-0 space-y-0.5">
+              <div className="font-medium">{mode === 'live' ? 'Live' : 'Test (sandbox)'}</div>
               {profile ? (
-                <code className="font-mono text-xs text-muted-foreground">{profile.secretKeyMasked}</code>
+                <p className="text-xs text-muted-foreground">
+                  {mode === 'live' ? 'Production credentials configured' : 'Sandbox credentials configured'}
+                  {' · '}
+                  <code className="font-mono">{profile.secretKeyMasked}</code>
+                </p>
               ) : (
-                <p className="text-xs text-muted-foreground">Not saved — add {mode} keys with Update.</p>
+                <p className="text-xs text-muted-foreground">
+                  Not saved — add {mode} keys with Manage Stripe settings.
+                </p>
               )}
             </div>
             {profile?.active ? (
@@ -431,7 +442,9 @@ function StripeProfiles({
                   Switch to {STRIPE_MODE_LABEL[mode]}
                 </Button>
               </Can>
-            ) : null}
+            ) : (
+              <Badge variant="muted">Not configured</Badge>
+            )}
           </div>
         );
       })}
@@ -545,49 +558,49 @@ export function EmailCard() {
   const q = useGetEmailConfigQuery();
   const [open, setOpen] = useState(false);
   return (
-    <Card>
-      <IntegrationCardHeader
-        title="Email (notifications)"
-        actionLabel={q.data?.configured ? 'Update' : 'Add'}
-        onEdit={() => setOpen(true)}
-      />
-      <CardContent className="space-y-4">
-        {q.isLoading ? (
-          <Skeleton className="h-48" />
-        ) : q.data ? (
-          <>
-            <SourceNote source={q.data.source} updatedAt={q.data.updatedAt} />
-            <div>
-              <SettingRow label="Status">
-                {q.data.configured ? (
-                  <Badge variant="success">Active</Badge>
-                ) : (
-                  <Badge variant="destructive">Not configured — emails are skipped</Badge>
-                )}
-              </SettingRow>
-              <SettingRow label="Provider">
-                <span className="font-medium">SMTP</span>
-              </SettingRow>
-              <SettingRow label="SMTP host">
-                <code className="break-all font-mono text-xs">{q.data.host ?? '—'}</code>
-              </SettingRow>
-              <SettingRow label="Port / security">
-                {q.data.port} · {q.data.secure ? 'SSL/TLS' : 'STARTTLS'}
-              </SettingRow>
-              <SettingRow label="From name">{q.data.fromName ?? '—'}</SettingRow>
-              <SettingRow label="From address">{q.data.fromAddress}</SettingRow>
-              <SettingRow label="Username">{q.data.username ?? '—'}</SettingRow>
-              <SettingRow label="Password">
-                <Secret configured={q.data.passwordConfigured} />
-              </SettingRow>
-            </div>
-            {open ? <EmailDialog current={q.data} onClose={() => setOpen(false)} /> : null}
-          </>
-        ) : (
-          <p className="text-sm text-destructive">Could not load the email configuration.</p>
-        )}
-      </CardContent>
-    </Card>
+    <SettingsSectionCard
+      icon={Mail}
+      title="Email delivery"
+      description="SMTP transport for BM's notification and onboarding emails."
+      aside={
+        <EditAction
+          label={q.data?.configured === false ? 'Add SMTP settings' : 'Edit SMTP settings'}
+          onClick={() => setOpen(true)}
+        />
+      }
+    >
+      {q.isLoading ? (
+        <Skeleton className="h-48" />
+      ) : q.data ? (
+        <>
+          <div>
+            <SettingRow label="Provider">
+              {q.data.configured ? (
+                <Badge variant="success">SMTP active</Badge>
+              ) : (
+                <Badge variant="destructive">Not configured — emails are skipped</Badge>
+              )}
+            </SettingRow>
+            <SettingRow label="SMTP host">
+              <code className="break-all font-mono text-xs">{q.data.host ?? '—'}</code>
+            </SettingRow>
+            <SettingRow label="Port / security">
+              {q.data.port} · {q.data.secure ? 'SSL/TLS' : 'STARTTLS'}
+            </SettingRow>
+            <SettingRow label="From name">{q.data.fromName ?? '—'}</SettingRow>
+            <SettingRow label="From address">{q.data.fromAddress}</SettingRow>
+            <SettingRow label="Username">{q.data.username ?? '—'}</SettingRow>
+            <SettingRow label="Password">
+              <ConfiguredBadge configured={q.data.passwordConfigured} />
+            </SettingRow>
+          </div>
+          <SourceNote source={q.data.source} updatedAt={q.data.updatedAt} />
+          {open ? <EmailDialog current={q.data} onClose={() => setOpen(false)} /> : null}
+        </>
+      ) : (
+        <p className="text-sm text-destructive">Could not load the email configuration.</p>
+      )}
+    </SettingsSectionCard>
   );
 }
 
@@ -693,49 +706,47 @@ export function AtsFunnelCard() {
   const q = useGetAtsFunnelSettingsQuery();
   const [open, setOpen] = useState(false);
   return (
-    <Card>
-      <IntegrationCardHeader title="ATS & Funnel integration" actionLabel="Update" onEdit={() => setOpen(true)} />
-      <CardContent className="space-y-4">
-        {q.isLoading ? (
-          <Skeleton className="h-48" />
-        ) : q.data ? (
-          <>
-            <SourceNote source={q.data.source} updatedAt={q.data.updatedAt} />
-            <div>
-              <p className="pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                ATS (Business Suite sync)
-              </p>
-              <SettingRow label="Status">
-                <EnabledBadge enabled={q.data.ats.enabled} />
-              </SettingRow>
-              <SettingRow label="Endpoint">
-                <code className="break-all font-mono text-xs">{q.data.ats.url}</code>
-              </SettingRow>
-              <SettingRow label="API key">
-                <Secret configured={q.data.ats.apiKeyConfigured} />
-              </SettingRow>
+    <SettingsSectionCard
+      icon={RefreshCw}
+      title="ATS & Funnel"
+      description="Business Suite sync and client sign-in."
+      aside={<EditAction label="Edit ATS & Funnel" onClick={() => setOpen(true)} />}
+    >
+      {q.isLoading ? (
+        <Skeleton className="h-48" />
+      ) : q.data ? (
+        <>
+          <div className="space-y-2 rounded-md border p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-semibold">ATS · Business Suite sync</span>
+              <EnabledBadge enabled={q.data.ats.enabled} />
             </div>
-            <div>
-              <p className="pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Funnel (client SSO)
-              </p>
-              <SettingRow label="Status">
-                <EnabledBadge enabled={q.data.funnel.enabled} />
-              </SettingRow>
-              <SettingRow label="SSO URL">
-                <code className="break-all font-mono text-xs">{q.data.funnel.url ?? '—'}</code>
-              </SettingRow>
-              <SettingRow label="Signing secret">
-                <Secret configured={q.data.funnel.secretConfigured} />
-              </SettingRow>
+            {q.data.ats.url ? <CopyField value={q.data.ats.url} label="ATS sync URL" /> : null}
+            <p className="text-xs text-muted-foreground">
+              API key: {q.data.ats.apiKeyConfigured ? 'Configured' : 'Not configured'}
+            </p>
+          </div>
+          <div className="space-y-2 rounded-md border p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-semibold">Funnel · Client SSO</span>
+              <EnabledBadge enabled={q.data.funnel.enabled} />
             </div>
-            {open ? <AtsFunnelDialog current={q.data} onClose={() => setOpen(false)} /> : null}
-          </>
-        ) : (
-          <p className="text-sm text-destructive">Could not load the ATS & Funnel configuration.</p>
-        )}
-      </CardContent>
-    </Card>
+            {q.data.funnel.url ? (
+              <CopyField value={q.data.funnel.url} label="Funnel SSO URL" />
+            ) : (
+              <p className="text-xs text-muted-foreground">No SSO URL set.</p>
+            )}
+            <p className="text-xs text-muted-foreground">
+              Signing secret: {q.data.funnel.secretConfigured ? 'Configured' : 'Not configured'}
+            </p>
+          </div>
+          <SourceNote source={q.data.source} updatedAt={q.data.updatedAt} />
+          {open ? <AtsFunnelDialog current={q.data} onClose={() => setOpen(false)} /> : null}
+        </>
+      ) : (
+        <p className="text-sm text-destructive">Could not load the ATS & Funnel configuration.</p>
+      )}
+    </SettingsSectionCard>
   );
 }
 
