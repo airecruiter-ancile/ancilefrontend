@@ -779,3 +779,9 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 - **Prompt:** sandbox-testing ones must not appear in the list.
 - **Change:** `getPackagesStripeStatus` (`GET packages/stripe-status`); `ChangePlanDialog` leaves out packages whose Stripe product isn't in the connected account (only in the sandbox while UAT is live) and says "N packages not shown — not set up in the live Stripe account yet."; nothing hidden until the check answers.
 - **Tests (written first):** 2 dialog cases; dialog 7/7; tsc and eslint clean.
+
+## 2026-12-18: Stripe live / sandbox switch in Settings
+
+- **Prompt:** switch Stripe between live and sandbox from Settings, without the env file.
+- **Change:** Stripe card shows "Saved keys" — Live and Test (sandbox), masked, "In use" or "Switch to …" (settings:edit), "Not saved — add … keys with Update" otherwise; confirm dialog explains the effect; `useSwitchStripeModeMutation` (refetches Stripe settings, webhooks, subscriptions, packages). Update dialog text: keys are saved under their mode.
+- **Tests (written first):** `StripeConfigCard.test.tsx`, 4 cases; tsc and eslint clean. Playwright (local, sandbox key): profiles returned masked, Test in use, Live not saved — 4/4.

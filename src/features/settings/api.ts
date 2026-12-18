@@ -27,8 +27,22 @@ export interface AzureAdConfig extends IntegrationSource {
   clientSecretMasked: string | null;
 }
 
+/** One saved Stripe key set (live, or test / sandbox) — secrets masked. */
+export interface StripeProfileView {
+  publishableKey: string;
+  publishableKeyMasked: string;
+  secretKeyMasked: string;
+  webhookSecretMasked: string | null;
+  updatedAt: string;
+  updatedBy: string | null;
+  /** These are the keys BM is using now. */
+  active: boolean;
+}
+
 export interface StripeSettingsView extends IntegrationSource {
   mode: 'live' | 'test';
+  /** Both saved key sets; absent from an older API. */
+  profiles?: { live: StripeProfileView | null; test: StripeProfileView | null };
   /** Full value — prefills the Update dialog. Display `publishableKeyMasked`. */
   publishableKey: string;
   publishableKeyMasked: string;
@@ -217,6 +231,19 @@ const settingsApi = baseApi.injectEndpoints({
       ],
     }),
 
+    // Which saved key set BM uses. Everything Stripe-backed follows the key's
+    // mode (lists, packages, webhooks), so those are refetched too.
+    switchStripeMode: build.mutation<StripeSettingsView, { mode: 'live' | 'test' }>({
+      query: (body) => ({ url: 'settings/stripe/mode', method: 'POST', body }),
+      invalidatesTags: [
+        { type: 'Settings', id: 'STRIPE' },
+        { type: 'Settings', id: 'STRIPE_WEBHOOKS' },
+        { type: 'Subscription', id: 'LIST' },
+        { type: 'Package', id: 'LIST' },
+        { type: 'Package', id: 'STRIPE_STATUS' },
+      ],
+    }),
+
     updateEmailSettings: build.mutation<EmailConfig, UpdateEmailInput>({
       query: (body) => ({ url: 'settings/email', method: 'PUT', body }),
       invalidatesTags: [{ type: 'Settings', id: 'EMAIL' }],
@@ -265,6 +292,7 @@ export const {
   useGetAtsFunnelSettingsQuery,
   useUpdateAzureAdSettingsMutation,
   useUpdateStripeSettingsMutation,
+  useSwitchStripeModeMutation,
   useUpdateEmailSettingsMutation,
   useUpdateAtsFunnelSettingsMutation,
   useResetIntegrationSettingsMutation,

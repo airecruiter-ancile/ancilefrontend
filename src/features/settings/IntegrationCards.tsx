@@ -24,6 +24,7 @@ import {
   type EmailConfig,
   type IntegrationGroup,
   type IntegrationSource,
+  type StripeProfileView,
   type StripeSettingsView,
   useGetAtsFunnelSettingsQuery,
   useGetAzureAdConfigQuery,
@@ -33,6 +34,7 @@ import {
   useUpdateAtsFunnelSettingsMutation,
   useUpdateAzureAdSettingsMutation,
   useUpdateEmailSettingsMutation,
+  useSwitchStripeModeMutation,
   useUpdateStripeSettingsMutation,
 } from '@/features/settings/api';
 import { toastPushed } from '@/features/ui/toastSlice';
@@ -376,6 +378,7 @@ export function StripeConfigCard() {
                 <Secret configured={q.data.webhookSecretConfigured} masked={q.data.webhookSecretMasked} />
               </SettingRow>
             </div>
+            {q.data.profiles ? <StripeProfiles profiles={q.data.profiles} /> : null}
             {open ? <StripeDialog current={q.data} onClose={() => setOpen(false)} /> : null}
           </>
         ) : (
@@ -383,6 +386,103 @@ export function StripeConfigCard() {
         )}
       </CardContent>
     </Card>
+  );
+}
+
+const STRIPE_MODE_LABEL = { live: 'Live', test: 'Test' } as const;
+
+/**
+ * 2026-12-18 — the saved live and test (sandbox) key sets, with a switch
+ * between them: no env file edit, no restart. The backend tests the keys with
+ * Stripe before switching.
+ */
+function StripeProfiles({
+  profiles,
+}: {
+  profiles: { live: StripeProfileView | null; test: StripeProfileView | null };
+}) {
+  const [confirm, setConfirm] = useState<'live' | 'test' | null>(null);
+  return (
+    <div className="space-y-2">
+      <p className="text-sm font-medium">Saved keys</p>
+      {(['live', 'test'] as const).map((mode) => {
+        const profile = profiles[mode];
+        return (
+          <div
+            key={mode}
+            data-testid={`stripe-profile-${mode}`}
+            className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3 text-sm"
+          >
+            <div className="space-y-0.5">
+              <div className="font-medium">
+                {mode === 'live' ? 'Live' : 'Test (sandbox)'}
+              </div>
+              {profile ? (
+                <code className="font-mono text-xs text-muted-foreground">{profile.secretKeyMasked}</code>
+              ) : (
+                <p className="text-xs text-muted-foreground">Not saved — add {mode} keys with Update.</p>
+              )}
+            </div>
+            {profile?.active ? (
+              <Badge variant={mode === 'live' ? 'success' : 'warning'}>In use</Badge>
+            ) : profile ? (
+              <Can permission="settings:edit">
+                <Button size="sm" variant="outline" onClick={() => setConfirm(mode)}>
+                  Switch to {STRIPE_MODE_LABEL[mode]}
+                </Button>
+              </Can>
+            ) : null}
+          </div>
+        );
+      })}
+      {confirm ? <SwitchStripeModeDialog mode={confirm} onClose={() => setConfirm(null)} /> : null}
+    </div>
+  );
+}
+
+function SwitchStripeModeDialog({ mode, onClose }: { mode: 'live' | 'test'; onClose: () => void }) {
+  const dispatch = useAppDispatch();
+  const [switchMode, { isLoading }] = useSwitchStripeModeMutation();
+  const [error, setError] = useState<string | null>(null);
+  const run = async () => {
+    setError(null);
+    try {
+      await switchMode({ mode }).unwrap();
+      dispatch(toastPushed({ variant: 'success', message: `Stripe switched to ${mode} mode.` }));
+      onClose();
+    } catch (err) {
+      setError(parseApiError(err, 'Stripe could not be switched.').message);
+    }
+  };
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Switch Stripe to {mode} mode?</DialogTitle>
+          <DialogDescription>
+            BM checks the saved {mode} keys with Stripe, then uses them at once — every payment,
+            webhook and payment page. No env file change or restart.
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
+          <span>
+            Lists then show {mode === 'test' ? 'test (sandbox)' : 'live'} subscriptions. Clients,
+            packages and subscriptions set up in the other Stripe account can't be billed until you
+            switch back, and its webhooks wait until then.
+          </span>
+        </div>
+        {error ? <p className="text-sm text-destructive">{error}</p> : null}
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={isLoading}>
+            Cancel
+          </Button>
+          <Button onClick={() => void run()} disabled={isLoading}>
+            {isLoading ? 'Switching…' : `Switch to ${STRIPE_MODE_LABEL[mode]}`}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -397,7 +497,7 @@ function StripeDialog({ current, onClose }: { current: StripeSettingsView; onClo
       open
       onOpenChange={(o) => !o && onClose()}
       title="Stripe configuration"
-      description="Keys from Stripe → Developers → API keys. Both keys must be the same mode (live or test). BM checks the secret key with Stripe before saving."
+      description="Keys from Stripe → Developers → API keys, both live or both test. They're saved under their mode; keys for the mode not in use are kept until you switch to it. BM checks the secret key with Stripe before saving."
       group="STRIPE"
       source={current.source}
       error={error}
