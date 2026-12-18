@@ -533,8 +533,12 @@ export interface InvoiceRefund {
 
 export interface Invoice {
   id: string;
+  /** As printed on the invoice PDF (`ANCILE-INV-000412`); absent from an older API. */
+  number?: string;
   clientId: string;
   clientName: string;
+  /** The invoice's package; null / absent when unknown. */
+  planName?: string | null;
   amount: number;
   /** The one-time package setup fee already included in `amount` — only set
    * on a cycle-1 (first-charge) invoice; undefined on every later renewal. */

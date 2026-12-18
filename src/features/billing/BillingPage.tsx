@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   CreditCard,
   Download,
+  FileText,
   Link2,
   Search,
 } from 'lucide-react';
@@ -13,11 +14,11 @@ import { useMemo, useState } from 'react';
 import { useAppDispatch } from '@/app/hooks';
 
 import { PageHeader } from '@/components/PageHeader';
-import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
+import { DEFAULT_PAGE_SIZE } from '@/components/PaginationFooter';
 import { StatCard } from '@/components/StatCard';
 import { SyncWithStripeButton } from '@/components/SyncWithStripeButton';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -25,13 +26,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 
 import {
   downloadInvoicesExport,
@@ -41,28 +35,21 @@ import {
 } from '@/features/billing/api';
 import { CreatePaymentLinkDialog } from '@/features/billing/CreatePaymentLinkDialog';
 import { InvoiceClientFilter } from '@/features/billing/InvoiceClientFilter';
+import {
+  InvoiceDateRangeButton,
+  InvoicePager,
+  InvoiceStatusTabs,
+  type InvoiceStatusFilter,
+} from '@/features/billing/InvoiceHistoryControls';
 import { InvoicesTable } from '@/features/billing/InvoicesTable';
 import { WebhookStatusPanel } from '@/features/billing/WebhookStatusPanel';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { formatCurrency, formatPercent } from '@/lib/format';
 import type { InvoiceStatus } from '@/types/domain';
 
-type StatusFilter = InvoiceStatus | 'all' | 'last_paid' | 'last_failed';
-
-const STATUS_TABS: { value: StatusFilter; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'paid', label: 'Paid' },
-  { value: 'failed', label: 'Failed' },
-  { value: 'refunded', label: 'Refunded' },
-  { value: 'pending_ach', label: 'ACH processing' },
-  // Each client's newest paid / failed invoice only.
-  { value: 'last_paid', label: 'Last paid (per client)' },
-  { value: 'last_failed', label: 'Last failed (per client)' },
-];
-
 /** The invoices endpoint's status / latestPerClient for a status filter. */
 const STATUS_QUERY: Partial<
-  Record<StatusFilter, { status: InvoiceStatus; latestPerClient: true }>
+  Record<InvoiceStatusFilter, { status: InvoiceStatus; latestPerClient: true }>
 > = {
   last_paid: { status: 'paid', latestPerClient: true },
   last_failed: { status: 'failed', latestPerClient: true },
@@ -70,7 +57,7 @@ const STATUS_QUERY: Partial<
 
 export default function BillingPage() {
   const kpis = useGetBillingKpisQuery().data;
-  const [status, setStatus] = useState<StatusFilter>('all');
+  const [status, setStatus] = useState<InvoiceStatusFilter>('all');
   const [clientId, setClientId] = useState<string | null>(null);
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
@@ -86,14 +73,23 @@ export default function BillingPage() {
     setPage(1);
   };
 
-  const filters: InvoiceFilters = {
-    ...(STATUS_QUERY[status] ?? { status: status as InvoiceStatus | 'all' }),
+  // Everything but the status — the tab counts use the same filters.
+  const baseFilters: InvoiceFilters = {
     ...(clientId !== null && { clientId }),
     ...(dateFrom && { dateFrom }),
     ...(dateTo && { dateTo }),
     search,
   };
+  const filters: InvoiceFilters = {
+    ...baseFilters,
+    ...(STATUS_QUERY[status] ?? { status: status as InvoiceStatus | 'all' }),
+  };
   const invoicesQ = useGetInvoicesQuery({ ...filters, page, pageSize });
+  // Totals only (one row each) for the All / Paid / Failed tab counts.
+  const allCount = useGetInvoicesQuery({ ...baseFilters, status: 'all', page: 1, pageSize: 1 }).data?.total;
+  const paidCount = useGetInvoicesQuery({ ...baseFilters, status: 'paid', page: 1, pageSize: 1 }).data?.total;
+  const failedCount = useGetInvoicesQuery({ ...baseFilters, status: 'failed', page: 1, pageSize: 1 }).data
+    ?.total;
 
   // The whole filtered list (every page) as a file.
   const handleExport = async (format: 'xlsx' | 'pdf') => {
@@ -183,93 +179,94 @@ export default function BillingPage() {
             card keeps its own height and the page scrolls. */}
         <div className="grid grid-cols-1 gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-3">
           <div className="flex flex-col lg:col-span-2 lg:min-h-0">
-            <Card className="flex min-h-[420px] flex-1 flex-col">
-              <CardHeader className="flex shrink-0 flex-row flex-wrap items-center justify-between gap-3">
-                <CardTitle>Invoice history</CardTitle>
+            <Card className="flex min-h-[420px] flex-1 flex-col overflow-hidden">
+              <div className="shrink-0 space-y-4 p-5 pb-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-primary/10">
+                      <FileText className="h-4 w-4 text-primary" aria-hidden />
+                    </span>
+                    <div>
+                      <h2 className="text-base font-semibold leading-tight">Invoice history</h2>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        Review client invoices, payments and refunds.
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <SyncWithStripeButton target="invoices" />
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="outline" className="h-9 gap-2" disabled={exporting}>
+                          <Download className="h-4 w-4" aria-hidden />
+                          {exporting ? 'Exporting…' : 'Export'}
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => void handleExport('xlsx')}>
+                          Excel (.xlsx)
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => void handleExport('pdf')}>
+                          PDF
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                </div>
+
+                <InvoiceStatusTabs
+                  value={status}
+                  counts={{
+                    ...(allCount !== undefined && { all: allCount }),
+                    ...(paidCount !== undefined && { paid: paidCount }),
+                    ...(failedCount !== undefined && { failed: failedCount }),
+                  }}
+                  onChange={resetToFirstPage(setStatus)}
+                />
+
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="relative">
+                  <div className="relative min-w-[200px] flex-1">
                     <Search
                       className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
                       aria-hidden
                     />
                     <Input
                       type="search"
-                      placeholder="Search invoice or customer"
+                      placeholder="Search invoices or clients"
                       value={search}
                       onChange={(e) => resetToFirstPage(setSearch)(e.target.value)}
-                      className="h-9 w-full pl-8 sm:w-[220px]"
+                      className="h-9 w-full pl-8"
                       aria-label="Search invoices"
                     />
                   </div>
-                  <Select
-                    value={status}
-                    onValueChange={resetToFirstPage((v: string) => setStatus(v as StatusFilter))}
-                  >
-                    <SelectTrigger className="w-[190px]" aria-label="Filter by status">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {STATUS_TABS.map((t) => (
-                        <SelectItem key={t.value} value={t.value}>
-                          {t.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
                   <InvoiceClientFilter value={clientId} onChange={resetToFirstPage(setClientId)} />
-                  <div className="flex max-w-full items-center gap-1">
-                    <Input
-                      type="date"
-                      value={dateFrom}
-                      max={dateTo || undefined}
-                      onChange={(e) => resetToFirstPage(setDateFrom)(e.target.value)}
-                      className="h-9 w-[150px] min-w-0"
-                      aria-label="From date"
-                    />
-                    <span className="text-xs text-muted-foreground">→</span>
-                    <Input
-                      type="date"
-                      value={dateTo}
-                      min={dateFrom || undefined}
-                      onChange={(e) => resetToFirstPage(setDateTo)(e.target.value)}
-                      className="h-9 w-[150px] min-w-0"
-                      aria-label="To date"
-                    />
-                  </div>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button variant="outline" className="h-9 gap-2" disabled={exporting}>
-                        <Download className="h-4 w-4" aria-hidden />
-                        {exporting ? 'Exporting…' : 'Export'}
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => void handleExport('xlsx')}>
-                        Excel (.xlsx)
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => void handleExport('pdf')}>
-                        PDF
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                  <SyncWithStripeButton target="invoices" />
+                  <InvoiceDateRangeButton
+                    dateFrom={dateFrom}
+                    dateTo={dateTo}
+                    onChange={(range) => {
+                      setDateFrom(range.dateFrom);
+                      setDateTo(range.dateTo);
+                      setPage(1);
+                    }}
+                  />
                 </div>
-              </CardHeader>
-              <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
+              </div>
+
+              <div className="min-h-0 flex-1 overflow-hidden border-t">
                 <InvoicesTable
                   invoices={rows}
                   isLoading={invoicesQ.isLoading}
                   isError={invoicesQ.isError}
                   onRetry={invoicesQ.refetch}
                 />
-              </CardContent>
+              </div>
               {!invoicesQ.isLoading && !invoicesQ.isError && invoicesQ.data && rows.length > 0 ? (
-                <PaginationFooter
+                <InvoicePager
                   page={invoicesQ.data.page}
-                  totalPages={invoicesQ.data.totalPages}
-                  total={invoicesQ.data.total}
-                  onPageChange={setPage}
                   pageSize={pageSize}
+                  total={invoicesQ.data.total}
+                  totalPages={invoicesQ.data.totalPages}
+                  onPageChange={setPage}
                   onPageSizeChange={resetToFirstPage(setPageSize)}
                 />
               ) : null}

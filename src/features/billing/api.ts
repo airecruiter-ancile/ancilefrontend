@@ -108,8 +108,10 @@ interface BackendInvoiceRefund {
 
 interface BackendInvoice {
   id: string;
+  invoiceNumber?: string;
   clientId: string;
   clientName: string;
+  planName?: string | null;
   amountCents: number;
   setupFeeCents: number | null;
   surchargeCents: number | null;
@@ -171,8 +173,10 @@ const REFUND_REASON_TO_BACKEND: Record<RefundReason, string> = {
 function toFrontendInvoice(raw: BackendInvoice): Invoice {
   return {
     id: raw.id,
+    ...(raw.invoiceNumber !== undefined && { number: raw.invoiceNumber }),
     clientId: raw.clientId,
     clientName: raw.clientName,
+    planName: raw.planName ?? null,
     amount: raw.amountCents / 100,
     ...(raw.setupFeeCents !== null && { setupFee: raw.setupFeeCents / 100 }),
     ...(raw.surchargeCents !== null && { surcharge: raw.surchargeCents / 100 }),

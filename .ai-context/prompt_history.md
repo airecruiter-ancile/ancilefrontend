@@ -814,3 +814,13 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 - **Cause:** the Integrations grid stretched both cards in a row to the taller one's height; nothing else opened.
 - **Change (`SettingsPage.tsx`):** the grid uses `items-start` — each card keeps its own height.
 - **Checks:** tsc and eslint clean; Playwright 4/4 (Entra card grows 272 → 462 px, Stripe card stays 265 px, Keys in use stays folded and opens on its own).
+
+## 2026-12-18: Billing — invoice history and Stripe webhooks redesign (mockup), responsive check
+
+- **Prompt:** "check this billing need to use in our billing section so make the changes now", then "make sure to test the appliacations page responsive ness also through the playwright".
+- **Invoice history (`BillingPage.tsx`):** card header with icon, title, Sync and Export; All / Paid / Failed tabs with counts (one-row total queries on the same filters) plus "More views" (refunded, ACH, last paid / failed per client); search, client filter and a "Dates" popover; `InvoicePager` ("Showing 1–10 of 23 invoices", page size, previous / next).
+- **New:** `InvoiceHistoryControls.tsx` (`InvoiceStatusTabs`, `InvoiceDateRangeButton`, `InvoicePager`), `billingDisplay.ts` (short invoice number, short dates, period, humanized webhook types, first-attempt summary).
+- **`InvoicesTable.tsx`:** INV-number, client with plan under it, bold amount, short period / date, status badge, chevron actions menu (Retry, Download PDF, Refund unchanged); number and amount never wrap.
+- **`WebhookStatusPanel.tsx`:** health banner ("All webhooks up to date", x/y on the first attempt, or the failed delivery with Retry), "Recent deliveries" timeline in plain words; each opens to the event type, attempt and message, failed ones with Retry delivery.
+- **API:** `Invoice.number` / `planName` mapped from the backend's `invoiceNumber` / `planName`.
+- **Checks:** tsc and eslint clean; billing vitest 21/21; Playwright 54/54 at 1600, 1024 and 390 px wide (tab counts match the pager, Paid tab filters, Dates popover, paging, timeline opens, no sideways page scroll, nothing past the viewport, no page errors).

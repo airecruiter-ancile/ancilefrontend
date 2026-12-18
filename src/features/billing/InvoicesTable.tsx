@@ -1,9 +1,8 @@
-import { EllipsisVertical, FileDown, Info, Repeat } from 'lucide-react';
+import { ChevronRight, FileDown, Info, Repeat } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { useAppDispatch } from '@/app/hooks';
-import { DateTimeStack } from '@/components/DateTimeStack';
 import { EmptyState } from '@/components/EmptyState';
 import { InvoiceStatusBadge } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
@@ -31,8 +30,10 @@ import {
 import { downloadInvoicePdf, useRetryFailedPaymentMutation } from '@/features/billing/api';
 import { RefundInvoiceDialog } from '@/features/billing/RefundInvoiceDialog';
 import { toastPushed } from '@/features/ui/toastSlice';
-import { formatCurrency, formatDate } from '@/lib/format';
+import { formatCurrency, formatDateTime } from '@/lib/format';
 import type { Invoice } from '@/types/domain';
+
+import { formatPeriod, shortDay, shortInvoiceNumber } from './billingDisplay';
 
 function BanknoteArrowDown({ className }: { className?: string }) {
   return (
@@ -162,15 +163,17 @@ export function InvoicesTable({
   };
 
   const header = (
-    <TableHeader className="sticky top-0 z-10 bg-card">
+    <TableHeader className="sticky top-0 z-10 bg-muted/60 backdrop-blur">
       <TableRow>
-        <TableHead>Invoice</TableHead>
+        <TableHead className="pl-4">Invoice</TableHead>
         {showClientColumn ? <TableHead>Client</TableHead> : null}
-        <TableHead className="text-right pr-6">Amount</TableHead>
+        <TableHead className="pr-6 text-right">Amount</TableHead>
         <TableHead>Period</TableHead>
         <TableHead>Date</TableHead>
-        <TableHead className="text-center">Status</TableHead>
-        <TableHead className="text-center">Actions</TableHead>
+        <TableHead>Status</TableHead>
+        <TableHead className="w-12">
+          <span className="sr-only">Actions</span>
+        </TableHead>
       </TableRow>
     </TableHeader>
   );
@@ -225,18 +228,25 @@ export function InvoicesTable({
         <TableBody>
           {invoices.map((inv) => (
             <TableRow key={inv.id}>
-              <TableCell className="font-mono text-xs">{inv.id}</TableCell>
+              <TableCell className="pl-4">
+                <span className="whitespace-nowrap font-semibold text-primary" title={inv.number ?? inv.id}>
+                  {shortInvoiceNumber(inv.number) ?? inv.id.slice(0, 8)}
+                </span>
+              </TableCell>
               {showClientColumn ? (
                 <TableCell>
                   <Link
                     to={`/clients/${inv.clientId}`}
-                    className="font-medium text-foreground hover:underline"
+                    className="font-semibold text-foreground hover:underline"
                   >
                     {inv.clientName}
                   </Link>
+                  {inv.planName ? (
+                    <div className="text-xs text-muted-foreground">{inv.planName}</div>
+                  ) : null}
                 </TableCell>
               ) : null}
-              <TableCell className="text-right tabular-nums pr-6">
+              <TableCell className="whitespace-nowrap pr-6 text-right font-semibold tabular-nums">
                 {formatCurrency(inv.amount)}
                 <AmountBreakdownTooltip invoice={inv} />
                 {inv.refund ? (
@@ -245,26 +255,25 @@ export function InvoicesTable({
                   </div>
                 ) : null}
               </TableCell>
-              <TableCell>
-                <div className="flex flex-col leading-tight">
-                  <span>{formatDate(inv.periodStart)}</span>
-                  <span className="text-muted-foreground">to {formatDate(inv.periodEnd)}</span>
-                </div>
+              <TableCell className="whitespace-nowrap text-muted-foreground">
+                {formatPeriod(inv.periodStart, inv.periodEnd)}
               </TableCell>
-              <TableCell><DateTimeStack value={inv.issuedAt} /></TableCell>
-              <TableCell className="text-center">
+              <TableCell className="whitespace-nowrap text-muted-foreground" title={formatDateTime(inv.issuedAt)}>
+                {shortDay(inv.issuedAt)}
+              </TableCell>
+              <TableCell>
                 <InvoiceStatusBadge status={inv.status} />
               </TableCell>
-              <TableCell className="text-center">
+              <TableCell className="pr-3 text-right">
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button
                       size="icon"
                       variant="ghost"
-                      className="h-8 w-8"
-                      aria-label={`Invoice ${inv.id} actions`}
+                      className="h-8 w-8 text-muted-foreground"
+                      aria-label={`Invoice ${shortInvoiceNumber(inv.number) ?? inv.id} actions`}
                     >
-                      <EllipsisVertical className="h-4 w-4" />
+                      <ChevronRight className="h-4 w-4" />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
