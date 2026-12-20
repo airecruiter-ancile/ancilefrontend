@@ -188,6 +188,43 @@ export interface ExternalResumeInfo {
   /** The already-paid invoice to record against the new subscriptions when
    * `paymentCollected` is true; null otherwise. */
   paidInvoiceId: string | null;
+  /** ATS Funnl "Add a facility": the package (or its category) and billing
+   * the link pre-fills; payment is with a card the company already has on
+   * file. Null for every other onboarding. */
+  facility: ExternalFacilityPrefill | null;
+}
+
+export interface ExternalFacilityPrefill {
+  packageCategoryId: number;
+  /** Selected for the client; null = choose from the category. */
+  packageId: string | null;
+  companyName: string | null;
+  billingContact: string;
+  billingEmail: string;
+  billingNotes: string | null;
+}
+
+/** A card the company already has on Stripe. */
+export interface FacilitySavedCard {
+  id: string;
+  brand: string;
+  last4: string;
+  expMonth: number;
+  expYear: number;
+}
+
+/** The first payment on a saved card, before (or as) it's taken. */
+export interface FacilityPaymentQuote {
+  currency: string;
+  paymentMethodType: 'card' | 'us_bank_account';
+  packageSubtotalCents: number;
+  setupFeeCents: number;
+  cardFeeCents: number;
+  subtotalCents: number;
+  creditAvailableCents: number;
+  creditAppliedCents: number;
+  totalDueCents: number;
+  remainingCreditCents: number;
 }
 
 const externalRegistrationApi = baseApi.injectEndpoints({
@@ -439,6 +476,28 @@ const externalRegistrationApi = baseApi.injectEndpoints({
       query: (token) => `external/resume/${token}`,
     }),
 
+    // Add-a-facility link: pay with the company's saved card (token-gated).
+    getFacilityPaymentMethods: build.query<FacilitySavedCard[], string>({
+      query: (token) => `external/resume/${token}/payment-methods`,
+    }),
+    previewFacilityPayment: build.mutation<FacilityPaymentQuote, { token: string; paymentMethodId: string }>({
+      query: ({ token, paymentMethodId }) => ({
+        url: `external/resume/${token}/saved-method-preview`,
+        method: 'POST',
+        body: { paymentMethodId },
+      }),
+    }),
+    chargeFacilityPayment: build.mutation<
+      FacilityPaymentQuote & { status: 'paid' | 'processing'; invoiceId: string },
+      { token: string; paymentMethodId: string }
+    >({
+      query: ({ token, paymentMethodId }) => ({
+        url: `external/resume/${token}/saved-method-charge`,
+        method: 'POST',
+        body: { paymentMethodId },
+      }),
+    }),
+
   }),
 });
 
@@ -458,6 +517,9 @@ export const {
   useRecordExternalPaymentMutation,
   useSubmitExternalFormsMutation,
   useGetExternalResumeInfoQuery,
+  useGetFacilityPaymentMethodsQuery,
+  usePreviewFacilityPaymentMutation,
+  useChargeFacilityPaymentMutation,
   useLookupExternalCompanyByIdQuery,
   useMatchExternalCompanyQuery,
   useCheckExternalEmailStatusQuery,

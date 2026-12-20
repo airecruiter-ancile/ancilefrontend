@@ -21,6 +21,7 @@ import {
 import { ClientOpsShell } from './ClientOpsShell';
 import { BillingCycleToBackend } from './schemas';
 import { BillingDetailsStep } from './steps/BillingDetailsStep';
+import { FacilityPaymentStep } from './steps/FacilityPaymentStep';
 import { PaymentStep } from './steps/PaymentStep';
 import { ProductInfoStep } from './steps/ProductInfoStep';
 import { SelectPackageStep } from './steps/SelectPackageStep';
@@ -166,6 +167,10 @@ export default function ClientResumePage() {
       body = (
         <SelectPackageStep
           {...(pendingPackage ? { initial: pendingPackage } : {})}
+          // An added facility (ATS Funnl): only its category's packages, the
+          // one ATS Funnl picked already selected.
+          {...(info.facility && { packageCategoryId: info.facility.packageCategoryId })}
+          {...(info.facility?.packageId && { preselectPackageId: info.facility.packageId })}
           onSubmit={(selection) => {
             setPendingPackage(selection);
             setPackageSubStep('billing');
@@ -179,6 +184,13 @@ export default function ClientResumePage() {
         <BillingDetailsStep
           pkg={pendingPackage!}
           defaultBillingEmail={info.billingEmail ?? undefined}
+          // An added facility: the billing email and notes ATS Funnl already gave.
+          {...(info.facility && {
+            initial: {
+              billingEmail: info.facility.billingEmail,
+              ...(info.facility.billingNotes && { notes: info.facility.billingNotes }),
+            },
+          })}
           onBack={() => setPackageSubStep('package')}
           onSubmit={async (billing) => {
             try {
@@ -244,10 +256,10 @@ export default function ClientResumePage() {
         );
         break;
 
-      case 'PENDING_PAYMENT':
+      case 'PENDING_PAYMENT': {
         title = 'Complete your payment';
         compact = false;
-        body = (
+        const newCardStep = (
           <PaymentStep
             customerId={info.customerId}
             onSubmit={async (paymentMethodId) => {
@@ -261,7 +273,16 @@ export default function ClientResumePage() {
             }}
           />
         );
+        // An added facility pays with a card the company already has on
+        // file; the new-card form only when there's none.
+        body =
+          info.facility && token ? (
+            <FacilityPaymentStep token={token} onPaid={() => setAdvancedTo('forms')} fallback={newCardStep} />
+          ) : (
+            newCardStep
+          );
         break;
+      }
 
       case 'PENDING_FORMS':
         title = 'A few more details';

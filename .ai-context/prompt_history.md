@@ -830,3 +830,10 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 - **Prompt:** make the Packages sync button sync with the live Stripe products (UAT answered `failed: 11`).
 - **Change:** `syncPackagesWithStripe` response gains `created` and `failures[]`, and also refreshes `STRIPE_STATUS` so the upgrade / downgrade picker shows newly made products at once (`features/products/api.ts`). `SyncWithStripeButton` toast: "N packages added to the connected Stripe account", and failures list "name: reason".
 - **Checks:** button tests 7/7 (2 new); tsc and eslint clean; Playwright on the local Packages page (toast and response as expected, no page errors).
+
+## 2026-12-18: Resume link for ATS Funnl "Add a facility" — pre-fill and pay with a saved card
+
+- **Prompt:** the emailed add-facility link opens external onboarding with the details filled in and the package selected; payment with the company's existing saved Stripe card.
+- **Change:** `api.ts` — `ExternalResumeInfo.facility`, `useGetFacilityPaymentMethodsQuery`, `usePreviewFacilityPaymentMutation`, `useChargeFacilityPaymentMutation`. `SelectPackageStep` — `packageCategoryId` (only that category) and `preselectPackageId` (selected, monthly when it has one). `ClientResumePage` — passes those, pre-fills billing email / notes, and at Payment shows the new `FacilityPaymentStep` (pick a saved card → breakdown → "Pay $X & continue"; the new-card form when there is none).
+- **Tests (written first):** `SelectPackageStep.test.tsx` (3), `FacilityPaymentStep.test.tsx` (4); externalRegistration 31/31; tsc and eslint clean (1 pre-existing warning in ExternalRegistrationPage).
+- **Playwright (local):** see the backend entry — package / billing / payment / forms steps, phone width with no sideways scroll, no page errors.

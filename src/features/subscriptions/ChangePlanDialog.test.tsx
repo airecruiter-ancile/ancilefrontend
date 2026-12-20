@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { Subscription } from '@/types/domain';
@@ -126,6 +126,27 @@ describe('ChangePlanDialog', () => {
     expect(screen.getByText(/Use “Downgrade package” instead/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
   });
+
+  // 2026-12-20, UAT: clicking the selected package again unselected it but
+  // showed "Plan is required" — unselecting is a choice, not a mistake.
+  it.each(['upgrade', 'downgrade'] as const)(
+    '%s: clicking the selected package again unselects it, with no error',
+    async (intent) => {
+      // Pro ($800) is an upgrade from $30 and a downgrade from $3,000.
+      const current = subscription({ amount: intent === 'upgrade' ? 30 : 3000 });
+      render(<ChangePlanDialog subscription={current} open onOpenChange={vi.fn()} intent={intent} />);
+      pickPro();
+      pickPro();
+      // Let the form's (async) validation settle before looking.
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 50));
+      });
+
+      expect(screen.queryByText('Plan is required')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '$800/mo' })).not.toHaveClass('border-primary');
+      expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
+    },
+  );
 
   it('a matching preview shows the billing and enables Save', () => {
     previewState = { data: upgradePreview };

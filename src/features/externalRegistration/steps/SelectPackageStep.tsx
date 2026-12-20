@@ -30,6 +30,10 @@ interface SelectPackageStepProps {
   /** Locked, view-only mode — see CompanyDetailsStep's identical prop doc
    * comment. */
   readOnly?: boolean;
+  /** ATS Funnl "Add a facility" link: offer only this category's packages. */
+  packageCategoryId?: number;
+  /** …and open with this package selected (its monthly cycle when it has one). */
+  preselectPackageId?: string;
   onSubmit: (selection: PackageSelection) => void;
   onBack: () => void;
 }
@@ -240,6 +244,8 @@ function PackageSectionGroup({
 export function SelectPackageStep({
   initial,
   readOnly = false,
+  packageCategoryId,
+  preselectPackageId,
   onSubmit,
   onBack,
 }: SelectPackageStepProps) {
@@ -265,6 +271,7 @@ export function SelectPackageStep({
   const availablePackages = useMemo(
     () =>
       packages
+        .filter((pkg) => packageCategoryId === undefined || pkg.packageCategoryId === packageCategoryId)
         .map((pkg) => ({
           pkg,
           cycles: pkg.pricing
@@ -279,7 +286,7 @@ export function SelectPackageStep({
             ),
         }))
         .filter((entry) => entry.cycles.length > 0),
-    [packages],
+    [packages, packageCategoryId],
   );
   const availablePackageById = useMemo(
     () => new Map(availablePackages.map((e) => [e.pkg.id, e])),
@@ -341,6 +348,24 @@ export function SelectPackageStep({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initial]);
+
+  // The package ATS Funnl picked, selected once the catalog has loaded —
+  // unless the registrant already has a selection to come back to.
+  const preselected = useRef(false);
+  useEffect(() => {
+    if (preselected.current || initial || !preselectPackageId) {
+      return;
+    }
+    const entry = availablePackageById.get(preselectPackageId);
+    const cycle = entry?.cycles.find((c) => c.cycle === 'monthly') ?? entry?.cycles[0];
+    if (!entry || !cycle || isPrimaryByCategoryId.size === 0) {
+      return;
+    }
+    preselected.current = true;
+    const isMain =
+      entry.pkg.packageCategoryId != null && isPrimaryByCategoryId.get(entry.pkg.packageCategoryId) === true;
+    form.reset({ selections: [{ key: cycle.key, isMain }] });
+  }, [availablePackageById, isPrimaryByCategoryId, initial, preselectPackageId, form]);
 
   const watchedSelections = useWatch({ control, name: 'selections' }) ?? EMPTY_SELECTIONS;
   const selectedMainPackageId = useMemo(() => {

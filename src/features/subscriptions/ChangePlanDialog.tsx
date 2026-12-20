@@ -162,6 +162,7 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
     control,
     reset,
     setValue,
+    clearErrors,
     formState: { errors },
   } = useForm<Values>({
     resolver: zodResolver(schema),
@@ -352,8 +353,11 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
                                 type="button"
                                 onClick={() => {
                                   if (isSelected) {
-                                    setValue('planId', '', { shouldValidate: true });
-                                    setValue('priceType', undefined, { shouldValidate: true });
+                                    // Unselecting is a choice, not a mistake: back to
+                                    // nothing picked, with no "Plan is required".
+                                    setValue('planId', '');
+                                    setValue('priceType', undefined);
+                                    clearErrors();
                                   } else {
                                     setValue('planId', p.id, { shouldValidate: true });
                                     setValue('priceType', pt.priceType, { shouldValidate: true });
