@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { useIsFormValid } from '@/features/onboarding/useIsFormValid';
 import { useResetScrollOnResize } from '@/lib/useResetScrollOnResize';
+import { cn } from '@/lib/utils';
 
 import { CollapsibleDescription } from '../CollapsibleDescription';
 import { externalBillingSchema, type ExternalBillingFormInput, type ExternalBillingCycle } from '../schemas';
@@ -21,6 +22,8 @@ interface BillingDetailsStepProps {
   /** Locked, view-only mode — see CompanyDetailsStep's identical prop doc
    * comment. */
   readOnly?: boolean;
+  /** Billing is already set: shown, not changeable — Continue just moves on. */
+  locked?: boolean;
   onSubmit: (values: ExternalBillingFormInput) => void;
   onBack: () => void;
 }
@@ -54,6 +57,7 @@ export function BillingDetailsStep({
   defaultBillingEmail,
   pkg,
   readOnly = false,
+  locked = false,
   onSubmit,
   onBack,
 }: BillingDetailsStepProps) {
@@ -119,6 +123,8 @@ export function BillingDetailsStep({
             placeholder="billing@company.com"
             aria-invalid={!!errors.billingEmail}
             disabled={readOnly}
+            readOnly={locked}
+            className={locked ? 'bg-muted' : undefined}
             {...register('billingEmail')}
           />
           {errors.billingEmail ? (
@@ -144,9 +150,10 @@ export function BillingDetailsStep({
             // fields above (both `bg-muted`). Matches Input's own
             // `bg-transparent` default, which is why "Billing email" (an
             // Input) never had this problem.
-            className="min-h-[56px] bg-transparent sm:min-h-[80px]"
+            className={cn('min-h-[56px] sm:min-h-[80px]', locked ? 'bg-muted' : 'bg-transparent')}
             placeholder="Any special billing instructions"
             disabled={readOnly}
+            readOnly={locked}
             {...register('notes')}
           />
         </div>

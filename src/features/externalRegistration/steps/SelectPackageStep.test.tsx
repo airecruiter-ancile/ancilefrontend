@@ -62,6 +62,29 @@ describe('SelectPackageStep — facility link', () => {
     );
   });
 
+  // 2026-12-20, UAT: the facility's package is already chosen — it can be
+  // looked at, not unselected or swapped (that showed "Select at least one
+  // package").
+  it('locked: the picked package stays selected, others are disabled, Continue moves on', async () => {
+    const onSubmit = vi.fn();
+    render(
+      <SelectPackageStep packageCategoryId={2} preselectPackageId="p46" locked onSubmit={onSubmit} onBack={vi.fn()} />,
+    );
+    const picked = screen.getByRole('radio', { name: /Monthly — \$1,199/ });
+    await waitFor(() => expect(picked).toHaveAttribute('aria-checked', 'true'));
+
+    expect(picked).toBeDisabled();
+    expect(screen.getByRole('radio', { name: /Monthly — \$1,699/ })).toBeDisabled();
+    fireEvent.click(picked);
+    expect(picked).toHaveAttribute('aria-checked', 'true');
+    expect(screen.queryByText('Select at least one package.')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Continue/ }));
+    await waitFor(() =>
+      expect(onSubmit).toHaveBeenCalledWith({ selections: [expect.objectContaining({ packageId: 'p46' })] }),
+    );
+  });
+
   it('without filters: every package, as before', () => {
     render(<SelectPackageStep onSubmit={vi.fn()} onBack={vi.fn()} />);
 

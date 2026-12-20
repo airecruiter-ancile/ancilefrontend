@@ -1,10 +1,9 @@
-import { CreditCard, Loader2 } from 'lucide-react';
+import { ArrowLeft, CreditCard, Loader2 } from 'lucide-react';
 import { useState } from 'react';
 
 import { Button } from '@/components/ui/button';
 import { parseApiError } from '@/lib/api/apiError';
 import { formatCurrencyExact } from '@/lib/format';
-import { cn } from '@/lib/utils';
 
 import {
   useChargeFacilityPaymentMutation,
@@ -18,8 +17,8 @@ interface FacilityPaymentStepProps {
   token: string;
   /** Paid (or covered by credit): the forms come next. */
   onPaid: () => void;
-  /** Shown instead when the company has no saved card to use. */
-  fallback: React.ReactNode;
+  /** Back to the (view-only) Billing step. */
+  onBack?: () => void;
 }
 
 const money = (cents: number) => formatCurrencyExact(cents / 100);
@@ -45,120 +44,161 @@ function Breakdown({ quote }: { quote: FacilityPaymentQuote }) {
       ) : null}
       {quote.creditAppliedCents > 0 ? (
         <div className="flex justify-between font-medium text-emerald-700 dark:text-emerald-400">
-          <span>Account credit</span>
+          <span>Applied account credit</span>
           <span className="tabular-nums">−{money(quote.creditAppliedCents)}</span>
         </div>
       ) : null}
       <div className="flex justify-between border-t border-border pt-1.5 font-semibold text-foreground">
-        <span>Due now</span>
+        <span>Total amount due now</span>
         <span className="tabular-nums">{money(quote.totalDueCents)}</span>
       </div>
     </div>
   );
 }
 
+/** "No payment method on file" / "Couldn't load…" — the step's centred notice. */
+function Notice({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 py-10 text-center">
+      <CreditCard className="h-8 w-8 text-muted-foreground/60" aria-hidden />
+      <p className="text-sm font-semibold text-foreground">{title}</p>
+      <div className="max-w-sm text-sm text-muted-foreground">{children}</div>
+    </div>
+  );
+}
+
 /**
- * ATS Funnl "Add a facility" link's payment: a card the company already has
- * on Stripe — pick one, see the first payment (card fee, any account credit
- * taken off), pay. The forms come next. No saved card: `fallback` (the usual
- * new-card form).
+ * ATS Funnl "Add a facility" link's payment — only ever a card the company
+ * already has on Stripe (never a new-card form): every saved card, each with
+ * "Use this card"; that shows the first payment (card fee, any account
+ * credit taken off) under it, and "Pay … & continue" takes it. No saved
+ * card: "No payment method on file". The forms come next.
  */
-export function FacilityPaymentStep({ token, onPaid, fallback }: FacilityPaymentStepProps) {
-  const { data: cards = [], isLoading } = useGetFacilityPaymentMethodsQuery(token);
+export function FacilityPaymentStep({ token, onPaid, onBack }: FacilityPaymentStepProps) {
+  const { data: cards = [], isLoading, isError, refetch } = useGetFacilityPaymentMethodsQuery(token);
   const [previewPayment] = usePreviewFacilityPaymentMutation();
   const [chargePayment] = useChargeFacilityPaymentMutation();
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [quote, setQuote] = useState<FacilityPaymentQuote | null>(null);
-  const [busy, setBusy] = useState<'quote' | 'pay' | null>(null);
+  const [quoted, setQuoted] = useState<{ id: string; quote: FacilityPaymentQuote } | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
-        <Loader2 className="h-4 w-4 animate-spin" />
-        Loading your saved cards…
-      </div>
-    );
-  }
-  if (cards.length === 0) {
-    return <>{fallback}</>;
-  }
-
-  const choose = async (paymentMethodId: string) => {
-    setSelectedId(paymentMethodId);
-    setQuote(null);
+  const chooseCard = async (paymentMethodId: string) => {
     setError(null);
-    setBusy('quote');
+    setBusyId(paymentMethodId);
     try {
-      setQuote(await previewPayment({ token, paymentMethodId }).unwrap());
-    } catch (err) {
-      setError(parseApiError(err, 'Could not work out the payment. Please try again.').message);
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const pay = async () => {
-    if (!selectedId) return;
-    setError(null);
-    setBusy('pay');
-    try {
-      await chargePayment({ token, paymentMethodId: selectedId }).unwrap();
+      if (quoted?.id !== paymentMethodId) {
+        // First click: what will be charged, with credit taken off.
+        setQuoted({ id: paymentMethodId, quote: await previewPayment({ token, paymentMethodId }).unwrap() });
+        return;
+      }
+      await chargePayment({ token, paymentMethodId }).unwrap();
       onPaid();
     } catch (err) {
       setError(parseApiError(err, 'The payment did not go through. Please try again.').message);
     } finally {
-      setBusy(null);
+      setBusyId(null);
     }
   };
 
-  return (
-    <div className="flex min-h-0 flex-1 flex-col gap-4">
-      <p className="text-sm text-muted-foreground">
-        Pay with a card your company already has on file. It&apos;s also used for this facility&apos;s renewals.
-      </p>
-      <div role="radiogroup" aria-label="Saved cards" className="min-h-0 flex-1 space-y-2 overflow-y-auto px-1 py-1">
+  let content: React.ReactNode;
+  if (isLoading) {
+    content = (
+      <div className="flex flex-1 items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
+        <Loader2 className="h-4 w-4 animate-spin" />
+        Loading your saved cards…
+      </div>
+    );
+  } else if (isError) {
+    content = (
+      <Notice title="Couldn't load your saved cards">
+        <p>Please try again in a moment.</p>
+        <Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => void refetch()}>
+          Retry
+        </Button>
+      </Notice>
+    );
+  } else if (cards.length === 0) {
+    content = (
+      <Notice title="No payment method on file">
+        Stripe has no saved card for your company yet. Please contact Ancile to add one, then open this link
+        again.
+      </Notice>
+    );
+  } else {
+    content = (
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-1 py-1">
+        <p className="text-sm text-muted-foreground">
+          Your company already has a payment method on file with Stripe. The first payment is taken from the one
+          you choose, with any account credit taken off first — it&apos;s also used for renewals.
+        </p>
         {cards.map((card) => {
-          const selected = card.id === selectedId;
-          const label = `${card.brand} •••• ${card.last4}`;
+          const isQuoted = quoted?.id === card.id;
           return (
-            <button
-              key={card.id}
-              type="button"
-              role="radio"
-              aria-checked={selected}
-              aria-label={label}
-              disabled={busy !== null}
-              onClick={() => void choose(card.id)}
-              className={cn(
-                'flex w-full items-center gap-3 rounded-xl border-2 p-3 text-left transition',
-                selected ? 'border-primary bg-primary/5' : 'border-border bg-card hover:border-primary/40',
-              )}
-            >
-              <CreditCard className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-              <span className="flex-1">
-                <span className="block text-sm font-semibold capitalize">{label}</span>
-                <span className="block text-xs text-muted-foreground">
-                  Expires {String(card.expMonth).padStart(2, '0')}/{card.expYear}
-                </span>
-              </span>
-              {selected && busy === 'quote' ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-            </button>
+            <div key={card.id} className="space-y-3 rounded-lg border border-border bg-muted/40 p-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <CreditCard className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
+                  <div>
+                    <p className="text-sm font-semibold capitalize text-foreground">
+                      {card.brand} •••• {card.last4}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Expires {String(card.expMonth).padStart(2, '0')}/{card.expYear}
+                    </p>
+                  </div>
+                </div>
+                {isQuoted ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={busyId !== null}
+                    onClick={() => setQuoted(null)}
+                  >
+                    Cancel
+                  </Button>
+                ) : (
+                  <Button type="button" size="sm" disabled={busyId !== null} onClick={() => void chooseCard(card.id)}>
+                    {busyId === card.id ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                    Use this card
+                  </Button>
+                )}
+              </div>
+              {isQuoted ? (
+                <div className="space-y-3">
+                  <Breakdown quote={quoted.quote} />
+                  <Button
+                    type="button"
+                    className="w-full"
+                    disabled={busyId !== null}
+                    onClick={() => void chooseCard(card.id)}
+                  >
+                    {busyId === card.id ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                    {quoted.quote.totalDueCents === 0
+                      ? 'Continue — covered by credit'
+                      : `Pay ${money(quoted.quote.totalDueCents)} & continue`}
+                  </Button>
+                </div>
+              ) : null}
+            </div>
           );
         })}
+        {error ? <p className="text-sm font-medium text-destructive">{error}</p> : null}
       </div>
+    );
+  }
 
-      {quote ? <Breakdown quote={quote} /> : null}
-      {error ? <p className="text-sm font-medium text-destructive">{error}</p> : null}
-
-      <Button type="button" className="w-full" disabled={!quote || busy !== null} onClick={() => void pay()}>
-        {busy === 'pay' ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-        {!quote
-          ? 'Choose a card'
-          : quote.totalDueCents === 0
-            ? 'Continue — covered by credit'
-            : `Pay ${money(quote.totalDueCents)} & continue`}
-      </Button>
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-4">
+      {content}
+      {onBack ? (
+        <div className="flex shrink-0 border-t border-border pt-4">
+          <Button type="button" variant="outline" onClick={onBack} disabled={busyId !== null}>
+            <ArrowLeft className="h-4 w-4" />
+            Back
+          </Button>
+        </div>
+      ) : null}
     </div>
   );
 }

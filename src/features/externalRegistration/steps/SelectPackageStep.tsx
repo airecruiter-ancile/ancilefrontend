@@ -34,6 +34,8 @@ interface SelectPackageStepProps {
   packageCategoryId?: number;
   /** …and open with this package selected (its monthly cycle when it has one). */
   preselectPackageId?: string;
+  /** The package is already chosen: shown, not changeable — Continue just moves on. */
+  locked?: boolean;
   onSubmit: (selection: PackageSelection) => void;
   onBack: () => void;
 }
@@ -246,6 +248,7 @@ export function SelectPackageStep({
   readOnly = false,
   packageCategoryId,
   preselectPackageId,
+  locked = false,
   onSubmit,
   onBack,
 }: SelectPackageStepProps) {
@@ -435,9 +438,9 @@ export function SelectPackageStep({
         <p className="text-[11px] font-bold uppercase tracking-wider text-primary sm:text-xs">Package selection</p>
         <h2 className="client-ops-heading mt-1 text-lg font-bold text-foreground sm:text-2xl">Select package</h2>
         <CollapsibleDescription>
-          Pick at most one Main package, plus any number of Add-on packages. Each package bundles a fixed set
-          of products — its included products and pricing for every available billing cycle are shown below.
-          Funnel (client visibility portal) is always bundled — never separately purchasable.
+          {locked
+            ? 'Your package has already been chosen — shown here with its included products and price.'
+            : 'Pick at most one Main package, plus any number of Add-on packages. Each package bundles a fixed set of products — its included products and pricing for every available billing cycle are shown below. Funnel (client visibility portal) is always bundled — never separately purchasable.'}
         </CollapsibleDescription>
       </div>
 
@@ -471,7 +474,7 @@ export function SelectPackageStep({
                 isMainSection
                 selections={field.value ?? []}
                 selectedMainPackageId={selectedMainPackageId}
-                readOnly={readOnly}
+                readOnly={readOnly || locked}
                 onToggle={handleToggle}
               />
               <PackageSectionGroup
@@ -480,7 +483,7 @@ export function SelectPackageStep({
                 isMainSection={false}
                 selections={field.value ?? []}
                 selectedMainPackageId={selectedMainPackageId}
-                readOnly={readOnly}
+                readOnly={readOnly || locked}
                 onToggle={handleToggle}
               />
             </div>

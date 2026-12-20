@@ -844,3 +844,16 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 - **Cause / change (`ChangePlanDialog.tsx`):** the unselect set `planId` to '' with `shouldValidate: true`, so the schema's required-plan error showed at once. Unselect now clears the values without validating and clears errors; Save stays disabled with nothing picked.
 - **Tests (written first):** `ChangePlanDialog.test.tsx` — upgrade and downgrade: select, click again → no error, unselected, Save disabled (failed before). subscriptions + externalRegistration 40/40; `SubscriptionActionsMenu` timed out once under load, passes on its own.
 - **Also:** facility link prefill — `packageCategoryId` may be null (only filtered when set), for the slimmed "Add a facility" API.
+
+## 2026-12-20: Facility link — opens on Payment; package and billing view-only
+
+- **Prompt:** the facility's package shouldn't be selectable/unselectable; Back may show earlier steps but nothing is editable; the email link must open on Payment.
+- **Change:** `SelectPackageStep` `locked` (options disabled, the picked one stays selected, Continue still moves on; its own description), `BillingDetailsStep` `locked` (email / notes read-only, Continue moves on), `FacilityPaymentStep` `onBack`. `ClientResumePage`: a facility at Payment has Back → Billing (locked) → Package (locked) and Continue forward again; a DRAFT facility's Package / Billing steps are locked too. `ExternalFacilityPrefill.billingCycle`.
+- **Tests:** locked package (no unselect, no error, Continue submits), locked billing (read-only, Continue submits), payment Back; externalRegistration 34/34; tsc and eslint clean. Playwright E2E as in the backend entry.
+
+## 2026-12-20: Facility link Payment — saved cards only, never the new-card form
+
+- **Prompt:** the facility link's Payment showed Stripe's new-card form; it must show the saved-card list (like the internal wizard's "Use this card" panel) when the user has cards — every card, to choose from — and "No payment method on file" when there are none.
+- **Change (`FacilityPaymentStep.tsx`, `ClientResumePage.tsx`):** `fallback` (the new-card PaymentStep) removed for facilities. The step lists every saved card of the company's Stripe customers (backend already pages through all and lists each once) as rows with "Use this card"; that shows the breakdown under the card and "Pay $X & continue" (Cancel to back out). None: "No payment method on file — … contact Ancile to add one"; a load failure: "Couldn't load your saved cards" with Retry. Back stays.
+- **Tests (written first):** 3 cards listed with "Use this card" each; use → breakdown → pay; decline; no cards → notice and no card form; load error → Retry; Back. externalRegistration 35/35; tsc and eslint clean.
+- **Playwright (local):** saved-card facility 22/22 (card listed, no card form, $208.06, paid → forms); new company without a card 4/4 ("No payment method on file", no Stripe card form, Back).

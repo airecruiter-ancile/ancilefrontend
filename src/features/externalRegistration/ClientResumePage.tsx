@@ -16,6 +16,7 @@ import {
   useSubmitExternalFormsMutation,
   useSubmitExternalPlanMutation,
   useSubmitExternalResumePlanMutation,
+  type ExternalFacilityPrefill,
   type ResumeOnboardingStatus,
 } from './api';
 import { ClientOpsShell } from './ClientOpsShell';
@@ -28,7 +29,7 @@ import { SelectPackageStep } from './steps/SelectPackageStep';
 import { useClientOpsDarkMode } from './useClientOpsDarkMode';
 import { getWinningPackageSelection } from './types';
 
-import type { ExternalBillingFormInput } from './schemas';
+import type { ExternalBillingCycle, ExternalBillingFormInput } from './schemas';
 import type { SubmitExternalPlanSubscriptionArgs } from './api';
 import type { PackageSelection } from './types';
 
@@ -46,6 +47,28 @@ function buildSubscriptionArgs(
     ...(billing.notes !== undefined && { planNotes: billing.notes }),
     isMain: s.isMain,
   }));
+}
+
+const CYCLE_FROM_BACKEND: Record<'WEEKLY' | 'MONTHLY' | 'ANNUAL', ExternalBillingCycle> = {
+  WEEKLY: 'weekly',
+  MONTHLY: 'monthly',
+  ANNUAL: 'annual',
+};
+
+/** An added facility's saved package, as much as the locked Billing step shows (its cycle). */
+function facilitySelection(facility: ExternalFacilityPrefill): PackageSelection {
+  return {
+    selections: [
+      {
+        packageId: facility.packageId ?? '',
+        packageName: '',
+        billingCycle: CYCLE_FROM_BACKEND[facility.billingCycle ?? 'MONTHLY'],
+        price: 0,
+        backendProductIds: [],
+        isMain: true,
+      },
+    ],
+  };
 }
 
 /**
@@ -96,6 +119,10 @@ export default function ClientResumePage() {
   const [pendingPackage, setPendingPackage] = useState<PackageSelection | null>(null);
   const [packageDone, setPackageDone] = useState(false);
   const [packagePendingReview, setPackagePendingReview] = useState(false);
+  // An added facility (ATS Funnl) opens on Payment — its package and billing
+  // are already saved. Back from Payment shows them, locked: Billing, then
+  // Package; Continue walks forward again.
+  const [facilityView, setFacilityView] = useState<'package' | 'billing' | null>(null);
 
   // Once packageDone flips the page over to the Forms step below, `info`
   // itself is still the STALE pre-package-selection getResumeInfo() response
@@ -173,6 +200,8 @@ export default function ClientResumePage() {
             packageCategoryId: info.facility.packageCategoryId,
           })}
           {...(info.facility?.packageId && { preselectPackageId: info.facility.packageId })}
+          // …and not changeable: ATS Funnl already chose it.
+          locked={!!info.facility}
           onSubmit={(selection) => {
             setPendingPackage(selection);
             setPackageSubStep('billing');
@@ -193,6 +222,7 @@ export default function ClientResumePage() {
               ...(info.facility.billingNotes && { notes: info.facility.billingNotes }),
             },
           })}
+          locked={!!info.facility}
           onBack={() => setPackageSubStep('package')}
           onSubmit={async (billing) => {
             try {
@@ -275,14 +305,53 @@ export default function ClientResumePage() {
             }}
           />
         );
-        // An added facility pays with a card the company already has on
-        // file; the new-card form only when there's none.
-        body =
-          info.facility && token ? (
-            <FacilityPaymentStep token={token} onPaid={() => setAdvancedTo('forms')} fallback={newCardStep} />
-          ) : (
-            newCardStep
+        const facility = info.facility;
+        if (facility && facilityView === 'package') {
+          title = 'Select package';
+          hideTitle = true;
+          body = (
+            <SelectPackageStep
+              {...(pendingPackage ? { initial: pendingPackage } : {})}
+              {...(facility.packageCategoryId != null && { packageCategoryId: facility.packageCategoryId })}
+              {...(facility.packageId && { preselectPackageId: facility.packageId })}
+              locked
+              onSubmit={(selection) => {
+                setPendingPackage(selection);
+                setFacilityView('billing');
+              }}
+              onBack={() => undefined}
+            />
           );
+        } else if (facility && facilityView === 'billing') {
+          title = 'Billing details';
+          hideTitle = true;
+          body = (
+            <BillingDetailsStep
+              pkg={pendingPackage ?? facilitySelection(facility)}
+              initial={{
+                billingEmail: facility.billingEmail,
+                ...(facility.billingNotes && { notes: facility.billingNotes }),
+              }}
+              locked
+              onBack={() => setFacilityView('package')}
+              onSubmit={() => setFacilityView(null)}
+            />
+          );
+        } else {
+          // An added facility pays only with a card the company already has
+          // on file — never the new-card form ("No payment method on file"
+          // when there's none).
+          body =
+            facility && token ? (
+              <FacilityPaymentStep
+                token={token}
+                onPaid={() => setAdvancedTo('forms')}
+                onBack={() => setFacilityView('billing')}
+              />
+            ) : (
+              newCardStep
+            );
+        }
         break;
       }
 

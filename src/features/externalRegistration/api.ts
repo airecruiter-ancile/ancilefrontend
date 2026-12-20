@@ -199,6 +199,8 @@ export interface ExternalFacilityPrefill {
   packageCategoryId: number | null;
   /** Selected for the client. */
   packageId: string | null;
+  /** The billing cycle it's saved with. */
+  billingCycle: 'WEEKLY' | 'MONTHLY' | 'ANNUAL' | null;
   companyName: string | null;
   billingContact: string;
   billingEmail: string;
