@@ -195,8 +195,9 @@ export interface ExternalResumeInfo {
 }
 
 export interface ExternalFacilityPrefill {
-  packageCategoryId: number;
-  /** Selected for the client; null = choose from the category. */
+  /** The package's category — only it is offered; null when it has none. */
+  packageCategoryId: number | null;
+  /** Selected for the client. */
   packageId: string | null;
   companyName: string | null;
   billingContact: string;

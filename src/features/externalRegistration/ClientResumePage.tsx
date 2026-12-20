@@ -169,7 +169,9 @@ export default function ClientResumePage() {
           {...(pendingPackage ? { initial: pendingPackage } : {})}
           // An added facility (ATS Funnl): only its category's packages, the
           // one ATS Funnl picked already selected.
-          {...(info.facility && { packageCategoryId: info.facility.packageCategoryId })}
+          {...(info.facility?.packageCategoryId != null && {
+            packageCategoryId: info.facility.packageCategoryId,
+          })}
           {...(info.facility?.packageId && { preselectPackageId: info.facility.packageId })}
           onSubmit={(selection) => {
             setPendingPackage(selection);

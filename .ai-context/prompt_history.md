@@ -837,3 +837,10 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 - **Change:** `api.ts` — `ExternalResumeInfo.facility`, `useGetFacilityPaymentMethodsQuery`, `usePreviewFacilityPaymentMutation`, `useChargeFacilityPaymentMutation`. `SelectPackageStep` — `packageCategoryId` (only that category) and `preselectPackageId` (selected, monthly when it has one). `ClientResumePage` — passes those, pre-fills billing email / notes, and at Payment shows the new `FacilityPaymentStep` (pick a saved card → breakdown → "Pay $X & continue"; the new-card form when there is none).
 - **Tests (written first):** `SelectPackageStep.test.tsx` (3), `FacilityPaymentStep.test.tsx` (4); externalRegistration 31/31; tsc and eslint clean (1 pre-existing warning in ExternalRegistrationPage).
 - **Playwright (local):** see the backend entry — package / billing / payment / forms steps, phone width with no sideways scroll, no page errors.
+
+## 2026-12-20: Change plan dialog — unselecting a package shows no "Plan is required"
+
+- **Prompt:** in Downgrade (and Upgrade) package, clicking the selected price again should unselect it, not show "Plan is required".
+- **Cause / change (`ChangePlanDialog.tsx`):** the unselect set `planId` to '' with `shouldValidate: true`, so the schema's required-plan error showed at once. Unselect now clears the values without validating and clears errors; Save stays disabled with nothing picked.
+- **Tests (written first):** `ChangePlanDialog.test.tsx` — upgrade and downgrade: select, click again → no error, unselected, Save disabled (failed before). subscriptions + externalRegistration 40/40; `SubscriptionActionsMenu` timed out once under load, passes on its own.
+- **Also:** facility link prefill — `packageCategoryId` may be null (only filtered when set), for the slimmed "Add a facility" API.
