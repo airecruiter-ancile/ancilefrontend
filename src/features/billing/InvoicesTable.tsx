@@ -1,4 +1,4 @@
-import { ChevronRight, FileDown, Info, Repeat } from 'lucide-react';
+import { ChevronRight, EllipsisVertical, FileDown, Info, Repeat, Send } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -27,10 +27,16 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { downloadInvoicePdf, useRetryFailedPaymentMutation } from '@/features/billing/api';
+import {
+  downloadInvoicePdf,
+  useRetryFailedPaymentMutation,
+  useSendInvoiceMutation,
+} from '@/features/billing/api';
 import { RefundInvoiceDialog } from '@/features/billing/RefundInvoiceDialog';
 import { toastPushed } from '@/features/ui/toastSlice';
+import { parseApiError } from '@/lib/api/apiError';
 import { formatCurrency, formatDateTime } from '@/lib/format';
+import { cn } from '@/lib/utils';
 import type { Invoice } from '@/types/domain';
 
 import { formatPeriod, shortDay, shortInvoiceNumber } from './billingDisplay';
@@ -113,6 +119,12 @@ interface InvoicesTableProps {
   isError: boolean;
   onRetry?: () => void;
   showClientColumn?: boolean;
+  /** The row menu (Send, Download, …) opens from a ⋮ button — a client's own
+   * Payments tab — instead of the chevron. */
+  ellipsisMenu?: boolean;
+  /** Row checkboxes (bulk Send / Download): the picked invoice ids. */
+  selectedIds?: ReadonlySet<string>;
+  onSelectedIdsChange?: (ids: Set<string>) => void;
 }
 
 export function InvoicesTable({
@@ -121,11 +133,55 @@ export function InvoicesTable({
   isError,
   onRetry,
   showClientColumn = true,
+  ellipsisMenu = false,
+  selectedIds,
+  onSelectedIdsChange,
 }: InvoicesTableProps) {
+  const selectable = selectedIds !== undefined && onSelectedIdsChange !== undefined;
+  const pageIds = invoices.map((inv) => inv.id);
+  const pickedOnPage = selectable ? pageIds.filter((id) => selectedIds.has(id)).length : 0;
+  // Checkboxes stay out of sight until wanted: a row's shows on hover / focus,
+  // and once anything is ticked they all show until the selection is cleared.
+  const anyPicked = selectable && selectedIds.size > 0;
+  const checkboxClass = cn(
+    'h-4 w-4 rounded border-gray-300 align-middle accent-primary transition-opacity',
+    anyPicked ? 'opacity-100' : 'opacity-0 focus-visible:opacity-100 group-hover:opacity-100',
+  );
+  const togglePage = (checked: boolean) => {
+    if (!selectable) return;
+    const next = new Set(selectedIds);
+    pageIds.forEach((id) => (checked ? next.add(id) : next.delete(id)));
+    onSelectedIdsChange(next);
+  };
+  const toggleRow = (id: string, checked: boolean) => {
+    if (!selectable) return;
+    const next = new Set(selectedIds);
+    if (checked) next.add(id);
+    else next.delete(id);
+    onSelectedIdsChange(next);
+  };
   const dispatch = useAppDispatch();
   const [refundTarget, setRefundTarget] = useState<Invoice | null>(null);
   const [retryFailedPayment, { isLoading: retrying }] =
     useRetryFailedPaymentMutation();
+  const [sendInvoice] = useSendInvoiceMutation();
+  const [busy, setBusy] = useState<{ id: string; action: 'send' | 'download' } | null>(null);
+
+  const handleSend = async (invoice: Invoice) => {
+    setBusy({ id: invoice.id, action: 'send' });
+    try {
+      const { sentTo } = await sendInvoice({ invoiceId: invoice.id }).unwrap();
+      const number = shortInvoiceNumber(invoice.number) ?? 'Invoice';
+      dispatch(
+        toastPushed({ variant: 'success', message: `${number} sent to ${sentTo.join(' and ')}.` }),
+      );
+    } catch (err) {
+      const error = parseApiError(err, 'Could not send the invoice.');
+      dispatch(toastPushed({ variant: 'destructive', message: error.message }));
+    } finally {
+      setBusy(null);
+    }
+  };
 
   const handleRetry = async (invoice: Invoice) => {
     try {
@@ -146,12 +202,13 @@ export function InvoicesTable({
   };
 
   const handleDownload = async (invoice: Invoice) => {
+    setBusy({ id: invoice.id, action: 'download' });
     try {
       const blob = await downloadInvoicePdf(invoice.id);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `invoice-${invoice.id}.pdf`;
+      a.download = `${invoice.number ?? `invoice-${invoice.id}`}.pdf`;
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -159,13 +216,29 @@ export function InvoicesTable({
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Could not download the invoice PDF.';
       dispatch(toastPushed({ variant: 'destructive', message }));
+    } finally {
+      setBusy(null);
     }
   };
 
   const header = (
     <TableHeader className="sticky top-0 z-10 bg-muted/60 backdrop-blur">
-      <TableRow>
-        <TableHead className="pl-4">Invoice</TableHead>
+      <TableRow className="group">
+        {selectable ? (
+          <TableHead className="w-10 pl-4">
+            <input
+              type="checkbox"
+              aria-label="Select the invoices on this page"
+              className={checkboxClass}
+              checked={pageIds.length > 0 && pickedOnPage === pageIds.length}
+              ref={(el) => {
+                if (el) el.indeterminate = pickedOnPage > 0 && pickedOnPage < pageIds.length;
+              }}
+              onChange={(e) => togglePage(e.target.checked)}
+            />
+          </TableHead>
+        ) : null}
+        <TableHead className={selectable ? undefined : 'pl-4'}>Invoice</TableHead>
         {showClientColumn ? <TableHead>Client</TableHead> : null}
         <TableHead className="pr-6 text-right">Amount</TableHead>
         <TableHead>Period</TableHead>
@@ -227,8 +300,23 @@ export function InvoicesTable({
         {header}
         <TableBody>
           {invoices.map((inv) => (
-            <TableRow key={inv.id}>
-              <TableCell className="pl-4">
+            <TableRow
+              key={inv.id}
+              className="group"
+              data-state={selectable && selectedIds.has(inv.id) ? 'selected' : undefined}
+            >
+              {selectable ? (
+                <TableCell className="w-10 pl-4">
+                  <input
+                    type="checkbox"
+                    aria-label={`Select ${shortInvoiceNumber(inv.number) ?? inv.id}`}
+                    className={checkboxClass}
+                    checked={selectedIds.has(inv.id)}
+                    onChange={(e) => toggleRow(inv.id, e.target.checked)}
+                  />
+                </TableCell>
+              ) : null}
+              <TableCell className={selectable ? undefined : 'pl-4'}>
                 <span className="whitespace-nowrap font-semibold text-primary" title={inv.number ?? inv.id}>
                   {shortInvoiceNumber(inv.number) ?? inv.id.slice(0, 8)}
                 </span>
@@ -273,7 +361,11 @@ export function InvoicesTable({
                       className="h-8 w-8 text-muted-foreground"
                       aria-label={`Invoice ${shortInvoiceNumber(inv.number) ?? inv.id} actions`}
                     >
-                      <ChevronRight className="h-4 w-4" />
+                      {ellipsisMenu ? (
+                        <EllipsisVertical className="h-4 w-4" />
+                      ) : (
+                        <ChevronRight className="h-4 w-4" />
+                      )}
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
@@ -283,12 +375,22 @@ export function InvoicesTable({
                         Retry payment
                       </DropdownMenuItem>
                     ) : null}
-                    {inv.status === 'paid' || inv.status === 'refunded' ? (
-                      <DropdownMenuItem onClick={() => handleDownload(inv)}>
-                        <FileDown className="h-4 w-4" />
-                        Download PDF
-                      </DropdownMenuItem>
-                    ) : null}
+                    <DropdownMenuItem
+                      disabled={busy?.id === inv.id}
+                      onClick={() => void handleSend(inv)}
+                    >
+                      <Send className="h-4 w-4" />
+                      {busy?.id === inv.id && busy.action === 'send' ? 'Sending…' : 'Send invoice'}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem
+                      disabled={busy?.id === inv.id}
+                      onClick={() => void handleDownload(inv)}
+                    >
+                      <FileDown className="h-4 w-4" />
+                      {busy?.id === inv.id && busy.action === 'download'
+                        ? 'Downloading…'
+                        : 'Download PDF'}
+                    </DropdownMenuItem>
                     {inv.status === 'paid' ? (
                       <DropdownMenuItem
                         className="text-destructive focus:bg-destructive/10 focus:text-destructive"

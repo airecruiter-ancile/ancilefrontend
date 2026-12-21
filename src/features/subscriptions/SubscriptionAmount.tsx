@@ -44,7 +44,7 @@ export function SubscriptionAmount({ subscription }: { subscription: Subscriptio
             <Info className="h-3.5 w-3.5" aria-hidden />
           </button>
         </TooltipTrigger>
-        <TooltipContent side="left" className="w-64 space-y-1 text-xs">
+        <TooltipContent side="left" className="w-64 space-y-1 text-left text-xs">
           <p className="mb-1 font-semibold">Billed every {unit}</p>
           {b.stripePrice ? (
             <p className="mb-1 text-muted-foreground">
@@ -80,5 +80,28 @@ export function SubscriptionAmount({ subscription }: { subscription: Subscriptio
         </TooltipContent>
       </Tooltip>
     </span>
+  );
+}
+
+/**
+ * The Amount cell with how the client pays under it (Card, the bank, …) —
+ * the Subscriptions list and the client page's Subscriptions tab, so both
+ * show the same billed figure.
+ */
+export function SubscriptionPrice({ subscription }: { subscription: Subscription }) {
+  const method = subscription.paymentMethod;
+  return (
+    <>
+      <SubscriptionAmount subscription={subscription} />
+      {method && (method.type !== 'other' || method.label) ? (
+        <div className="text-[10px] text-muted-foreground">
+          {method.type === 'card'
+            ? 'Card'
+            : method.type === 'ach'
+              ? (method.label?.split(' — ')[0] ?? 'ACH')
+              : method.label}
+        </div>
+      ) : null}
+    </>
   );
 }

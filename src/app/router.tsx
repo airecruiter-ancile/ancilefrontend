@@ -74,6 +74,7 @@ const ClientResumePage = lazy(
   () => import('@/features/externalRegistration/ClientResumePage'),
 );
 const SetPasswordPage = lazy(() => import('@/features/auth/SetPasswordPage'));
+const PaymentCompletePage = lazy(() => import('@/features/billing/PaymentCompletePage'));
 export const router = createBrowserRouter(
   [
     {
@@ -117,6 +118,17 @@ export const router = createBrowserRouter(
       element: (
         <Suspense fallback={<LoginFallback />}>
           <SetPasswordPage />
+        </Suspense>
+      ),
+    },
+    {
+      // Public, unauthenticated — where Stripe sends a client after paying
+      // on a payment link (the checkout's success_url). Same tier as
+      // /login/register/resume.
+      path: '/payment-complete',
+      element: (
+        <Suspense fallback={<LoginFallback />}>
+          <PaymentCompletePage />
         </Suspense>
       ),
     },

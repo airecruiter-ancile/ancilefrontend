@@ -291,6 +291,16 @@ const billingApi = baseApi.injectEndpoints({
 
     // Real backend call — re-attempts payment on a FAILED invoice via Stripe
     // (BillingService.retryFailedPayment / StripeService.retryInvoicePayment).
+    /** Several of one client's invoices in one email, each PDF attached. */
+    sendInvoices: build.mutation<{ sentTo: string[] }, { invoiceIds: string[] }>({
+      query: (body) => ({ url: 'billing/invoices/send', method: 'POST', body }),
+    }),
+
+    /** Emails one invoice to the client, its PDF attached (`sentTo`: who got it). */
+    sendInvoice: build.mutation<{ sentTo: string[] }, { invoiceId: string }>({
+      query: ({ invoiceId }) => ({ url: `billing/invoices/${invoiceId}/send`, method: 'POST' }),
+    }),
+
     retryFailedPayment: build.mutation<Invoice, RetryPaymentArgs>({
       query: ({ invoiceId }) => ({
         url: `billing/invoices/${invoiceId}/retry`,
@@ -346,6 +356,8 @@ const billingApi = baseApi.injectEndpoints({
 export const {
   useGetBillingKpisQuery,
   useGetInvoicesQuery,
+  useSendInvoiceMutation,
+  useSendInvoicesMutation,
   useGetWebhookEventsQuery,
   useGetStripeWebhookEndpointsQuery,
   useRefundInvoiceMutation,
@@ -362,6 +374,21 @@ export const {
 export async function downloadInvoicePdf(invoiceId: string): Promise<Blob> {
   const base = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
   const res = await authFetch(`${base}/billing/invoices/${invoiceId}/pdf`);
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { message?: string } | null;
+    throw new Error(body?.message ?? `Download failed (${res.status})`);
+  }
+  return res.blob();
+}
+
+/** Several invoices' PDFs as one PDF file, in the order given. */
+export async function downloadInvoicesPdf(invoiceIds: string[]): Promise<Blob> {
+  const base = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
+  const res = await authFetch(`${base}/billing/invoices/pdf`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ invoiceIds }),
+  });
   if (!res.ok) {
     const body = (await res.json().catch(() => null)) as { message?: string } | null;
     throw new Error(body?.message ?? `Download failed (${res.status})`);

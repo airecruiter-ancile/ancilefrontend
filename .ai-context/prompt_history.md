@@ -877,3 +877,40 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 - **Prompt:** the facility API now sends a package category; the link must show that category's packages to pick one.
 - **Change (`ClientResumePage.tsx`):** the DRAFT Package step is locked only when a package is already chosen (`facility.packageId`); otherwise the category's packages are choosable. Billing stays pre-filled and locked; Payment and the locked look-back unchanged (the backend now reports the picked package).
 - **Checks:** externalRegistration 37/37; tsc and eslint clean; browser flow as in the backend entry.
+
+
+# 2026-12-21: Create Payment Link — client, coupons, items, invoice preview
+
+- **Prompt:** client dropdown with packages by client, cycle pricing, custom line items, invoice preview, coupons on both tabs; link single use, 24 hours.
+- **Change:** `CreatePaymentLinkDialog.tsx` rewritten — two columns (form | `PaymentLinkInvoicePreview`), stacked on phones. `PaymentLinkClientPicker` (searchable `clients/dropdown`, numeric clientId); package tab filtered to the client's current package categories, cycle buttons with /wk /mo /yr and setup fee; custom tab `useFieldArray` items (description, qty, price, up to 20), currency, billing; `PaymentLinkCouponField` (Stripe coupons, amount-off in another currency disabled, inline new coupon: % or amount, once / months / forever). `paymentLinkPreview.ts` builds the invoice (coupon on the first invoice incl. setup fee, renewal by coupon duration). Result shows the link, Stripe's amount due and expiry. New public route `/payment-complete` (`PaymentCompletePage`).
+- **Checks:** billing tests 27/27 (new paymentLinkPreview 6); type-check and eslint clean; browser flow as in the backend entry.
+
+
+# 2026-12-21: Client invoices — Send / Download; next-billing coupon on subscriptions
+
+- **Change:** `ClientPaymentsTab` (new) replaces the client page's stub Payments table (was always empty) — `useGetInvoicesQuery({ clientId })` + `InvoicesTable` (`showClientColumn={false}`, new `inlineActions`: Send and Download buttons per row) + `InvoicePager`. `InvoicesTable` menu now has Send invoice and Download PDF for every status; downloads are named by invoice number. `useSendInvoiceMutation` (`POST billing/invoices/:id/send`).
+- **Coupon:** `SubscriptionActionsMenu` "Next Billing Coupon" (`billing:edit`, active/payment_failed with a Stripe sub, not ending) → `NextBillingCouponDialog`: the coupon already on the next billing (Stripe's exact next-invoice figures, Remove) or pick a one-time coupon / create one (`PaymentLinkCouponField` new `oneTimeOnly` — lists `once` coupons, new ones are one-time), with the next-billing estimate. Wired on the client page and the Subscriptions list. `describeCoupon` once → "one payment".
+- **Checks:** type-check and eslint clean; billing/subscriptions/clients tests; browser flow as in the backend entry.
+
+
+# 2026-12-21: Client page subscription price matches the Subscriptions list
+
+- **Change:** client page fetches `useGetSubscriptionsQuery({ clientId, stripeMode: 'all', pageSize: 100 })` and renders each row's Price with `SubscriptionPrice` (new, `SubscriptionAmount.tsx`: the billed amount + ⓘ breakdown + Card / bank under it), the same cell the Subscriptions list now uses. Tooltip text left-aligned. SUB-175 shows $2,513.20 (Card) on both. `clientId` list filter added to `subscriptionListParams`.
+
+
+# 2026-12-21: Client Payments — bulk Send / Download, date filter, pagination
+
+- **Change:** `ClientPaymentsTab`: `InvoiceDateRangeButton` (From/To, resets page and selection), `PaginationFooter` (same as the Subscriptions tab), row checkboxes (`InvoicesTable` new `selectedIds`/`onSelectedIdsChange`, page select-all with indeterminate state), a selection bar with Send (`useSendInvoicesMutation`, one email), Download PDFs (`downloadInvoicesPdf` → one PDF), Clear; at most 50.
+- **Checks:** type-check, eslint, billing + clients tests; browser: 4 invoices, 3 picked → combined PDF and one email; From Dec 1 → 1 invoice.
+
+
+# 2026-12-21: Don't Cancel Subscription (undo a scheduled cancellation)
+
+- **Change:** `SubscriptionActionsMenu`: "Don't Cancel Subscription" (`subscriptions:cancel`) under "Scheduled for cancellation — finalizes …" while the date is ahead → `useUndoCancelSubscriptionMutation` (`PATCH subscriptions/:id/undo-cancel`), toast with the API's reason on failure. Client page Subscriptions tab now uses the Subscriptions list's row (status incl. scheduled cancellation, billed price, actions) when loaded.
+- **Checks:** type-check, eslint, subscriptions + clients tests; browser flow as in the backend entry.
+
+
+# 2026-12-22: Invoice checkboxes hidden until wanted; tsconfig baseUrl
+
+- **Checkboxes:** `InvoicesTable` row/header checkboxes are `opacity-0` until the row (or header) is hovered or focused; once any invoice is ticked all show until the selection is cleared. Verified in the browser.
+- **tsconfig.json:** removed the deprecated `baseUrl` (editor's newer TypeScript flags it; stops working in TS 7) — `paths` is resolved relative to the tsconfig, now `"@/*": ["./src/*"]` like tsconfig.app.json. type-check and build pass.

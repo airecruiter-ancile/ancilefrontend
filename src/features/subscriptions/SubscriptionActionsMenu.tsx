@@ -5,6 +5,8 @@ import {
   Pause,
   Play,
   TrendingDown,
+  RotateCcw,
+  TicketPercent,
   TrendingUp,
 } from 'lucide-react';
 
@@ -25,9 +27,13 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { Can } from '@/features/auth/Can';
-import { useRevertScheduledDowngradeMutation } from '@/features/subscriptions/api';
+import {
+  useRevertScheduledDowngradeMutation,
+  useUndoCancelSubscriptionMutation,
+} from '@/features/subscriptions/api';
 import type { ChangePlanIntent } from '@/features/subscriptions/ChangePlanDialog';
 import { toastPushed } from '@/features/ui/toastSlice';
+import { parseApiError } from '@/lib/api/apiError';
 import { formatDate } from '@/lib/format';
 import type { Subscription } from '@/types/domain';
 
@@ -41,6 +47,8 @@ interface SubscriptionActionsMenuProps {
   /** "Link to Stripe" for a subscription migrated from ATS — even a
    * cancelled one (its Stripe history can still be linked). */
   onLinkToStripeRequested?: (s: Subscription) => void;
+  /** "Next billing coupon" — a one-time coupon on the next billing only. */
+  onCouponRequested?: (s: Subscription) => void;
 }
 
 /**
@@ -68,10 +76,12 @@ export function SubscriptionActionsMenu({
   onCancelRequested,
   onChangePlanRequested,
   onLinkToStripeRequested,
+  onCouponRequested,
 }: SubscriptionActionsMenuProps) {
   const dispatch = useAppDispatch();
   const [revertScheduledDowngrade, { isLoading: revertingDowngrade }] =
     useRevertScheduledDowngradeMutation();
+  const [undoCancel, { isLoading: undoingCancel }] = useUndoCancelSubscriptionMutation();
   const isTerminal =
     subscription.status === 'cancelled' || subscription.status === 'expired';
   // 2026-10-12 — while a downgrade is scheduled, the ONLY action offered is
@@ -88,6 +98,12 @@ export function SubscriptionActionsMenu({
   // shape as pendingCancellation below.
   const canPause =
     subscription.status === 'active' && !subscription.pendingPause && !hasPendingPlanChange;
+  // A coupon comes off the next Stripe charge — only a live, Stripe-billed
+  // subscription that isn't ending has one.
+  const canAddCoupon =
+    (subscription.status === 'active' || subscription.status === 'payment_failed') &&
+    !!subscription.stripeSubscriptionId &&
+    !subscription.pendingCancellation;
   const canResume =
     subscription.status === 'paused' || subscription.status === 'suspended';
   // Distinct from Change Billing Date — Upgrade/Downgrade mutates the
@@ -186,6 +202,28 @@ export function SubscriptionActionsMenu({
     }
   };
 
+  // Before the cancel date, a scheduled cancellation can be withdrawn —
+  // the subscription carries on as if it was never cancelled.
+  const canUndoCancel =
+    showPendingCancellationIndicator &&
+    !!subscription.pendingCancellation &&
+    new Date(subscription.pendingCancellation.finalizeAt).getTime() > Date.now();
+
+  const handleUndoCancel = async () => {
+    try {
+      await undoCancel({ id: subscription.id }).unwrap();
+      dispatch(
+        toastPushed({
+          variant: 'success',
+          message: `${subscription.clientName} · cancellation withdrawn. The subscription carries on.`,
+        }),
+      );
+    } catch (err) {
+      const error = parseApiError(err, 'Could not withdraw the cancellation. Please try again.');
+      dispatch(toastPushed({ variant: 'destructive', message: error.message }));
+    }
+  };
+
   const canLinkToStripe =
     subscription.source === 'ATS_MIGRATION' && onLinkToStripeRequested !== undefined;
   const linkToStripeItem = canLinkToStripe ? (
@@ -246,6 +284,14 @@ export function SubscriptionActionsMenu({
               >
                 <CalendarClock className="h-4 w-4" />
                 Change Billing Date
+              </DropdownMenuItem>
+            </Can>
+          )}
+          {canAddCoupon && onCouponRequested && (
+            <Can permission="billing:edit">
+              <DropdownMenuItem onClick={() => onCouponRequested(subscription)}>
+                <TicketPercent className="h-4 w-4" />
+                Next Billing Coupon
               </DropdownMenuItem>
             </Can>
           )}
@@ -336,6 +382,14 @@ export function SubscriptionActionsMenu({
             <DropdownMenuItem disabled className="text-muted-foreground">
               Scheduled for cancellation — finalizes {formatDate(subscription.pendingCancellation.finalizeAt)}
             </DropdownMenuItem>
+          )}
+          {canUndoCancel && (
+            <Can permission="subscriptions:cancel">
+              <DropdownMenuItem disabled={undoingCancel} onClick={() => void handleUndoCancel()}>
+                <RotateCcw className="h-4 w-4" />
+                {undoingCancel ? 'Withdrawing…' : "Don't Cancel Subscription"}
+              </DropdownMenuItem>
+            </Can>
           )}
           {showPendingPauseIndicator && subscription.pendingPause && (
             <DropdownMenuItem disabled className="text-muted-foreground">

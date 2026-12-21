@@ -30,10 +30,11 @@ import { CancelSubscriptionDialog } from '@/features/subscriptions/CancelSubscri
 import { ChangeNextBillingDateDialog } from '@/features/subscriptions/ChangeNextBillingDateDialog';
 import { ChangePlanDialog, type ChangePlanIntent } from '@/features/subscriptions/ChangePlanDialog';
 import { LinkToStripeDialog } from '@/features/subscriptions/LinkToStripeDialog';
+import { NextBillingCouponDialog } from '@/features/subscriptions/NextBillingCouponDialog';
 import { PauseSubscriptionDialog } from '@/features/subscriptions/PauseSubscriptionDialog';
 import { ResumeSubscriptionDialog } from '@/features/subscriptions/ResumeSubscriptionDialog';
 import { SubscriptionActionsMenu } from '@/features/subscriptions/SubscriptionActionsMenu';
-import { SubscriptionAmount } from '@/features/subscriptions/SubscriptionAmount';
+import { SubscriptionPrice } from '@/features/subscriptions/SubscriptionAmount';
 import { SubscriptionSource } from '@/features/subscriptions/SubscriptionSource';
 import { StripeModeBadge, StripeModeFilterSelect } from '@/features/subscriptions/StripeModeFilter';
 import { useGetSubscriptionsQuery, useGetSubscriptionStatsQuery } from '@/features/subscriptions/api';
@@ -105,6 +106,7 @@ export default function SubscriptionsListPage() {
   const [changePlanTarget, setChangePlanTarget] = useState<Subscription | null>(null);
   const [changePlanIntent, setChangePlanIntent] = useState<ChangePlanIntent>('upgrade');
   const [linkTarget, setLinkTarget] = useState<Subscription | null>(null);
+  const [couponTarget, setCouponTarget] = useState<Subscription | null>(null);
 
   const rows = useMemo(() => data?.rows ?? [], [data]);
 
@@ -309,16 +311,7 @@ export default function SubscriptionsListPage() {
                     )}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    <SubscriptionAmount subscription={s} />
-                    {s.paymentMethod && (s.paymentMethod.type !== 'other' || s.paymentMethod.label) ? (
-                      <div className="text-[10px] text-muted-foreground">
-                        {s.paymentMethod.type === 'card'
-                          ? 'Card'
-                          : s.paymentMethod.type === 'ach'
-                            ? (s.paymentMethod.label?.split(' — ')[0] ?? 'ACH')
-                            : s.paymentMethod.label}
-                      </div>
-                    ) : null}
+                    <SubscriptionPrice subscription={s} />
                   </TableCell>
                   <TableCell className="capitalize">{s.billingCycle}</TableCell>
                   <TableCell className="text-center">
@@ -345,6 +338,7 @@ export default function SubscriptionsListPage() {
                         setChangePlanTarget(target);
                       }}
                       onLinkToStripeRequested={setLinkTarget}
+                      onCouponRequested={setCouponTarget}
                     />
                   </TableCell>
                 </TableRow>
@@ -376,6 +370,12 @@ export default function SubscriptionsListPage() {
         open={pauseTarget !== null}
         onOpenChange={(open) => {
           if (!open) setPauseTarget(null);
+        }}
+      />
+      <NextBillingCouponDialog
+        subscription={couponTarget}
+        onOpenChange={(open) => {
+          if (!open) setCouponTarget(null);
         }}
       />
       <LinkToStripeDialog

@@ -10,6 +10,7 @@ import type {
   SubscriptionStatus,
 } from '@/types/domain';
 import type { ListSort } from '@/components/SortSelect';
+import type { Coupon } from '@/features/billing/paymentLinkApi';
 
 /**
  * Subscription lifecycle endpoints — real backend (`ancilebackend`'s
@@ -23,6 +24,8 @@ export interface SubscriptionListFilters {
   /** Sort by (SortSelect) — the backend's `sort` query value. */
   sort?: ListSort;
   search?: string;
+  /** One client's subscriptions (the client's uuid). */
+  clientId?: string;
   status?: SubscriptionStatus | 'all';
   cycle?: BillingCycle | 'all';
   /** The Plan's PackageCategory.packageCategoryId, or 'all'. */
@@ -87,6 +90,7 @@ export function subscriptionListParams(
     page: filters?.page ?? 1,
     ...(filters?.sort && { sort: filters.sort }),
     ...(filters?.search && { search: filters.search }),
+    ...(filters?.clientId && { clientId: filters.clientId }),
     ...(filters?.status &&
       filters.status !== 'all' &&
       STATUS_TO_BACKEND[filters.status] && { status: STATUS_TO_BACKEND[filters.status] }),
@@ -492,6 +496,24 @@ const subscriptionsApi = baseApi.injectEndpoints({
       ],
     }),
 
+    /** The one-time coupon on a subscription's next billing (none: `coupon` null). */
+    getNextBillingCoupon: build.query<NextBillingCoupon, string>({
+      query: (id) => `subscriptions/${id}/coupon`,
+      providesTags: (_r, _e, id) => [{ type: 'Subscription', id: `coupon-${id}` }],
+    }),
+    applyNextBillingCoupon: build.mutation<NextBillingCoupon, { id: string; couponId: string }>({
+      query: ({ id, couponId }) => ({
+        url: `subscriptions/${id}/coupon`,
+        method: 'POST',
+        body: { couponId },
+      }),
+      invalidatesTags: (_r, _e, { id }) => [{ type: 'Subscription', id: `coupon-${id}` }],
+    }),
+    removeNextBillingCoupon: build.mutation<void, { id: string }>({
+      query: ({ id }) => ({ url: `subscriptions/${id}/coupon`, method: 'DELETE' }),
+      invalidatesTags: (_r, _e, { id }) => [{ type: 'Subscription', id: `coupon-${id}` }],
+    }),
+
     unlinkSubscriptionFromStripe: build.mutation<unknown, { id: string }>({
       query: ({ id }) => ({ url: `subscriptions/${id}/stripe-unlink`, method: 'POST' }),
       invalidatesTags: (_r, _e, { id }) => [
@@ -561,6 +583,19 @@ const subscriptionsApi = baseApi.injectEndpoints({
           ...(finalizeCancellationAt !== undefined && { finalizeCancellationAt }),
         },
       }),
+      transformResponse: (raw: BackendSubscriptionDto) => toFrontendSubscription(raw),
+      invalidatesTags: (_r, _e, arg) => [
+        { type: 'Subscription', id: arg.id },
+        { type: 'Subscription', id: 'LIST' },
+        { type: 'Client', id: 'LIST' },
+        { type: 'Activity', id: 'LIST' },
+      ],
+    }),
+
+    /** "Don't Cancel Subscription" — withdraws a scheduled cancellation (and
+     * a Main package's Add-ons cancelling with it) before its date. */
+    undoCancelSubscription: build.mutation<Subscription, { id: string }>({
+      query: ({ id }) => ({ url: `subscriptions/${id}/undo-cancel`, method: 'PATCH' }),
       transformResponse: (raw: BackendSubscriptionDto) => toFrontendSubscription(raw),
       invalidatesTags: (_r, _e, arg) => [
         { type: 'Subscription', id: arg.id },
@@ -649,11 +684,29 @@ export const {
   usePauseSubscriptionMutation,
   useResumeSubscriptionMutation,
   useCancelSubscriptionMutation,
+  useUndoCancelSubscriptionMutation,
   useChangeNextBillingDateMutation,
   useGetUpdatePlanPreviewQuery,
   useUpdatePlanMutation,
   useRevertScheduledDowngradeMutation,
+  useGetNextBillingCouponQuery,
+  useApplyNextBillingCouponMutation,
+  useRemoveNextBillingCouponMutation,
 } = subscriptionsApi;
+
+/** A subscription's next-billing coupon — Stripe takes it off that one charge only. */
+export interface NextBillingCoupon {
+  subscriptionId: number;
+  nextBillingDate: string | null;
+  coupon: Coupon | null;
+  /** The next invoice as Stripe would bill it now (cents) — null when it can't preview it. */
+  nextInvoice: {
+    subtotalCents: number;
+    discountCents: number;
+    totalCents: number;
+    currency: string;
+  } | null;
+}
 
 /** One Stripe subscription a migrated subscription can be linked to. */
 export interface StripeLinkCandidate {

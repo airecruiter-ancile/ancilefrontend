@@ -1,5 +1,5 @@
-import { Download, FileText, Plus, ShieldMinus, Star, UserCheck, UserMinus } from 'lucide-react';
-import { Fragment, useState } from 'react';
+import { Download, Plus, ShieldMinus, Star, UserCheck, UserMinus } from 'lucide-react';
+import { Fragment, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 
 import { DateTimeStack } from '@/components/DateTimeStack';
@@ -10,7 +10,6 @@ import {
   ClientStatusBadge,
   ClientUserStatusBadge,
   CompanyStatusBadge,
-  InvoiceStatusBadge,
   SubscriptionStatusBadge,
 } from '@/components/StatusBadge';
 import {
@@ -58,7 +57,11 @@ import { fetchFormImage, useGetFormTemplatesByProductsQuery } from '@/features/f
 import { isFormImageAnswer, toImageAnswers } from '@/features/formBuilder/formImages';
 import { optionLabelFor } from '@/features/formBuilder/optionValues';
 import { CancelSubscriptionDialog } from '@/features/subscriptions/CancelSubscriptionDialog';
+import { ClientPaymentsTab } from '@/features/clients/ClientPaymentsTab';
 import { ChangeNextBillingDateDialog } from '@/features/subscriptions/ChangeNextBillingDateDialog';
+import { useGetSubscriptionsQuery } from '@/features/subscriptions/api';
+import { NextBillingCouponDialog } from '@/features/subscriptions/NextBillingCouponDialog';
+import { SubscriptionPrice } from '@/features/subscriptions/SubscriptionAmount';
 import { ChangePlanDialog, type ChangePlanIntent } from '@/features/subscriptions/ChangePlanDialog';
 import { PauseSubscriptionDialog } from '@/features/subscriptions/PauseSubscriptionDialog';
 import { ResumeSubscriptionDialog } from '@/features/subscriptions/ResumeSubscriptionDialog';
@@ -210,6 +213,17 @@ export default function ClientDetailPage() {
   const { data: credits } = useGetClientCreditsQuery(realClientId ?? '', {
     skip: !realClientId,
   });
+  // The same subscriptions as the Subscriptions list returns them — what the
+  // client is billed (package price + card fee for a card) and how they pay,
+  // so this page's Price matches that list.
+  const { data: billedSubscriptions } = useGetSubscriptionsQuery(
+    { clientId: realClientId ?? '', stripeMode: 'all', pageSize: 100 },
+    { skip: !realClientId },
+  );
+  const billedById = useMemo(
+    () => new Map((billedSubscriptions?.rows ?? []).map((s) => [s.id, s])),
+    [billedSubscriptions],
+  );
   const dispatch = useAppDispatch();
 
   // Image upload answers are stored privately — fetched with the staff
@@ -235,6 +249,7 @@ export default function ClientDetailPage() {
   const [addUserOpen, setAddUserOpen] = useState(false);
   const [addSubOpen, setAddSubOpen] = useState(false);
   const [billingDateTarget, setBillingDateTarget] = useState<Subscription | null>(null);
+  const [couponTarget, setCouponTarget] = useState<Subscription | null>(null);
   const [changePlanTarget, setChangePlanTarget] = useState<Subscription | null>(null);
   const [changePlanIntent, setChangePlanIntent] = useState<ChangePlanIntent>('upgrade');
   const [pauseTarget, setPauseTarget] = useState<Subscription | null>(null);
@@ -272,7 +287,7 @@ export default function ClientDetailPage() {
     );
   }
 
-  const { client, subscriptions, usageRows, clientUsers, invoices, formResponseGroups } = data;
+  const { client, subscriptions, usageRows, clientUsers, formResponseGroups } = data;
 
   // Primary Subscription Rules: at most one active Main package per Client
   // (SubscriptionService.create()'s own server-side guard). Same
@@ -393,10 +408,6 @@ export default function ClientDetailPage() {
   // would always read 0 even though the subscription genuinely exists).
   const activeSubCount = subscriptions.length;
 
-  function handleStub(label: string) {
-    dispatch(toastPushed({ message: `${label} — coming soon`, variant: 'info' }));
-  }
-
   // `user.id` is this mapping's ASSIGNMENT id (Remove acts on just this
   // client); `user.personId` is the person (Deactivate/Reactivate act on the
   // person across ALL their clients — status is per person).
@@ -452,6 +463,10 @@ export default function ClientDetailPage() {
       hasActiveMainPackage={hasActiveMainPackage}
       open={addSubOpen}
       onOpenChange={setAddSubOpen}
+    />
+    <NextBillingCouponDialog
+      subscription={couponTarget}
+      onOpenChange={(open) => { if (!open) setCouponTarget(null); }}
     />
     <ChangeNextBillingDateDialog
       subscription={billingDateTarget}
@@ -890,7 +905,12 @@ export default function ClientDetailPage() {
                       </TableCell>
                     </TableRow>
                   ) : (
-                    pagedSubscriptions.map((sub) => {
+                    pagedSubscriptions.map((clientRow) => {
+                      // The Subscriptions list's version of this row when it has
+                      // loaded — billed amount, payment method, scheduled
+                      // cancellation/pause — so the status, price and actions
+                      // match that list.
+                      const sub = billedById.get(clientRow.id) ?? clientRow;
                       return (
                         <Fragment key={sub.id}>
                           <TableRow>
@@ -907,7 +927,9 @@ export default function ClientDetailPage() {
                         </TableCell>
                         <TableCell>{sub.packageCategoryName ?? <EmptyValue />}</TableCell>
                         <TableCell className="capitalize">{sub.billingCycle}</TableCell>
-                        <TableCell className="text-right tabular-nums">{formatCurrency(sub.amount)}/mo</TableCell>
+                        <TableCell className="text-right tabular-nums">
+                          <SubscriptionPrice subscription={sub} />
+                        </TableCell>
                         <TableCell>
                           {sub.currentBillingDate ? formatDate(sub.currentBillingDate) : <EmptyValue />}
                         </TableCell>
@@ -926,6 +948,7 @@ export default function ClientDetailPage() {
                           <SubscriptionActionsMenu
                             subscription={sub}
                             onEditRequested={setBillingDateTarget}
+                            onCouponRequested={setCouponTarget}
                             onPauseRequested={setPauseTarget}
                             onResumeRequested={setResumeTarget}
                             onCancelRequested={setCancelTarget}
@@ -1113,78 +1136,13 @@ export default function ClientDetailPage() {
           )}
         </TabsContent>
 
-        {/* PAYMENTS TAB */}
-        <TabsContent value="payments" className="mt-4 min-h-0 flex-1 overflow-y-auto scrollbar-thin pb-2">
-          <Card>
-            <CardHeader>
-              <CardTitle>Payments</CardTitle>
-            </CardHeader>
-            <CardContent className="p-0">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Invoice</TableHead>
-                    <TableHead className="text-right">Amount</TableHead>
-                    <TableHead>Period</TableHead>
-                    <TableHead>Date</TableHead>
-                    <TableHead className="text-center">Status</TableHead>
-                    <TableHead className="text-right" />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {invoices.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
-                        No invoices found.
-                      </TableCell>
-                    </TableRow>
-                  ) : (
-                    invoices.map((inv) => (
-                      <TableRow key={inv.id}>
-                        <TableCell>
-                          <span className="font-mono text-xs font-semibold">{inv.id}</span>
-                        </TableCell>
-                        <TableCell className="font-semibold text-right tabular-nums">
-                          {formatCurrency(inv.amount)}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex flex-col leading-tight">
-                            <span>{formatDate(inv.periodStart)}</span>
-                            <span className="text-muted-foreground">to {formatDate(inv.periodEnd)}</span>
-                          </div>
-                        </TableCell>
-                        <TableCell>{formatDate(inv.issuedAt)}</TableCell>
-                        <TableCell className="text-center">
-                          <InvoiceStatusBadge status={inv.status} />
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-1.5 justify-end">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              onClick={() => handleStub('Download PDF')}
-                            >
-                              <FileText className="h-3.5 w-3.5" />
-                              PDF
-                            </Button>
-                            {inv.status === 'paid' && !inv.refund && (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => handleStub('Refund invoice')}
-                              >
-                                Refund
-                              </Button>
-                            )}
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))
-                  )}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
+        {/* PAYMENTS TAB — this client's invoices, with Send and Download.
+            Flex sizing on an inner div, not on TabsContent (see the
+            Subscriptions tab note above). */}
+        <TabsContent value="payments" className="mt-4 min-h-0 flex-1">
+          <div className="flex h-full min-h-0 flex-col">
+            <ClientPaymentsTab clientId={realClientId ?? ''} />
+          </div>
         </TabsContent>
 
         {/* LOGS TAB — this client's audit, sync and error log rows */}
