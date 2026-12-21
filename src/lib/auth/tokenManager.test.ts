@@ -177,6 +177,37 @@ describe('tokenManager — in-memory DPoP access token', () => {
     expect(request).toHaveBeenCalledWith('ancile-bm-refresh', expect.any(Function));
   });
 
+  // 2026-12-21, found live: on the public registration pages (nobody signed
+  // in) every API call was preceded by a POST /auth/refresh that 401'd.
+  it('once refused, requests stop trying to refresh — until a sign-in', async () => {
+    const requests: Request[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (request: Request) => {
+        requests.push(request);
+        return request.url.endsWith('/auth/refresh')
+          ? json(401, { error: { code: 'UNAUTHENTICATED' } })
+          : json(200, { data: [] });
+      }),
+    );
+    const refreshes = () => requests.filter((r) => r.url.endsWith('/auth/refresh')).length;
+
+    await authFetch(`${API}/external/packages/catalog`);
+    await authFetch(`${API}/external/package-categories/dropdown`);
+    await authFetch(`${API}/external/form-templates`);
+
+    expect(refreshes()).toBe(1);
+    expect(requests.filter((r) => !r.url.endsWith('/auth/refresh'))).toHaveLength(3);
+
+    // An explicit refresh (session restore) still goes out, and a sign-in
+    // brings the normal refresh-ahead-of-expiry back.
+    await refreshAccessToken();
+    expect(refreshes()).toBe(2);
+    setAccessToken({ accessToken: 'signed-in', tokenType: 'DPoP', expiresIn: 20 });
+    await ensureFreshAccessToken();
+    expect(refreshes()).toBe(3);
+  });
+
   it('remembers when the token was issued and the server idle limit (for the idle warning)', () => {
     expect(tokenIssuedAt()).toBe(0);
     expect(sessionIdleTimeoutSeconds()).toBe(900);

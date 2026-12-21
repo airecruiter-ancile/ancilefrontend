@@ -47,6 +47,7 @@ import type {
   PaymentSubmitValues,
   WizardStepKey,
 } from './types';
+import { companyKeyOf, dropStalePackage, withPackage } from './packageForCompany';
 import { WIZARD_STEPS } from './types';
 import { clearStoredWizardDraft, readStoredWizardDraft, writeStoredWizardDraft } from './wizardDraftStorage';
 
@@ -233,6 +234,22 @@ export default function OnboardingWizardPage() {
   // new record and the draft is just deleted afterward).
   const [draftId, setDraftId] = useState<string | null>(null);
   const [completedSteps, setCompletedSteps] = useState<WizardStepKey[]>([]);
+
+  // Packages (and Billing) belong to the company / client they were picked
+  // for: switching company or client on step 1 drops them, so the Package
+  // step starts empty instead of showing the previous company's Main /
+  // Add-on picks (2026-12-20, UAT). See packageForCompany.ts.
+  const companyKey = companyKeyOf(draft.company);
+  useEffect(() => {
+    const { draft: next, cleared } = dropStalePackage(draft);
+    if (next === draft) return;
+    setDraft(next);
+    if (cleared) {
+      setCompletedSteps((prev) => prev.filter((s) => s !== 'package' && s !== 'billing'));
+    }
+    // Only a company / client change can make the packages stale.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [companyKey]);
   const [result, setResult] = useState<ActivationResult | null>(null);
 
   // Independently subscribes to the same, already-cached query ProductFormStep
@@ -1040,11 +1057,11 @@ export default function OnboardingWizardPage() {
             existingClientName={draft.company?.existingClientId ? draft.company.clientName : undefined}
             existingClientId={draft.company?.existingClientId}
             onSubmit={(values) => {
-              setDraft((d) => ({ ...d, package: values }));
+              setDraft((d) => withPackage(d, values));
               goNext('package');
             }}
             onSaveDraft={async (values) => {
-              const nextDraft = { ...draft, package: values };
+              const nextDraft = withPackage(draft, values);
               setDraft(nextDraft);
               await handleSaveDraft('package', nextDraft);
             }}
@@ -1052,7 +1069,7 @@ export default function OnboardingWizardPage() {
             onLiveChange={
               isAwaitingResumeHydration
                 ? undefined
-                : (values) => setDraft((d) => ({ ...d, package: values }))
+                : (values) => setDraft((d) => withPackage(d, values))
             }
           />
         );

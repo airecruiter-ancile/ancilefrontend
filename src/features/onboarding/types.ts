@@ -123,6 +123,9 @@ export interface UserInvite {
 export interface OnboardingDraft {
   company?: CompanySection;
   package?: PackageSection;
+  /** Whose `package` is — `companyKeyOf(company)` when it was picked; a
+   * different company / client drops it (see packageForCompany.ts). */
+  packageCompanyKey?: string;
   billing?: BillingSection;
   payment?: PaymentSection;
   productForm?: ProductFormSection;

@@ -88,6 +88,8 @@ export default function ExternalRegistrationPage() {
   const [draft, setDraft] = useState<ExternalDraft>({});
   const [customerId, setCustomerId] = useState<string | null>(null);
   const [isComplete, setIsComplete] = useState(false);
+  // The forms submit's own answer — usually already ACTIVE (auto-activated).
+  const [completedActive, setCompletedActive] = useState(false);
   // onboarding-staging-review.spec.md Addendum 2 — set when createCustomer()
   // returns a staged response (`id: null`) instead of a real customer, i.e.
   // the primary contact's email already belongs to a Client under a
@@ -265,7 +267,7 @@ export default function ExternalRegistrationPage() {
   let body: React.ReactNode;
 
   if (isComplete) {
-    body = <CompleteStep />;
+    body = <CompleteStep active={completedActive} />;
   } else if (registrationPendingReview) {
     // No real Client/OnboardingRequest exists yet in this case (a
     // company/client identity mismatch staged for staff review) — there is
@@ -472,7 +474,8 @@ export default function ExternalRegistrationPage() {
               onSubmit={async (formResponses) => {
                 if (!customerId) return;
                 try {
-                  await submitForms({ customerId, formResponses }).unwrap();
+                  const result = await submitForms({ customerId, formResponses }).unwrap();
+                  setCompletedActive(result.status === 'ACTIVE');
                   setIsComplete(true);
                   if (winningThankYou) setThankYouOverlay(winningThankYou);
                 } catch (err) {

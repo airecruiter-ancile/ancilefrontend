@@ -1,4 +1,4 @@
-import { createSlice, type PayloadAction } from '@reduxjs/toolkit';
+import { createSelector, createSlice, type PayloadAction } from '@reduxjs/toolkit';
 
 import type { RootState } from '@/app/store';
 import {
@@ -91,6 +91,9 @@ export const selectHasPermission =
 // A Set (not the selector-factory above) so Sidebar.tsx can filter a
 // data-driven nav array with one hook call instead of one per item
 // (rbac-admin.spec.md B4 — calling a hook inside .filter()/.map() would
-// violate the Rules of Hooks).
-export const selectPermissionSet = (state: RootState): Set<Permission> =>
-  new Set(state.auth.session?.permissions ?? []);
+// violate the Rules of Hooks). Memoized: a new Set on every read made the
+// Sidebar re-render on every store update (Redux's dev warning).
+export const selectPermissionSet = createSelector(
+  [(state: RootState) => state.auth.session?.permissions],
+  (permissions): Set<Permission> => new Set(permissions ?? []),
+);

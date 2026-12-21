@@ -3,7 +3,7 @@ import { AlertCircle, ArrowLeft, Building2, CreditCard, Loader2, ShieldCheck } f
 import { useEffect, useRef, useState } from 'react';
 
 import { Button } from '@/components/ui/button';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrencyExact } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import { getStripePromise } from '@/lib/stripe';
 
@@ -75,18 +75,18 @@ function PriceBreakdown({
     <div className="space-y-1 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-sm">
       <div className="flex justify-between text-slate-600">
         <span>Package price</span>
-        <span>{formatCurrency(baseCents / 100)}</span>
+        <span className="tabular-nums">{formatCurrencyExact(baseCents / 100)}</span>
       </div>
       {setupFeeCents > 0 && (
         <div className="flex justify-between text-slate-600">
           <span>Setup fee</span>
-          <span>{formatCurrency(setupFeeCents / 100)}</span>
+          <span className="tabular-nums">{formatCurrencyExact(setupFeeCents / 100)}</span>
         </div>
       )}
       {surchargeCents > 0 ? (
         <div className="flex justify-between text-slate-600">
           <span>Card processing fee (3%)</span>
-          <span>{formatCurrency(surchargeCents / 100)}</span>
+          <span className="tabular-nums">{formatCurrencyExact(surchargeCents / 100)}</span>
         </div>
       ) : (
         <div className="flex justify-between text-slate-600">
@@ -96,7 +96,7 @@ function PriceBreakdown({
       )}
       <div className="flex justify-between border-t border-slate-200 pt-1 font-semibold text-slate-900">
         <span>Total</span>
-        <span>{formatCurrency(totalCents / 100)}</span>
+        <span className="tabular-nums">{formatCurrencyExact(totalCents / 100)}</span>
       </div>
     </div>
   );

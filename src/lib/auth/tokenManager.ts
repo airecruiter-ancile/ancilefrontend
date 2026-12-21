@@ -35,6 +35,12 @@ let expiresAt = 0;
 let issuedAt = 0;
 let idleTimeoutSeconds = DEFAULT_IDLE_TIMEOUT_SECONDS;
 let inflightRefresh: Promise<RefreshResult> | null = null;
+// The server said "signed out" (no / refused refresh cookie): requests stop
+// asking for a refresh before each call — on the public pages nobody is
+// signed in, so that was a failed POST /auth/refresh per request. Cleared by
+// a sign-in (setAccessToken); an explicit refreshAccessToken (session
+// restore) still asks.
+let knownSignedOut = false;
 const listeners = new Set<(token: string | null) => void>();
 
 export function getAccessToken(): string | null {
@@ -42,6 +48,7 @@ export function getAccessToken(): string | null {
 }
 
 export function setAccessToken(issued: IssuedAccessToken): void {
+  knownSignedOut = false;
   accessToken = issued.accessToken;
   tokenType = issued.tokenType;
   issuedAt = Date.now();
@@ -90,6 +97,7 @@ export function refreshAccessToken(): Promise<RefreshResult> {
 /** A token good for at least another 30 s, refreshing first when needed; null when signed out. */
 export async function ensureFreshAccessToken(): Promise<string | null> {
   if (accessToken && Date.now() < expiresAt - EXPIRY_MARGIN_MS) return accessToken;
+  if (!accessToken && knownSignedOut) return null;
   const result = await refreshAccessToken();
   return result === 'refreshed' ? accessToken : null;
 }
@@ -161,6 +169,7 @@ async function doRefresh(): Promise<RefreshResult> {
   }
   if (!response.ok) {
     clearAccessToken();
+    knownSignedOut = true;
     return 'signed-out';
   }
   const body = (await response.json()) as { data: IssuedAccessToken };
@@ -194,5 +203,6 @@ export function resetTokenManagerForTests(): void {
   issuedAt = 0;
   idleTimeoutSeconds = DEFAULT_IDLE_TIMEOUT_SECONDS;
   inflightRefresh = null;
+  knownSignedOut = false;
   listeners.clear();
 }

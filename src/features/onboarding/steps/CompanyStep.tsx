@@ -198,6 +198,11 @@ export function CompanyStep({
   const [existingClientId, setExistingClientId] = useState<string | undefined>(
     initial?.existingClientId,
   );
+  // Whether the picked existing client came with a phone — then it's locked
+  // like its name and email; with none on file it stays fillable (required).
+  const [existingClientHasPhone, setExistingClientHasPhone] = useState(
+    Boolean(initial?.existingClientId && initial.contactPhone),
+  );
 
   const isFormValid = useIsFormValid(control, companySchema);
 
@@ -273,7 +278,11 @@ export function CompanyStep({
   // omitting it (see that endpoint's own doc comment) makes the backend
   // treat any existing assignment at all as a mismatch, which is exactly
   // right before a company pick exists yet to compare against.
-  const emailCheckSkip = !EMAIL_SHAPE.test(debouncedContactEmail);
+  // Skipped for a picked existing client (2026-12-20, found live): its
+  // contact is shown for confirmation only and nothing is mapped from it —
+  // the existing-client path sends just the client's id — so a "belongs to
+  // a different company" result there wrongly blocked Next.
+  const emailCheckSkip = existingClientId !== undefined || !EMAIL_SHAPE.test(debouncedContactEmail);
   const { data: rawEmailCheck, isFetching: emailCheckLoading } = useCheckClientUserEmailStatusQuery(
     {
       email: debouncedContactEmail,
@@ -315,6 +324,7 @@ export function CompanyStep({
     // flash a "required" error on it. It validates normally once they type
     // into it, or on Next/Save Draft.
     setExistingClientId(undefined);
+    setExistingClientHasPhone(false);
     setValue('existingClientId', undefined);
     setValue('clientName', '');
     setValue('clientEmail', '');
@@ -468,7 +478,10 @@ export function CompanyStep({
                 setValue('clientName', picked.clientName, { shouldValidate: true });
                 setValue('clientEmail', picked.email ?? '', { shouldValidate: true });
                 // The phone on file (primary user's, else the client's) —
-                // still editable: it is sent and updates the primary user.
+                // locked like the name and email (2026-12-20); only a
+                // client with no phone on file leaves it to fill in, since
+                // it's required.
+                setExistingClientHasPhone(Boolean(picked.phone));
                 setValue('contactPhone', maskStoredPhone(picked.phone), { shouldValidate: true });
               }}
               disabled={isSubmitting || companyClientsLoading}
@@ -534,7 +547,14 @@ export function CompanyStep({
         <FieldRow label="Billing Phone Number *" error={errors.contactPhone?.message}>
           <PhoneInput
             placeholder="+1 (555) 000-0000"
-            disabled={isSubmitting}
+            // Locked with the name and email: while an existing client has
+            // to be picked, and once one with a phone on file is.
+            disabled={
+              isSubmitting ||
+              (existingClientId === undefined
+                ? existingClientRequired
+                : existingClientHasPhone)
+            }
             aria-invalid={!!errors.contactPhone}
             {...register('contactPhone')}
           />
