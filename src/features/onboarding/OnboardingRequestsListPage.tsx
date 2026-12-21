@@ -552,8 +552,20 @@ export default function OnboardingRequestsListPage() {
               // so continueHref is suppressed for it entirely rather than
               // showing both actions side by side (2026-10-13 bug fix) —
               // still relevant for a draft that somehow carries the flag.
-              const continueHref =
-                r.pendingSubscriptionConflict || !r.isDraft ? null : `/onboarding?draftId=${r.draftId}`;
+              // 2026-12-22: a real request still in DRAFT that staff started
+              // in the wizard (an existing client picked at the Company step,
+              // then left) reopens through `?resume=` at the Package step —
+              // nothing is committed for it yet, so the rule above doesn't apply.
+              const continueHref = r.pendingSubscriptionConflict
+                ? null
+                : r.isDraft
+                  ? `/onboarding?draftId=${r.draftId}`
+                  : r.onboardingStatus === 'DRAFT' &&
+                      r.registrationSource === 'INTERNAL' &&
+                      !r.isStaging &&
+                      !r.atsMigrated
+                    ? `/onboarding?resume=${r.id}`
+                    : null;
               // Paid, forms still pending — any source (internal, external
               // link, remote onboarding), whether or not a form was found.
               const canResendForm =

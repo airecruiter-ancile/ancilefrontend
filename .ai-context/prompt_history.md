@@ -924,3 +924,11 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 # 2026-12-22: Onboarding Requests list shows ATS-migrated clients
 
 - **Change:** list rows carry `atsMigrated` (clients/api.ts mapper, `Client.atsMigrated`); Source column shows an "ATS Migration" badge (`RECORD_SOURCE.ATS_MIGRATION`, muted) for them instead of the registration source. type-check and eslint clean.
+
+
+# 2026-12-22: Onboarding Requests — DRAFT rows with no action
+
+- **Prompt:** DRAFT rows (INTERNAL, no product, created by staff) had no action.
+- **Cause:** they're real requests the wizard opens eagerly when an existing client is picked at Company, then left; the list only offered "Continue" for local wizard drafts (`?draftId=`). Also each Company Next/Save Draft for an existing client opened another request — the source of the many duplicate DRAFT rows.
+- **Change:** list: a real INTERNAL DRAFT request (not staging / ATS migration) gets Continue → `/onboarding?resume=<id>`. Wizard resume of a DRAFT request starts at Package (Company done) with the company and client picked (`companyId`, `existingClientId`). `createRequestForExistingClient` reuses the open request for the same client (`requestClientIdRef`, set on resume, cleared on reset).
+- **Checks:** type-check, eslint, onboarding tests; browser: Atlas Fleet Operations DRAFT → Continue → Package; Back shows company + client picked; Next → Package with no new request.

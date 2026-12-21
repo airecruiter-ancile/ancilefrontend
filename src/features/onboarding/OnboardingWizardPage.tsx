@@ -227,6 +227,9 @@ export default function OnboardingWizardPage() {
   // OnboardingRequest via `?resume=`. Card/ACH — the default path — never
   // sets this until the whole wizard commits at Forms; see `result` below.
   const [customerId, setCustomerId] = useState<string | null>(null);
+  // The existing client `customerId`'s request was opened for — so Company's
+  // Next for that same client reuses it instead of opening another.
+  const requestClientIdRef = useRef<string | null>(null);
   // The `onboarding_drafts` row id, once Save Draft has been clicked at
   // least once for the Card/ACH default path — distinct from `customerId`,
   // which this never becomes (a draft is a blob, never promoted into a real
@@ -422,6 +425,33 @@ export default function OnboardingWizardPage() {
       .filter((id): id is string => !!id);
 
     setCustomerId(resumeId);
+    requestClientIdRef.current = client.realClientId ?? null;
+    // Started in the wizard and left at Package (an existing client picked
+    // at the Company step): nothing chosen yet, so pick up at Package.
+    if (client.onboardingStatus === 'DRAFT') {
+      setDraft({
+        company: {
+          companyMode: 'existing',
+          // The company and client it was started for, so going Back to
+          // Company shows them picked (not an empty company select).
+          ...(client.companyId !== undefined && { companyId: client.companyId }),
+          ...(client.realClientId !== undefined && { existingClientId: client.realClientId }),
+          name: client.name,
+          contactName: client.contactName,
+          contactEmail: client.contactEmail,
+          ...(client.contactPhone !== undefined && { contactPhone: client.contactPhone }),
+          ...(client.clientEmail !== undefined && { clientEmail: client.clientEmail }),
+          ...(client.clientName !== undefined && { clientName: client.clientName }),
+        },
+        users: [
+          { id: generateId(), fullName: client.contactName, email: client.contactEmail, isPrimary: true },
+        ],
+      });
+      setCompletedSteps(['company']);
+      setCurrentStep('package');
+      dispatch(toastPushed({ variant: 'info', message: `Resumed onboarding for ${client.name}.` }));
+      return;
+    }
     setDraft({
       company: {
         companyMode: 'existing',
@@ -663,8 +693,15 @@ export default function OnboardingWizardPage() {
    */
   const createRequestForExistingClient = useCallback(
     async (existingClientId: string): Promise<string | null> => {
+      // Back to Company and Next again (or Save Draft) for the same client
+      // reuses the request already opened — each call used to open another,
+      // leaving DRAFT requests behind on the Onboarding Requests list.
+      if (customerId && requestClientIdRef.current === existingClientId) {
+        return customerId;
+      }
       try {
         const res = await createCustomerForExistingClient({ clientId: existingClientId }).unwrap();
+        requestClientIdRef.current = existingClientId;
         setCustomerId(res.id);
         return res.id;
       } catch (err) {
@@ -677,7 +714,7 @@ export default function OnboardingWizardPage() {
         return null;
       }
     },
-    [createCustomerForExistingClient, dispatch],
+    [createCustomerForExistingClient, customerId, dispatch],
   );
 
   /** Manual Invoice's terms/PO number, formatted for `UpdatePlanDto.billingNotes` (persisted verbatim server-side). */
@@ -883,6 +920,7 @@ export default function OnboardingWizardPage() {
     setCompletedSteps([]);
     setResult(null);
     setCustomerId(null);
+    requestClientIdRef.current = null;
     setDraftId(null);
     setCurrentStep('company');
     if (typeof window !== 'undefined') window.scrollTo({ top: 0 });
