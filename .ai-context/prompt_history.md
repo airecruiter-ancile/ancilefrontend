@@ -871,3 +871,9 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
   - `authSlice.selectPermissionSet` memoized (Redux dev warning: new Set every read).
 - **Tests (written first where new):** `packageForCompany.test.ts` (7), `CompleteStep.test.tsx` (2), tokenManager (1 new); affected suites 105 + 39 pass; tsc and eslint clean.
 - **Live (local, Playwright MCP, watched):** phone locked (before and after the client pick); Main + Add-on picked → back, same company → kept (2); switch company → cleared (0); Billing follows the new client. Internal with a client holding 3 cards (2 test cards attached in the sandbox): all 3 listed with "Use this card", paid with Mastercard 4444 ($504.70), forms → "Client activated" — DB: subscription ACTIVE, invoice PAID, card mastercard 4444. External: package cleared on company change; exact breakdown; test card 4242 paid; forms → "Your account is active" (request ACTIVE). Public page refreshes 2 instead of one per call; staff sign-in still works.
+
+## 2026-12-21: Facility link — package picked from the category
+
+- **Prompt:** the facility API now sends a package category; the link must show that category's packages to pick one.
+- **Change (`ClientResumePage.tsx`):** the DRAFT Package step is locked only when a package is already chosen (`facility.packageId`); otherwise the category's packages are choosable. Billing stays pre-filled and locked; Payment and the locked look-back unchanged (the backend now reports the picked package).
+- **Checks:** externalRegistration 37/37; tsc and eslint clean; browser flow as in the backend entry.

@@ -194,14 +194,15 @@ export default function ClientResumePage() {
       body = (
         <SelectPackageStep
           {...(pendingPackage ? { initial: pendingPackage } : {})}
-          // An added facility (ATS Funnl): only its category's packages, the
-          // one ATS Funnl picked already selected.
+          // An added facility (ATS Funnl): only its category's packages (and
+          // the chosen one selected, once there is one).
           {...(info.facility?.packageCategoryId != null && {
             packageCategoryId: info.facility.packageCategoryId,
           })}
           {...(info.facility?.packageId && { preselectPackageId: info.facility.packageId })}
-          // …and not changeable: ATS Funnl already chose it.
-          locked={!!info.facility}
+          // …locked only when the package is already chosen; otherwise the
+          // client picks one of the category's packages here.
+          locked={!!info.facility?.packageId}
           onSubmit={(selection) => {
             setPendingPackage(selection);
             setPackageSubStep('billing');
