@@ -236,6 +236,7 @@ const RECORD_SOURCE: Record<RecordSource, { label: string; variant: StatusVarian
   EXTERNAL: { label: 'Self-Registered', variant: 'info' },
   REMOTE_ONBOARDING: { label: 'Remote Onboarding', variant: 'warning' },
   ATS_FUNNL: { label: 'ATS Funnl', variant: 'purple' },
+  ATS_MIGRATION: { label: 'ATS Migration', variant: 'muted' },
 };
 
 export function RegistrationSourceBadge({ source }: { source: RegistrationSource }) {

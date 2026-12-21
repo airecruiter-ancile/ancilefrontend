@@ -1,4 +1,4 @@
-import { ChevronRight, EllipsisVertical, FileDown, Info, Repeat, Send } from 'lucide-react';
+import { EllipsisVertical, FileDown, Info, Repeat, Send } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
@@ -119,9 +119,6 @@ interface InvoicesTableProps {
   isError: boolean;
   onRetry?: () => void;
   showClientColumn?: boolean;
-  /** The row menu (Send, Download, …) opens from a ⋮ button — a client's own
-   * Payments tab — instead of the chevron. */
-  ellipsisMenu?: boolean;
   /** Row checkboxes (bulk Send / Download): the picked invoice ids. */
   selectedIds?: ReadonlySet<string>;
   onSelectedIdsChange?: (ids: Set<string>) => void;
@@ -133,7 +130,6 @@ export function InvoicesTable({
   isError,
   onRetry,
   showClientColumn = true,
-  ellipsisMenu = false,
   selectedIds,
   onSelectedIdsChange,
 }: InvoicesTableProps) {
@@ -361,11 +357,7 @@ export function InvoicesTable({
                       className="h-8 w-8 text-muted-foreground"
                       aria-label={`Invoice ${shortInvoiceNumber(inv.number) ?? inv.id} actions`}
                     >
-                      {ellipsisMenu ? (
-                        <EllipsisVertical className="h-4 w-4" />
-                      ) : (
-                        <ChevronRight className="h-4 w-4" />
-                      )}
+                      <EllipsisVertical className="h-4 w-4" />
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">

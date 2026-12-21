@@ -30,7 +30,7 @@ export type OnboardingStatus =
  * one filled out the public self-registration form for this one. */
 export type RegistrationSource = 'INTERNAL' | 'EXTERNAL' | 'REMOTE_ONBOARDING';
 /** Where a client / client user came from — a registration source, or ATS Funnl. */
-export type RecordSource = RegistrationSource | 'ATS_FUNNL';
+export type RecordSource = RegistrationSource | 'ATS_FUNNL' | 'ATS_MIGRATION';
 
 export type Industry =
   | 'Logistics'
@@ -104,6 +104,8 @@ export interface Client {
   updatedAt?: string;
   /** Resolved server-side from the raw creating-staff-user id — null when unresolvable. Never render a raw uuid in the UI. */
   createdByName: string | null;
+  /** Onboarding list: the request the ATS migration gave a migrated client — not a BM onboarding. */
+  atsMigrated?: boolean;
   companyLegalName?: string;
   /** The parent Company's own slug code (`Company.companyCode`) — distinct
    * from `customerCode` above (which nothing currently populates). */

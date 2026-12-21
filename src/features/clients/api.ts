@@ -101,6 +101,8 @@ interface BackendCustomer {
   // only (same reason as clientUserCount/productIds above). Null when the
   // creator can't be resolved (e.g. deactivated/deleted staff account).
   createdByName?: string | null;
+  /** The ATS tenants import's request for a migrated client (list endpoint). */
+  atsMigrated?: boolean;
   // The current subscription's price for its own billing cycle — list-endpoint
   // only. Null when there's no current subscription yet (e.g. still DRAFT).
   amount?: number | null;
@@ -340,6 +342,7 @@ function toFrontendClient(c: BackendCustomer | BackendCustomerDetail, subs: Back
     createdAt: c.createdAt,
     updatedAt: c.updatedAt,
     createdByName: c.createdByName ?? null,
+    atsMigrated: c.atsMigrated ?? false,
     stripeCustomerId: (hasDetail ? c.client.stripeCustomerId : undefined) ?? undefined,
     clientEmail: (hasDetail ? c.client.email : undefined) ?? undefined,
     clientName: (hasDetail ? c.client.clientName : c.clientName) ?? undefined,

@@ -166,7 +166,6 @@ export function ClientPaymentsTab({ clientId }: { clientId: string }) {
           isError={invoicesQ.isError}
           onRetry={invoicesQ.refetch}
           showClientColumn={false}
-          ellipsisMenu
           selectedIds={picked}
           onSelectedIdsChange={setPicked}
         />

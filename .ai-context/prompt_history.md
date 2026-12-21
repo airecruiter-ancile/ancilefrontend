@@ -914,3 +914,13 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 
 - **Checkboxes:** `InvoicesTable` row/header checkboxes are `opacity-0` until the row (or header) is hovered or focused; once any invoice is ticked all show until the selection is cleared. Verified in the browser.
 - **tsconfig.json:** removed the deprecated `baseUrl` (editor's newer TypeScript flags it; stops working in TS 7) — `paths` is resolved relative to the tsconfig, now `"@/*": ["./src/*"]` like tsconfig.app.json. type-check and build pass.
+
+
+# 2026-12-22: Billing invoice rows — ⋮ menu
+
+- **Change:** `InvoicesTable`'s row menu always opens from a ⋮ (EllipsisVertical) button — the chevron and the `ellipsisMenu` prop are gone; Billing → Invoice history and the client Payments tab now match. Verified in the browser.
+
+
+# 2026-12-22: Onboarding Requests list shows ATS-migrated clients
+
+- **Change:** list rows carry `atsMigrated` (clients/api.ts mapper, `Client.atsMigrated`); Source column shows an "ATS Migration" badge (`RECORD_SOURCE.ATS_MIGRATION`, muted) for them instead of the registration source. type-check and eslint clean.

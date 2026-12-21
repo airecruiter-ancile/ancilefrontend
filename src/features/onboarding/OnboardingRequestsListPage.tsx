@@ -13,6 +13,7 @@ import { PageHeader } from '@/components/PageHeader';
 import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
 import {
   OnboardingStatusBadge,
+  RecordSourceBadge,
   RegistrationSourceBadge,
   StagingRequestBadge,
   SubscriptionConflictBadge,
@@ -87,6 +88,8 @@ interface OnboardingListRow {
   amount: number | null;
   onboardingStatus?: OnboardingStatus;
   registrationSource: RegistrationSource;
+  /** A migrated client's request (ATS migration) — badged as such. */
+  atsMigrated?: boolean;
   createdByName: string | null;
   createdAt: string;
   /** Full timestamp — rows are ordered by it, most recently changed first. */
@@ -318,6 +321,7 @@ export default function OnboardingRequestsListPage() {
       amount: c.amount ?? null,
       onboardingStatus: c.onboardingStatus,
       registrationSource: c.registrationSource,
+      atsMigrated: c.atsMigrated ?? false,
       createdByName: c.createdByName,
       createdAt: c.createdAt,
       updatedAt: c.updatedAt ?? c.createdAt,
@@ -608,7 +612,11 @@ export default function OnboardingRequestsListPage() {
                     </div>
                   </TableCell>
                   <TableCell>
-                    <RegistrationSourceBadge source={r.registrationSource} />
+                    {r.atsMigrated ? (
+                      <RecordSourceBadge source="ATS_MIGRATION" />
+                    ) : (
+                      <RegistrationSourceBadge source={r.registrationSource} />
+                    )}
                   </TableCell>
                   <TableCell>{r.createdByName ?? <EmptyValue />}</TableCell>
                   <TableCell className="text-sm text-muted-foreground"><DateTimeStack value={r.createdAt} /></TableCell>
