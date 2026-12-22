@@ -469,6 +469,9 @@ export interface Subscription {
     finalizeAt: string;
     deferralType: 'notice_deferred' | 'charged_with_credit';
   };
+  /** The client asked to cancel (ATS Funnl "Request cancellation") — open
+   * until staff act on it with Cancel, or the client revokes it. */
+  clientCancellationRequest?: { requestedAt: string };
   /** Non-null while a pause is scheduled but hasn't finalized yet (BRD
    * pause/resume deferred revision) — set once Pause is requested, cleared
    * once the daily reconciliation job actually pauses it. */

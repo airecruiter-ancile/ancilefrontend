@@ -18,6 +18,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
@@ -49,6 +50,9 @@ interface SubscriptionActionsMenuProps {
   onLinkToStripeRequested?: (s: Subscription) => void;
   /** "Next billing coupon" — a one-time coupon on the next billing only. */
   onCouponRequested?: (s: Subscription) => void;
+  /** Reviewing a client's request (from the Dashboard): only that request's
+   * action is offered — today 'cancel', for a client's cancellation request. */
+  onlyAction?: 'cancel';
 }
 
 /**
@@ -77,6 +81,7 @@ export function SubscriptionActionsMenu({
   onChangePlanRequested,
   onLinkToStripeRequested,
   onCouponRequested,
+  onlyAction,
 }: SubscriptionActionsMenuProps) {
   const dispatch = useAppDispatch();
   const [revertScheduledDowngrade, { isLoading: revertingDowngrade }] =
@@ -251,6 +256,55 @@ export function SubscriptionActionsMenu({
       </Can>
     ) : (
       <EmptyValue />
+    );
+  }
+
+  if (onlyAction === 'cancel') {
+    // Why Cancel can't be offered right now, when it can't.
+    const cancelBlockedReason = hasPendingPlanChange
+      ? 'Cancel the scheduled downgrade first (from the full actions menu).'
+      : subscription.pendingPause
+        ? 'A pause is scheduled — it has to be withdrawn first.'
+        : subscription.status === 'paused'
+          ? 'The subscription is paused — resume it first.'
+          : subscription.status === 'pending'
+            ? 'Nothing has been charged yet.'
+            : null;
+    return (
+      <div className="flex items-center justify-end gap-1">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              size="icon"
+              variant="ghost"
+              className="h-8 w-8"
+              aria-label="Subscription actions"
+            >
+              <EllipsisVertical className="h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
+              Client asked to cancel
+            </DropdownMenuLabel>
+            {canCancel ? (
+              <Can permission="subscriptions:cancel">
+                <DropdownMenuItem
+                  className="text-red-600 focus:bg-red-50 focus:text-red-700"
+                  onClick={() => onCancelRequested(subscription)}
+                >
+                  <Ban className="h-4 w-4" />
+                  Cancel Subscription
+                </DropdownMenuItem>
+              </Can>
+            ) : (
+              <DropdownMenuItem disabled className="text-xs text-muted-foreground">
+                {cancelBlockedReason ?? "Cancel isn't available right now."}
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
     );
   }
 

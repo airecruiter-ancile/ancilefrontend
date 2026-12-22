@@ -1,13 +1,16 @@
 import {
   Activity,
   ArrowRight,
+  Ban,
   Building2,
   ChartColumn,
+  ChevronRight,
   CircleCheck,
   ClipboardList,
   Clock,
   CreditCard,
   Download,
+  Inbox,
   Plus,
   RefreshCcw,
   TrendingUp,
@@ -17,6 +20,7 @@ import {
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 
+import { useAppSelector } from '@/app/hooks';
 import { PageHeader } from '@/components/PageHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -30,33 +34,21 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
-import { useGetCompaniesQuery } from '@/features/clients/directoryApi';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { useGetAuditLogQuery } from '@/features/audit/api';
+import { selectPermissionSet } from '@/features/auth/authSlice';
+import { useGetCompaniesQuery, useGetDirectoryClientsQuery } from '@/features/clients/directoryApi';
 import {
-  useGetActionItemsQuery,
   useGetDashboardKpisQuery,
-  useGetRecentActivityQuery,
   useGetSystemHealthQuery,
   useGetUsageHighlightsQuery,
 } from '@/features/dashboard/api';
-import { formatCurrency, formatDateTime, formatPercent } from '@/lib/format';
+import { useSubscriptionChangeRequests } from '@/features/dashboard/subscriptionChangeRequests';
+import { useGetSubscriptionStatsQuery } from '@/features/subscriptions/api';
+import { CHANGE_SOURCE_LABEL, type ChangeSource } from '@/lib/changeSource';
+import { formatCurrency, formatDate, formatDateTime, formatPercent, formatRelative } from '@/lib/format';
 import { cn } from '@/lib/utils';
-import type { ActionItemTone, SystemHealthStatus, UsageHighlight } from '@/types/domain';
-
-const actionToneStyles: Record<ActionItemTone, { button: string; dot: string }> = {
-  primary: { button: '', dot: 'bg-primary' },
-  destructive: {
-    button: 'border-red-200 bg-white text-red-600 hover:bg-red-50 hover:text-red-700',
-    dot: 'bg-red-500',
-  },
-  warning: {
-    button: 'border-amber-200 bg-white text-amber-700 hover:bg-amber-50',
-    dot: 'bg-amber-500',
-  },
-  neutral: {
-    button: 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
-    dot: 'bg-slate-400',
-  },
-};
+import type { SystemHealthStatus, UsageHighlight } from '@/types/domain';
 
 const healthStyles: Record<SystemHealthStatus, { label: string; className: string }> = {
   healthy: { label: 'Healthy', className: 'bg-emerald-100 text-emerald-700' },
@@ -65,11 +57,14 @@ const healthStyles: Record<SystemHealthStatus, { label: string; className: strin
   disconnected: { label: 'Not connected to BM', className: 'bg-slate-200 text-slate-600' },
 };
 
-const activityDotByKind: Record<string, string> = {
-  'onboarding.completed': 'bg-primary',
-  'payment.failed': 'bg-red-500',
-  'subscription.paused': 'bg-amber-500',
-  'plan.updated': 'bg-primary',
+/** How many of the newest Audit Log entries Recent activity lists. */
+const RECENT_ACTIVITY_COUNT = 6;
+
+/** Recent activity's dot: who made the change. */
+const activityDotByActor: Record<string, string> = {
+  staff: 'bg-primary',
+  automated: 'bg-amber-500',
+  system: 'bg-slate-400',
 };
 
 type RevenuePeriod = 'monthly' | 'quarterly' | 'yearly';
@@ -79,8 +74,25 @@ const SHOW_EXPORT_REPORT = false;
 
 export default function DashboardPage() {
   const kpisQ = useGetDashboardKpisQuery();
-  const actionsQ = useGetActionItemsQuery();
-  const activityQ = useGetRecentActivityQuery();
+  const permissions = useAppSelector(selectPermissionSet);
+  const canViewClients = permissions.has('clients:view');
+  const canViewSubscriptions = permissions.has('subscriptions:view');
+  const canViewActivity = permissions.has('audit-log:view');
+  // Active clients: the Clients list's own Active status (count only).
+  const activeClientsQ = useGetDirectoryClientsQuery(
+    { status: 'ACTIVE', pageSize: 1 },
+    { skip: !canViewClients },
+  );
+  // The Subscriptions page's summary counts (the Stripe mode in use).
+  const subscriptionStatsQ = useGetSubscriptionStatsQuery(undefined, {
+    skip: !canViewSubscriptions,
+  });
+  // The latest changes across BM — the Audit Log's newest entries.
+  const activityQ = useGetAuditLogQuery(
+    { sort: 'newest', pageSize: RECENT_ACTIVITY_COUNT, excludeSessionEvents: true },
+    { skip: !canViewActivity, pollingInterval: 60_000 },
+  );
+  const subscriptionStats = subscriptionStatsQ.data;
   const healthQ = useGetSystemHealthQuery();
   const usageQ = useGetUsageHighlightsQuery();
   const companiesQ = useGetCompaniesQuery();
@@ -88,7 +100,6 @@ export default function DashboardPage() {
   const companies = companiesQ.data;
   const [revenuePeriod, setRevenuePeriod] = useState<RevenuePeriod>('monthly');
 
-  const openActions = actionsQ.data?.length ?? 0;
   const healthIssues = healthQ.data?.filter((h) => h.status !== 'healthy').length ?? 0;
 
   return (
@@ -128,9 +139,8 @@ export default function DashboardPage() {
         <KpiCard
           label="Active clients"
           icon={Users}
-          loading={!kpis}
-          value={kpis?.activeClients.toString()}
-          note={kpis && `${kpis.activeClientsDelta} this month`}
+          loading={canViewClients && !activeClientsQ.data}
+          value={canViewClients ? activeClientsQ.data?.total.toString() : '—'}
         />
         <KpiCard
           label="Monthly recurring revenue"
@@ -142,11 +152,11 @@ export default function DashboardPage() {
         <KpiCard
           label="Active subscriptions"
           icon={RefreshCcw}
-          loading={!kpis}
-          value={kpis?.activeSubscriptions.toString()}
+          loading={canViewSubscriptions && !subscriptionStats}
+          value={canViewSubscriptions ? subscriptionStats?.active.toString() : '—'}
           note={
-            kpis &&
-            `${kpis.activeSubscriptionsPaused} paused · ${kpis.activeSubscriptionsPaymentFailed} payment failed`
+            subscriptionStats &&
+            `${subscriptionStats.paused} paused · ${subscriptionStats.paymentFailedOrSuspended} payment failed`
           }
         />
         <KpiCard
@@ -163,7 +173,10 @@ export default function DashboardPage() {
       </div>
 
       <div className="-mx-1 mt-5 min-h-0 flex-1 space-y-5 overflow-y-auto px-1 pb-1">
-        {/* Revenue overview + Portfolio snapshot */}
+        {/* Actions required — the clients' subscription change requests */}
+        <SubscriptionRequestsCard />
+
+        {/* Revenue overview + Recent activity */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
           <Panel
             className="lg:col-span-3"
@@ -223,104 +236,54 @@ export default function DashboardPage() {
 
           <Panel
             className="lg:col-span-2"
-            title="Portfolio snapshot"
-            subtitle="Current company and client counts"
-            footer={<span>Counts shown independently · Current totals</span>}
-          >
-            <PortfolioBars
-              loading={!kpis || !companies}
-              rows={[
-                { label: 'Companies', value: companies?.total ?? 0 },
-                { label: 'Active clients', value: kpis?.activeClients ?? 0 },
-                { label: 'Active subscriptions', value: kpis?.activeSubscriptions ?? 0 },
-              ]}
-            />
-          </Panel>
-        </div>
-
-        {/* Actions required + Recent activity */}
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          <Panel
-            title="Actions required"
-            aside={
-              <Badge
-                variant="outline"
-                className={cn(
-                  'border-0 font-medium',
-                  openActions === 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700',
-                )}
-              >
-                {openActions} open
-              </Badge>
-            }
-            footer={
-              <>
-                <span>{kpis?.pendingRegistrations ?? 0} registrations</span>
-                <span>{kpis?.pendingAccessRequests ?? 0} access requests</span>
-              </>
-            }
-          >
-            {actionsQ.isLoading || !actionsQ.data ? (
-              <SkeletonRows />
-            ) : actionsQ.data.length === 0 ? (
-              <EmptyState
-                icon={CircleCheck}
-                tone="success"
-                title="You're all caught up"
-                text="No actions required."
-              />
-            ) : (
-              <ul className="-mx-1 divide-y">
-                {actionsQ.data.map((item) => {
-                  const styles = actionToneStyles[item.tone];
-                  return (
-                    <li key={item.id} className="flex items-center justify-between gap-4 px-1 py-3">
-                      <div className="flex min-w-0 items-center gap-3">
-                        <span className={cn('h-2 w-2 shrink-0 rounded-full', styles.dot)} aria-hidden />
-                        <span className="truncate text-sm font-medium text-foreground" title={item.title}>
-                          {item.title}
-                        </span>
-                      </div>
-                      <Button
-                        size="sm"
-                        variant={item.tone === 'primary' ? 'default' : 'outline'}
-                        asChild
-                        className={item.tone === 'primary' ? undefined : styles.button}
-                      >
-                        <Link to={item.actionHref}>{item.actionLabel}</Link>
-                      </Button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </Panel>
-
-          <Panel
             title="Recent activity"
-            footer={<span>A single view of updates across your workspace</span>}
+            aside={
+              canViewActivity ? (
+                <Link
+                  to="/audit"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-primary hover:underline"
+                >
+                  View all
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+                </Link>
+              ) : undefined
+            }
+            footer={<span>The latest changes across BM · newest first</span>}
           >
-            {activityQ.isLoading || !activityQ.data ? (
+            {!canViewActivity ? (
+              <EmptyState
+                icon={Clock}
+                title="Activity isn't available"
+                text="Your role can't view the Audit Log."
+              />
+            ) : activityQ.isLoading || !activityQ.data ? (
               <SkeletonRows />
-            ) : activityQ.data.length === 0 ? (
+            ) : activityQ.data.rows.length === 0 ? (
               <EmptyState icon={Clock} title="No recent activity." text="New platform events will appear here." />
             ) : (
-              <ul className="space-y-4">
-                {activityQ.data.map((entry) => (
-                  <li key={entry.id} className="flex gap-3">
+              <ul className="-my-1 divide-y">
+                {activityQ.data.rows.map((entry) => (
+                  <li key={entry.id} className="flex gap-3 py-2.5">
                     <span
                       className={cn(
                         'mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full',
-                        activityDotByKind[entry.kind] ?? 'bg-primary',
+                        activityDotByActor[entry.actorKind] ?? 'bg-primary',
                       )}
                       aria-hidden
                     />
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-semibold text-foreground" title={entry.note}>
-                        {entry.note}
+                      <div className="truncate text-sm font-semibold text-foreground" title={entry.summary}>
+                        {entry.summary}
                       </div>
-                      <div className="mt-0.5 text-xs text-muted-foreground">
-                        {formatDateTime(entry.timestamp, { short: true })} · {entry.actor}
+                      <div className="mt-0.5 truncate text-xs text-muted-foreground">
+                        {entry.actionLabel ? `${entry.actionLabel} · ` : ''}
+                        {[
+                          formatRelative(entry.occurredAt),
+                          entry.actor ||
+                            (entry.source ? (CHANGE_SOURCE_LABEL[entry.source as ChangeSource] ?? entry.source) : ''),
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
                       </div>
                     </div>
                   </li>
@@ -545,37 +508,145 @@ function SkeletonRows() {
   );
 }
 
-/** One bar per count, on a shared scale (a round number above the largest). */
-function PortfolioBars({
-  rows,
-  loading,
-}: {
-  rows: { label: string; value: number }[];
-  loading: boolean;
-}) {
-  const largest = Math.max(...rows.map((r) => r.value), 1);
-  const step = Math.max(1, Math.ceil(largest / 4 / 5) * 5);
-  const scaleMax = step * 4;
-  const ticks = [0, step, step * 2, step * 3, scaleMax];
+/** A request's kind: how it reads, and its icon tile. */
+const REQUEST_KIND = {
+  cancel: { label: 'Cancel', icon: Ban, tile: 'bg-red-50 text-red-600' },
+} as const;
 
-  if (loading) return <SkeletonRows />;
+/**
+ * Actions required: the clients' subscription change requests waiting for
+ * Ancile's team — today, cancellations a client asked for from ATS Funnl
+ * that nobody has acted on yet. Review opens the client, where Cancel
+ * Subscription handles it (defer, charge and credit, or keep active).
+ */
+function SubscriptionRequestsCard() {
+  const requestsQ = useSubscriptionChangeRequests();
+  const { requests, count: pending } = requestsQ;
+
   return (
-    <div className="space-y-5">
-      {rows.map((row) => (
-        <div key={row.label}>
-          <div className="mb-1.5 flex items-center justify-between text-xs">
-            <span className="font-medium text-foreground">{row.label}</span>
-            <span className="font-semibold text-foreground">{row.value}</span>
+    <Card className="overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b bg-muted/30 px-5 py-3">
+        <div className="flex items-center gap-3">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border bg-background text-primary">
+            <Inbox className="h-4 w-4" aria-hidden />
+          </span>
+          <div>
+            <p className="text-xs text-muted-foreground">Actions required</p>
+            <h2 className="text-base font-semibold text-foreground">Subscription change requests</h2>
           </div>
-          <Progress value={(row.value / scaleMax) * 100} className="h-2" />
         </div>
-      ))}
-      <div className="flex justify-between text-[10px] text-muted-foreground" aria-hidden>
-        {ticks.map((t) => (
-          <span key={t}>{t}</span>
-        ))}
+        {pending !== null && (
+          <Badge
+            variant="outline"
+            className={cn(
+              'gap-1.5 border-0 font-medium normal-case',
+              pending === 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-amber-50 text-amber-700',
+            )}
+          >
+            <span
+              className={cn('h-1.5 w-1.5 rounded-full', pending === 0 ? 'bg-emerald-500' : 'bg-amber-500')}
+              aria-hidden
+            />
+            {pending} pending review
+          </Badge>
+        )}
       </div>
-    </div>
+
+      {/* One fixed height whatever it holds — the page doesn't jump as
+          requests come and go; rows scroll under a sticky header. */}
+      <div className="h-[240px]">
+      {requestsQ.isLoading ? (
+        <div className="flex h-full items-center justify-center p-5">
+          <div className="w-full max-w-md">
+            <SkeletonRows />
+          </div>
+        </div>
+      ) : requestsQ.isError ? (
+        <div className="flex h-full items-center justify-center p-5">
+          <EmptyState
+            icon={Inbox}
+            title="Requests couldn't be loaded"
+            text="Refresh the page to try again."
+          />
+        </div>
+      ) : requests.length === 0 ? (
+        <div className="flex h-full items-center justify-center p-5">
+          <EmptyState
+            icon={CircleCheck}
+            tone="success"
+            title="You're all caught up"
+            text="No subscription change requests are waiting."
+          />
+        </div>
+      ) : (
+          <Table wrapperClassName="h-full">
+            <TableHeader className="sticky top-0 z-10 bg-muted">
+              <TableRow>
+                <TableHead className="w-[18%] pl-5">Request</TableHead>
+                <TableHead className="w-[22%]">Client</TableHead>
+                <TableHead>Requested change</TableHead>
+                <TableHead className="w-[16%]">Received</TableHead>
+                <TableHead className="w-[10%] pr-5 text-right">Action</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {requests.map((s) => {
+                const kind = REQUEST_KIND.cancel;
+                const KindIcon = kind.icon;
+                return (
+                  <TableRow key={s.id}>
+                    <TableCell className="pl-5">
+                      <div className="flex items-center gap-3">
+                        <span
+                          className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-md', kind.tile)}
+                        >
+                          <KindIcon className="h-4 w-4" aria-hidden />
+                        </span>
+                        <span className="text-sm font-medium text-foreground">{kind.label}</span>
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      <div className="text-sm font-semibold text-foreground">{s.clientName}</div>
+                      <div className="text-xs text-muted-foreground">{`SUB-${s.subscriptionId}`}</div>
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap items-center gap-1.5 text-sm">
+                        <span className="text-muted-foreground">{s.planName}</span>
+                        <ArrowRight className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+                        <span className="font-semibold text-foreground">End subscription</span>
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        End of current period
+                        {s.nextBillingDate ? ` · ${formatDate(s.nextBillingDate)}` : ''}
+                      </div>
+                    </TableCell>
+                    <TableCell
+                      className="text-sm text-muted-foreground"
+                      title={formatDateTime(s.clientCancellationRequest.requestedAt, { short: true })}
+                    >
+                      {formatRelative(s.clientCancellationRequest.requestedAt)}
+                    </TableCell>
+                    <TableCell className="pr-5 text-right">
+                      <Button size="sm" variant="outline" asChild className="text-primary">
+                        <Link to={`/clients/${s.clientId}?tab=subscriptions&review=cancel&subscription=${s.id}`}>
+                          Review
+                          <ChevronRight className="h-3.5 w-3.5" aria-hidden />
+                        </Link>
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+      )}
+      </div>
+
+      <div className="flex items-center gap-2 border-t bg-muted/30 px-5 py-2.5 text-[11px] text-muted-foreground">
+        <Clock className="h-3.5 w-3.5" aria-hidden />
+        Newest first. Pending requests haven&apos;t changed the client&apos;s subscription.
+      </div>
+    </Card>
   );
 }
 

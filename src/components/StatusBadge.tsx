@@ -68,9 +68,12 @@ export function ClientStatusBadge({ status }: { status: ClientStatus }) {
 export function SubscriptionStatusBadge({
   status,
   pendingCancellation,
+  clientCancellationRequest,
 }: {
   status: SubscriptionStatus;
   pendingCancellation?: { finalizeAt: string };
+  /** The client's own request (ATS Funnl) — shown until staff act on it with Cancel. */
+  clientCancellationRequest?: { requestedAt: string };
 }) {
   if (pendingCancellation) {
     return (
@@ -81,10 +84,26 @@ export function SubscriptionStatusBadge({
         <div className="text-xs text-red-600">
           Cancels on {formatDate(pendingCancellation.finalizeAt)}
         </div>
+        {clientCancellationRequest ? (
+          <div className="text-xs text-muted-foreground">Requested by the client</div>
+        ) : null}
       </div>
     );
   }
   const { label, variant } = SUBSCRIPTION_STATUS[status];
+  if (clientCancellationRequest) {
+    return (
+      <div className="space-y-1">
+        <Badge variant={variant}>{label}</Badge>
+        <div
+          className="text-xs font-medium text-amber-700 dark:text-amber-400"
+          title="The client asked to cancel from ATS Funnl — use Cancel Subscription to act on it."
+        >
+          Cancellation requested · {formatDate(clientCancellationRequest.requestedAt)}
+        </div>
+      </div>
+    );
+  }
   return <Badge variant={variant}>{label}</Badge>;
 }
 

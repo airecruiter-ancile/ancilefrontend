@@ -34,6 +34,8 @@ export interface SubscriptionListFilters {
   source?: string;
   /** Stripe mode; unset = the mode of the Stripe key in use (the API's default). */
   stripeMode?: StripeModeFilter;
+  /** Only the clients' open cancellation requests (ATS Funnl) staff haven't acted on yet. */
+  cancellationRequested?: boolean;
   page?: number;
   pageSize?: number;
 }
@@ -99,6 +101,7 @@ export function subscriptionListParams(
       filters.packageCategoryId !== 'all' && { packageCategoryId: filters.packageCategoryId }),
     ...(filters?.source && filters.source !== 'all' && { source: filters.source }),
     ...(filters?.stripeMode && { stripeMode: filters.stripeMode }),
+    ...(filters?.cancellationRequested && { cancellationRequested: 'true' }),
   };
 }
 
@@ -301,6 +304,7 @@ interface BackendSubscriptionDto {
     finalizeAt: string;
     deferralType: 'NOTICE_DEFERRED' | 'CHARGED_WITH_CREDIT';
   } | null;
+  clientCancellationRequest?: { requestedAt: string; requestedBy: number | null } | null;
   pendingPause: { requestedAt: string; finalizeAt: string } | null;
   pendingPlanChange: {
     planName: string;
@@ -399,6 +403,9 @@ export function toFrontendSubscription(s: BackendSubscriptionDto): Subscription 
         finalizeAt: s.pendingCancellation.finalizeAt,
         deferralType: DEFERRAL_TYPE_TO_FRONTEND[s.pendingCancellation.deferralType],
       },
+    }),
+    ...(s.clientCancellationRequest && {
+      clientCancellationRequest: { requestedAt: s.clientCancellationRequest.requestedAt },
     }),
     ...(s.pendingPause && {
       pendingPause: {

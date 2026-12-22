@@ -27,6 +27,7 @@ import { NavLink } from 'react-router-dom';
 import { useAppDispatch, useAppSelector } from '@/app/hooks';
 import { UserMenu } from '@/app/layout/UserMenu';
 import { selectPermissionSet, type Permission } from '@/features/auth/authSlice';
+import { useSubscriptionChangeRequests } from '@/features/dashboard/subscriptionChangeRequests';
 import { useGetDisplaySettingsQuery } from '@/features/settings/api';
 import {
   mobileSidebarClosed,
@@ -133,6 +134,9 @@ export function Sidebar() {
   const dispatch = useAppDispatch();
   // Settings → "Show Queue Log"; shown until the setting says otherwise.
   const showQueueLog = useGetDisplaySettingsQuery().data?.showQueueLog ?? true;
+  // Dashboard shows how many subscription change requests wait for review.
+  const pendingRequests =
+    useSubscriptionChangeRequests({ skip: !permissionSet.has('subscriptions:view') }).count ?? 0;
 
   // Filter by permission (rbac-admin.spec.md B4), then drop any group left
   // with zero visible items so no empty section heading renders.
@@ -245,6 +249,28 @@ export function Sidebar() {
                         <span className={cn('truncate', collapsed && 'md:hidden')}>
                           {item.label}
                         </span>
+                        {item.to === '/' && pendingRequests > 0 ? (
+                          <>
+                            <span
+                              className={cn(
+                                'ml-auto rounded-full bg-amber-500 px-1.5 py-px text-[10px] font-semibold leading-4 text-white',
+                                collapsed && 'md:hidden',
+                              )}
+                              title={`${pendingRequests} subscription change request${pendingRequests === 1 ? '' : 's'} pending review`}
+                              aria-label={`${pendingRequests} pending`}
+                            >
+                              {pendingRequests}
+                            </span>
+                            {/* Collapsed rail: a dot on the icon instead. */}
+                            <span
+                              className={cn(
+                                'absolute right-1.5 top-1.5 hidden h-2 w-2 rounded-full bg-amber-500',
+                                collapsed && 'md:block',
+                              )}
+                              aria-hidden
+                            />
+                          </>
+                        ) : null}
                       </NavLink>
                     )}
                   </li>

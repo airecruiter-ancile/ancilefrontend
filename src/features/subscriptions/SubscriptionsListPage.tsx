@@ -359,7 +359,11 @@ export default function SubscriptionsListPage() {
                   </TableCell>
                   <TableCell className="capitalize">{s.billingCycle}</TableCell>
                   <TableCell className="text-center">
-                    <SubscriptionStatusBadge status={s.status} pendingCancellation={s.pendingCancellation} />
+                    <SubscriptionStatusBadge
+                      status={s.status}
+                      pendingCancellation={s.pendingCancellation}
+                      clientCancellationRequest={s.clientCancellationRequest}
+                    />
                   </TableCell>
                   <TableCell className="text-center">
                     <SubscriptionSource subscription={s} />

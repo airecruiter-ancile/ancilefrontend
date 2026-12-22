@@ -1005,3 +1005,27 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 - **Prompt:** remove the email under the user in Client Users; Updated On should show only when something was updated — blank at creation — everywhere in the app.
 - **Change:** `wasUpdated(createdAt, updatedAt)` (lib/auditStamp.ts): true only when updatedAt is a minute or more after createdAt — the DB stamps updatedAt at creation, and creating a record often writes it again within seconds (local DB: most never-edited rows have equal stamps, others differ by < 1 s to < 60 s from the same flow — Stripe link, self-registration activation). Used by the shared `auditCells` (every list's Updated On) and the Onboarding Requests list's own column; blank otherwise (was "—" / the creation time). Client Users: the email line under the name removed (the name's hover shows it; search still matches emails). New lib/auditStamp.test.ts (4).
 - **Checks:** type-check, eslint, tests; browser: no row on Companies, Clients, Client Users, Onboarding Requests, Products, Packages or Staff shows the same time in Created On and Updated On; edited rows still show (Products 12-22 edits, a client user 10:43 → 10:45).
+
+
+# 2026-12-22: Client cancellation requests in BM; Dashboard "Subscription change requests"
+
+- **Change:** `Subscription.clientCancellationRequest` (api mapping); `SubscriptionStatusBadge` shows "Cancellation requested · <date>" under the status (Subscriptions list, client page), or "Requested by the client" under a cancellation scheduled from one. Dashboard: Portfolio snapshot removed; the Actions required panel (placeholder data) replaced by a full-width "Subscription change requests" card right under the KPI tiles — header (Actions required / title / "N pending review"), table Request · Client · Requested change · Received · Action (Review → the client's Subscriptions tab), footer note — fed by GET subscriptions?cancellationRequested=true; Recent activity moved beside Revenue overview. Client page opens `?tab=` when given a known tab.
+- **Checks:** type-check, eslint; browser: SUB-175 requested via the ATS Funnl API → Dashboard row "Cancel · Pat Audit SUB-175 · testing package → End subscription · End of current period · 01-20-2027 · 6 minutes ago · Review", Review → Pat Audit, Subscriptions tab, "Cancellation requested"; revoked → "0 pending review", all caught up.
+
+
+# 2026-12-22: Sidebar Dashboard shows the pending change-request count
+
+- **Change:** `useSubscriptionChangeRequests` (features/dashboard/subscriptionChangeRequests.ts) — one query (GET subscriptions?cancellationRequested=true, all Stripe modes, 100), re-read every minute (requests arrive from ATS Funnl); used by the Dashboard card and the Sidebar. Sidebar's Dashboard item shows an amber count badge when > 0 (a dot on the icon when collapsed; skipped without subscriptions:view).
+- **Checks:** type-check, eslint; browser: SUB-175 requested via the ATS Funnl API → sidebar "Dashboard 1" (title "1 subscription change request pending review"), the card "1 pending review", collapsed rail dot shown; revoked → no badge, "0 pending review".
+
+
+# 2026-12-22: Dashboard — real Active clients / Active subscriptions, Recent activity, fixed-height change requests
+
+- **Change:** Active clients = Clients list total with status ACTIVE (no "this month" line); Active subscriptions = subscriptions/stats active, with real paused / payment-failed counts (each skipped without the page's permission). Recent activity = the 6 newest Audit Log entries (excludeSessionEvents, polled every minute; summary, action · time · actor or source), View all → /audit. Subscription change requests body fixed at 240px — loading / error / "all caught up" centred, rows scroll under a solid sticky header.
+- **Checks:** type-check, eslint; browser: Active clients 26 (= Clients filtered Active), Active subscriptions 31 · 0 paused · 0 payment failed (= Subscriptions page cards); Recent activity lists the cancellation request / revoke entries (no auth refresh), View all → /ancile_bm_dev/audit; requests card 345px tall empty and with 1 row, empty message centred (0 px offset).
+
+
+# 2026-12-22: Reviewing a change request offers only its action
+
+- **Change:** Dashboard Review links `?tab=subscriptions&review=cancel&subscription=<id>`. ClientDetailPage: that subscription — while its client cancellation request is still open (not yet scheduled) — is highlighted and its actions menu gets `onlyAction="cancel"`: `SubscriptionActionsMenu` then shows "Client asked to cancel" + Cancel Subscription only (or why Cancel can't be offered: scheduled downgrade / pause, paused, pending). Without the link, or once handled, the full menu as before.
+- **Checks:** type-check, eslint; browser: SUB-175 request → Review → row highlighted, menu = Client asked to cancel · Cancel Subscription; Cancel Subscription opens the Cancel dialog (closed without submitting); same page without `review` → the full six-item menu; request revoked afterwards.

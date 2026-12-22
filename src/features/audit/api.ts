@@ -32,6 +32,8 @@ export interface AuditLogFilters {
   search?: string;
   fromDate?: string;
   toDate?: string;
+  /** Leave out sign-in / session entries (auth.*) — the Dashboard's Recent activity. */
+  excludeSessionEvents?: boolean;
   page?: number;
   pageSize?: number;
 }
@@ -134,6 +136,7 @@ function toQueryParams(filters: AuditLogFilters | void): Record<string, string> 
   if (filters.search) params.search = filters.search;
   if (filters.fromDate) params.fromDate = filters.fromDate;
   if (filters.toDate) params.toDate = filters.toDate;
+  if (filters.excludeSessionEvents) params.excludeSessionEvents = 'true';
   return params;
 }
 

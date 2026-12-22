@@ -1,6 +1,6 @@
 import { Download, Plus, ShieldMinus, Star, UserCheck, UserMinus } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 
 import { DateTimeStack } from '@/components/DateTimeStack';
 import { EmptyState } from '@/components/EmptyState';
@@ -198,6 +198,14 @@ const REGISTRATION_LABEL: Record<Client['registrationSource'], string> = {
 
 export default function ClientDetailPage() {
   const { clientId = '' } = useParams<{ clientId: string }>();
+  // A link can open a tab (`?tab=subscriptions` — the Dashboard's change requests).
+  const [searchParams] = useSearchParams();
+  const linkedTab = searchParams.get('tab');
+  const initialTab = CLIENT_TABS.some((tab) => tab.value === linkedTab) ? (linkedTab as string) : 'overview';
+  // Reviewing a request from the Dashboard (`?review=cancel&subscription=<id>`):
+  // that subscription offers only the request's action while it's still open.
+  const reviewedSubscriptionId =
+    searchParams.get('review') === 'cancel' ? searchParams.get('subscription') : null;
   const { data, isLoading, isError } = useGetClientByIdQuery(clientId);
   const canViewLogs = useAppSelector(selectHasPermission('audit-log:view'));
   // Called unconditionally (before the loading/error early-returns below) so
@@ -589,7 +597,7 @@ export default function ClientDetailPage() {
       </Card>
 
       {/* ---- Underline Tabs ---- */}
-      <Tabs defaultValue="overview" className="mt-5 flex min-h-0 flex-1 flex-col">
+      <Tabs defaultValue={initialTab} className="mt-5 flex min-h-0 flex-1 flex-col">
         <TabsList className="shrink-0 bg-transparent border-b rounded-none w-full justify-start gap-0 h-auto p-0 overflow-x-auto scrollbar-hide">
           {[
             // The Users tab shows its count; Logs only for staff who can see the logs.
@@ -911,9 +919,13 @@ export default function ClientDetailPage() {
                       // cancellation/pause — so the status, price and actions
                       // match that list.
                       const sub = billedById.get(clientRow.id) ?? clientRow;
+                      const reviewing =
+                        sub.id === reviewedSubscriptionId &&
+                        !!sub.clientCancellationRequest &&
+                        !sub.pendingCancellation;
                       return (
                         <Fragment key={sub.id}>
-                          <TableRow>
+                          <TableRow className={reviewing ? 'bg-amber-50/60 hover:bg-amber-50' : undefined}>
                         <TableCell className="font-mono text-xs font-semibold">{`SUB-${sub.subscriptionId}`}</TableCell>
                         <TableCell className="font-mono text-xs text-muted-foreground">
                           {sub.onboardingRequestId !== undefined ? `REQ-${sub.onboardingRequestId}` : <EmptyValue />}
@@ -942,11 +954,16 @@ export default function ClientDetailPage() {
                           </span>
                         </TableCell>
                         <TableCell className="text-center">
-                          <SubscriptionStatusBadge status={sub.status} pendingCancellation={sub.pendingCancellation} />
+                          <SubscriptionStatusBadge
+                            status={sub.status}
+                            pendingCancellation={sub.pendingCancellation}
+                            clientCancellationRequest={sub.clientCancellationRequest}
+                          />
                         </TableCell>
                         <TableCell>
                           <SubscriptionActionsMenu
                             subscription={sub}
+                            {...(reviewing && { onlyAction: 'cancel' as const })}
                             onEditRequested={setBillingDateTarget}
                             onCouponRequested={setCouponTarget}
                             onPauseRequested={setPauseTarget}
