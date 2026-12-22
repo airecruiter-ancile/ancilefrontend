@@ -135,7 +135,7 @@ export function EditClientDialog({ client, open, onOpenChange }: EditClientDialo
               render={({ field }) => (
                 <Select value={field.value} onValueChange={field.onChange}>
                   <SelectTrigger id="ec-company" aria-invalid={!!errors.companyId}>
-                    <SelectValue placeholder="Select a company…" />
+                    <SelectValue placeholder="Select a company" />
                   </SelectTrigger>
                   <SelectContent>
                     {companies.map((co) => (

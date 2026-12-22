@@ -990,7 +990,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
           full content height, pushing the page far past one screen. From xl
           the editor fills the page's scroll area (FormBuilderPage sizes the
           section to it) and each column scrolls its own content internally.
-          A fixed `calc(100vh-…)` guess left the editor taller than that area,
+          A fixed `calc(var(--vh)*100-…)` guess left the editor taller than that area,
           cutting off the bottom of every column. The three columns stay aligned and
           the field list becomes a scrollable panel instead of an
           ever-growing page.
@@ -1041,7 +1041,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
             </div>
           </div>
 
-          <div className="max-h-[60vh] min-h-0 overflow-y-auto pr-1 md:max-h-none md:flex-1">
+          <div className="max-h-[calc(var(--vh)*60)] min-h-0 overflow-y-auto pr-1 md:max-h-none md:flex-1">
           {form.fields.length === 0 && !isAddingNew ? (
             <div className="flex flex-col items-center rounded-md border border-dashed p-8 text-center">
               <p className="text-sm text-muted-foreground">No fields yet — start building your form.</p>
@@ -1887,7 +1887,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                       onValueChange={(val) => setDraft((d) => ({ ...d, dependsOnValue: val }))}
                     >
                       <SelectTrigger>
-                        <SelectValue placeholder="equals…" />
+                        <SelectValue placeholder="Select the matching value" />
                       </SelectTrigger>
                       <SelectContent>
                         {fieldOptionEntries(
@@ -1974,7 +1974,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
                             <div className="sticky top-0 z-10 bg-popover p-1.5">
                               <Input
                                 autoFocus
-                                placeholder="Search…"
+                                placeholder="Search options"
                                 value={reqSearch}
                                 onChange={(e) => setReqSearch(e.target.value)}
                                 onKeyDown={(e) => e.stopPropagation()}
@@ -2065,7 +2065,7 @@ export function FormEditor({ form, preFilled = false, onDismissBanner, onFormUpd
             itself looks to a client (its Appearance settings apply to it).
             FormPreview is a real, fillable form (fbe.AC1) and remounts on
             every open, so each preview starts blank. */}
-        <DialogContent className="flex max-h-[90vh] flex-col gap-0 p-0 sm:max-w-3xl">
+        <DialogContent className="flex max-h-[calc(var(--vh)*90)] flex-col gap-0 p-0 sm:max-w-3xl">
           <DialogHeader className="space-y-1 border-b px-6 pb-4 pt-5 text-left">
             <DialogTitle className="flex items-center gap-2 text-base">
               <Eye className="h-4 w-4 text-primary" aria-hidden />

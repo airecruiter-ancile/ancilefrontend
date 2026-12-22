@@ -90,7 +90,7 @@ export default function UsagePage() {
       </div>
 
       <div className="-mx-1 mt-5 min-h-0 flex-1 overflow-y-auto px-1 pb-1">
-      <Card className="flex h-[calc(100vh-30rem)] min-h-[420px] flex-col">
+      <Card className="flex h-[calc(var(--vh)*100-30rem)] min-h-[420px] flex-col">
         <CardContent className="flex-1 overflow-hidden p-0">
           <DataTable
             className="table-fixed"

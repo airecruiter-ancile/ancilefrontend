@@ -4,6 +4,17 @@ import { useState } from 'react';
 import { useAppDispatch } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
+import { ListCardHeader } from '@/components/ListCardHeader';
+import { OptionsFilterSelect } from '@/components/OptionsFilterSelect';
+import {
+  ACTIVE_FILTER_CLASS,
+  dateRangeChip,
+  optionChip,
+  textChip,
+  type AppliedFilter,
+} from '@/lib/appliedFilters';
+import { CHANGE_SOURCE_LABEL } from '@/lib/changeSource';
+import { cn } from '@/lib/utils';
 import { type ListSort, LOG_SORTS, SortSelect } from '@/components/SortSelect';
 import { LOG_DETAIL_DIALOG_CLASS, LogPayloadSection } from '@/components/LogPayloadSection';
 import { PageHeader } from '@/components/PageHeader';
@@ -16,13 +27,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { TableCell, TableHead, TableRow } from '@/components/ui/table';
 import {
   AUDIT_LOG_DEFAULT_PAGE_SIZE,
@@ -208,8 +212,38 @@ export default function AuditLogPage() {
     }
   };
 
+  const appliedFilters: AppliedFilter[] = [
+    ...textChip('search', 'Search', search, () => resetToFirstPage(setSearch)('')),
+    ...optionChip('action', 'Action', action, ACTION_OPTIONS, () => resetToFirstPage(setAction)('all')),
+    ...optionChip('actor', 'Actor', actorKind, ACTOR_OPTIONS, () => resetToFirstPage(setActorKind)('all')),
+    ...(source !== 'all'
+      ? [
+          {
+            key: 'source',
+            label: 'Source',
+            value: CHANGE_SOURCE_LABEL[source],
+            onClear: () => resetToFirstPage(setSource)('all'),
+          },
+        ]
+      : []),
+    ...dateRangeChip(fromDate, toDate, () => {
+      setFromDate('');
+      setToDate('');
+      setPage(1);
+    }),
+  ];
+  const resetFilters = () => {
+    setSearch('');
+    setAction('all');
+    setActorKind('all');
+    setSource('all');
+    setFromDate('');
+    setToDate('');
+    setPage(1);
+  };
+
   return (
-    <>
+    <div className="flex h-full flex-col">
       <PageHeader
         title="Audit log"
         description="Tamper-proof record of every significant platform action (BRD-011). Non-editable and non-deletable, even by Super Admin."
@@ -225,55 +259,34 @@ export default function AuditLogPage() {
         }
       />
 
-      <Card className="mb-4">
+      <Card className="mb-4 shrink-0">
         <CardContent className="p-4">
           <FilterBar
-            sort={
-              <SortSelect
-                value={sort}
-                onChange={resetToFirstPage(setSort)}
-                options={LOG_SORTS}
-              />
-            }
             search={{
               value: search,
               onChange: resetToFirstPage(setSearch),
-              placeholder: 'Search action, entity, actor…',
+              placeholder: 'Search by action, entity or actor',
               width: 'w-[260px]',
             }}
             filters={
               <>
-                <Select
+                <OptionsFilterSelect
                   value={action}
-                  onValueChange={resetToFirstPage((v: string) => setAction(v as AuditActionCode | 'all'))}
-                >
-                  <SelectTrigger className="w-[200px]">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {ACTION_OPTIONS.map((opt) => (
-                      <SelectItem key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  onChange={resetToFirstPage(setAction)}
+                  options={ACTION_OPTIONS.filter((o) => o.value !== 'all')}
+                  allLabel="All actions"
+                  ariaLabel="Action"
+                  className="w-[200px]"
+                />
 
-                <Select
+                <OptionsFilterSelect
                   value={actorKind}
-                  onValueChange={resetToFirstPage((v: string) => setActorKind(v as AuditActorKind | 'all'))}
-                >
-                  <SelectTrigger className="w-[140px]">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {ACTOR_OPTIONS.map((opt) => (
-                      <SelectItem key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  onChange={resetToFirstPage(setActorKind)}
+                  options={ACTOR_OPTIONS.filter((o) => o.value !== 'all')}
+                  allLabel="All actors"
+                  ariaLabel="Actor"
+                  className="w-[140px]"
+                />
 
                 <SourceFilterSelect value={source} onChange={resetToFirstPage(setSource)} />
 
@@ -282,7 +295,7 @@ export default function AuditLogPage() {
                     type="date"
                     value={fromDate}
                     onChange={(e) => resetToFirstPage(setFromDate)(e.target.value)}
-                    className="h-9 w-[150px] min-w-0"
+                    className={cn('h-9 w-[150px] min-w-0', fromDate && ACTIVE_FILTER_CLASS)}
                     aria-label="From date"
                   />
                   <span className="text-xs text-muted-foreground">→</span>
@@ -290,36 +303,34 @@ export default function AuditLogPage() {
                     type="date"
                     value={toDate}
                     onChange={(e) => resetToFirstPage(setToDate)(e.target.value)}
-                    className="h-9 w-[150px] min-w-0"
+                    className={cn('h-9 w-[150px] min-w-0', toDate && ACTIVE_FILTER_CLASS)}
                     aria-label="To date"
                   />
                 </div>
 
-                {hasActiveFilters ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setSearch('');
-                      setAction('all');
-                      setActorKind('all');
-                      setSource('all');
-                      setFromDate('');
-                      setToDate('');
-                      setPage(1);
-                    }}
-                  >
-                    Clear
-                  </Button>
-                ) : null}
               </>
             }
+            applied={appliedFilters}
+            onReset={resetFilters}
           />
         </CardContent>
       </Card>
 
-      <Card className="flex h-[calc(100vh-20rem)] min-h-[420px] flex-col">
-        <CardContent className="flex-1 overflow-hidden p-0">
+      <Card className="flex min-h-[420px] flex-1 flex-col">
+        <ListCardHeader
+          title="Audit entries"
+          count={auditQ.data?.total}
+          noun="entry"
+          plural="entries"
+          sort={
+            <SortSelect
+              value={sort}
+              onChange={resetToFirstPage(setSort)}
+              options={LOG_SORTS}
+            />
+          }
+        />
+        <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
           <DataTable
             className="table-fixed"
             minWidthPx={760}
@@ -360,7 +371,7 @@ export default function AuditLogPage() {
       </Card>
 
       <AuditLogDetailDialog entry={detailEntry} onOpenChange={(open) => !open && setDetailEntry(null)} />
-    </>
+    </div>
   );
 }
 

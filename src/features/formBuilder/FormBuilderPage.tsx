@@ -259,7 +259,7 @@ export default function FormBuilderPage() {
               errorState={<TableError entity="form templates" onRetry={refetch} />}
               isEmpty={forms.length === 0}
               emptyState={<TableEmpty entity="form templates" onRetry={refetch} />}
-              wrapperClassName="max-h-[max(360px,calc(100vh-22rem))]"
+              wrapperClassName="max-h-[max(360px,calc(var(--vh)*100-22rem))]"
             >
               {forms.map((f) => (
                 <TableRow

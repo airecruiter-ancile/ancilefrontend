@@ -8,6 +8,9 @@ import { AppAlert } from '@/components/AppAlert';
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
+import { ListCardHeader } from '@/components/ListCardHeader';
+import { optionChip, textChip, type AppliedFilter } from '@/lib/appliedFilters';
+import { OptionsFilterSelect } from '@/components/OptionsFilterSelect';
 import { type ListSort, NAMED_LIST_SORTS, SortSelect } from '@/components/SortSelect';
 import { PageHeader } from '@/components/PageHeader';
 import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
@@ -36,16 +39,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { TableCell, TableHead, TableRow } from '@/components/ui/table';
 import {
+  useGetOnboardingFilterOptionsQuery,
   useGetOnboardingRequestsListQuery,
+  type OnboardingSource,
   useResendOnboardingResumeLinkMutation,
   useSendFirstPaymentLinkMutation,
 } from '@/features/clients/api';
@@ -58,6 +56,7 @@ import { WIZARD_STEPS } from '@/features/onboarding/types';
 import { clearStoredWizardDraft, readStoredWizardDraft, type StoredWizardDraft } from '@/features/onboarding/wizardDraftStorage';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { parseApiError } from '@/lib/api/apiError';
+import { wasUpdated } from '@/lib/auditStamp';
 import { formatCurrency, formatRelative } from '@/lib/format';
 import type { OnboardingStatus, RegistrationSource } from '@/types/domain';
 
@@ -126,15 +125,6 @@ interface OnboardingListRow {
   stagingStatus?: 'PENDING' | 'ERROR';
 }
 
-const STATUS_OPTIONS: { value: OnboardingStatus | 'all'; label: string }[] = [
-  { value: 'all', label: 'All Status' },
-  { value: 'DRAFT', label: 'Draft' },
-  { value: 'PENDING_PAYMENT', label: 'Pending payment' },
-  { value: 'PENDING_FORMS', label: 'Pending forms' },
-  { value: 'PENDING_ACTIVATION', label: 'Pending activation' },
-  { value: 'ACTIVE', label: 'Active' },
-];
-
 /**
  * Every onboarding request, at every stage — from a saved-but-uncommitted
  * Step 1-4 draft (2026-09-09), through the moment a real record first exists
@@ -148,6 +138,8 @@ export default function OnboardingRequestsListPage() {
   const dispatch = useAppDispatch();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<OnboardingStatus | 'all'>('all');
+  const [sourceFilter, setSourceFilter] = useState<OnboardingSource | 'all'>('all');
+  const { data: filterOptions } = useGetOnboardingFilterOptionsQuery();
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<ListSort>('updated');
   // Only a non-default sort goes to the API — the default is the list's own order.
@@ -157,6 +149,7 @@ export default function OnboardingRequestsListPage() {
   const { data, isLoading, isError, refetch } = useGetOnboardingRequestsListQuery({
     search,
     status: statusFilter,
+    source: sourceFilter === 'all' ? undefined : sourceFilter,
     sort: sortParam,
     page,
     pageSize,
@@ -342,7 +335,9 @@ export default function OnboardingRequestsListPage() {
     // and its only searchable field is its name (no contact captured yet),
     // so filtering it out entirely when the current status/search filter
     // can't match a draft avoids drafts leaking into an unrelated filtered view.
-    const matchesDraftFilters = statusFilter === 'all' || statusFilter === 'DRAFT';
+    const matchesDraftFilters =
+      (statusFilter === 'all' || statusFilter === 'DRAFT') &&
+      (sourceFilter === 'all' || sourceFilter === 'INTERNAL');
     const q = search.trim().toLowerCase();
     const draftRows: OnboardingListRow[] = matchesDraftFilters
       ? (drafts ?? [])
@@ -378,7 +373,9 @@ export default function OnboardingRequestsListPage() {
     // hidden by an active text search that doesn't match.
     const stagingRows: OnboardingListRow[] = (stagingData?.rows ?? [])
       .filter((r) => r.status !== 'PROCESSED')
-      .filter((r) => !q || r.clientName.toLowerCase().includes(q) || r.attemptedCompanyName.toLowerCase().includes(q))
+      .filter((r) => sourceFilter === 'all' || r.registrationSource === sourceFilter)
+      // The company only, like the server-side search.
+      .filter((r) => !q || r.attemptedCompanyName.toLowerCase().includes(q))
       .map((r) => ({
         id: r.id,
         name: r.attemptedCompanyName || r.clientName,
@@ -413,7 +410,7 @@ export default function OnboardingRequestsListPage() {
       rows: (page === 1 ? [...realRows, ...extraRows] : realRows).sort(compareOnboardingRows(sort)),
       extraCount: extraRows.length,
     };
-  }, [data, drafts, stagingData, statusFilter, search, sort, page]);
+  }, [data, drafts, stagingData, statusFilter, sourceFilter, search, sort, page]);
   const total = (data?.total ?? 0) + extraCount;
 
   const tableHeader = (
@@ -430,8 +427,24 @@ export default function OnboardingRequestsListPage() {
     </TableRow>
   );
 
+  const appliedFilters: AppliedFilter[] = [
+    ...textChip('search', 'Search', search, () => resetToFirstPage(setSearch)('')),
+    ...optionChip('status', 'Status', statusFilter, filterOptions?.statuses, () =>
+      resetToFirstPage(setStatusFilter)('all'),
+    ),
+    ...optionChip('source', 'Source', sourceFilter, filterOptions?.sources, () =>
+      resetToFirstPage(setSourceFilter)('all'),
+    ),
+  ];
+  const resetFilters = () => {
+    setSearch('');
+    setStatusFilter('all');
+    setSourceFilter('all');
+    setPage(1);
+  };
+
   return (
-    <>
+    <div className="flex h-full flex-col">
       <PageHeader
         title="Onboarding Requests"
         description="Every client onboarding request and where it stands, from first payment or commit through activation."
@@ -472,47 +485,56 @@ export default function OnboardingRequestsListPage() {
         />
       )}
 
-      <Card className="mb-4">
+      <Card className="mb-4 shrink-0">
         <CardContent className="p-4">
           <FilterBar
-            sort={
-              <SortSelect
-                value={sort}
-                onChange={resetToFirstPage(setSort)}
-                options={NAMED_LIST_SORTS}
-                labels={{ name_asc: 'Company A–Z', name_desc: 'Company Z–A' }}
-              />
-            }
             search={{
               value: search,
               onChange: resetToFirstPage(setSearch),
-              placeholder: 'Search by company or contact…',
+              placeholder: 'Search by company',
               width: 'w-[280px]',
             }}
             filters={
-              <Select
-                value={statusFilter}
-                onValueChange={resetToFirstPage((v: string) => setStatusFilter(v as OnboardingStatus | 'all'))}
-              >
-                <SelectTrigger className="w-[180px]">
-                  <SelectValue placeholder="All Status" />
-                </SelectTrigger>
-                <SelectContent>
-                  {STATUS_OPTIONS.map((opt) => (
-                    <SelectItem key={opt.value} value={opt.value}>
-                      {opt.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <>
+                <OptionsFilterSelect
+                  value={statusFilter}
+                  onChange={resetToFirstPage(setStatusFilter)}
+                  options={filterOptions?.statuses}
+                  allLabel="All Status"
+                  ariaLabel="Status"
+                  className="w-[180px]"
+                />
+                <OptionsFilterSelect
+                  value={sourceFilter}
+                  onChange={resetToFirstPage(setSourceFilter)}
+                  options={filterOptions?.sources}
+                  allLabel="All Sources"
+                  ariaLabel="Source"
+                  className="w-[180px]"
+                />
+              </>
             }
-            count={`${total.toLocaleString('en-US')} requests`}
+            applied={appliedFilters}
+            onReset={resetFilters}
           />
         </CardContent>
       </Card>
 
-      <Card className="flex h-[calc(100vh-20rem)] min-h-[420px] flex-col">
-        <CardContent className="flex-1 overflow-hidden p-0">
+      <Card className="flex min-h-[420px] flex-1 flex-col">
+        <ListCardHeader
+          title="Onboarding requests"
+          count={isLoading ? undefined : total}
+          noun="request"
+          sort={
+            <SortSelect
+              value={sort}
+              onChange={resetToFirstPage(setSort)}
+              options={NAMED_LIST_SORTS}
+              labels={{ name_asc: 'Company A–Z', name_desc: 'Company Z–A' }}
+            />
+          }
+        />
+        <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
           <DataTable
             className="table-fixed"
             minWidthPx={1080}
@@ -632,7 +654,10 @@ export default function OnboardingRequestsListPage() {
                   </TableCell>
                   <TableCell>{r.createdByName ?? <EmptyValue />}</TableCell>
                   <TableCell className="text-sm text-muted-foreground"><DateTimeStack value={r.createdAt} /></TableCell>
-                  <TableCell className="text-sm text-muted-foreground"><DateTimeStack value={r.updatedAt} /></TableCell>
+                  {/* Blank until the request is changed after it was created. */}
+                  <TableCell className="text-sm text-muted-foreground">
+                    {wasUpdated(r.createdAt, r.updatedAt) ? <DateTimeStack value={r.updatedAt} /> : null}
+                  </TableCell>
                   <TableCell className="text-right">
                     {r.onboardingStatus !== 'PENDING_ACTIVATION' &&
                     !r.canSendPaymentLink &&
@@ -750,7 +775,7 @@ export default function OnboardingRequestsListPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </>
+    </div>
   );
 }
 

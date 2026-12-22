@@ -20,6 +20,9 @@ import { useAppDispatch } from '@/app/hooks';
 import { auditCells, auditHeads } from '@/components/AuditColumns';
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
+import { ListCardHeader } from '@/components/ListCardHeader';
+import { optionChip, textChip, type AppliedFilter } from '@/lib/appliedFilters';
+import { OptionsFilterSelect } from '@/components/OptionsFilterSelect';
 import { type ListSort, NAMED_LIST_SORTS, SortSelect } from '@/components/SortSelect';
 import { PageHeader } from '@/components/PageHeader';
 import { PaginationFooter } from '@/components/PaginationFooter';
@@ -34,18 +37,12 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { TableCell, TableHead, TableRow } from '@/components/ui/table';
 import { CreateEditPackageCategoryDialog } from '@/features/packageCategories/CreateEditPackageCategoryDialog';
 import {
   useDeletePackageCategoryMutation,
   useGetPackageCategoriesQuery,
+  useGetPackageCategoryFilterOptionsQuery,
   useReorderPackageCategoriesMutation,
 } from '@/features/packageCategories/api';
 import { toastPushed } from '@/features/ui/toastSlice';
@@ -60,7 +57,11 @@ const REORDERABLE_PAGE_SIZE = 100;
 export default function PackageCategoriesPage() {
   const dispatch = useAppDispatch();
   const [search, setSearch] = useState('');
-  const [categoryTypeFilter, setCategoryTypeFilter] = useState<'all' | 'main' | 'addon'>('all');
+  // 'all', or a Category Type option's `isPrimary` value as text ('true' / 'false').
+  const [categoryTypeFilter, setCategoryTypeFilter] = useState<string>('all');
+  // 'all', or a Status option's `isActive` value as text ('true' / 'false').
+  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const { data: filterOptions } = useGetPackageCategoryFilterOptionsQuery();
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<ListSort>('custom');
   // Only a non-default sort goes to the API — the default is the list's own order.
@@ -79,7 +80,8 @@ export default function PackageCategoriesPage() {
     refetch,
   } = useGetPackageCategoriesQuery({
     search,
-    isPrimary: categoryTypeFilter === 'all' ? undefined : categoryTypeFilter === 'main',
+    isPrimary: categoryTypeFilter === 'all' ? undefined : categoryTypeFilter === 'true',
+    isActive: statusFilter === 'all' ? undefined : statusFilter === 'true',
     sort: sortParam,
     page,
     pageSize,
@@ -148,8 +150,32 @@ export default function PackageCategoriesPage() {
     }
   };
 
+  const categoryTypeOptions = filterOptions?.categoryTypes.map((t) => ({
+    value: String(t.value),
+    label: t.label,
+  }));
+  const statusOptions = filterOptions?.statuses.map((t) => ({
+    value: String(t.value),
+    label: t.label,
+  }));
+  const appliedFilters: AppliedFilter[] = [
+    ...textChip('search', 'Search', search, () => resetToFirstPage(setSearch)('')),
+    ...optionChip('type', 'Category Type', categoryTypeFilter, categoryTypeOptions, () =>
+      resetToFirstPage(setCategoryTypeFilter)('all'),
+    ),
+    ...optionChip('status', 'Status', statusFilter, statusOptions, () =>
+      resetToFirstPage(setStatusFilter)('all'),
+    ),
+  ];
+  const resetFilters = () => {
+    setSearch('');
+    setCategoryTypeFilter('all');
+    setStatusFilter('all');
+    setPage(1);
+  };
+
   return (
-    <>
+    <div className="flex h-full flex-col">
       <PageHeader
         title="Package Categories"
         description="Organize packages into categories."
@@ -165,46 +191,56 @@ export default function PackageCategoriesPage() {
         }
       />
 
-      <Card className="mb-4">
+      <Card className="mb-4 shrink-0">
         <CardContent className="p-4">
           <FilterBar
-            sort={
-              <SortSelect
-                value={sort}
-                onChange={resetToFirstPage(setSort)}
-                options={['custom', ...NAMED_LIST_SORTS]}
-              />
-            }
             search={{
               value: search,
               onChange: resetToFirstPage(setSearch),
-              placeholder: 'Search by name, code…',
-              width: 'w-[260px]',
+              placeholder: 'Search by package category name',
+              width: 'w-[320px]',
             }}
             filters={
-              <Select
-                value={categoryTypeFilter}
-                onValueChange={resetToFirstPage((v: string) =>
-                  setCategoryTypeFilter(v as 'all' | 'main' | 'addon'),
-                )}
-              >
-                <SelectTrigger className="w-[180px]">
-                  <SelectValue placeholder="All Types" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Types</SelectItem>
-                  <SelectItem value="main">Main Package</SelectItem>
-                  <SelectItem value="addon">Add-on Package</SelectItem>
-                </SelectContent>
-              </Select>
+              <>
+                <OptionsFilterSelect
+                  value={categoryTypeFilter}
+                  onChange={resetToFirstPage(setCategoryTypeFilter)}
+                  options={categoryTypeOptions}
+                  allLabel="All Types"
+                  ariaLabel="Category Type"
+                  className="w-[180px]"
+                />
+                <OptionsFilterSelect
+                  value={statusFilter}
+                  onChange={resetToFirstPage(setStatusFilter)}
+                  options={statusOptions}
+                  allLabel="All Status"
+                  ariaLabel="Status"
+                  className="w-[150px]"
+                />
+              </>
             }
-            count={`${categoriesData?.total ?? categories.length} ${(categoriesData?.total ?? categories.length) === 1 ? 'category' : 'categories'}`}
+            applied={appliedFilters}
+            onReset={resetFilters}
           />
         </CardContent>
       </Card>
 
-      <Card className="flex h-[calc(100vh-20rem)] min-h-[420px] flex-col">
-        <CardContent className="flex-1 overflow-hidden p-0">
+      <Card className="flex min-h-[420px] flex-1 flex-col">
+        <ListCardHeader
+          title="Package categories"
+          count={categoriesData?.total}
+          noun="category"
+          plural="categories"
+          sort={
+            <SortSelect
+              value={sort}
+              onChange={resetToFirstPage(setSort)}
+              options={['custom', ...NAMED_LIST_SORTS]}
+            />
+          }
+        />
+        <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
           <DataTable
             stickyActions
             minWidthPx={1100}
@@ -212,7 +248,7 @@ export default function PackageCategoriesPage() {
             header={
               <TableRow>
                 <TableHead className="w-8" />
-                <TableHead className="w-[35%]">Name</TableHead>
+                <TableHead className="w-[35%]">Package category name</TableHead>
                 <TableHead className="w-[15%]">Code</TableHead>
                 <TableHead className="w-[12%] text-center">Category type</TableHead>
                 <TableHead className="w-[10%] text-center">Status</TableHead>
@@ -317,6 +353,6 @@ export default function PackageCategoriesPage() {
         onOpenChange={setDialogOpen}
         category={editCategory}
       />
-    </>
+    </div>
   );
 }

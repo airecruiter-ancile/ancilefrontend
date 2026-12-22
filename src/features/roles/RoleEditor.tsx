@@ -32,7 +32,6 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { Textarea } from '@/components/ui/textarea';
 import { selectSession } from '@/features/auth/authSlice';
 import {
   resolveModuleOrder,
@@ -413,13 +412,13 @@ export function RoleEditor({ role }: RoleEditorProps) {
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="re-desc">Description</Label>
-            <Textarea
+            {/* One line, the Role name's height — the two fields end level. */}
+            <Input
               id="re-desc"
-              rows={2}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               disabled={readOnly}
-              className="min-h-[60px] resize-none"
+              title={description || undefined}
             />
           </div>
         </div>
@@ -437,7 +436,7 @@ export function RoleEditor({ role }: RoleEditorProps) {
                 panel below would otherwise re-measure and shift the
                 view/add/edit/delete columns out of line with their headers. */}
             <Table wrapperClassName="h-full" className="min-w-[560px] table-fixed">
-              <TableHeader className="sticky top-0 z-10 bg-muted/60 backdrop-blur">
+              <TableHeader className="sticky top-0 z-10 bg-muted">
                 <TableRow className="hover:bg-transparent">
                   <TableHead>
                     <label className="inline-flex items-center gap-2 font-normal normal-case tracking-normal text-muted-foreground">

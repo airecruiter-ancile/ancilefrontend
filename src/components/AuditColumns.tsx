@@ -2,7 +2,7 @@ import type { ReactElement } from 'react';
 
 import { DateTimeStack } from '@/components/DateTimeStack';
 import { TableCell, TableHead } from '@/components/ui/table';
-import type { AuditStamp } from '@/lib/auditStamp';
+import { wasUpdated, type AuditStamp } from '@/lib/auditStamp';
 
 /*
  * Every admin listing ends with the same audit columns, in this order,
@@ -39,7 +39,8 @@ function NotRecorded() {
   return <span className="text-muted-foreground/70">—</span>;
 }
 
-/** The row's audit cells — "—" for anything a legacy row lacks. */
+/** The row's audit cells — "—" for anything a legacy row lacks; Updated On
+ * stays blank until the row is changed after it was created. */
 export function auditCells(
   row: AuditStamp,
   { createdBy = true }: AuditColumnOptions = {},
@@ -49,7 +50,9 @@ export function auditCells(
       {row.createdAt ? <DateTimeStack value={row.createdAt} /> : <NotRecorded />}
     </TableCell>,
     <TableCell key="updated-on" className="text-sm text-muted-foreground">
-      {row.updatedAt ? <DateTimeStack value={row.updatedAt} /> : <NotRecorded />}
+      {row.updatedAt && wasUpdated(row.createdAt, row.updatedAt) ? (
+        <DateTimeStack value={row.updatedAt} />
+      ) : null}
     </TableCell>,
     <TableCell key="created-by" className="truncate text-sm" title={row.createdByName ?? undefined}>
       {row.createdByName ?? <NotRecorded />}

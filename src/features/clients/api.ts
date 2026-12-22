@@ -1,3 +1,4 @@
+import type { FilterOption } from '@/components/OptionsFilterSelect';
 import { DEFAULT_PAGE_SIZE } from '@/components/PaginationFooter';
 import { baseApi } from '@/lib/api/baseApi';
 import type {
@@ -452,13 +453,23 @@ export interface ClientListFilters {
   search?: string;
 }
 
+/** The onboarding list's Source filter values — a registration source, or an ATS migration. */
+export type OnboardingSource = RegistrationSource | 'ATS_MIGRATION';
+
 export interface OnboardingRequestsListFilters {
   /** Sort by (SortSelect) — the backend's `sort` query value. */
   sort?: ListSort;
   search?: string;
   status?: OnboardingStatus | 'all';
+  source?: OnboardingSource;
   page?: number;
   pageSize?: number;
+}
+
+/** The Onboarding Requests list's filter choices (GET onboarding-requests/filter-options). */
+export interface OnboardingFilterOptions {
+  statuses: FilterOption<OnboardingStatus>[];
+  sources: FilterOption<OnboardingSource>[];
 }
 
 export interface OnboardingRequestsPageResult {
@@ -583,6 +594,10 @@ const clientsApi = baseApi.injectEndpoints({
      * and stay unpaginated by design — there's no server-side draft count to
      * page against without conflating two independently-paginated sources.
      */
+    getOnboardingFilterOptions: build.query<OnboardingFilterOptions, void>({
+      query: () => 'onboarding-requests/filter-options',
+    }),
+
     getOnboardingRequestsList: build.query<OnboardingRequestsPageResult, OnboardingRequestsListFilters | void>({
       query: (filters) => ({
         url: 'onboarding-requests',
@@ -592,6 +607,7 @@ const clientsApi = baseApi.injectEndpoints({
           ...(filters?.sort && { sort: filters.sort }),
           ...(filters?.search && { search: filters.search }),
           ...(filters?.status && filters.status !== 'all' && { status: filters.status }),
+          ...(filters?.source && { source: filters.source }),
         },
       }),
       transformResponse: (raw: PaginatedResponse<BackendCustomer>): OnboardingRequestsPageResult => ({
@@ -756,6 +772,7 @@ const clientsApi = baseApi.injectEndpoints({
 export const {
   useGetClientsQuery,
   useGetOnboardingRequestsListQuery,
+  useGetOnboardingFilterOptionsQuery,
   useResendOnboardingResumeLinkMutation,
   useSendFirstPaymentLinkMutation,
   useGetClientByIdQuery,

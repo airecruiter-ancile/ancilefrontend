@@ -20,6 +20,9 @@ import { auditCells, auditHeads } from '@/components/AuditColumns';
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
+import { ListCardHeader } from '@/components/ListCardHeader';
+import { ACTIVE_INACTIVE_OPTIONS, optionChip, textChip, type AppliedFilter } from '@/lib/appliedFilters';
+import { OptionsFilterSelect } from '@/components/OptionsFilterSelect';
 import { type ListSort, NAMED_LIST_SORTS, SortSelect } from '@/components/SortSelect';
 import { SortableTableRow } from '@/components/SortableTableRow';
 import { SyncWithStripeButton } from '@/components/SyncWithStripeButton';
@@ -43,14 +46,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import {
   TableCell,
   TableHead,
@@ -59,6 +54,7 @@ import {
 import { useGetPackageCategoriesDropdownQuery } from '@/features/packageCategories/api';
 import {
   useGetPackagesListQuery,
+  useGetPackageFilterOptionsQuery,
   useGetProductsQuery,
   useDeletePackageMutation,
   useReorderPackagesMutation,
@@ -89,7 +85,9 @@ export default function PlansPage() {
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
-  const [packageCategoryFilter, setPackageCategoryFilter] = useState<number | 'all'>('all');
+  const [packageCategoryFilter, setPackageCategoryFilter] = useState<string>('all');
+  const [paymentPlanFilter, setPaymentPlanFilter] = useState<string>('all');
+  const { data: filterOptions } = useGetPackageFilterOptionsQuery();
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<ListSort>('custom');
   // Only a non-default sort goes to the API — the default is the list's own order.
@@ -116,7 +114,8 @@ export default function PlansPage() {
   } = useGetPackagesListQuery({
     search: debouncedSearch || undefined,
     status: statusFilter,
-    packageCategoryId: packageCategoryFilter === 'all' ? undefined : packageCategoryFilter,
+    packageCategoryId: packageCategoryFilter === 'all' ? undefined : Number(packageCategoryFilter),
+    paymentPlan: paymentPlanFilter === 'all' ? undefined : paymentPlanFilter,
     sort: sortParam,
     page,
     pageSize,
@@ -219,8 +218,32 @@ export default function PlansPage() {
     }
   };
 
+  const packageCategoryOptions = filterOptions?.packageCategories.map((c) => ({
+    value: String(c.id),
+    label: c.name,
+  }));
+  const appliedFilters: AppliedFilter[] = [
+    ...textChip('search', 'Search', search, () => setSearch('')),
+    ...optionChip('status', 'Status', statusFilter, ACTIVE_INACTIVE_OPTIONS, () =>
+      resetToFirstPage(setStatusFilter)('all'),
+    ),
+    ...optionChip('category', 'Package Category', packageCategoryFilter, packageCategoryOptions, () =>
+      resetToFirstPage(setPackageCategoryFilter)('all'),
+    ),
+    ...optionChip('plan', 'Payment Plan', paymentPlanFilter, filterOptions?.paymentPlans, () =>
+      resetToFirstPage(setPaymentPlanFilter)('all'),
+    ),
+  ];
+  const resetFilters = () => {
+    setSearch('');
+    setStatusFilter('all');
+    setPackageCategoryFilter('all');
+    setPaymentPlanFilter('all');
+    setPage(1);
+  };
+
   return (
-    <>
+    <div className="flex h-full flex-col">
       <PageHeader
         title="Packages"
         description="Commercial bundles combining multiple products at a unified price and usage entitlement."
@@ -236,66 +259,64 @@ export default function PlansPage() {
         }
       />
 
-      <Card className="mb-4">
+      <Card className="mb-4 shrink-0">
         <CardContent className="p-4">
           <FilterBar
-            sort={
-              <SortSelect
-                value={sort}
-                onChange={resetToFirstPage(setSort)}
-                options={['custom', ...NAMED_LIST_SORTS]}
-              />
-            }
+            search={{
+              value: search,
+              onChange: setSearch,
+              placeholder: 'Search by package or product name',
+              width: 'w-[280px]',
+            }}
             filters={
               <>
-                <div className="w-64">
-                  <Input
-                    placeholder="Search packages…"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                  />
-                </div>
-                <Select
+                <OptionsFilterSelect
                   value={statusFilter}
-                  onValueChange={resetToFirstPage((v: string) => setStatusFilter(v as 'all' | 'active' | 'inactive'))}
-                >
-                  <SelectTrigger className="w-[140px]">
-                    <SelectValue placeholder="All Status" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Status</SelectItem>
-                    <SelectItem value="active">Active</SelectItem>
-                    <SelectItem value="inactive">Inactive</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Select
-                  value={String(packageCategoryFilter)}
-                  onValueChange={resetToFirstPage((v: string) =>
-                    setPackageCategoryFilter(v === 'all' ? 'all' : Number(v)),
-                  )}
-                >
-                  <SelectTrigger className="w-[200px]">
-                    <SelectValue placeholder="All Categories" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Categories</SelectItem>
-                    {(packageCategoriesQ.data ?? []).map((c) => (
-                      <SelectItem key={c.packageCategoryId} value={String(c.packageCategoryId)}>
-                        {c.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  onChange={resetToFirstPage(setStatusFilter)}
+                  options={ACTIVE_INACTIVE_OPTIONS}
+                  allLabel="All Status"
+                  ariaLabel="Status"
+                  className="w-[140px]"
+                />
+                <OptionsFilterSelect
+                  value={packageCategoryFilter}
+                  onChange={resetToFirstPage(setPackageCategoryFilter)}
+                  options={packageCategoryOptions}
+                  allLabel="All Package Categories"
+                  ariaLabel="Package Category"
+                  className="w-[220px]"
+                />
+                <OptionsFilterSelect
+                  value={paymentPlanFilter}
+                  onChange={resetToFirstPage(setPaymentPlanFilter)}
+                  options={filterOptions?.paymentPlans}
+                  allLabel="All Payment Plans"
+                  ariaLabel="Payment Plan"
+                  className="w-[200px]"
+                />
               </>
             }
-            count={`${packagesData?.total ?? packages.length} package${(packagesData?.total ?? packages.length) === 1 ? '' : 's'}`}
-            actions={<SyncWithStripeButton target="packages" />}
+            applied={appliedFilters}
+            onReset={resetFilters}
           />
         </CardContent>
       </Card>
 
-      <Card className="flex h-[calc(100vh-20rem)] min-h-[420px] flex-col">
-        <CardContent className="flex-1 overflow-hidden p-0">
+      <Card className="flex min-h-[420px] flex-1 flex-col">
+        <ListCardHeader
+          title="Package catalog"
+          count={packagesData?.total}
+          noun="package"
+          actions={<SyncWithStripeButton target="packages" />}
+          sort={
+            <SortSelect
+              value={sort}
+              onChange={resetToFirstPage(setSort)}
+              options={['custom', ...NAMED_LIST_SORTS]}
+            />
+          }
+        />
+        <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
           <DataTable
             stickyActions
             minWidthPx={1400}
@@ -305,7 +326,7 @@ export default function PlansPage() {
             header={
               <TableRow>
                 <TableHead className="w-10" />
-                <TableHead className="w-[21%]">Name</TableHead>
+                <TableHead className="w-[21%]">Package name</TableHead>
                 <TableHead className="w-[14%]">Products</TableHead>
                 <TableHead className="w-[11%]">Package Category</TableHead>
                 <TableHead className="w-[7%] text-center">Payment Plan</TableHead>
@@ -539,6 +560,6 @@ export default function PlansPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </>
+    </div>
   );
 }

@@ -6,7 +6,7 @@ import { CircleCheck } from 'lucide-react';
  */
 export default function PaymentCompletePage() {
   return (
-    <main className="flex min-h-screen items-center justify-center bg-background px-4 py-12 text-foreground">
+    <main className="flex min-h-viewport items-center justify-center bg-background px-4 py-12 text-foreground">
       <div className="w-full max-w-md rounded-2xl border bg-card p-8 text-center shadow-sm">
         <CircleCheck className="mx-auto h-12 w-12 text-emerald-600 dark:text-emerald-400" aria-hidden />
         <h1 className="mt-4 text-xl font-semibold">Payment received</h1>

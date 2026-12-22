@@ -46,7 +46,7 @@ export function CompanySearchInput({
   useSearch,
   onCreateNew,
   initialQuery,
-  placeholder = 'Search companies…',
+  placeholder = 'Search companies',
   disabled = false,
   'aria-invalid': ariaInvalid,
 }: CompanySearchInputProps) {

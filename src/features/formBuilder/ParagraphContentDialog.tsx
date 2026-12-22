@@ -31,7 +31,7 @@ interface ParagraphContentDialogProps {
 export function ParagraphContentDialog({ open, onOpenChange, value, onApply }: ParagraphContentDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-h-[90vh] max-w-4xl flex-col">
+      <DialogContent className="flex max-h-[calc(var(--vh)*90)] max-w-4xl flex-col">
         <DialogHeader>
           <DialogTitle>Paragraph content</DialogTitle>
           <DialogDescription>
@@ -69,7 +69,7 @@ function ParagraphEditorBody({
         initialHtml={initialHtml}
         onChange={setHtml}
         onUploadError={(message) => dispatch(toastPushed({ variant: 'destructive', message }))}
-        className="h-[60vh]"
+        className="h-[calc(var(--vh)*60)]"
       />
       <DialogFooter>
         <Button variant="outline" onClick={onCancel}>

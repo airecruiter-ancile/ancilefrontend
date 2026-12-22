@@ -277,7 +277,9 @@ export default function DashboardPage() {
                     <li key={item.id} className="flex items-center justify-between gap-4 px-1 py-3">
                       <div className="flex min-w-0 items-center gap-3">
                         <span className={cn('h-2 w-2 shrink-0 rounded-full', styles.dot)} aria-hidden />
-                        <span className="truncate text-sm font-medium text-foreground">{item.title}</span>
+                        <span className="truncate text-sm font-medium text-foreground" title={item.title}>
+                          {item.title}
+                        </span>
                       </div>
                       <Button
                         size="sm"
@@ -314,7 +316,9 @@ export default function DashboardPage() {
                       aria-hidden
                     />
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-sm font-semibold text-foreground">{entry.note}</div>
+                      <div className="truncate text-sm font-semibold text-foreground" title={entry.note}>
+                        {entry.note}
+                      </div>
                       <div className="mt-0.5 text-xs text-muted-foreground">
                         {formatDateTime(entry.timestamp, { short: true })} · {entry.actor}
                       </div>
@@ -361,7 +365,9 @@ export default function DashboardPage() {
                   const style = healthStyles[entry.status];
                   return (
                     <li key={entry.id} className="flex items-center justify-between gap-4 px-1 py-3">
-                      <span className="truncate text-sm font-medium text-foreground">{entry.name}</span>
+                      <span className="truncate text-sm font-medium text-foreground" title={entry.name}>
+                        {entry.name}
+                      </span>
                       <Badge variant="outline" className={cn('gap-1.5 border-0', style.className)}>
                         {entry.status === 'healthy' ? (
                           <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden />

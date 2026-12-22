@@ -22,6 +22,9 @@ import { auditCells, auditHeads } from '@/components/AuditColumns';
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
+import { ListCardHeader } from '@/components/ListCardHeader';
+import { ACTIVE_INACTIVE_OPTIONS, optionChip, textChip, type AppliedFilter } from '@/lib/appliedFilters';
+import { OptionsFilterSelect } from '@/components/OptionsFilterSelect';
 import { type ListSort, NAMED_LIST_SORTS, SortSelect } from '@/components/SortSelect';
 import { SortableTableRow } from '@/components/SortableTableRow';
 import { SyncWithStripeButton } from '@/components/SyncWithStripeButton';
@@ -37,13 +40,6 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import {
   TableCell,
   TableHead,
@@ -72,6 +68,7 @@ export default function ProductsPage() {
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [page, setPage] = useState(1);
   const [sort, setSort] = useState<ListSort>('custom');
   // Only a non-default sort goes to the API — the default is the list's own order.
@@ -88,7 +85,14 @@ export default function ProductsPage() {
     isLoading: productsIsLoading,
     isError: productsIsError,
     refetch: productsRefetch,
-  } = useGetProductsListQuery({ search, status: statusFilter, sort: sortParam, page, pageSize });
+  } = useGetProductsListQuery({
+    search,
+    status: statusFilter,
+    productCategoryId: categoryFilter === 'all' ? undefined : Number(categoryFilter),
+    sort: sortParam,
+    page,
+    pageSize,
+  });
   const [reorderProducts] = useReorderProductsMutation();
   const { data: productCategories } = useGetProductCategoriesQuery();
   const categoryNameById = useMemo(
@@ -166,8 +170,28 @@ export default function ProductsPage() {
     setDialogOpen(true);
   };
 
+  const categoryOptions = (productCategories ?? []).map((c) => ({
+    value: String(c.productCategoryId),
+    label: c.name,
+  }));
+  const appliedFilters: AppliedFilter[] = [
+    ...textChip('search', 'Search', search, () => resetToFirstPage(setSearch)('')),
+    ...optionChip('status', 'Status', statusFilter, ACTIVE_INACTIVE_OPTIONS, () =>
+      resetToFirstPage(setStatusFilter)('all'),
+    ),
+    ...optionChip('category', 'Category', categoryFilter, categoryOptions, () =>
+      resetToFirstPage(setCategoryFilter)('all'),
+    ),
+  ];
+  const resetFilters = () => {
+    setSearch('');
+    setStatusFilter('all');
+    setCategoryFilter('all');
+    setPage(1);
+  };
+
   return (
-    <>
+    <div className="flex h-full flex-col">
       <PageHeader
         title="Products"
         description="Register and manage products. Each product receives a unique Key and Secret on registration."
@@ -183,47 +207,57 @@ export default function ProductsPage() {
         }
       />
 
-      <Card className="mb-4">
+      <Card className="mb-4 shrink-0">
         <CardContent className="p-4">
           <FilterBar
-            sort={
-              <SortSelect
-                value={sort}
-                onChange={resetToFirstPage(setSort)}
-                options={['custom', ...NAMED_LIST_SORTS]}
-              />
-            }
             search={{
               value: search,
               onChange: resetToFirstPage(setSearch),
-              placeholder: 'Search by name, code…',
+              placeholder: 'Search by product name or code',
               width: 'w-[260px]',
             }}
             filters={
-              <Select
-                value={statusFilter}
-                onValueChange={resetToFirstPage((v: string) => setStatusFilter(v as 'all' | 'active' | 'inactive'))}
-              >
-                <SelectTrigger className="w-[140px]">
-                  <SelectValue placeholder="All Status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Status</SelectItem>
-                  <SelectItem value="active">Active</SelectItem>
-                  <SelectItem value="inactive">Inactive</SelectItem>
-                </SelectContent>
-              </Select>
+              <>
+                <OptionsFilterSelect
+                  value={statusFilter}
+                  onChange={resetToFirstPage(setStatusFilter)}
+                  options={ACTIVE_INACTIVE_OPTIONS}
+                  allLabel="All Status"
+                  ariaLabel="Status"
+                  className="w-[140px]"
+                />
+                {/* Categories from GET product-categories/dropdown; the list filters server-side. */}
+                <OptionsFilterSelect
+                  value={categoryFilter}
+                  onChange={resetToFirstPage(setCategoryFilter)}
+                  options={categoryOptions}
+                  allLabel="All Categories"
+                  ariaLabel="Category"
+                  className="w-[200px]"
+                />
+              </>
             }
-            count={`${productsData?.total ?? filteredProducts.length} ${(productsData?.total ?? filteredProducts.length) === 1 ? 'product' : 'products'}`}
-            // A Product has no Stripe counterpart of its own — this refreshes
-            // the packages built from products.
-            actions={<SyncWithStripeButton target="packages" />}
+            applied={appliedFilters}
+            onReset={resetFilters}
           />
         </CardContent>
       </Card>
 
-      <Card className="flex h-[calc(100vh-20rem)] min-h-[420px] flex-col">
-        <CardContent className="flex-1 overflow-hidden p-0">
+      <Card className="flex min-h-[420px] flex-1 flex-col">
+        <ListCardHeader
+          title="Product catalog"
+          count={productsData?.total}
+          noun="product"
+          actions={<SyncWithStripeButton target="packages" />}
+          sort={
+            <SortSelect
+              value={sort}
+              onChange={resetToFirstPage(setSort)}
+              options={['custom', ...NAMED_LIST_SORTS]}
+            />
+          }
+        />
+        <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
           <DataTable
             stickyActions
             minWidthPx={1100}
@@ -378,6 +412,6 @@ export default function ProductsPage() {
           product={detailProduct}
         />
       )}
-    </>
+    </div>
   );
 }

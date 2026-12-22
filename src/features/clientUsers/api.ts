@@ -1,3 +1,4 @@
+import type { FilterOption } from '@/components/OptionsFilterSelect';
 import { DEFAULT_PAGE_SIZE } from '@/components/PaginationFooter';
 import { baseApi } from '@/lib/api/baseApi';
 import type {
@@ -28,8 +29,20 @@ export interface ClientUserFilters {
   clientIds?: string[];
   companyId?: number;
   search?: string;
+  /** A client role id (GET client-users/filter-options). */
+  roleId?: number;
+  /** The Source column (GET client-users/filter-options). */
+  source?: RecordSource;
   page?: number;
   pageSize?: number;
+}
+
+/** The Client Users list's filter choices (GET client-users/filter-options). */
+export interface ClientUserFilterOptions {
+  /** `value` is the status in capitals (ACTIVE, INVITED, INACTIVE). */
+  statuses: FilterOption[];
+  roles: { id: number; name: string }[];
+  sources: FilterOption<RecordSource>[];
 }
 
 export interface ClientUsersPageResult {
@@ -161,6 +174,8 @@ const clientUsersApi = baseApi.injectEndpoints({
           ...(filters?.clientIds?.length && { clientIds: filters.clientIds.join(',') }),
           ...(filters?.companyId !== undefined && { companyId: filters.companyId }),
           ...(filters?.search && { search: filters.search }),
+          ...(filters?.roleId !== undefined && { roleId: filters.roleId }),
+          ...(filters?.source && { source: filters.source }),
         },
       }),
       transformResponse: (raw: BackendPageResult<BackendClientUserListItem>): ClientUsersPageResult => ({
@@ -256,6 +271,10 @@ const clientUsersApi = baseApi.injectEndpoints({
       ],
     }),
 
+    getClientUserFilterOptions: build.query<ClientUserFilterOptions, void>({
+      query: () => 'client-users/filter-options',
+    }),
+
     getClientRolesDropdown: build.query<ClientRoleOption[], void>({
       query: () => 'client-roles/dropdown',
       transformResponse: (raw: ClientRoleOption[]) =>
@@ -317,6 +336,7 @@ const clientUsersApi = baseApi.injectEndpoints({
 
 export const {
   useGetClientUsersQuery,
+  useGetClientUserFilterOptionsQuery,
   useGetClientUsersDropdownQuery,
   useCheckClientUserEmailStatusQuery,
   useUpdateClientUserMutation,

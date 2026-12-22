@@ -1,3 +1,4 @@
+import type { FilterOption } from '@/components/OptionsFilterSelect';
 import { DEFAULT_PAGE_SIZE } from '@/components/PaginationFooter';
 import { baseApi } from '@/lib/api/baseApi';
 import type { DataRequirement, Feature, LimitRange, Package, PackageProduct, PackagePricing, PriceType, Product, ProductCategory, ProductId } from '@/types/domain';
@@ -300,6 +301,8 @@ export interface ProductsListFilters {
   sort?: ListSort;
   search?: string;
   status?: 'active' | 'inactive' | 'all';
+  /** ProductCategory.productCategoryId (GET product-categories/dropdown). */
+  productCategoryId?: number;
   page?: number;
   pageSize?: number;
 }
@@ -321,8 +324,16 @@ export interface PackagesListFilters {
   /** PackageCategory.packageCategoryId — filters to packages assigned to
    * this category. */
   packageCategoryId?: number;
+  /** The Payment Plan column — a `paymentPlans` value of GET packages/filter-options. */
+  paymentPlan?: string;
   page?: number;
   pageSize?: number;
+}
+
+/** The Packages list's filter choices (GET packages/filter-options). */
+export interface PackageFilterOptions {
+  packageCategories: { id: number; name: string; isPrimary: boolean }[];
+  paymentPlans: FilterOption[];
 }
 
 export interface PackagesPageResult {
@@ -428,6 +439,7 @@ const productsApi = baseApi.injectEndpoints({
           ...(filters?.sort && { sort: filters.sort }),
           ...(filters?.search && { search: filters.search }),
           ...(filters?.status && filters.status !== 'all' && { status: filters.status.toUpperCase() }),
+          ...(filters?.productCategoryId !== undefined && { productCategoryId: filters.productCategoryId }),
         },
       }),
       transformResponse: (raw: BackendPageResult<BackendProduct>): ProductsPageResult => ({
@@ -571,6 +583,11 @@ const productsApi = baseApi.injectEndpoints({
       providesTags: [{ type: 'Package', id: 'STRIPE_STATUS' }],
     }),
 
+    getPackageFilterOptions: build.query<PackageFilterOptions, void>({
+      query: () => 'packages/filter-options',
+      providesTags: [{ type: 'PackageCategory', id: 'LIST' }],
+    }),
+
     getPackagesList: build.query<PackagesPageResult, PackagesListFilters | void>({
       query: (filters) => ({
         url: 'packages',
@@ -582,6 +599,7 @@ const productsApi = baseApi.injectEndpoints({
           ...(filters?.status && filters.status !== 'all' && { status: filters.status.toUpperCase() }),
           ...(filters?.productId && { productId: filters.productId }),
           ...(filters?.packageCategoryId !== undefined && { packageCategoryId: filters.packageCategoryId }),
+          ...(filters?.paymentPlan && { paymentPlan: filters.paymentPlan }),
         },
       }),
       transformResponse: (raw: BackendPackageListResponse): PackagesPageResult => ({
@@ -781,6 +799,7 @@ export const {
   useGetPackagesDropdownQuery,
   useGetPackagesStripeStatusQuery,
   useGetPackagesListQuery,
+  useGetPackageFilterOptionsQuery,
   useReorderPackagesMutation,
   useSyncPackagesWithStripeMutation,
   useGetPackagesByProductsQuery,

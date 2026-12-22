@@ -312,7 +312,7 @@ export function CreatePaymentLinkDialog({ open, onOpenChange }: CreatePaymentLin
     <Dialog open={open} onOpenChange={handleClose}>
       <DialogContent
         className={cn(
-          'max-h-[92vh] overflow-y-auto',
+          'max-h-[calc(var(--vh)*92)] overflow-y-auto',
           result ? 'sm:max-w-lg' : 'sm:max-w-5xl',
         )}
       >

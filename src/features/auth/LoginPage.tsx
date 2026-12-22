@@ -145,7 +145,7 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
+    <div className="flex min-h-viewport items-center justify-center bg-slate-50 p-4">
       <div className="w-full max-w-xl overflow-hidden rounded-2xl bg-white shadow-xl ring-1 ring-slate-200">
         <div className="bg-slate-900 px-8 py-8 text-white">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-widest text-orange-500">

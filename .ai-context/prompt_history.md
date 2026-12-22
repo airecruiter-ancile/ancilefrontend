@@ -932,3 +932,76 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 - **Cause:** they're real requests the wizard opens eagerly when an existing client is picked at Company, then left; the list only offered "Continue" for local wizard drafts (`?draftId=`). Also each Company Next/Save Draft for an existing client opened another request — the source of the many duplicate DRAFT rows.
 - **Change:** list: a real INTERNAL DRAFT request (not staging / ATS migration) gets Continue → `/onboarding?resume=<id>`. Wizard resume of a DRAFT request starts at Package (Company done) with the company and client picked (`companyId`, `existingClientId`). `createRequestForExistingClient` reuses the open request for the same client (`requestClientIdRef`, set on resume, cleared on reset).
 - **Checks:** type-check, eslint, onboarding tests; browser: Atlas Fleet Operations DRAFT → Continue → Package; Back shows company + client picked; Next → Package with no new request.
+
+
+# 2026-12-22: Billing Invoice history — Reset, toolbar, pagination, bulk Send/Download; solid table header
+
+- **Change:** BillingPage: status tabs + More views + **Reset** (clears status/client/dates/search, page 1, selection; disabled when nothing is filtered) on one row with Sync / Export on its right (moved down from the title row); `PaginationFooter` like the other pages; row checkboxes + `InvoiceSelectionBar` (new shared component — Send: one email per client, toast reports any client not emailed; Download PDFs: one PDF), also used by ClientPaymentsTab. Filter changes clear the selection. `InvoicesTable` sticky header `bg-muted` (was `bg-muted/60 backdrop-blur` — rows showed through while scrolling).
+- **Checks:** type-check, eslint, billing + clients tests; browser: Paid tab → Reset enabled; 2 invoices of different clients → Send → "2 invoices sent to 2 clients"; Reset back to All; scrolled header opaque.
+
+
+# 2026-12-22: Invoice history toolbar on one line
+
+- **Change:** `InvoiceStatusTabs` is now one "Invoice view" dropdown — All / Paid / Failed with counts, then a "More views" group (refunded, ACH, last paid / failed per client); tests updated. BillingPage: Reset moved to the card's top right (next to the title); view, search, client (170px), dates, Sync and Export (icon button with tooltip) in one row that wraps only when narrow. Checked at 1920px: all on one line.
+
+
+# 2026-12-22: Client Payments tab — Billing's filters (minus client and Sync)
+
+- **Change:** `ClientPaymentsTab`: Reset at the card's top right; one toolbar row — Invoice view dropdown with this client's counts, search, Dates, Export (Excel/PDF of this client's filtered invoices); no client picker or Sync (marked as not needed). New shared `InvoiceExportButton` (BillingPage uses it too) and `invoiceViewFilters` (billingDisplay.ts — view → status / latestPerClient, replacing BillingPage's STATUS_QUERY).
+- **Checks:** type-check, eslint, billing + clients tests; browser: All (4); "INV-000039" → that invoice; "AI Recruiting" → 1; Reset back to all.
+
+
+# 2026-12-22: Search matches marked yellow, app-wide
+
+- **Change:** `src/lib/searchHighlight.ts` — `useSearchHighlight()` mounted once in App: on input in any search box (type=search, or placeholder / aria-label "Search…") it marks the query's matches (case-insensitive) in that box's results with the CSS Custom Highlight API (`::highlight(search-match)` in index.css, yellow; dark variant) — page searches mark the page's tables / lists, dropdown and dialog searches their own list. Re-marked on DOM changes (results loading, Reset emptying the box); nothing in the DOM is changed. `findMatchRanges` / `isSearchInput` / `resultRootsFor` tested (5).
+- **Checks:** type-check, eslint, tests; browser: Payments "00" → "00002" mark grows and narrows to 3 invoices; Clients "test" (26 marks); Billing client picker "pat" → "Pat", "Path".
+
+
+# 2026-12-22: List filters from the backend (six pages)
+
+- **Change:** new `OptionsFilterSelect` ("All …" + backend options, `FilterOption` type). Clients: Source. Client Users: placeholder 'Search by user, client or company'; Status / Company / Client / Role / Source all Selects (company typeahead and client checkbox menu replaced — a company's Client list, disabled until a company is picked). Onboarding Requests: 'Search by company', Status + Source from the backend (drafts only under Internal; staging rows by their own source, searched by company). Products: Category (product-categories/dropdown) sent as `productCategoryId`. Package Categories: column "Package category name", 'Search by package category name', Category Type from the backend. Packages: column "Package name", 'Search by package or product name', Package Category + Payment Plan from GET packages/filter-options. Filter-options queries in each feature's api.ts.
+- **Checks:** type-check, eslint; vitest (clientUsers, onboarding, components) 57 pass; browser: each filter option narrows the list to matching rows; toolbars on one line at 1920px.
+
+
+# 2026-12-22: One filter layout on the main list pages
+
+- **Prompt:** use the Client Users mock's filter layout (filters + reset in one card, an "Applied:" row of removable chips, the active filter highlighted, the table card titled with its count and the sort) on Companies, Clients, Client Users, Onboarding Requests, Products, Package Categories, Packages, Subscriptions, Internal Staff, Audit Log, Error Log, Sync Log.
+- **Change:** `FilterBar` gains `applied` (chips — label: value, × clears that filter) and `onReset` (icon button at the row's end, disabled when nothing applies); the search box and any filter not on "All" are outlined in primary (`ACTIVE_FILTER_CLASS` in `lib/appliedFilters.ts`, used by `OptionsFilterSelect`, `SourceFilterSelect`, the Stripe mode filter and the log pages' date inputs). New `ListCardHeader` (title, count badge, actions such as Sync, sort) at the top of each table card. Chip helpers `optionChip` / `textChip` / `dateRangeChip`, `ACTIVE_INACTIVE_OPTIONS`. Every hand-built filter Select on those pages is now an `OptionsFilterSelect`; Packages' search moved into the FilterBar search; the log pages' "Clear" replaced by Reset (it now also clears Source, which Clear didn't on Error / Sync Log). Each page is a flex column (`h-full`) and its table card fills what's left (`min-h-[420px] flex-1`) — the chip row varies the filter card's height, so the fixed `calc(100vh - 20rem)` is gone.
+- **Checks:** type-check, eslint; browser, all 12 pages: header shows title + count, Reset disabled until a filter applies, picking a filter highlights it, adds its chip and narrows the count, × clears it, a search chip + Reset clears everything, and <main> doesn't scroll at 1920×945 with the chip row showing (Subscriptions scrolls at 1280×800 under its stat cards, where the table keeps its 420px minimum).
+
+
+# 2026-12-22: Subscriptions search placeholder
+
+- **Change:** `SubscriptionsListPage` search placeholder 'Search by subscription, client or plan' (280px) — the backend now matches the SUB- number too.
+
+
+# 2026-12-22: Products placeholder; Package Categories Status filter
+
+- **Change:** Products search placeholder 'Search by product name or code'. Package Categories: Status `OptionsFilterSelect` (options from filter-options `statuses`) sent as `isActive`, with its Applied chip and Reset.
+- **Checks:** type-check, eslint; browser: Status offers All / Active / Inactive, Active → 9 (all local categories are active), Inactive → 0, chip shown; Products "Localtest" (code) → 1, "Linehaul" → 2, a description's text → 0.
+
+
+# 2026-12-22: Clients list Status filter
+
+- **Change:** `ClientsPage` Status `OptionsFilterSelect` (options from clients/filter-options `statuses`) before Source, sent as `status`; Applied chip and Reset include it.
+- **Checks:** type-check, eslint; browser: each option lists only rows with that badge — Active 26, Inactive 3, Draft 6, Pending payment 1, Pending forms 9, Pending activation 2 = 47 (all).
+
+
+# 2026-12-22: Search boxes show their whole placeholder; Staff search placeholder
+
+- **Prompt:** the search boxes cut off their last word (Products, Packages, Subscriptions, Staff); Internal Staff search by staff member, email and role.
+- **Change:** `FilterBar` search input width = max(its set width, placeholder length in ch + 3.5rem), still `max-w-full` — every list's placeholder fits without per-page widths. Staff placeholder 'Search by name, email or role'.
+- **Checks:** type-check, eslint; browser: placeholder text vs visible width on Products 202/236, Packages 223/259, Subscriptions 227/297, Staff 183/229, Clients 213/252, Error Log 200/244 (screenshots whole); staff "super admin" → 1, "operations" → 5, "sales" → 1 (the role, not the department), an email part / a name → their person.
+
+
+# 2026-12-22: Role editor — Description the Role name's height
+
+- **Change:** `RoleEditor` Description is a one-line `Input` (was a 2-row Textarea, min-h 60px), with the full text as its title — the Role name and Description boxes end level. Textarea import dropped.
+- **Checks:** type-check, eslint; browser: both boxes top 265 / bottom 301 / 36px, labels on one line.
+
+
+# 2026-12-22: Updated On blank until a record is changed; Client Users without the email line
+
+- **Prompt:** remove the email under the user in Client Users; Updated On should show only when something was updated — blank at creation — everywhere in the app.
+- **Change:** `wasUpdated(createdAt, updatedAt)` (lib/auditStamp.ts): true only when updatedAt is a minute or more after createdAt — the DB stamps updatedAt at creation, and creating a record often writes it again within seconds (local DB: most never-edited rows have equal stamps, others differ by < 1 s to < 60 s from the same flow — Stripe link, self-registration activation). Used by the shared `auditCells` (every list's Updated On) and the Onboarding Requests list's own column; blank otherwise (was "—" / the creation time). Client Users: the email line under the name removed (the name's hover shows it; search still matches emails). New lib/auditStamp.test.ts (4).
+- **Checks:** type-check, eslint, tests; browser: no row on Companies, Clients, Client Users, Onboarding Requests, Products, Packages or Staff shows the same time in Created On and Updated On; edited rows still show (Products 12-22 edits, a client user 10:43 → 10:45).

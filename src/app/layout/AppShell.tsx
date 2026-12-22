@@ -54,7 +54,7 @@ export function AppShell() {
   const formatKey = display ? `${display.dateFormat}-${display.timeFormat}` : 'default';
 
   return (
-    <div className="h-screen overflow-hidden bg-background">
+    <div className="h-viewport overflow-hidden bg-background">
       <Sidebar />
       <div className={cn('h-full flex flex-col transition-[padding] duration-200', collapsed ? 'md:pl-16' : 'md:pl-64')}>
         <TopBar />

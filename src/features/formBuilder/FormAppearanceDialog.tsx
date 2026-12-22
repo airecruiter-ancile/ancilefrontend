@@ -119,7 +119,7 @@ export function FormAppearanceDialog({ form, open, onOpenChange }: FormAppearanc
           <DialogTitle>{form.name} — Appearance</DialogTitle>
         </DialogHeader>
 
-        <div className="max-h-[65vh] space-y-5 overflow-y-auto py-1 pr-1">
+        <div className="max-h-[calc(var(--vh)*65)] space-y-5 overflow-y-auto py-1 pr-1">
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">

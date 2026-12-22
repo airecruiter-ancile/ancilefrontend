@@ -241,7 +241,7 @@ export function ChangePlanDialog({ subscription, open, onOpenChange, intent }: C
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-3xl">
+      <DialogContent className="max-h-[calc(var(--vh)*85)] overflow-y-auto sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{intent === 'upgrade' ? 'Upgrade package' : 'Downgrade package'}</DialogTitle>
           <DialogDescription>

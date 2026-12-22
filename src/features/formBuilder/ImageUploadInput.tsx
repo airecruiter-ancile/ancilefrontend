@@ -189,7 +189,9 @@ export function ImageUploadInput({
                 {thumb(answer)}
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5 text-sm font-medium text-foreground">
-                    <span className="truncate">{document}</span>
+                    <span className="truncate" title={document}>
+                      {document}
+                    </span>
                     {exampleUrl && (
                       <button
                         type="button"
@@ -232,7 +234,9 @@ export function ImageUploadInput({
                     value={answer.name}
                     onChange={(e) => rename(answer.id, e.target.value)}
                   />
-                  <p className="truncate text-xs text-muted-foreground">{answer.fileName}</p>
+                  <p className="truncate text-xs text-muted-foreground" title={answer.fileName}>
+                    {answer.fileName}
+                  </p>
                 </div>
                 {uploadButton({ replaceId: answer.id }, `Replace ${answer.fileName}`, true)}
                 <button
@@ -271,7 +275,7 @@ export function ImageUploadInput({
             <DialogTitle>Example — {example?.title}</DialogTitle>
           </DialogHeader>
           {example && (
-            <img src={example.src} alt={`Example for ${example.title}`} className="max-h-[70vh] w-full rounded-md object-contain" />
+            <img src={example.src} alt={`Example for ${example.title}`} className="max-h-[calc(var(--vh)*70)] w-full rounded-md object-contain" />
           )}
         </DialogContent>
       </Dialog>

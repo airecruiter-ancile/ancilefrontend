@@ -5,6 +5,17 @@ import { useSearchParams } from 'react-router-dom';
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
+import { ListCardHeader } from '@/components/ListCardHeader';
+import { OptionsFilterSelect } from '@/components/OptionsFilterSelect';
+import {
+  ACTIVE_FILTER_CLASS,
+  dateRangeChip,
+  optionChip,
+  textChip,
+  type AppliedFilter,
+} from '@/lib/appliedFilters';
+import { CHANGE_SOURCE_LABEL } from '@/lib/changeSource';
+import { cn } from '@/lib/utils';
 import { type ListSort, LOG_SORTS, SortSelect } from '@/components/SortSelect';
 import { SourceBadge } from '@/components/SourceBadge';
 import { SourceFilterSelect } from '@/components/SourceFilterSelect';
@@ -24,13 +35,6 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { TableCell, TableHead, TableRow } from '@/components/ui/table';
 import {
   API_ERROR_LOG_DEFAULT_PAGE_SIZE,
@@ -117,8 +121,40 @@ export default function ApiErrorLogPage() {
     Boolean(fromDate) ||
     Boolean(toDate);
 
+  const appliedFilters: AppliedFilter[] = [
+    ...textChip('search', 'Search', search, () => resetToFirstPage(setSearch)('')),
+    ...optionChip('status', 'Status', statusClass, STATUS_CLASS_OPTIONS, () =>
+      resetToFirstPage(setStatusClass)('all'),
+    ),
+    ...optionChip('method', 'Method', method, METHOD_OPTIONS, () => resetToFirstPage(setMethod)('all')),
+    ...(source !== 'all'
+      ? [
+          {
+            key: 'source',
+            label: 'Source',
+            value: CHANGE_SOURCE_LABEL[source],
+            onClear: () => resetToFirstPage(setSource)('all'),
+          },
+        ]
+      : []),
+    ...dateRangeChip(fromDate, toDate, () => {
+      setFromDate('');
+      setToDate('');
+      setPage(1);
+    }),
+  ];
+  const resetFilters = () => {
+    setSearch('');
+    setStatusClass('all');
+    setMethod('all');
+    setSource('all');
+    setFromDate('');
+    setToDate('');
+    setPage(1);
+  };
+
   return (
-    <>
+    <div className="flex h-full flex-col">
       <PageHeader
         title="Error log"
         description="Every API request that returned an error (4xx or 5xx), persisted server-side for operational visibility."
@@ -128,52 +164,34 @@ export default function ApiErrorLogPage() {
         ]}
       />
 
-      <Card className="mb-4">
+      <Card className="mb-4 shrink-0">
         <CardContent className="p-4">
           <FilterBar
-            sort={
-              <SortSelect
-                value={sort}
-                onChange={resetToFirstPage(setSort)}
-                options={LOG_SORTS}
-              />
-            }
             search={{
               value: search,
               onChange: resetToFirstPage(setSearch),
-              placeholder: 'Search path, message, user…',
+              placeholder: 'Search by path, message or user',
               width: 'w-[260px]',
             }}
             filters={
               <>
-                <Select
+                <OptionsFilterSelect
                   value={statusClass}
-                  onValueChange={resetToFirstPage((v: string) => setStatusClass(v as StatusClassFilter))}
-                >
-                  <SelectTrigger className="w-[190px]">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {STATUS_CLASS_OPTIONS.map((opt) => (
-                      <SelectItem key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  onChange={resetToFirstPage(setStatusClass)}
+                  options={STATUS_CLASS_OPTIONS.filter((o) => o.value !== 'all')}
+                  allLabel="All statuses"
+                  ariaLabel="Status"
+                  className="w-[190px]"
+                />
 
-                <Select value={method} onValueChange={resetToFirstPage(setMethod)}>
-                  <SelectTrigger className="w-[140px]">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {METHOD_OPTIONS.map((opt) => (
-                      <SelectItem key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <OptionsFilterSelect
+                  value={method}
+                  onChange={resetToFirstPage(setMethod)}
+                  options={METHOD_OPTIONS.filter((o) => o.value !== 'all')}
+                  allLabel="All methods"
+                  ariaLabel="Method"
+                  className="w-[140px]"
+                />
 
                 <SourceFilterSelect value={source} onChange={resetToFirstPage(setSource)} />
 
@@ -182,7 +200,7 @@ export default function ApiErrorLogPage() {
                     type="date"
                     value={fromDate}
                     onChange={(e) => resetToFirstPage(setFromDate)(e.target.value)}
-                    className="h-9 w-[150px] min-w-0"
+                    className={cn('h-9 w-[150px] min-w-0', fromDate && ACTIVE_FILTER_CLASS)}
                     aria-label="From date"
                   />
                   <span className="text-xs text-muted-foreground">→</span>
@@ -190,35 +208,34 @@ export default function ApiErrorLogPage() {
                     type="date"
                     value={toDate}
                     onChange={(e) => resetToFirstPage(setToDate)(e.target.value)}
-                    className="h-9 w-[150px] min-w-0"
+                    className={cn('h-9 w-[150px] min-w-0', toDate && ACTIVE_FILTER_CLASS)}
                     aria-label="To date"
                   />
                 </div>
 
-                {hasActiveFilters ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setSearch('');
-                      setStatusClass('all');
-                      setMethod('all');
-                      setFromDate('');
-                      setToDate('');
-                      setPage(1);
-                    }}
-                  >
-                    Clear
-                  </Button>
-                ) : null}
               </>
             }
+            applied={appliedFilters}
+            onReset={resetFilters}
           />
         </CardContent>
       </Card>
 
-      <Card className="flex h-[calc(100vh-20rem)] min-h-[420px] flex-col">
-        <CardContent className="flex-1 overflow-hidden p-0">
+      <Card className="flex min-h-[420px] flex-1 flex-col">
+        <ListCardHeader
+          title="Error entries"
+          count={logQ.data?.total}
+          noun="entry"
+          plural="entries"
+          sort={
+            <SortSelect
+              value={sort}
+              onChange={resetToFirstPage(setSort)}
+              options={LOG_SORTS}
+            />
+          }
+        />
+        <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
           <DataTable
             className="table-fixed"
             header={
@@ -279,7 +296,7 @@ export default function ApiErrorLogPage() {
           }
         }}
       />
-    </>
+    </div>
   );
 }
 

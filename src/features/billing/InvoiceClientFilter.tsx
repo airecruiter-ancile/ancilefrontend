@@ -51,9 +51,11 @@ export function InvoiceClientFilter({
             role="combobox"
             aria-expanded={open}
             aria-label="Filter by client"
-            className="h-9 w-[200px] justify-between font-normal"
+            className="h-9 w-[170px] justify-between font-normal"
           >
-            <span className="truncate">{selected ? selected.clientName : 'All clients'}</span>
+            <span className="truncate" title={selected?.clientName}>
+              {selected ? selected.clientName : 'All clients'}
+            </span>
             <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 opacity-50" aria-hidden />
           </Button>
         </PopoverTrigger>
@@ -102,7 +104,9 @@ export function InvoiceClientFilter({
                     )}
                     aria-hidden
                   />
-                  <span className="truncate">{client.clientName}</span>
+                  <span className="truncate" title={client.clientName}>
+                    {client.clientName}
+                  </span>
                 </button>
               ))
             )}

@@ -1,22 +1,23 @@
 import {
-  ChevronDown,
   EllipsisVertical,
   Pencil,
   Plus,
   ShieldCheck,
   ShieldMinus,
   Star,
-  X,
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 
 import { useAppDispatch } from '@/app/hooks';
 import { auditCells, auditHeads } from '@/components/AuditColumns';
-import { CompanySearchInput, type CompanyOption } from '@/components/CompanySearchInput';
+import type { CompanyOption } from '@/components/CompanySearchInput';
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
+import { ListCardHeader } from '@/components/ListCardHeader';
+import { optionChip, textChip, type AppliedFilter } from '@/lib/appliedFilters';
+import { OptionsFilterSelect } from '@/components/OptionsFilterSelect';
 import { type ListSort, NAMED_LIST_SORTS, SortSelect } from '@/components/SortSelect';
 import { PageHeader } from '@/components/PageHeader';
 import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
@@ -26,18 +27,10 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
   DropdownMenu,
-  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import {
   TableCell,
   TableHead,
@@ -56,6 +49,7 @@ import {
 } from '@/features/clients/directoryApi';
 import {
   useDeactivateClientUserMutation,
+  useGetClientUserFilterOptionsQuery,
   useGetClientUsersQuery,
   useReactivateClientUserMutation,
 } from '@/features/clientUsers/api';
@@ -63,7 +57,7 @@ import { readClientUsersFilters } from '@/features/clientUsers/filterLink';
 import { NamesWithMore } from '@/features/clientUsers/NamesWithMore';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { useDebounce } from '@/lib/useDebounce';
-import type { ClientUserPerson, ClientUserStatus } from '@/types/domain';
+import type { ClientUserPerson, ClientUserStatus, RecordSource } from '@/types/domain';
 
 /** One status per person: inactive only when every mapping is inactive. */
 function personStatus(u: ClientUserPerson): ClientUserStatus {
@@ -81,7 +75,11 @@ export default function ClientUsersPage() {
   const [searchParams] = useSearchParams();
   const [linked] = useState(() => readClientUsersFilters(searchParams));
 
-  const [status, setStatus] = useState<ClientUserStatus | 'all'>('all');
+  // 'all' or a GET client-users/filter-options value (ACTIVE, INVITED, …).
+  const [status, setStatus] = useState<string>('all');
+  const [roleId, setRoleId] = useState<string>('all');
+  const [source, setSource] = useState<RecordSource | 'all'>('all');
+  const { data: filterOptions } = useGetClientUserFilterOptionsQuery();
   const [company, setCompany] = useState<CompanyOption | null>(linked.company);
   const [clientIds, setClientIds] = useState<string[]>(linked.clientIds);
   const [search, setSearch] = useState('');
@@ -105,7 +103,9 @@ export default function ClientUsersPage() {
   }, [debouncedSearch]);
 
   const usersQ = useGetClientUsersQuery({
-    status,
+    status: status === 'all' ? 'all' : (status.toLowerCase() as ClientUserStatus),
+    roleId: roleId === 'all' ? undefined : Number(roleId),
+    source: source === 'all' ? undefined : source,
     search: debouncedSearch,
     clientIds,
     companyId: company?.companyId,
@@ -127,16 +127,6 @@ export default function ClientUsersPage() {
     { companyId: companyUuid },
     { skip: !companyUuid },
   );
-  const searchCompanies = (query: string): { data: CompanyOption[]; isFetching: boolean } => {
-    const q = query.trim().toLowerCase();
-    return {
-      data:
-        q === ''
-          ? allCompanies.slice(0, 10)
-          : allCompanies.filter((c) => c.companyName.toLowerCase().includes(q)).slice(0, 10),
-      isFetching: false,
-    };
-  };
   const handleCompanyChange = (next: CompanyOption | null) => {
     setCompany(next);
     setClientIds([]);
@@ -181,8 +171,49 @@ export default function ClientUsersPage() {
     </TableRow>
   );
 
+  const appliedFilters: AppliedFilter[] = [
+    ...textChip('search', 'Search', search, () => setSearch('')),
+    ...optionChip('status', 'Status', status, filterOptions?.statuses, () => resetToFirstPage(setStatus)('all')),
+    ...(company
+      ? [
+          {
+            key: 'company',
+            label: 'Company',
+            value:
+              allCompanies.find((c) => c.companyId === company.companyId)?.companyName ??
+              company.companyName,
+            onClear: () => handleCompanyChange(null),
+          },
+        ]
+      : []),
+    ...optionChip(
+      'client',
+      'Client',
+      clientIds[0] ?? 'all',
+      companyClients.map((c) => ({ value: c.id, label: c.clientName })),
+      () => resetToFirstPage(setClientIds)([]),
+    ),
+    ...optionChip(
+      'role',
+      'Role',
+      roleId,
+      filterOptions?.roles.map((r) => ({ value: String(r.id), label: r.name })),
+      () => resetToFirstPage(setRoleId)('all'),
+    ),
+    ...optionChip('source', 'Source', source, filterOptions?.sources, () => resetToFirstPage(setSource)('all')),
+  ];
+  const resetFilters = () => {
+    setSearch('');
+    setStatus('all');
+    setCompany(null);
+    setClientIds([]);
+    setRoleId('all');
+    setSource('all');
+    setPage(1);
+  };
+
   return (
-    <>
+    <div className="flex h-full flex-col">
       {/* Mounted only while open: its own queries would otherwise fire on page load. */}
       {(addUserOpen || editingPerson !== null) && (
         <AddClientUserDialog
@@ -214,115 +245,86 @@ export default function ClientUsersPage() {
       />
 
       {/* Filter card */}
-      <Card className="mb-4">
+      <Card className="mb-4 shrink-0">
         <CardContent className="p-4">
           <FilterBar
-            sort={
-              <SortSelect
-                value={sort}
-                onChange={resetToFirstPage(setSort)}
-                options={NAMED_LIST_SORTS}
-              />
-            }
             search={{
               value: search,
               onChange: setSearch,
-              placeholder: 'Search by name, email, client or company',
+              placeholder: 'Search by user, client or company',
               width: 'w-[340px]',
             }}
             filters={
               <>
-                <Select
+                <OptionsFilterSelect
                   value={status}
-                  onValueChange={resetToFirstPage((v: string) => setStatus(v as ClientUserStatus | 'all'))}
-                >
-                  <SelectTrigger className="w-[150px]">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Status</SelectItem>
-                    <SelectItem value="active">Active</SelectItem>
-                    <SelectItem value="inactive">Inactive</SelectItem>
-                  </SelectContent>
-                </Select>
-
-                <div className="flex w-[240px] items-center gap-1">
-                  <div className="flex-1">
-                    <CompanySearchInput
-                      value={company}
-                      onChange={handleCompanyChange}
-                      useSearch={searchCompanies}
-                      placeholder="All companies"
-                    />
-                  </div>
-                  {company && (
-                    <Button
-                      type="button"
-                      size="icon"
-                      variant="ghost"
-                      className="h-8 w-8 shrink-0"
-                      onClick={() => handleCompanyChange(null)}
-                    >
-                      <X className="h-4 w-4" />
-                      <span className="sr-only">Clear company</span>
-                    </Button>
-                  )}
-                </div>
-
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild disabled={!company}>
-                    <Button variant="outline" className="h-9 w-[240px] justify-between font-normal">
-                      <span className="truncate">
-                        {!company
-                          ? 'Select a company first'
-                          : clientIds.length === 0
-                            ? 'All Clients'
-                            : (() => {
-                                const first = companyClients.find((c) => c.id === clientIds[0])?.clientName;
-                                return clientIds.length === 1
-                                  ? (first ?? '1 client')
-                                  : `${first ?? 'Clients'} +${clientIds.length - 1}`;
-                              })()}
-                      </span>
-                      <ChevronDown className="h-4 w-4 shrink-0 opacity-50" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start" className="max-h-72 w-[240px] overflow-y-auto">
-                    <DropdownMenuCheckboxItem
-                      checked={companyClients.length > 0 && clientIds.length === companyClients.length}
-                      onSelect={(e) => e.preventDefault()}
-                      onCheckedChange={(checked) =>
-                        resetToFirstPage(setClientIds)(checked ? companyClients.map((c) => c.id) : [])
-                      }
-                    >
-                      Select all
-                    </DropdownMenuCheckboxItem>
-                    {companyClients.map((c) => (
-                      <DropdownMenuCheckboxItem
-                        key={c.id}
-                        checked={clientIds.includes(c.id)}
-                        onSelect={(e) => e.preventDefault()}
-                        onCheckedChange={(checked) =>
-                          resetToFirstPage(setClientIds)(
-                            checked ? [...clientIds, c.id] : clientIds.filter((id) => id !== c.id),
-                          )
-                        }
-                      >
-                        {c.clientName}
-                      </DropdownMenuCheckboxItem>
-                    ))}
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                  onChange={resetToFirstPage(setStatus)}
+                  options={filterOptions?.statuses}
+                  allLabel="All Status"
+                  ariaLabel="Status"
+                  className="w-[140px]"
+                />
+                <OptionsFilterSelect
+                  value={company ? String(company.companyId) : 'all'}
+                  onChange={(v) => {
+                    const picked = allCompanies.find((c) => String(c.companyId) === v);
+                    handleCompanyChange(
+                      picked ? { companyId: picked.companyId, companyName: picked.companyName } : null,
+                    );
+                  }}
+                  options={allCompanies.map((c) => ({ value: String(c.companyId), label: c.companyName }))}
+                  allLabel="All Companies"
+                  ariaLabel="Company"
+                  className="w-[200px]"
+                />
+                {/* A company's clients — picked once a company is. */}
+                <OptionsFilterSelect
+                  value={clientIds[0] ?? 'all'}
+                  onChange={(v) => resetToFirstPage(setClientIds)(v === 'all' ? [] : [v])}
+                  options={companyClients.map((c) => ({ value: c.id, label: c.clientName }))}
+                  allLabel={company ? 'All Clients' : 'Select a company first'}
+                  ariaLabel="Client"
+                  className="w-[200px]"
+                  disabled={!company}
+                />
+                <OptionsFilterSelect
+                  value={roleId}
+                  onChange={resetToFirstPage(setRoleId)}
+                  options={filterOptions?.roles.map((r) => ({ value: String(r.id), label: r.name }))}
+                  allLabel="All Roles"
+                  ariaLabel="Role"
+                  className="w-[150px]"
+                />
+                <OptionsFilterSelect
+                  value={source}
+                  onChange={resetToFirstPage(setSource)}
+                  options={filterOptions?.sources}
+                  allLabel="All Sources"
+                  ariaLabel="Source"
+                />
               </>
             }
-            count={`${usersQ.data?.total ?? rows.length} ${(usersQ.data?.total ?? rows.length) === 1 ? 'user' : 'users'}`}
+            applied={appliedFilters}
+            onReset={resetFilters}
           />
         </CardContent>
       </Card>
 
       {/* Table card */}
-      <Card className="flex h-[calc(100vh-20rem)] min-h-[420px] flex-col">
-        <CardContent className="flex-1 overflow-hidden p-0">
+      <Card className="flex min-h-[420px] flex-1 flex-col">
+        <ListCardHeader
+          title="User directory"
+          count={usersQ.data?.total}
+          noun="user"
+          sort={
+            <SortSelect
+              value={sort}
+              onChange={resetToFirstPage(setSort)}
+              options={NAMED_LIST_SORTS}
+            />
+          }
+        />
+        <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
           <DataTable
             stickyActions
             minWidthPx={1300}
@@ -343,10 +345,13 @@ export default function ClientUsersPage() {
                   {/* min-w-0 + overflow-wrap:anywhere: a long unbroken name
                       (e.g. an email address used as the name) wraps inside
                       the cell instead of running under the Primary badge
-                      and into the Client column; the email itself stays on
-                      one line, truncated, with the full address on hover. */}
+                      and into the Client column. The email isn't listed —
+                      it shows on hover. */}
                   <div className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                    <span className="min-w-0 font-semibold text-foreground [overflow-wrap:anywhere]">
+                    <span
+                      className="min-w-0 font-semibold text-foreground [overflow-wrap:anywhere]"
+                      title={u.email}
+                    >
                       {u.fullName}
                     </span>
                     {u.assignments.some((a) => a.isPrimary) && (
@@ -362,9 +367,6 @@ export default function ClientUsersPage() {
                         </Tooltip>
                       </TooltipProvider>
                     )}
-                  </div>
-                  <div className="truncate text-xs text-muted-foreground" title={u.email}>
-                    {u.email}
                   </div>
                 </TableCell>
 
@@ -453,6 +455,6 @@ export default function ClientUsersPage() {
           />
         ) : null}
       </Card>
-    </>
+    </div>
   );
 }

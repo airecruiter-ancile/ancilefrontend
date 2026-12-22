@@ -97,7 +97,9 @@ export function PaymentLinkInvoicePreview({
             {coupon && !preview.couponNotApplicable ? (
               <div className="flex justify-between gap-3 text-emerald-700 dark:text-emerald-400">
                 <dt className="min-w-0">
-                  <span className="block truncate">{coupon.name ?? coupon.id}</span>
+                  <span className="block truncate" title={coupon.name ?? coupon.id}>
+                    {coupon.name ?? coupon.id}
+                  </span>
                   <span className="block text-xs opacity-80">{describeCoupon(coupon)}</span>
                 </dt>
                 <dd className="tabular-nums">−{money(preview.discountCents)}</dd>

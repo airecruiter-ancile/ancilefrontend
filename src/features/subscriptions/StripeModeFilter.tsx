@@ -6,6 +6,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { ACTIVE_FILTER_CLASS } from '@/lib/appliedFilters';
+import { cn } from '@/lib/utils';
 import type { StripeMode, StripeModeFilter } from '@/types/domain';
 
 import { stripeModeOptionLabel } from './stripeModeLabel';
@@ -27,7 +29,7 @@ export function StripeModeFilterSelect({
 }) {
   return (
     <Select value={value} onValueChange={(v) => onChange(v as StripeModeFilter)}>
-      <SelectTrigger className="w-[190px]" aria-label="Stripe mode">
+      <SelectTrigger className={cn('w-[190px]', value !== active && ACTIVE_FILTER_CLASS)} aria-label="Stripe mode">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

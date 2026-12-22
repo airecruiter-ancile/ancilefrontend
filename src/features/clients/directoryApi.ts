@@ -1,3 +1,4 @@
+import type { FilterOption } from '@/components/OptionsFilterSelect';
 import { DEFAULT_PAGE_SIZE } from '@/components/PaginationFooter';
 import { baseApi } from '@/lib/api/baseApi';
 import type {
@@ -81,8 +82,19 @@ export interface DirectoryClientFilters {
   /** The Company's UUID `id` — matches ListClientsQueryDto.companyId on the backend. */
   companyId?: string;
   search?: string;
+  /** The Source column (GET clients/filter-options). */
+  source?: RecordSource;
+  /** The Status column — a `statuses` value of GET clients/filter-options. */
+  status?: string;
   page?: number;
   pageSize?: number;
+}
+
+/** The Clients list's filter choices (GET clients/filter-options). */
+export interface ClientFilterOptions {
+  /** ACTIVE, INACTIVE, or an onboarding stage (PENDING_FORMS, …). */
+  statuses: FilterOption[];
+  sources: FilterOption<RecordSource>[];
 }
 
 export interface CompanyFilters {
@@ -247,6 +259,10 @@ const directoryApi = baseApi.injectEndpoints({
       providesTags: [{ type: 'Company' as const, id: 'LIST' }],
     }),
 
+    getClientFilterOptions: build.query<ClientFilterOptions, void>({
+      query: () => 'clients/filter-options',
+    }),
+
     getDirectoryClients: build.query<DirectoryClientsPageResult, DirectoryClientFilters | void>({
       query: (filters) => ({
         url: 'clients',
@@ -256,6 +272,8 @@ const directoryApi = baseApi.injectEndpoints({
           ...(filters?.sort && { sort: filters.sort }),
           ...(filters?.companyId && { companyId: filters.companyId }),
           ...(filters?.search && { search: filters.search }),
+          ...(filters?.source && { source: filters.source }),
+          ...(filters?.status && { status: filters.status }),
         },
       }),
       transformResponse: (raw: BackendPageResult<BackendDirectoryClient>): DirectoryClientsPageResult => ({
@@ -394,6 +412,7 @@ export const {
   useGetCompaniesQuery,
   useGetCompaniesDropdownQuery,
   useGetDirectoryClientsQuery,
+  useGetClientFilterOptionsQuery,
   useGetDirectoryClientsDropdownQuery,
   useGetCompanyByIdQuery,
   useUpdateCompanyStatusMutation,

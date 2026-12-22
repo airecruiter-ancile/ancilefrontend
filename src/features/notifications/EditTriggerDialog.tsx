@@ -99,7 +99,7 @@ export function EditTriggerDialog({ trigger, open, onOpenChange, onSave, saving 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex h-[90vh] flex-col overflow-hidden sm:max-w-lg">
+      <DialogContent className="flex h-[calc(var(--vh)*90)] flex-col overflow-hidden sm:max-w-lg">
         <DialogHeader className="shrink-0">
           <DialogTitle>Edit notification trigger</DialogTitle>
           <DialogDescription>

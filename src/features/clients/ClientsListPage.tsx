@@ -6,6 +6,9 @@ import { useAppDispatch } from '@/app/hooks';
 import { auditCells, auditHeads } from '@/components/AuditColumns';
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
+import { ListCardHeader } from '@/components/ListCardHeader';
+import { OptionsFilterSelect } from '@/components/OptionsFilterSelect';
+import { ACTIVE_INACTIVE_OPTIONS, optionChip, textChip, type AppliedFilter } from '@/lib/appliedFilters';
 import { type ListSort, NAMED_LIST_SORTS, SortSelect } from '@/components/SortSelect';
 import { PageHeader } from '@/components/PageHeader';
 import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
@@ -28,13 +31,6 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import {
   TableCell,
   TableHead,
@@ -136,8 +132,20 @@ export default function ClientsListPage() {
     </TableRow>
   );
 
+  const appliedFilters: AppliedFilter[] = [
+    ...textChip('search', 'Search', search, () => resetToFirstPage(setSearch)('')),
+    ...optionChip('status', 'Status', statusFilter, ACTIVE_INACTIVE_OPTIONS, () =>
+      resetToFirstPage(setStatusFilter)('all'),
+    ),
+  ];
+  const resetFilters = () => {
+    setSearch('');
+    setStatusFilter('all');
+    setPage(1);
+  };
+
   return (
-    <>
+    <div className="flex h-full flex-col">
       <PageHeader
         title="Companies"
         description="All companies in the directory and their account status"
@@ -148,42 +156,47 @@ export default function ClientsListPage() {
       />
 
       {/* Filter card */}
-      <Card className="mb-4">
+      <Card className="mb-4 shrink-0">
         <CardContent className="p-4">
           <FilterBar
-            sort={
-              <SortSelect
-                value={sort}
-                onChange={resetToFirstPage(setSort)}
-                options={NAMED_LIST_SORTS}
-              />
-            }
             search={{
               value: search,
               onChange: resetToFirstPage(setSearch),
-              placeholder: 'Search by company name…',
+              placeholder: 'Search by company name',
               width: 'w-[280px]',
             }}
             filters={
-              <Select value={statusFilter} onValueChange={resetToFirstPage(setStatusFilter)}>
-                <SelectTrigger className="w-[140px]">
-                  <SelectValue placeholder="All Status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Status</SelectItem>
-                  <SelectItem value="active">Active</SelectItem>
-                  <SelectItem value="inactive">Inactive</SelectItem>
-                </SelectContent>
-              </Select>
+              <OptionsFilterSelect
+                value={statusFilter}
+                onChange={resetToFirstPage(setStatusFilter)}
+                options={ACTIVE_INACTIVE_OPTIONS}
+                allLabel="All Status"
+                ariaLabel="Status"
+                className="w-[140px]"
+              />
             }
-            count={`${data?.total ?? rows.length} companies`}
+            applied={appliedFilters}
+            onReset={resetFilters}
           />
         </CardContent>
       </Card>
 
       {/* Table card */}
-      <Card className="flex h-[calc(100vh-20rem)] min-h-[420px] flex-col">
-        <CardContent className="flex-1 overflow-hidden p-0">
+      <Card className="flex min-h-[420px] flex-1 flex-col">
+        <ListCardHeader
+          title="Company directory"
+          count={data?.total}
+          noun="company"
+          plural="companies"
+          sort={
+            <SortSelect
+              value={sort}
+              onChange={resetToFirstPage(setSort)}
+              options={NAMED_LIST_SORTS}
+            />
+          }
+        />
+        <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
           <DataTable
             stickyActions
             minWidthPx={1000}
@@ -312,6 +325,6 @@ export default function ClientsListPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </>
+    </div>
   );
 }

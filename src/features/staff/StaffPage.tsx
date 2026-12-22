@@ -6,6 +6,9 @@ import { auditCells, auditHeads } from '@/components/AuditColumns';
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
+import { ListCardHeader } from '@/components/ListCardHeader';
+import { OptionsFilterSelect } from '@/components/OptionsFilterSelect';
+import { optionChip, textChip, type AppliedFilter } from '@/lib/appliedFilters';
 import { type ListSort, NAMED_LIST_SORTS, SortSelect } from '@/components/SortSelect';
 import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
 import { StaffStatusBadge } from '@/components/StatusBadge';
@@ -14,13 +17,6 @@ import { PageHeader } from '@/components/PageHeader';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import {
   TableCell,
   TableHead,
@@ -53,6 +49,13 @@ const DEPARTMENTS: StaffDepartment[] = [
   'IT',
   'HR',
 ];
+
+const STAFF_STATUS_OPTIONS: { value: StaffStatus; label: string }[] = [
+  { value: 'active', label: 'Active' },
+  { value: 'suspended', label: 'Suspended' },
+];
+
+const DEPARTMENT_OPTIONS = DEPARTMENTS.map((d) => ({ value: d, label: d }));
 
 export default function StaffPage() {
   const dispatch = useAppDispatch();
@@ -132,6 +135,20 @@ export default function StaffPage() {
     }
   };
 
+  const appliedFilters: AppliedFilter[] = [
+    ...textChip('search', 'Search', search, () => resetToFirstPage(setSearch)('')),
+    ...optionChip('status', 'Status', status, STAFF_STATUS_OPTIONS, () => resetToFirstPage(setStatus)('all')),
+    ...optionChip('department', 'Department', department, DEPARTMENT_OPTIONS, () =>
+      resetToFirstPage(setDepartment)('all'),
+    ),
+  ];
+  const resetFilters = () => {
+    setSearch('');
+    setStatus('all');
+    setDepartment('all');
+    setPage(1);
+  };
+
   return (
     <div className="flex h-full flex-col">
       <div className="shrink-0">
@@ -154,62 +171,51 @@ export default function StaffPage() {
       <Card className="mb-4 shrink-0">
         <CardContent className="p-4">
           <FilterBar
-            sort={
-              <SortSelect
-                value={sort}
-                onChange={resetToFirstPage(setSort)}
-                options={NAMED_LIST_SORTS}
-              />
-            }
             search={{
               value: search,
               onChange: resetToFirstPage(setSearch),
-              placeholder: 'Search by name, email or department…',
+              placeholder: 'Search by name, email or role',
               width: 'w-[260px]',
             }}
             filters={
               <>
-                <div className="w-40">
-                  <Select
-                    value={status}
-                    onValueChange={resetToFirstPage((v: string) => setStatus(v as StatusFilter))}
-                  >
-                    <SelectTrigger aria-label="Filter by status">
-                      <SelectValue placeholder="All status" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All status</SelectItem>
-                      <SelectItem value="active">Active</SelectItem>
-                      <SelectItem value="suspended">Suspended</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="w-48">
-                  <Select
-                    value={department}
-                    onValueChange={resetToFirstPage((v: string) => setDepartment(v as DeptFilter))}
-                  >
-                    <SelectTrigger aria-label="Filter by department">
-                      <SelectValue placeholder="All departments" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All departments</SelectItem>
-                      {DEPARTMENTS.map((d) => (
-                        <SelectItem key={d} value={d}>
-                          {d}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
+                <OptionsFilterSelect
+                  value={status}
+                  onChange={resetToFirstPage(setStatus)}
+                  options={STAFF_STATUS_OPTIONS}
+                  allLabel="All status"
+                  ariaLabel="Filter by status"
+                  className="w-40"
+                />
+                <OptionsFilterSelect
+                  value={department}
+                  onChange={resetToFirstPage(setDepartment)}
+                  options={DEPARTMENT_OPTIONS}
+                  allLabel="All departments"
+                  ariaLabel="Filter by department"
+                  className="w-48"
+                />
               </>
             }
-            count={`${staffData?.total ?? rows.length} staff member${(staffData?.total ?? rows.length) === 1 ? '' : 's'}`}
+            applied={appliedFilters}
+            onReset={resetFilters}
           />
         </CardContent>
       </Card>
 
       <Card className="flex min-h-[420px] flex-1 flex-col">
+        <ListCardHeader
+          title="Staff directory"
+          count={staffData?.total}
+          noun="staff member"
+          sort={
+            <SortSelect
+              value={sort}
+              onChange={resetToFirstPage(setSort)}
+              options={NAMED_LIST_SORTS}
+            />
+          }
+        />
         <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
           <DataTable
             stickyActions

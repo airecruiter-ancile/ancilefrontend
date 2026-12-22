@@ -181,7 +181,7 @@ export default function ClientDashboardPage() {
   const initial = (session.name.trim()[0] ?? '?').toUpperCase();
 
   return (
-    <div className="flex min-h-screen flex-col bg-slate-50">
+    <div className="flex min-h-viewport flex-col bg-slate-50">
       {/* -- Header ------------------------------------------------------ */}
       <header className="relative z-10 border-b border-slate-200 bg-white">
         <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
@@ -320,7 +320,9 @@ export default function ClientDashboardPage() {
                 </span>
               </div>
               <p className="mt-4 text-base font-semibold text-slate-900">{session.name}</p>
-              <p className="truncate text-sm text-blue-500/90">{session.email}</p>
+              <p className="truncate text-sm text-blue-500/90" title={session.email}>
+                {session.email}
+              </p>
               <div className="mt-4 grid grid-cols-2 border-t border-slate-100 pt-4">
                 <div>
                   <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">
@@ -524,7 +526,9 @@ function PaymentMethodPanel({
             </div>
             <div className="flex items-center justify-between gap-4">
               <dt className="shrink-0 text-slate-500">Billing email</dt>
-              <dd className="truncate font-medium text-slate-800">{email}</dd>
+              <dd className="truncate font-medium text-slate-800" title={email}>
+                {email}
+              </dd>
             </div>
           </dl>
           <Button onClick={onManage} className="group mt-4 h-10 w-full shadow-md shadow-blue-600/20">

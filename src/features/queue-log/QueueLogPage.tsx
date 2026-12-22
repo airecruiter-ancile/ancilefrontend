@@ -729,7 +729,12 @@ function PollerLine({ poller }: { poller: QueuePoller }) {
         </span>
       ) : null}
       {failing && poller.lastError ? (
-        <span className="w-full truncate pl-[18px] text-[11px] text-red-700 dark:text-red-300">{poller.lastError}</span>
+        <span
+          className="w-full truncate pl-[18px] text-[11px] text-red-700 dark:text-red-300"
+          title={poller.lastError ?? undefined}
+        >
+          {poller.lastError}
+        </span>
       ) : null}
     </div>
   );

@@ -47,7 +47,9 @@ export function StatCard({
           {loading ? (
             <Skeleton className="mt-2 h-8 w-20" />
           ) : (
-            <div className="mt-2 kpi-value truncate">{value}</div>
+            <div className="mt-2 kpi-value truncate" title={typeof value === 'string' ? value : undefined}>
+              {value}
+            </div>
           )}
           {loading ? (
             changeDirection ? <Skeleton className="mt-2 h-4 w-32 max-w-full" /> : null

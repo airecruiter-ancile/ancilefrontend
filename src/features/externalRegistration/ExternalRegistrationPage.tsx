@@ -522,7 +522,7 @@ export default function ExternalRegistrationPage() {
           app (found live: labels/outline-button text were unreadable in
           dark mode, inheriting the global dark-navy foreground instead of
           this theme's near-white one). */}
-      <div className={cn('client-ops-theme h-screen overflow-y-auto bg-background text-foreground', isDark && 'dark')}>
+      <div className={cn('client-ops-theme h-viewport overflow-y-auto bg-background text-foreground', isDark && 'dark')}>
         <ClientOpsShell
           isDark={isDark}
           onToggleDark={toggleDark}

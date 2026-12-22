@@ -715,7 +715,7 @@ export function AddClientUserDialog({
                   setValue('personIds', []);
                 }}
                 useSearch={searchCompanies}
-                placeholder="Search companies…"
+                placeholder="Search companies"
               />
               <p className="text-xs text-muted-foreground">
                 {editingPerson

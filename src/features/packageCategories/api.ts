@@ -33,6 +33,14 @@ function toFrontendPackageCategory(c: BackendPackageCategory): PackageCategory {
 
 // ---- Arg types ----------------------------------------------------------------
 
+/** The Package Categories list's filter choices (GET package-categories/filter-options). */
+export interface PackageCategoryFilterOptions {
+  /** `value` is the `isPrimary` query value: true = Main Package, false = Add-on. */
+  categoryTypes: { value: boolean; label: string }[];
+  /** `value` is the `isActive` query value: true = Active, false = Inactive. */
+  statuses: { value: boolean; label: string }[];
+}
+
 export interface PackageCategoriesListFilters {
   /** Sort by (SortSelect) — the backend's `sort` query value. */
   sort?: ListSort;
@@ -40,6 +48,8 @@ export interface PackageCategoriesListFilters {
   /** true = Main Package categories only, false = Add-on Package
    * categories only. Omit for every type. */
   isPrimary?: boolean;
+  /** true = Active categories only, false = Inactive. Omit for every status. */
+  isActive?: boolean;
   page?: number;
   pageSize?: number;
 }
@@ -82,6 +92,10 @@ const packageCategoriesApi = baseApi.injectEndpoints({
       providesTags: [{ type: 'PackageCategory', id: 'LIST' }],
     }),
 
+    getPackageCategoryFilterOptions: build.query<PackageCategoryFilterOptions, void>({
+      query: () => 'package-categories/filter-options',
+    }),
+
     getPackageCategories: build.query<
       PackageCategoriesPageResult,
       PackageCategoriesListFilters | void
@@ -94,6 +108,7 @@ const packageCategoriesApi = baseApi.injectEndpoints({
           ...(filters?.sort && { sort: filters.sort }),
           ...(filters?.search && { search: filters.search }),
           ...(filters?.isPrimary !== undefined && { isPrimary: filters.isPrimary }),
+          ...(filters?.isActive !== undefined && { isActive: filters.isActive }),
         },
       }),
       transformResponse: (raw: BackendPageResult<BackendPackageCategory>): PackageCategoriesPageResult => ({
@@ -145,6 +160,7 @@ const packageCategoriesApi = baseApi.injectEndpoints({
 export const {
   useGetPackageCategoriesDropdownQuery,
   useGetPackageCategoriesQuery,
+  useGetPackageCategoryFilterOptionsQuery,
   useCreatePackageCategoryMutation,
   useUpdatePackageCategoryMutation,
   useDeletePackageCategoryMutation,

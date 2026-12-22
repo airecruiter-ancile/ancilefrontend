@@ -6,24 +6,19 @@ import { InvoicePager, InvoiceStatusTabs } from './InvoiceHistoryControls';
 // 2026-12-18: Invoice history — status tabs with counts, and "Showing 1–10 of N".
 
 describe('InvoiceStatusTabs', () => {
-  it('All / Paid / Failed with their counts; the current one selected', () => {
-    const onChange = vi.fn();
+  // 2026-12-22: one dropdown — All / Paid / Failed with counts, then the other views.
+  it('shows the current view with its count', () => {
     render(
-      <InvoiceStatusTabs value="all" counts={{ all: 12, paid: 10, failed: 2 }} onChange={onChange} />,
+      <InvoiceStatusTabs value="paid" counts={{ all: 12, paid: 10, failed: 2 }} onChange={vi.fn()} />,
     );
 
-    expect(screen.getByRole('tab', { name: /All\s*12/ })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: /Paid\s*10/ })).toHaveAttribute('aria-selected', 'false');
-
-    fireEvent.click(screen.getByRole('tab', { name: /Failed\s*2/ }));
-    expect(onChange).toHaveBeenCalledWith('failed');
+    expect(screen.getByRole('combobox', { name: 'Invoice view' })).toHaveTextContent('Paid (10)');
   });
 
-  it('the other views (refunded, ACH, last per client) sit in "More"', () => {
+  it('the other views (refunded, ACH, last per client) are in the same dropdown', () => {
     render(<InvoiceStatusTabs value="last_paid" counts={{}} onChange={vi.fn()} />);
 
-    expect(screen.getAllByRole('tab').every((t) => t.getAttribute('aria-selected') === 'false')).toBe(true);
-    expect(screen.getByRole('combobox', { name: 'More invoice views' })).toHaveTextContent(
+    expect(screen.getByRole('combobox', { name: 'Invoice view' })).toHaveTextContent(
       'Last paid (per client)',
     );
   });

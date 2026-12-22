@@ -118,7 +118,7 @@ export function ClientOpsShell({
     // the card's own list of packages — scrolled together as one long flow,
     // so reaching Back/Continue on a long package list meant scrolling past
     // the header and step tracker too, not just the packages themselves.
-    <div className="flex h-screen flex-col bg-background">
+    <div className="flex h-viewport flex-col bg-background">
       <ClientOpsHeader isDark={isDark} onToggleDark={onToggleDark} />
 
       <div className="mx-auto flex w-full min-h-0 flex-1 max-w-6xl flex-col px-4 pb-4 pt-2 sm:px-6 sm:py-8 lg:px-8">

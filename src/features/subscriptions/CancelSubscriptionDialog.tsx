@@ -262,7 +262,7 @@ export function CancelSubscriptionDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className={cn(
-          'max-h-[85vh] overflow-y-auto',
+          'max-h-[calc(var(--vh)*85)] overflow-y-auto',
           showRichLayout ? 'sm:max-w-2xl' : 'sm:max-w-md',
         )}
       >

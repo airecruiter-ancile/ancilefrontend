@@ -59,4 +59,4 @@ export function LogPayloadSection({
 }
 
 /** Fixed size for every log detail dialog, whatever the entry holds. */
-export const LOG_DETAIL_DIALOG_CLASS = 'flex h-[80vh] max-h-[720px] flex-col sm:max-w-3xl';
+export const LOG_DETAIL_DIALOG_CLASS = 'flex h-[calc(var(--vh)*80)] max-h-[720px] flex-col sm:max-w-3xl';

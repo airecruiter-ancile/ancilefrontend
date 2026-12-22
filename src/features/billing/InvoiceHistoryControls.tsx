@@ -8,7 +8,10 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
+  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
@@ -33,7 +36,10 @@ const MORE_VIEWS: { value: InvoiceStatusFilter; label: string }[] = [
   { value: 'last_failed', label: 'Last failed (per client)' },
 ];
 
-/** All / Paid / Failed with their counts, and the less-used views under "More". */
+/**
+ * The invoice view as one dropdown: All / Paid / Failed with their counts,
+ * then the less-used views (refunded, ACH, each client's last paid / failed).
+ */
 export function InvoiceStatusTabs({
   value,
   counts,
@@ -43,58 +49,35 @@ export function InvoiceStatusTabs({
   counts: Partial<Record<'all' | 'paid' | 'failed', number>>;
   onChange: (value: InvoiceStatusFilter) => void;
 }) {
-  const moreSelected = MORE_VIEWS.some((v) => v.value === value);
+  const label = (tab: (typeof MAIN_TABS)[number]) =>
+    counts[tab.value] !== undefined ? `${tab.label} (${counts[tab.value]})` : tab.label;
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div role="tablist" aria-label="Invoice status" className="inline-flex rounded-lg bg-muted p-1">
-        {MAIN_TABS.map((tab) => {
-          const selected = tab.value === value;
-          return (
-            <button
-              key={tab.value}
-              type="button"
-              role="tab"
-              aria-selected={selected}
-              onClick={() => onChange(tab.value)}
-              className={cn(
-                'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
-                selected ? 'bg-background text-primary shadow-sm' : 'text-muted-foreground hover:text-foreground',
-              )}
-            >
-              {tab.label}
-              {counts[tab.value] !== undefined ? (
-                <span
-                  className={cn(
-                    'rounded px-1.5 text-xs tabular-nums',
-                    selected ? 'bg-primary/10 text-primary' : 'bg-background/70',
-                  )}
-                >
-                  {counts[tab.value]}
-                </span>
-              ) : null}
-            </button>
-          );
-        })}
-      </div>
-      <Select
-        value={moreSelected ? value : ''}
-        onValueChange={(v) => onChange(v as InvoiceStatusFilter)}
+    <Select value={value} onValueChange={(v) => onChange(v as InvoiceStatusFilter)}>
+      <SelectTrigger
+        aria-label="Invoice view"
+        className={cn('h-9 w-auto min-w-[150px]', value !== 'all' && 'border-primary/40 text-primary')}
       >
-        <SelectTrigger
-          aria-label="More invoice views"
-          className={cn('h-9 w-auto min-w-[150px]', moreSelected && 'border-primary/40 text-primary')}
-        >
-          <SelectValue placeholder="More views" />
-        </SelectTrigger>
-        <SelectContent>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectGroup>
+          {MAIN_TABS.map((tab) => (
+            <SelectItem key={tab.value} value={tab.value}>
+              {label(tab)}
+            </SelectItem>
+          ))}
+        </SelectGroup>
+        <SelectSeparator />
+        <SelectGroup>
+          <SelectLabel className="text-xs font-medium text-muted-foreground">More views</SelectLabel>
           {MORE_VIEWS.map((v) => (
             <SelectItem key={v.value} value={v.value}>
               {v.label}
             </SelectItem>
           ))}
-        </SelectContent>
-      </Select>
-    </div>
+        </SelectGroup>
+      </SelectContent>
+    </Select>
   );
 }
 

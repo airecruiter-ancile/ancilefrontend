@@ -7,7 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton';
  */
 export function LoginFallback() {
   return (
-    <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
+    <div className="flex min-h-viewport items-center justify-center bg-slate-50 p-4">
       <div className="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-xl ring-1 ring-slate-200">
         <div className="space-y-3 bg-slate-900 px-8 py-8">
           <Skeleton className="h-3 w-40 bg-slate-700" />

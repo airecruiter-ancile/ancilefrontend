@@ -97,7 +97,9 @@ export function CountryCodePicker({
             }
           }}
         >
-          <span className="truncate">{chosen ? `${chosen.code} ${chosen.label}` : NONE_LABEL}</span>
+          <span className="truncate" title={chosen ? `${chosen.code} ${chosen.label}` : undefined}>
+            {chosen ? `${chosen.code} ${chosen.label}` : NONE_LABEL}
+          </span>
           <ChevronDown className="h-4 w-4 shrink-0 opacity-50" aria-hidden />
         </button>
       </PopoverTrigger>

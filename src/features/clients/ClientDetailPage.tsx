@@ -513,7 +513,7 @@ export default function ClientDetailPage() {
         after the breadcrumb/title/badges/tabs-list — no guessed
         viewport-relative rem subtraction (this page's chrome isn't the same
         shape as Companies/Clients' plain PageHeader, so a borrowed
-        `h-[calc(100vh-20rem)]` would drift). */}
+        `h-[calc(var(--vh)*100-20rem)]` would drift). */}
     <div className="flex h-full flex-col">
       {/* ---- Breadcrumb ---- */}
       <Breadcrumb className="shrink-0">

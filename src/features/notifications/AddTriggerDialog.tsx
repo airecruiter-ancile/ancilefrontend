@@ -100,7 +100,7 @@ export function AddTriggerDialog({ open, onOpenChange, onSave, saving }: AddTrig
         onOpenChange(next);
       }}
     >
-      <DialogContent className="flex h-[90vh] flex-col overflow-hidden sm:max-w-lg">
+      <DialogContent className="flex h-[calc(var(--vh)*90)] flex-col overflow-hidden sm:max-w-lg">
         <DialogHeader className="shrink-0">
           <DialogTitle>Add notification trigger</DialogTitle>
           <DialogDescription>

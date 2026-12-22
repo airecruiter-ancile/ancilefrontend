@@ -4,56 +4,39 @@ import {
   CalendarClock,
   CheckCircle2,
   CreditCard,
-  Download,
   FileText,
   Link2,
+  RotateCcw,
   Search,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
-import { useAppDispatch } from '@/app/hooks';
-
 import { PageHeader } from '@/components/PageHeader';
-import { DEFAULT_PAGE_SIZE } from '@/components/PaginationFooter';
+import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
 import { StatCard } from '@/components/StatCard';
 import { SyncWithStripeButton } from '@/components/SyncWithStripeButton';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 
 import {
-  downloadInvoicesExport,
   type InvoiceFilters,
   useGetBillingKpisQuery,
   useGetInvoicesQuery,
 } from '@/features/billing/api';
 import { CreatePaymentLinkDialog } from '@/features/billing/CreatePaymentLinkDialog';
 import { InvoiceClientFilter } from '@/features/billing/InvoiceClientFilter';
+import { InvoiceExportButton } from '@/features/billing/InvoiceExportButton';
 import {
   InvoiceDateRangeButton,
-  InvoicePager,
   InvoiceStatusTabs,
   type InvoiceStatusFilter,
 } from '@/features/billing/InvoiceHistoryControls';
+import { InvoiceSelectionBar } from '@/features/billing/InvoiceSelectionBar';
 import { InvoicesTable } from '@/features/billing/InvoicesTable';
+import { invoiceViewFilters } from '@/features/billing/billingDisplay';
 import { WebhookStatusPanel } from '@/features/billing/WebhookStatusPanel';
-import { toastPushed } from '@/features/ui/toastSlice';
 import { formatCurrency, formatPercent } from '@/lib/format';
-import type { InvoiceStatus } from '@/types/domain';
-
-/** The invoices endpoint's status / latestPerClient for a status filter. */
-const STATUS_QUERY: Partial<
-  Record<InvoiceStatusFilter, { status: InvoiceStatus; latestPerClient: true }>
-> = {
-  last_paid: { status: 'paid', latestPerClient: true },
-  last_failed: { status: 'failed', latestPerClient: true },
-};
 
 export default function BillingPage() {
   const kpis = useGetBillingKpisQuery().data;
@@ -61,16 +44,29 @@ export default function BillingPage() {
   const [clientId, setClientId] = useState<string | null>(null);
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
-  const [exporting, setExporting] = useState(false);
-  const dispatch = useAppDispatch();
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [paymentLinkOpen, setPaymentLinkOpen] = useState(false);
+  const [picked, setPicked] = useState<Set<string>>(new Set());
 
+  // A filter change starts over at page 1 with nothing ticked.
   const resetToFirstPage = <T,>(setter: (value: T) => void) => (value: T) => {
     setter(value);
     setPage(1);
+    setPicked(new Set());
+  };
+
+  const filtered =
+    status !== 'all' || clientId !== null || dateFrom !== '' || dateTo !== '' || search !== '';
+  const resetFilters = () => {
+    setStatus('all');
+    setClientId(null);
+    setDateFrom('');
+    setDateTo('');
+    setSearch('');
+    setPage(1);
+    setPicked(new Set());
   };
 
   // Everything but the status — the tab counts use the same filters.
@@ -82,7 +78,7 @@ export default function BillingPage() {
   };
   const filters: InvoiceFilters = {
     ...baseFilters,
-    ...(STATUS_QUERY[status] ?? { status: status as InvoiceStatus | 'all' }),
+    ...invoiceViewFilters(status),
   };
   const invoicesQ = useGetInvoicesQuery({ ...filters, page, pageSize });
   // Totals only (one row each) for the All / Paid / Failed tab counts.
@@ -91,26 +87,6 @@ export default function BillingPage() {
   const failedCount = useGetInvoicesQuery({ ...baseFilters, status: 'failed', page: 1, pageSize: 1 }).data
     ?.total;
 
-  // The whole filtered list (every page) as a file.
-  const handleExport = async (format: 'xlsx' | 'pdf') => {
-    setExporting(true);
-    try {
-      const blob = await downloadInvoicesExport(filters, format);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `invoices-${new Date().toISOString().slice(0, 10)}.${format}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Could not export the invoices.';
-      dispatch(toastPushed({ variant: 'destructive', message }));
-    } finally {
-      setExporting(false);
-    }
-  };
   const rows = useMemo(() => invoicesQ.data?.rows ?? [], [invoicesQ.data]);
 
   return (
@@ -193,39 +169,31 @@ export default function BillingPage() {
                       </p>
                     </div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <SyncWithStripeButton target="invoices" />
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="outline" className="h-9 gap-2" disabled={exporting}>
-                          <Download className="h-4 w-4" aria-hidden />
-                          {exporting ? 'Exporting…' : 'Export'}
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => void handleExport('xlsx')}>
-                          Excel (.xlsx)
-                        </DropdownMenuItem>
-                        <DropdownMenuItem onClick={() => void handleExport('pdf')}>
-                          PDF
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-9 gap-1.5"
+                    disabled={!filtered}
+                    onClick={resetFilters}
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden />
+                    Reset
+                  </Button>
                 </div>
 
-                <InvoiceStatusTabs
-                  value={status}
-                  counts={{
-                    ...(allCount !== undefined && { all: allCount }),
-                    ...(paidCount !== undefined && { paid: paidCount }),
-                    ...(failedCount !== undefined && { failed: failedCount }),
-                  }}
-                  onChange={resetToFirstPage(setStatus)}
-                />
-
+                {/* One toolbar row: view, search, client, dates, Sync, Export —
+                    it wraps only when the card is too narrow. */}
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="relative min-w-[200px] flex-1">
+                  <InvoiceStatusTabs
+                    value={status}
+                    counts={{
+                      ...(allCount !== undefined && { all: allCount }),
+                      ...(paidCount !== undefined && { paid: paidCount }),
+                      ...(failedCount !== undefined && { failed: failedCount }),
+                    }}
+                    onChange={resetToFirstPage(setStatus)}
+                  />
+                  <div className="relative min-w-[140px] flex-1">
                     <Search
                       className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
                       aria-hidden
@@ -247,10 +215,15 @@ export default function BillingPage() {
                       setDateFrom(range.dateFrom);
                       setDateTo(range.dateTo);
                       setPage(1);
+                      setPicked(new Set());
                     }}
                   />
+                  <SyncWithStripeButton target="invoices" />
+                  <InvoiceExportButton filters={filters} />
                 </div>
               </div>
+
+              <InvoiceSelectionBar picked={picked} onClear={() => setPicked(new Set())} />
 
               <div className="min-h-0 flex-1 overflow-hidden border-t">
                 <InvoicesTable
@@ -258,16 +231,21 @@ export default function BillingPage() {
                   isLoading={invoicesQ.isLoading}
                   isError={invoicesQ.isError}
                   onRetry={invoicesQ.refetch}
+                  selectedIds={picked}
+                  onSelectedIdsChange={setPicked}
                 />
               </div>
               {!invoicesQ.isLoading && !invoicesQ.isError && invoicesQ.data && rows.length > 0 ? (
-                <InvoicePager
+                <PaginationFooter
                   page={invoicesQ.data.page}
-                  pageSize={pageSize}
-                  total={invoicesQ.data.total}
                   totalPages={invoicesQ.data.totalPages}
+                  total={invoicesQ.data.total}
                   onPageChange={setPage}
-                  onPageSizeChange={resetToFirstPage(setPageSize)}
+                  pageSize={pageSize}
+                  onPageSizeChange={(size) => {
+                    setPageSize(size);
+                    setPage(1);
+                  }}
                 />
               ) : null}
             </Card>

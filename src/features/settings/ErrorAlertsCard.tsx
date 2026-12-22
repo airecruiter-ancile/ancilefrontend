@@ -262,7 +262,9 @@ function ErrorAlertsForm({ settings }: { settings: ErrorAlertSettings }) {
                 key={address}
                 className="inline-flex max-w-full items-center gap-1 rounded-full border bg-muted px-2.5 py-1 text-xs"
               >
-                <span className="truncate">{address}</span>
+                <span className="truncate" title={address}>
+                  {address}
+                </span>
                 <button
                   type="button"
                   onClick={() => setCc(cc.filter((a) => a !== address))}

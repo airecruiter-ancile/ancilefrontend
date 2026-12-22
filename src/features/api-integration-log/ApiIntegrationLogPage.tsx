@@ -5,6 +5,17 @@ import { DataTable } from '@/components/DataTable';
 import { DirectionBadge } from '@/components/DirectionBadge';
 import { EmptyValue } from '@/components/EmptyValue';
 import { FilterBar } from '@/components/FilterBar';
+import { ListCardHeader } from '@/components/ListCardHeader';
+import { OptionsFilterSelect } from '@/components/OptionsFilterSelect';
+import {
+  ACTIVE_FILTER_CLASS,
+  dateRangeChip,
+  optionChip,
+  textChip,
+  type AppliedFilter,
+} from '@/lib/appliedFilters';
+import { CHANGE_SOURCE_LABEL } from '@/lib/changeSource';
+import { cn } from '@/lib/utils';
 import { type ListSort, LOG_SORTS, SortSelect } from '@/components/SortSelect';
 import { SourceWithAuthor } from '@/components/SourceWithAuthor';
 import { SourceFilterSelect } from '@/components/SourceFilterSelect';
@@ -24,13 +35,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { TableCell, TableHead, TableRow } from '@/components/ui/table';
 import {
@@ -93,8 +97,38 @@ export default function ApiIntegrationLogPage() {
     Boolean(fromDate) ||
     Boolean(toDate);
 
+  const appliedFilters: AppliedFilter[] = [
+    ...textChip('search', 'Search', search, () => resetToFirstPage(setSearch)('')),
+    ...optionChip('direction', 'Direction', direction, DIRECTION_OPTIONS, () =>
+      resetToFirstPage(setDirection)('all'),
+    ),
+    ...(source !== 'all'
+      ? [
+          {
+            key: 'source',
+            label: 'Source',
+            value: CHANGE_SOURCE_LABEL[source],
+            onClear: () => resetToFirstPage(setSource)('all'),
+          },
+        ]
+      : []),
+    ...dateRangeChip(fromDate, toDate, () => {
+      setFromDate('');
+      setToDate('');
+      setPage(1);
+    }),
+  ];
+  const resetFilters = () => {
+    setSearch('');
+    setDirection('all');
+    setSource('all');
+    setFromDate('');
+    setToDate('');
+    setPage(1);
+  };
+
   return (
-    <>
+    <div className="flex h-full flex-col">
       <PageHeader
         title="Sync log"
         description="Every integration call with its full request/response bodies: ATS Funnl's APIs, the external APIs (onboarding, product features), ATS Funnl's SQS messages, and BM's outgoing Business Suite calls."
@@ -104,39 +138,25 @@ export default function ApiIntegrationLogPage() {
         ]}
       />
 
-      <Card className="mb-4">
+      <Card className="mb-4 shrink-0">
         <CardContent className="p-4">
           <FilterBar
-            sort={
-              <SortSelect
-                value={sort}
-                onChange={resetToFirstPage(setSort)}
-                options={LOG_SORTS}
-              />
-            }
             search={{
               value: search,
               onChange: resetToFirstPage(setSearch),
-              placeholder: 'Search URL, error message…',
+              placeholder: 'Search by URL or error message',
               width: 'w-[260px]',
             }}
             filters={
               <>
-                <Select
+                <OptionsFilterSelect
                   value={direction}
-                  onValueChange={resetToFirstPage((v: string) => setDirection(v as ApiLogDirectionFilter))}
-                >
-                  <SelectTrigger className="w-[170px]">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {DIRECTION_OPTIONS.map((opt) => (
-                      <SelectItem key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                  onChange={resetToFirstPage(setDirection)}
+                  options={DIRECTION_OPTIONS.filter((o) => o.value !== 'all')}
+                  allLabel="All directions"
+                  ariaLabel="Direction"
+                  className="w-[170px]"
+                />
 
                 <SourceFilterSelect
                   value={source}
@@ -149,7 +169,7 @@ export default function ApiIntegrationLogPage() {
                     type="date"
                     value={fromDate}
                     onChange={(e) => resetToFirstPage(setFromDate)(e.target.value)}
-                    className="h-9 w-[150px] min-w-0"
+                    className={cn('h-9 w-[150px] min-w-0', fromDate && ACTIVE_FILTER_CLASS)}
                     aria-label="From date"
                   />
                   <span className="text-xs text-muted-foreground">→</span>
@@ -157,34 +177,34 @@ export default function ApiIntegrationLogPage() {
                     type="date"
                     value={toDate}
                     onChange={(e) => resetToFirstPage(setToDate)(e.target.value)}
-                    className="h-9 w-[150px] min-w-0"
+                    className={cn('h-9 w-[150px] min-w-0', toDate && ACTIVE_FILTER_CLASS)}
                     aria-label="To date"
                   />
                 </div>
 
-                {hasActiveFilters ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                      setSearch('');
-                      setDirection('all');
-                      setFromDate('');
-                      setToDate('');
-                      setPage(1);
-                    }}
-                  >
-                    Clear
-                  </Button>
-                ) : null}
               </>
             }
+            applied={appliedFilters}
+            onReset={resetFilters}
           />
         </CardContent>
       </Card>
 
-      <Card className="flex h-[calc(100vh-20rem)] min-h-[420px] flex-col">
-        <CardContent className="flex-1 overflow-hidden p-0">
+      <Card className="flex min-h-[420px] flex-1 flex-col">
+        <ListCardHeader
+          title="Sync entries"
+          count={logQ.data?.total}
+          noun="entry"
+          plural="entries"
+          sort={
+            <SortSelect
+              value={sort}
+              onChange={resetToFirstPage(setSort)}
+              options={LOG_SORTS}
+            />
+          }
+        />
+        <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
           <DataTable
             className="table-fixed"
             header={
@@ -238,7 +258,7 @@ export default function ApiIntegrationLogPage() {
           if (!open) setDetailRowId(null);
         }}
       />
-    </>
+    </div>
   );
 }
 

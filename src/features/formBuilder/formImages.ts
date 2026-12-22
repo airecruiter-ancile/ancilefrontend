@@ -1,5 +1,6 @@
 import { createContext, useContext } from 'react';
 
+import { generateId } from '@/lib/uuid';
 import type { FormField } from '@/types/domain';
 
 /** An image stored privately by the backend — never a path or URL. */
@@ -37,7 +38,7 @@ export function useFormImageUploader(): FormImageUploader | null {
 export const localFormImageUploader: FormImageUploader = {
   upload: (file) =>
     Promise.resolve({
-      id: `local-${crypto.randomUUID()}`,
+      id: `local-${generateId()}`,
       fileName: file.name,
       mimeType: file.type,
       size: file.size,

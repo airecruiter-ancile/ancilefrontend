@@ -192,7 +192,7 @@ function EditDialog({
 
   return (
     <Dialog open={open} onOpenChange={(next) => !saving && onOpenChange(next)}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[calc(var(--vh)*90)] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
@@ -627,7 +627,7 @@ function StripeDialog({
         required={!saved}
         value={form.webhookSecret}
         onChange={(webhookSecret) => setForm({ ...form, webhookSecret })}
-        placeholder="whsec_…"
+        placeholder="Starts with whsec_"
       />
       {mismatch ? <p className="text-xs text-destructive">{mismatch}</p> : null}
     </EditDialog>

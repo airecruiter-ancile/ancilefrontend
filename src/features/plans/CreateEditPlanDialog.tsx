@@ -691,7 +691,7 @@ export function CreateEditPlanDialog(props: Props) {
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogContent className="flex h-[90vh] flex-col overflow-hidden sm:max-w-[840px]">
+      <DialogContent className="flex h-[calc(var(--vh)*90)] flex-col overflow-hidden sm:max-w-[840px]">
         <DialogHeader className="shrink-0">
           <DialogTitle>
             {mode === 'create' ? 'Create Package' : readOnly ? 'View Package' : 'Edit Package'}
@@ -821,7 +821,7 @@ export function CreateEditPlanDialog(props: Props) {
                     selected={addonProductIds}
                     onChange={setAddonProducts}
                     disabled={readOnly}
-                    placeholder="Select add-on products…"
+                    placeholder="Select add-on products"
                   />
                 </Field>
 

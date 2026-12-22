@@ -277,7 +277,7 @@ function GeneralSettingsCard() {
               }
             >
               <SelectTrigger id="date-format">
-                <SelectValue placeholder="Select a date format…" />
+                <SelectValue placeholder="Select a date format" />
               </SelectTrigger>
               <SelectContent>
                 {DATE_FORMATS.map((f) => (
@@ -297,7 +297,7 @@ function GeneralSettingsCard() {
               }
             >
               <SelectTrigger id="time-format">
-                <SelectValue placeholder="Select a time format…" />
+                <SelectValue placeholder="Select a time format" />
               </SelectTrigger>
               <SelectContent>
                 {TIME_FORMATS.map((f) => (

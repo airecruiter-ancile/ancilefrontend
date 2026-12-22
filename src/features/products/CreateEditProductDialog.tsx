@@ -166,7 +166,7 @@ export function CreateEditProductDialog({ open, onOpenChange, product, readOnly 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex h-[90vh] flex-col overflow-hidden sm:max-w-lg">
+      <DialogContent className="flex h-[calc(var(--vh)*90)] flex-col overflow-hidden sm:max-w-lg">
         <DialogHeader className="shrink-0">
           <DialogTitle>
             {readOnly ? 'Product Details' : isEdit ? 'Edit Product' : 'Register Product'}

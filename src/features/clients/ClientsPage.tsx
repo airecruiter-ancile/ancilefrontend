@@ -6,6 +6,9 @@ import { auditCells, auditHeads } from '@/components/AuditColumns';
 import { CountLink } from '@/components/CountLink';
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
+import { ListCardHeader } from '@/components/ListCardHeader';
+import { optionChip, textChip, type AppliedFilter } from '@/lib/appliedFilters';
+import { OptionsFilterSelect } from '@/components/OptionsFilterSelect';
 import { type ListSort, NAMED_LIST_SORTS, SortSelect } from '@/components/SortSelect';
 import { PageHeader } from '@/components/PageHeader';
 import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
@@ -21,24 +24,18 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
-import {
   TableCell,
   TableHead,
   TableRow,
 } from '@/components/ui/table';
 import { EditClientDialog } from '@/features/clients/EditClientDialog';
 import {
+  useGetClientFilterOptionsQuery,
   useGetCompaniesDropdownQuery,
   useGetDirectoryClientsQuery,
 } from '@/features/clients/directoryApi';
 import { clientUsersPath, readClientsCompanyFilter } from '@/features/clientUsers/filterLink';
-import type { DirectoryClientRow } from '@/types/domain';
+import type { DirectoryClientRow, RecordSource } from '@/types/domain';
 
 /**
  * The Client directory (/api/v1/clients) — separate from the Customer
@@ -57,10 +54,15 @@ export default function ClientsPage() {
   const sortParam = sort === 'newest' ? undefined : sort;
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [editingClient, setEditingClient] = useState<DirectoryClientRow | null>(null);
+  const [sourceFilter, setSourceFilter] = useState<RecordSource | 'all'>('all');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
   const { data: companies = [] } = useGetCompaniesDropdownQuery();
+  const { data: filterOptions } = useGetClientFilterOptionsQuery();
   const { data, isLoading, isError, refetch } = useGetDirectoryClientsQuery({
     companyId: companyFilter === 'all' ? undefined : companyFilter,
     search,
+    source: sourceFilter === 'all' ? undefined : sourceFilter,
+    status: statusFilter === 'all' ? undefined : statusFilter,
     sort: sortParam,
     page,
     pageSize,
@@ -91,8 +93,27 @@ export default function ClientsPage() {
     </TableRow>
   );
 
+  const companyOptions = companies.map((c) => ({ value: c.id, label: c.companyName }));
+  const appliedFilters: AppliedFilter[] = [
+    ...textChip('search', 'Search', search, () => handleSearchChange('')),
+    ...optionChip('company', 'Company', companyFilter, companyOptions, () => handleCompanyFilterChange('all')),
+    ...optionChip('status', 'Status', statusFilter, filterOptions?.statuses, () =>
+      resetToFirstPage(setStatusFilter)('all'),
+    ),
+    ...optionChip('source', 'Source', sourceFilter, filterOptions?.sources, () =>
+      resetToFirstPage(setSourceFilter)('all'),
+    ),
+  ];
+  const resetFilters = () => {
+    setSearch('');
+    setCompanyFilter('all');
+    setSourceFilter('all');
+    setStatusFilter('all');
+    setPage(1);
+  };
+
   return (
-    <>
+    <div className="flex h-full flex-col">
       <EditClientDialog
         client={editingClient}
         open={editingClient !== null}
@@ -116,47 +137,63 @@ export default function ClientsPage() {
         }
       />
 
-      <Card className="mb-4">
+      <Card className="mb-4 shrink-0">
         <CardContent className="p-4">
           <FilterBar
-            sort={
-              <SortSelect
-                value={sort}
-                onChange={resetToFirstPage(setSort)}
-                options={NAMED_LIST_SORTS}
-              />
-            }
             search={{
               value: search,
               onChange: handleSearchChange,
-              placeholder: 'Search by client or company name…',
+              placeholder: 'Search by client or company name',
               width: 'w-[280px]',
             }}
             filters={
-              <Select value={companyFilter} onValueChange={handleCompanyFilterChange}>
-                <SelectTrigger className="w-[220px]">
-                  <SelectValue placeholder="All Companies" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Companies</SelectItem>
-                  {companies.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.companyName}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <>
+                <OptionsFilterSelect
+                  value={companyFilter}
+                  onChange={handleCompanyFilterChange}
+                  options={companyOptions}
+                  allLabel="All Companies"
+                  ariaLabel="Company"
+                  className="w-[220px]"
+                />
+                <OptionsFilterSelect
+                  value={statusFilter}
+                  onChange={resetToFirstPage(setStatusFilter)}
+                  options={filterOptions?.statuses}
+                  allLabel="All Status"
+                  ariaLabel="Status"
+                  className="w-[180px]"
+                />
+                <OptionsFilterSelect
+                  value={sourceFilter}
+                  onChange={resetToFirstPage(setSourceFilter)}
+                  options={filterOptions?.sources}
+                  allLabel="All Sources"
+                  ariaLabel="Source"
+                />
+              </>
             }
-            count={`${data?.total ?? rows.length} clients`}
-            // Refreshes every client's subscriptions (status and plan) from
-            // Stripe; client contact details stay as entered in BM.
-            actions={<SyncWithStripeButton target="subscriptions" />}
+            applied={appliedFilters}
+            onReset={resetFilters}
           />
         </CardContent>
       </Card>
 
-      <Card className="flex h-[calc(100vh-20rem)] min-h-[420px] flex-col">
-        <CardContent className="flex-1 overflow-hidden p-0">
+      <Card className="flex min-h-[420px] flex-1 flex-col">
+        <ListCardHeader
+          title="Client directory"
+          count={data?.total}
+          noun="client"
+          actions={<SyncWithStripeButton target="subscriptions" />}
+          sort={
+            <SortSelect
+              value={sort}
+              onChange={resetToFirstPage(setSort)}
+              options={NAMED_LIST_SORTS}
+            />
+          }
+        />
+        <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
           <DataTable
             stickyActions
             minWidthPx={1200}
@@ -266,6 +303,6 @@ export default function ClientsPage() {
           />
         ) : null}
       </Card>
-    </>
+    </div>
   );
 }

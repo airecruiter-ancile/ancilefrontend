@@ -218,7 +218,7 @@ export function InvoicesTable({
   };
 
   const header = (
-    <TableHeader className="sticky top-0 z-10 bg-muted/60 backdrop-blur">
+    <TableHeader className="sticky top-0 z-10 bg-muted">
       <TableRow className="group">
         {selectable ? (
           <TableHead className="w-10 pl-4">

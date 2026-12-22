@@ -292,7 +292,10 @@ const billingApi = baseApi.injectEndpoints({
     // Real backend call — re-attempts payment on a FAILED invoice via Stripe
     // (BillingService.retryFailedPayment / StripeService.retryInvoicePayment).
     /** Several of one client's invoices in one email, each PDF attached. */
-    sendInvoices: build.mutation<{ sentTo: string[] }, { invoiceIds: string[] }>({
+    sendInvoices: build.mutation<
+      { sentTo: string[]; emailsSent: number; notSentTo: string[] },
+      { invoiceIds: string[] }
+    >({
       query: (body) => ({ url: 'billing/invoices/send', method: 'POST', body }),
     }),
 

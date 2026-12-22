@@ -48,7 +48,7 @@ export function MultiSelect({
   options,
   selected,
   onChange,
-  placeholder = 'Select…',
+  placeholder = 'Select options',
   chipVariant = defaultChipVariant,
   disabled = false,
 }: MultiSelectProps) {

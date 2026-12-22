@@ -1,168 +1,134 @@
-import { FileDown, Send, X } from 'lucide-react';
+import { RotateCcw, Search } from 'lucide-react';
 import { useState } from 'react';
 
-import { useAppDispatch } from '@/app/hooks';
 import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
 import { Button } from '@/components/ui/button';
-import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { type InvoiceFilters, useGetInvoicesQuery } from '@/features/billing/api';
+import { invoiceViewFilters } from '@/features/billing/billingDisplay';
+import { InvoiceExportButton } from '@/features/billing/InvoiceExportButton';
 import {
-  downloadInvoicesPdf,
-  useGetInvoicesQuery,
-  useSendInvoicesMutation,
-} from '@/features/billing/api';
-import { InvoiceDateRangeButton } from '@/features/billing/InvoiceHistoryControls';
+  InvoiceDateRangeButton,
+  InvoiceStatusTabs,
+  type InvoiceStatusFilter,
+} from '@/features/billing/InvoiceHistoryControls';
+import { InvoiceSelectionBar } from '@/features/billing/InvoiceSelectionBar';
 import { InvoicesTable } from '@/features/billing/InvoicesTable';
-import { toastPushed } from '@/features/ui/toastSlice';
-import { parseApiError } from '@/lib/api/apiError';
-
-/** As many as the backend takes at once (Send / Download several). */
-const MAX_PICKED = 50;
 
 /**
- * Client page → Payments: this client's invoices (`GET billing/invoices`
- * filtered to the client, and to a date range when one is set), each with
- * Send / Download in its ⋮ menu — and, for the ones ticked, Send (one email,
- * every PDF attached) and Download (one PDF).
+ * Client page → Payments: this client's invoices — the Billing page's
+ * Invoice history toolbar (view with counts, search, dates, Export, Reset),
+ * without the client picker and Sync (this is one client). Each row's ⋮
+ * menu sends / downloads it; ticked rows are sent in one email or
+ * downloaded as one PDF.
  */
 export function ClientPaymentsTab({ clientId }: { clientId: string }) {
-  const dispatch = useAppDispatch();
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [status, setStatus] = useState<InvoiceStatusFilter>('all');
+  const [search, setSearch] = useState('');
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [busy, setBusy] = useState<'send' | 'download' | null>(null);
-  const [sendInvoices] = useSendInvoicesMutation();
 
-  const invoicesQ = useGetInvoicesQuery(
-    {
-      clientId,
-      page,
-      pageSize,
-      ...(dateFrom && { dateFrom }),
-      ...(dateTo && { dateTo }),
-    },
-    { skip: clientId === '' },
-  );
+  // A filter change starts over at page 1 with nothing ticked.
+  const resetToFirstPage = <T,>(setter: (value: T) => void) => (value: T) => {
+    setter(value);
+    setPage(1);
+    setPicked(new Set());
+  };
+  const filtered = status !== 'all' || search !== '' || dateFrom !== '' || dateTo !== '';
+  const resetFilters = () => {
+    setStatus('all');
+    setSearch('');
+    setDateFrom('');
+    setDateTo('');
+    setPage(1);
+    setPicked(new Set());
+  };
+
+  const skip = clientId === '';
+  // Everything but the view — the view counts use the same filters.
+  const baseFilters: InvoiceFilters = {
+    clientId,
+    search,
+    ...(dateFrom && { dateFrom }),
+    ...(dateTo && { dateTo }),
+  };
+  const filters: InvoiceFilters = { ...baseFilters, ...invoiceViewFilters(status) };
+  const invoicesQ = useGetInvoicesQuery({ ...filters, page, pageSize }, { skip });
+  // Totals only (one row each) for the view dropdown's counts.
+  const allCount = useGetInvoicesQuery({ ...baseFilters, status: 'all', page: 1, pageSize: 1 }, { skip })
+    .data?.total;
+  const paidCount = useGetInvoicesQuery({ ...baseFilters, status: 'paid', page: 1, pageSize: 1 }, { skip })
+    .data?.total;
+  const failedCount = useGetInvoicesQuery(
+    { ...baseFilters, status: 'failed', page: 1, pageSize: 1 },
+    { skip },
+  ).data?.total;
   const rows = invoicesQ.data?.rows ?? [];
-  const tooMany = picked.size > MAX_PICKED;
-
-  const handleSend = async () => {
-    setBusy('send');
-    try {
-      const { sentTo } = await sendInvoices({ invoiceIds: [...picked] }).unwrap();
-      dispatch(
-        toastPushed({
-          variant: 'success',
-          message: `${picked.size === 1 ? 'Invoice' : `${picked.size} invoices`} sent to ${sentTo.join(' and ')}.`,
-        }),
-      );
-      setPicked(new Set());
-    } catch (err) {
-      const error = parseApiError(err, 'Could not send the invoices.');
-      dispatch(toastPushed({ variant: 'destructive', message: error.message }));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const handleDownload = async () => {
-    setBusy('download');
-    try {
-      const blob = await downloadInvoicesPdf([...picked]);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `invoices-${new Date().toISOString().slice(0, 10)}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Could not download the invoices.';
-      dispatch(toastPushed({ variant: 'destructive', message }));
-    } finally {
-      setBusy(null);
-    }
-  };
 
   return (
     <Card className="flex min-h-[420px] flex-1 flex-col overflow-hidden">
-      <CardHeader className="flex shrink-0 flex-row flex-wrap items-start justify-between gap-3 space-y-0 pb-3">
-        <div className="space-y-1.5">
+      <div className="shrink-0 space-y-3 p-5 pb-4">
+        <div className="flex items-center justify-between gap-3">
           <CardTitle>Payments</CardTitle>
-          <CardDescription>
-            This client's invoices — tick several to send them in one email or download them as
-            one PDF.
-          </CardDescription>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-9 gap-1.5"
+            disabled={!filtered}
+            onClick={resetFilters}
+          >
+            <RotateCcw className="h-3.5 w-3.5" aria-hidden />
+            Reset
+          </Button>
         </div>
-        <InvoiceDateRangeButton
-          dateFrom={dateFrom}
-          dateTo={dateTo}
-          onChange={(range) => {
-            setDateFrom(range.dateFrom);
-            setDateTo(range.dateTo);
-            setPage(1);
-            setPicked(new Set());
-          }}
-        />
-      </CardHeader>
-
-      {picked.size > 0 ? (
-        <div
-          role="region"
-          aria-label="Selected invoices"
-          className="flex shrink-0 flex-wrap items-center gap-2 border-t bg-primary/5 px-4 py-2 text-sm"
-        >
-          <span className="font-medium">
-            {picked.size} selected
-            {tooMany ? (
-              <span className="ml-2 font-normal text-destructive">
-                — at most {MAX_PICKED} at once
-              </span>
-            ) : null}
-          </span>
-          <div className="ml-auto flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              size="sm"
-              className="h-8"
-              disabled={busy !== null || tooMany}
-              onClick={() => void handleSend()}
-            >
-              <Send className="h-3.5 w-3.5" />
-              {busy === 'send' ? 'Sending…' : 'Send'}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="h-8"
-              disabled={busy !== null || tooMany}
-              onClick={() => void handleDownload()}
-            >
-              <FileDown className="h-3.5 w-3.5" />
-              {busy === 'download' ? 'Downloading…' : 'Download PDFs'}
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              className="h-8"
-              disabled={busy !== null}
-              onClick={() => setPicked(new Set())}
-            >
-              <X className="h-3.5 w-3.5" />
-              Clear
-            </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <InvoiceStatusTabs
+            value={status}
+            counts={{
+              ...(allCount !== undefined && { all: allCount }),
+              ...(paidCount !== undefined && { paid: paidCount }),
+              ...(failedCount !== undefined && { failed: failedCount }),
+            }}
+            onChange={resetToFirstPage(setStatus)}
+          />
+          <div className="relative min-w-[160px] flex-1">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+              aria-hidden
+            />
+            <Input
+              type="search"
+              placeholder="Search invoices"
+              value={search}
+              onChange={(e) => resetToFirstPage(setSearch)(e.target.value)}
+              className="h-9 w-full pl-8"
+              aria-label="Search invoices"
+            />
           </div>
+          <InvoiceDateRangeButton
+            dateFrom={dateFrom}
+            dateTo={dateTo}
+            onChange={(range) => {
+              setDateFrom(range.dateFrom);
+              setDateTo(range.dateTo);
+              setPage(1);
+              setPicked(new Set());
+            }}
+          />
+          <InvoiceExportButton filters={filters} />
         </div>
-      ) : null}
+      </div>
+
+      <InvoiceSelectionBar picked={picked} onClear={() => setPicked(new Set())} />
 
       <div className="min-h-0 flex-1 overflow-hidden border-t">
         <InvoicesTable
           invoices={rows}
-          isLoading={invoicesQ.isLoading || clientId === ''}
+          isLoading={invoicesQ.isLoading || skip}
           isError={invoicesQ.isError}
           onRetry={invoicesQ.refetch}
           showClientColumn={false}

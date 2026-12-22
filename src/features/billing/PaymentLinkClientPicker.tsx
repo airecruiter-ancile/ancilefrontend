@@ -61,7 +61,10 @@ export function PaymentLinkClientPicker({
           aria-invalid={invalid}
           className="h-10 w-full justify-between font-normal aria-invalid:border-destructive"
         >
-          <span className={cn('truncate', !selected && 'text-muted-foreground')}>
+          <span
+            className={cn('truncate', !selected && 'text-muted-foreground')}
+            title={selected?.clientName}
+          >
             {selected ? selected.clientName : isLoading ? 'Loading clients…' : 'Select a client'}
           </span>
           <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" aria-hidden />
@@ -100,9 +103,14 @@ export function PaymentLinkClientPicker({
                   aria-hidden
                 />
                 <span className="min-w-0">
-                  <span className="block truncate">{client.clientName}</span>
+                  <span className="block truncate" title={client.clientName}>
+                    {client.clientName}
+                  </span>
                   {client.email ? (
-                    <span className="block truncate text-xs text-muted-foreground">
+                    <span
+                      className="block truncate text-xs text-muted-foreground"
+                      title={client.email}
+                    >
                       {client.email}
                     </span>
                   ) : null}

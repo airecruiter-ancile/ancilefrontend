@@ -146,7 +146,7 @@ export function LinkToStripeDialog({
         ) : null}
 
         <div
-          className="max-h-[50vh] space-y-2 overflow-y-auto"
+          className="max-h-[calc(var(--vh)*50)] space-y-2 overflow-y-auto"
           role="radiogroup"
           aria-label="Stripe subscriptions"
         >

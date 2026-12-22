@@ -210,7 +210,7 @@ export function AddSubscriptionDialog({
               render={({ field }) => (
                 <Select value={field.value} onValueChange={field.onChange}>
                   <SelectTrigger id="as-plan">
-                    <SelectValue placeholder="Select plan…">
+                    <SelectValue placeholder="Select a plan">
                       {field.value ? planLabel(field.value) : 'Select plan…'}
                     </SelectValue>
                   </SelectTrigger>
@@ -246,7 +246,7 @@ export function AddSubscriptionDialog({
                   disabled={availablePriceTypes.length === 0}
                 >
                   <SelectTrigger id="as-cycle">
-                    <SelectValue placeholder="Select billing cycle…">
+                    <SelectValue placeholder="Select a billing cycle">
                       {effectivePriceType ? cycleLabel(effectivePriceType) : 'Select billing cycle…'}
                     </SelectValue>
                   </SelectTrigger>

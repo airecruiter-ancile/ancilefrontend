@@ -1,5 +1,7 @@
 import { formatDate } from '@/lib/format';
-import type { WebhookEvent } from '@/types/domain';
+import type { InvoiceStatus, WebhookEvent } from '@/types/domain';
+
+import type { InvoiceStatusFilter } from './InvoiceHistoryControls';
 
 /** `ANCILE-INV-000412` → `INV-000412`; null when the API sent no number. */
 export function shortInvoiceNumber(invoiceNumber: string | undefined): string | null {
@@ -31,4 +33,13 @@ export function firstAttemptSummary(
     firstAttempt: events.filter((e) => e.status === 'delivered' && e.attemptCount <= 1).length,
     total: events.length,
   };
+}
+
+/** The list filters a view means: a status, or each client's newest paid / failed invoice. */
+export function invoiceViewFilters(
+  view: InvoiceStatusFilter,
+): { status: InvoiceStatus | 'all'; latestPerClient?: true } {
+  if (view === 'last_paid') return { status: 'paid', latestPerClient: true };
+  if (view === 'last_failed') return { status: 'failed', latestPerClient: true };
+  return { status: view };
 }

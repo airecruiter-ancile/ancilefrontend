@@ -6,6 +6,22 @@ export interface AuditStamp {
   createdByName?: string | null;
 }
 
+/** Writes this soon after a row's creation are part of creating it. */
+const CREATION_WINDOW_MS = 60_000;
+
+/**
+ * Whether a row was changed after it was created — what the Updated On
+ * column shows. The database stamps updatedAt at creation too, and creating
+ * a record often writes it again within seconds (a subscription linked to
+ * Stripe, a self-registered user activated once they pay), so anything within
+ * a minute of createdAt counts as the creation, not an update.
+ */
+export function wasUpdated(createdAt?: string | null, updatedAt?: string | null): boolean {
+  if (!updatedAt) return false;
+  if (!createdAt) return true;
+  return new Date(updatedAt).getTime() - new Date(createdAt).getTime() >= CREATION_WINDOW_MS;
+}
+
 /** Copies the audit fields off a backend row (absent ones stay absent). */
 export function auditStamp(raw: {
   createdAt?: string | null;

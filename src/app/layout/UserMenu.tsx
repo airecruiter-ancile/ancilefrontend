@@ -40,10 +40,15 @@ export function UserMenu({ collapsed }: UserMenuProps) {
             <AvatarFallback className="text-xs">{session.initials}</AvatarFallback>
           </Avatar>
           <div className={cn('min-w-0 flex-1 leading-tight', collapsed && 'md:hidden')}>
-            <div className="truncate text-sm font-semibold text-sidebar-foreground">
+            <div
+              className="truncate text-sm font-semibold text-sidebar-foreground"
+              title={session.displayName}
+            >
               {session.displayName}
             </div>
-            <div className="truncate text-xs text-sidebar-muted">{session.roles?.[0]}</div>
+            <div className="truncate text-xs text-sidebar-muted" title={session.roles?.[0]}>
+              {session.roles?.[0]}
+            </div>
           </div>
           <ChevronsUpDown
             className={cn(
@@ -67,10 +72,15 @@ export function UserMenu({ collapsed }: UserMenuProps) {
               <AvatarFallback>{session.initials}</AvatarFallback>
             </Avatar>
             <div className="min-w-0 flex-1 leading-tight">
-              <div className="truncate text-sm font-semibold text-sidebar-foreground">
+              <div
+                className="truncate text-sm font-semibold text-sidebar-foreground"
+                title={session.displayName}
+              >
                 {session.displayName}
               </div>
-              <div className="truncate text-xs text-sidebar-muted">{session.email}</div>
+              <div className="truncate text-xs text-sidebar-muted" title={session.email}>
+                {session.email}
+              </div>
             </div>
           </div>
 

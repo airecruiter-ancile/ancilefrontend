@@ -3,6 +3,10 @@ import { Link } from 'react-router-dom';
 
 import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
+import { ListCardHeader } from '@/components/ListCardHeader';
+import { OptionsFilterSelect } from '@/components/OptionsFilterSelect';
+import { optionChip, textChip, type AppliedFilter } from '@/lib/appliedFilters';
+import { CHANGE_SOURCE_LABEL } from '@/lib/changeSource';
 import { type ListSort, NAMED_LIST_SORTS, SortSelect } from '@/components/SortSelect';
 import { SourceFilterSelect } from '@/components/SourceFilterSelect';
 import { PageHeader } from '@/components/PageHeader';
@@ -14,13 +18,6 @@ import { SyncWithStripeButton } from '@/components/SyncWithStripeButton';
 import { Badge } from '@/components/ui/badge';
 import { EmptyValue } from '@/components/EmptyValue';
 import { Card, CardContent } from '@/components/ui/card';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import {
   TableCell,
   TableHead,
@@ -37,11 +34,25 @@ import { SubscriptionActionsMenu } from '@/features/subscriptions/SubscriptionAc
 import { SubscriptionPrice } from '@/features/subscriptions/SubscriptionAmount';
 import { SubscriptionSource } from '@/features/subscriptions/SubscriptionSource';
 import { StripeModeBadge, StripeModeFilterSelect } from '@/features/subscriptions/StripeModeFilter';
+import { stripeModeOptionLabel } from '@/features/subscriptions/stripeModeLabel';
 import { useGetSubscriptionsQuery, useGetSubscriptionStatsQuery } from '@/features/subscriptions/api';
 import { useGetPackageCategoriesDropdownQuery } from '@/features/packageCategories/api';
 import { SUBSCRIPTION_SOURCES, type ChangeSource } from '@/lib/changeSource';
 import { formatDate } from '@/lib/format';
 import type { BillingCycle, StripeModeFilter, Subscription, SubscriptionStatus } from '@/types/domain';
+
+const SUBSCRIPTION_STATUS_OPTIONS: { value: SubscriptionStatus; label: string }[] = [
+  { value: 'active', label: 'Active' },
+  { value: 'paused', label: 'Paused' },
+  { value: 'payment_failed', label: 'Payment Failed' },
+  { value: 'cancelled', label: 'Cancelled' },
+];
+
+const CYCLE_OPTIONS: { value: BillingCycle; label: string }[] = [
+  { value: 'weekly', label: 'Weekly' },
+  { value: 'monthly', label: 'Monthly' },
+  { value: 'annual', label: 'Annual' },
+];
 
 export default function SubscriptionsListPage() {
   // Polls while this page is open so a subscription paused/cancelled directly
@@ -128,6 +139,56 @@ export default function SubscriptionsListPage() {
   );
 
 
+  const packageCategoryOptions = (packageCategories ?? []).map((category) => ({
+    value: String(category.packageCategoryId),
+    label: category.name,
+  }));
+  const activeStripeMode = stats?.activeStripeMode ?? 'live';
+  const appliedFilters: AppliedFilter[] = [
+    ...textChip('search', 'Search', search, () => resetToFirstPage(setSearch)('')),
+    ...optionChip('status', 'Status', statusFilter, SUBSCRIPTION_STATUS_OPTIONS, () =>
+      resetToFirstPage(setStatusFilter)('all'),
+    ),
+    ...optionChip('cycle', 'Cycle', cycle, CYCLE_OPTIONS, () => resetToFirstPage(setCycle)('all')),
+    ...optionChip(
+      'category',
+      'Category',
+      packageCategoryFilter === 'all' ? 'all' : String(packageCategoryFilter),
+      packageCategoryOptions,
+      () => resetToFirstPage(setPackageCategoryFilter)('all'),
+    ),
+    ...(sourceFilter !== 'all'
+      ? [
+          {
+            key: 'source',
+            label: 'Source',
+            value: CHANGE_SOURCE_LABEL[sourceFilter],
+            onClear: () => resetToFirstPage(setSourceFilter)('all'),
+          },
+        ]
+      : []),
+    // The Stripe mode filter follows the key in use until another is picked.
+    ...(stripeModeFilter !== null && stripeModeFilter !== activeStripeMode
+      ? [
+          {
+            key: 'stripe',
+            label: 'Stripe mode',
+            value: stripeModeOptionLabel(stripeModeFilter, activeStripeMode),
+            onClear: () => resetToFirstPage<StripeModeFilter | null>(setStripeModeFilter)(null),
+          },
+        ]
+      : []),
+  ];
+  const resetFilters = () => {
+    setSearch('');
+    setStatusFilter('all');
+    setCycle('all');
+    setPackageCategoryFilter('all');
+    setSourceFilter('all');
+    setStripeModeFilter(null);
+    setPage(1);
+  };
+
   return (
     <>
       {/* Fills <main>'s real available height (AppShell.tsx) exactly, so the
@@ -183,71 +244,40 @@ export default function SubscriptionsListPage() {
         <Card className="mb-4 shrink-0">
           <CardContent className="p-4">
             <FilterBar
-              sort={
-                <SortSelect
-                  value={sort}
-                  onChange={resetToFirstPage(setSort)}
-                  options={NAMED_LIST_SORTS}
-                  labels={{ name_asc: 'Client A–Z', name_desc: 'Client Z–A' }}
-                />
-              }
               search={{
                 value: search,
                 onChange: resetToFirstPage(setSearch),
-                placeholder: 'Search client or plan…',
-                width: 'w-[220px]',
+                placeholder: 'Search by subscription, client or plan',
+                width: 'w-[280px]',
               }}
               filters={
                 <>
-                  <Select
+                  <OptionsFilterSelect
                     value={statusFilter}
-                    onValueChange={resetToFirstPage((v: string) => setStatusFilter(v as SubscriptionStatus | 'all'))}
-                  >
-                    <SelectTrigger className="w-[150px]">
-                      <SelectValue placeholder="All Status" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Status</SelectItem>
-                      <SelectItem value="active">Active</SelectItem>
-                      <SelectItem value="paused">Paused</SelectItem>
-                      <SelectItem value="payment_failed">Payment Failed</SelectItem>
-                      <SelectItem value="cancelled">Cancelled</SelectItem>
-                    </SelectContent>
-                  </Select>
+                    onChange={resetToFirstPage(setStatusFilter)}
+                    options={SUBSCRIPTION_STATUS_OPTIONS}
+                    allLabel="All Status"
+                    ariaLabel="Status"
+                    className="w-[150px]"
+                  />
 
-                  <Select
+                  <OptionsFilterSelect
                     value={cycle}
-                    onValueChange={resetToFirstPage((v: string) => setCycle(v as BillingCycle | 'all'))}
-                  >
-                    <SelectTrigger className="w-[130px]">
-                      <SelectValue placeholder="All Cycles" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Cycles</SelectItem>
-                      <SelectItem value="weekly">Weekly</SelectItem>
-                      <SelectItem value="monthly">Monthly</SelectItem>
-                      <SelectItem value="annual">Annual</SelectItem>
-                    </SelectContent>
-                  </Select>
+                    onChange={resetToFirstPage(setCycle)}
+                    options={CYCLE_OPTIONS}
+                    allLabel="All Cycles"
+                    ariaLabel="Billing cycle"
+                    className="w-[130px]"
+                  />
 
-                  <Select
+                  <OptionsFilterSelect
                     value={packageCategoryFilter === 'all' ? 'all' : String(packageCategoryFilter)}
-                    onValueChange={resetToFirstPage((v: string) =>
-                      setPackageCategoryFilter(v === 'all' ? 'all' : Number(v)),
-                    )}
-                  >
-                    <SelectTrigger className="w-[170px]">
-                      <SelectValue placeholder="All Categories" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Categories</SelectItem>
-                      {(packageCategories ?? []).map((category) => (
-                        <SelectItem key={category.packageCategoryId} value={String(category.packageCategoryId)}>
-                          {category.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                    onChange={(v) => resetToFirstPage(setPackageCategoryFilter)(v === 'all' ? 'all' : Number(v))}
+                    options={packageCategoryOptions}
+                    allLabel="All Categories"
+                    ariaLabel="Package category"
+                    className="w-[170px]"
+                  />
 
                   <SourceFilterSelect
                     value={sourceFilter}
@@ -262,15 +292,29 @@ export default function SubscriptionsListPage() {
                   />
                 </>
               }
-              count={`${data?.total ?? rows.length} subscriptions`}
-              actions={<SyncWithStripeButton target="subscriptions" />}
+              applied={appliedFilters}
+              onReset={resetFilters}
             />
           </CardContent>
         </Card>
 
         {/* Table card — fills whatever's left of the flex column above */}
         <Card className="flex min-h-[420px] flex-1 flex-col">
-          <CardContent className="flex-1 overflow-hidden p-0">
+          <ListCardHeader
+            title="Subscriptions"
+            count={data?.total}
+            noun="subscription"
+            actions={<SyncWithStripeButton target="subscriptions" />}
+            sort={
+              <SortSelect
+                value={sort}
+                onChange={resetToFirstPage(setSort)}
+                options={NAMED_LIST_SORTS}
+                labels={{ name_asc: 'Client A–Z', name_desc: 'Client Z–A' }}
+              />
+            }
+          />
+          <CardContent className="min-h-0 flex-1 overflow-hidden p-0">
             <DataTable
               className="table-fixed"
               header={tableHeader}

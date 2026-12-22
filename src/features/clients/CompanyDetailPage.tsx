@@ -145,7 +145,7 @@ export default function CompanyDetailPage() {
         </CardContent>
       </Card>
 
-      <Card className="flex h-[calc(100vh-24rem)] min-h-[420px] flex-col">
+      <Card className="flex h-[calc(var(--vh)*100-24rem)] min-h-[420px] flex-col">
         <CardContent className="flex-1 overflow-hidden p-0">
           <DataTable
             className="table-fixed"

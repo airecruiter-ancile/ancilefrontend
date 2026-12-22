@@ -5,7 +5,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { ACTIVE_FILTER_CLASS } from '@/lib/appliedFilters';
 import { CHANGE_SOURCE_LABEL, CHANGE_SOURCES, type ChangeSource } from '@/lib/changeSource';
+import { cn } from '@/lib/utils';
 
 /** The "All Sources" filter shared by the subscriptions list and the logs. */
 export function SourceFilterSelect({
@@ -21,7 +23,7 @@ export function SourceFilterSelect({
 }) {
   return (
     <Select value={value} onValueChange={(v) => onChange(v as ChangeSource | 'all')}>
-      <SelectTrigger className={className} aria-label="Source">
+      <SelectTrigger className={cn(className, value !== 'all' && ACTIVE_FILTER_CLASS)} aria-label="Source">
         <SelectValue placeholder="All Sources" />
       </SelectTrigger>
       <SelectContent>
