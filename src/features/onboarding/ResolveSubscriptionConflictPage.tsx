@@ -23,6 +23,15 @@ import { toastPushed } from '@/features/ui/toastSlice';
 import { parseApiError } from '@/lib/api/apiError';
 
 /** One read-only label/value row in the context section below. */
+const DETAIL_LABELS = [
+  'Company',
+  'Client',
+  'Client email',
+  'Primary contact',
+  'Contact email',
+  'Contact phone',
+];
+
 function DetailRow({ label, value }: { label: string; value: string | null | undefined }) {
   return (
     <div className="space-y-1">
@@ -64,12 +73,13 @@ export default function ResolveSubscriptionConflictPage() {
   const [resolveConflict, { isLoading: isResolving }] = useResolveSubscriptionConflictMutation();
 
   if (isLoading) {
-    // Title, breadcrumbs and the section heading show straight away; only
-    // the client's own details wait for it to load.
+    // The page's own frame — title, the details' labels, the choice and its
+    // buttons — shows straight away; only the client's values wait for it.
     return (
       <div className="space-y-4">
         <PageHeader
           title="Resolve subscription conflict"
+          description="This client already has an active Main package. Choose how to proceed."
           breadcrumbs={[
             { label: 'Dashboard', href: '/' },
             { label: 'Onboarding Requests', href: '/onboarding-requests' },
@@ -77,9 +87,36 @@ export default function ResolveSubscriptionConflictPage() {
           ]}
         />
         <Card>
-          <CardContent className="p-6">
-            <h3 className="mb-3 text-sm font-semibold text-foreground">Company &amp; client details</h3>
-            <Skeleton className="h-56 w-full" />
+          <CardContent className="space-y-6 p-6">
+            <div>
+              <h3 className="mb-3 text-sm font-semibold text-foreground">Company &amp; client details</h3>
+              <p className="mb-4 text-xs text-muted-foreground">
+                Read-only — this request's Client/Company mapping is already final; only the package
+                classification below can be changed here.
+              </p>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {DETAIL_LABELS.map((label) => (
+                  <div key={label} className="space-y-1">
+                    <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                      {label}
+                    </p>
+                    <Skeleton className="h-5 w-40" />
+                  </div>
+                ))}
+              </div>
+            </div>
+            <Separator />
+            <div className="max-w-sm space-y-1.5">
+              <Label>How should this package be classified?</Label>
+              <Skeleton className="h-10 w-full" />
+            </div>
+            <Separator />
+            <div className="flex justify-end gap-3">
+              <Button variant="outline" disabled>
+                Cancel
+              </Button>
+              <Button disabled>Confirm</Button>
+            </div>
           </CardContent>
         </Card>
       </div>

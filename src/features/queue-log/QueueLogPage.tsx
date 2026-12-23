@@ -377,6 +377,15 @@ export default function QueueLogPage() {
 }
 
 /** The six headline numbers, each with an icon tile and a dotted note. */
+const LOADING_METRICS: { label: string; icon: LucideIcon }[] = [
+  { label: 'ATS Funnl → BM', icon: Database },
+  { label: 'BM → ATS Funnl', icon: Clock },
+  { label: 'Pending dispatch', icon: ChevronUp },
+  { label: 'Sent in last 24h', icon: ChevronUp },
+  { label: 'Requests in last 24h', icon: ChevronDown },
+  { label: 'Jobs finished in 24h', icon: Activity },
+];
+
 function QueueMetricCards({
   overview,
   isLoading,
@@ -385,10 +394,24 @@ function QueueMetricCards({
   isLoading: boolean;
 }) {
   if (isLoading || !overview) {
+    // Each card's own label and icon while the numbers load.
     return (
       <div className="mb-4 grid shrink-0 grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-6">
-        {Array.from({ length: 6 }, (_, i) => (
-          <Skeleton key={i} className="h-[118px]" />
+        {LOADING_METRICS.map(({ label, icon: Icon }) => (
+          <Card key={label}>
+            <CardContent className="p-4">
+              <div className="flex items-start justify-between gap-2">
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  {label}
+                </div>
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                  <Icon className="h-4 w-4" />
+                </span>
+              </div>
+              <Skeleton className="mt-2 h-8 w-16" />
+              <Skeleton className="mt-2 h-3 w-24" />
+            </CardContent>
+          </Card>
         ))}
       </div>
     );

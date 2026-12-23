@@ -60,6 +60,29 @@ export function SettingRow({ label, children }: { label: string; children: React
   );
 }
 
+/** Rows with their labels and placeholder values — a card's frame while it loads. */
+function SettingRowsSkeleton({ labels }: { labels: string[] }) {
+  return (
+    <div>
+      {labels.map((label) => (
+        <SettingRow key={label} label={label}>
+          <Skeleton className="ml-auto h-4 w-28" />
+        </SettingRow>
+      ))}
+    </div>
+  );
+}
+
+/** A labelled copy field's place while it loads. */
+function CopyFieldSkeleton({ label }: { label: string }) {
+  return (
+    <div className="space-y-1.5">
+      <p className="text-sm font-medium">{label}</p>
+      <Skeleton className="h-9 w-full" />
+    </div>
+  );
+}
+
 /** A card's edit action (settings:edit only). */
 function EditAction({ label, onClick }: { label: string; onClick: () => void }) {
   return (
@@ -264,7 +287,15 @@ export function AzureAdCard() {
       aside={<EditAction label="Edit SSO settings" onClick={() => setOpen(true)} />}
     >
       {q.isLoading ? (
-        <Skeleton className="h-36" />
+        <>
+          <CopyFieldSkeleton label="Redirect URI" />
+          <SettingRowsSkeleton labels={['Client secret']} />
+          <DetailsToggle summary="Connection details">
+            <SettingRowsSkeleton
+              labels={['Status', 'Tenant ID', 'Client (application) ID', 'Client secret']}
+            />
+          </DetailsToggle>
+        </>
       ) : q.data ? (
         <>
           <div className="space-y-1.5">
@@ -367,7 +398,30 @@ export function StripeConfigCard() {
       description="Billing credentials by environment."
     >
       {q.isLoading ? (
-        <Skeleton className="h-36" />
+        <>
+          <div className="divide-y rounded-md border">
+            {(['live', 'test'] as const).map((mode) => (
+              <div
+                key={mode}
+                className="flex flex-wrap items-start justify-between gap-2 px-3 py-2.5 text-sm"
+              >
+                <div className="flex min-w-0 items-start gap-2.5">
+                  <input type="checkbox" disabled className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+                  <div className="min-w-0 space-y-1">
+                    <div className="font-medium">{STRIPE_SET_LABEL[mode]}</div>
+                    <Skeleton className="h-3 w-56" />
+                  </div>
+                </div>
+                <Skeleton className="h-8 w-28" />
+              </div>
+            ))}
+          </div>
+          <DetailsToggle summary="Keys in use">
+            <SettingRowsSkeleton
+              labels={['Stripe mode', 'Publishable key', 'Secret key', 'Webhook signing secret']}
+            />
+          </DetailsToggle>
+        </>
       ) : q.data ? (
         <>
           {q.data.profiles ? (
@@ -652,7 +706,20 @@ export function EmailCard() {
       }
     >
       {q.isLoading ? (
-        <Skeleton className="h-48" />
+        <>
+          <SettingRowsSkeleton
+            labels={[
+              'Provider',
+              'SMTP host',
+              'Port / security',
+              'From name',
+              'From address',
+              'Username',
+              'Password',
+            ]}
+          />
+          <Skeleton className="h-3 w-48" />
+        </>
       ) : q.data ? (
         <>
           <div>
@@ -795,7 +862,19 @@ export function AtsFunnelCard() {
       aside={<EditAction label="Edit ATS & Funnel" onClick={() => setOpen(true)} />}
     >
       {q.isLoading ? (
-        <Skeleton className="h-48" />
+        <>
+          {['ATS · Business Suite sync', 'Funnel · Client SSO'].map((title) => (
+            <div key={title} className="space-y-2 rounded-md border p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-semibold">{title}</span>
+                <Skeleton className="h-5 w-16 rounded-full" />
+              </div>
+              <Skeleton className="h-9 w-full" />
+              <Skeleton className="h-3 w-40" />
+            </div>
+          ))}
+          <Skeleton className="h-3 w-48" />
+        </>
       ) : q.data ? (
         <>
           <div className="space-y-2 rounded-md border p-3">

@@ -22,7 +22,7 @@ import {
 } from '@/components/ui/table';
 import { selectSession } from '@/features/auth/authSlice';
 import { CreateRoleDialog } from '@/features/roles/CreateRoleDialog';
-import { RoleEditor } from '@/features/roles/RoleEditor';
+import { RoleEditor, RoleEditorSkeleton } from '@/features/roles/RoleEditor';
 import {
   useDeleteRoleMutation,
   useGetRolesQuery,
@@ -239,7 +239,11 @@ export default function RolesPage() {
           )}
         </Card>
 
-        {selectedRole ? <RoleEditor role={selectedRole} /> : null}
+        {selectedRole ? (
+          <RoleEditor role={selectedRole} />
+        ) : rolesQ.isLoading ? (
+          <RoleEditorSkeleton />
+        ) : null}
       </div>
 
       <CreateRoleDialog

@@ -1099,3 +1099,17 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 
 - **Change:** `ClientLogsTab` — the four cards (Successful events, Errors detected, Last activity, Sync health) and their summary query removed; the Activity logs card fills the tab (`flex-1 min-h-[420px]`, header / toolbar fixed, rows scroll inside, pager at the bottom), the Logs `TabsContent` holding a flex inner div (no display utility on TabsContent).
 - **Checks:** type-check, eslint; browser (Test Company 16): no cards; Audit / Sync / Error log all 576px tall; Audit log now lists the ATS Funnl facility entry (backend fix + backfill).
+
+
+# 2026-12-23: Pages keep their structure while data loads
+
+- **Prompt:** the client page looked different while loading; on every page the structure should stay, only the data arriving later.
+- **How checked:** Playwright, every main route loaded with all `/api/v1` calls (except auth) held 5-6 s, its headings / card titles / column headers / tabs / labels / buttons compared loading vs loaded. Same already: Dashboard, Companies, Clients, Subscriptions, Products, Usage, Onboarding requests, Billing, Client users, Notifications, Audit, API error log, Packages, Package categories, Form builder, Staff (only values / counts / row actions arrive later).
+- **Change:**
+  - Client page `ClientDetailLoading(showLogsTab)` — title row (name + status placeholders, subtitle, Export / Add user disabled), key-facts strip (Client code · Registration · Account owner · Created), the Logs tab for staff who see it, Funnel Access's three rows, the Credits card (header, Available / Used, its table header); the grid sits inside the scroll area like the loaded Overview (the grid filling the height had stretched its rows — the empty space under Tenant / Funnel Access).
+  - Roles — `RoleEditorSkeleton` (title, Role name / Description, Module permissions table header, Reset / Save role disabled) while the roles load; was nothing.
+  - Settings — Microsoft Entra ID, Stripe (Live / Test (sandbox) rows, Keys in use), Email delivery (its seven rows), ATS & Funnel (both blocks), Error alerts (the form, or the read-only rows), General (its four fields), Stripe webhooks (a destination block) show their own labels with placeholder values instead of one grey block.
+  - Queue log metric cards — each card's label and icon while the numbers load.
+  - Resolve subscription conflict / Retry onboarding — the detail labels, the choice / mapping fields and Cancel / Confirm instead of one block.
+  - Left as is: the client resume link page and the facility payment step (which screen shows depends on the loaded status / saved cards — a spinner is correct), log detail dialogs.
+- **Checks:** type-check, eslint; Playwright re-run: Settings, Products same loading vs loaded; Roles editor frame present; client page differs only by its name and the Users count.

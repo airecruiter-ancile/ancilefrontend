@@ -119,12 +119,20 @@ const LOADING_OVERVIEW_CARDS = [
     ],
   },
   { title: 'Tenant', span: 'lg:col-span-7', labels: ['Tenant ID', 'Tenant Name', 'Status'] },
-  { title: 'Funnel Access', span: 'lg:col-span-5', labels: ['Funnel Web'] },
+  {
+    title: 'Funnel Access',
+    span: 'lg:col-span-5',
+    labels: ['Funnel Web', 'Funnel Mobile', 'Active Funnel Users'],
+  },
 ];
 
-/** Same frame as the loaded page (breadcrumb, tabs, Overview card titles and
- * labels); only the client's own values are placeholders. */
-function ClientDetailLoading() {
+const LOADING_KEY_FACTS = ['Client code', 'Registration', 'Account owner', 'Created'];
+
+/** Same frame as the loaded page — breadcrumb, title row with its actions,
+ * key-facts strip, tabs (Logs too for staff who see it), the Overview cards
+ * with their labels and the Credits card — laid out the same way; only the
+ * client's own values are placeholders. */
+function ClientDetailLoading({ showLogsTab }: { showLogsTab: boolean }) {
   return (
     <div className="flex h-full flex-col">
       <Breadcrumb className="shrink-0">
@@ -143,36 +151,106 @@ function ClientDetailLoading() {
         </BreadcrumbList>
       </Breadcrumb>
 
-      <Skeleton className="mt-5 h-8 w-72 shrink-0" />
-
-      <div className="mt-5 flex shrink-0 flex-wrap items-center gap-2">
-        <Skeleton className="h-6 w-20" />
-        <Skeleton className="h-6 w-24" />
-        <Skeleton className="h-6 w-32" />
-        <Skeleton className="h-6 w-20" />
+      {/* Title row: name + status, subtitle, actions */}
+      <div className="mt-5 flex shrink-0 flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-3">
+            <Skeleton className="h-8 w-64" />
+            <Skeleton className="h-6 w-20 rounded-full" />
+          </div>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Client account overview, activity and configuration
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" disabled>
+            <Download className="h-4 w-4" />
+            Export
+          </Button>
+          <Button size="sm" disabled>
+            <Plus className="h-4 w-4" />
+            Add user
+          </Button>
+        </div>
       </div>
+
+      {/* Key facts strip */}
+      <Card className="mt-5 shrink-0">
+        <CardContent className="grid grid-cols-2 gap-y-4 p-0 md:grid-cols-4 md:divide-x">
+          {LOADING_KEY_FACTS.map((label) => (
+            <div key={label} className="min-w-0 px-5 py-4">
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+                {label}
+              </div>
+              <Skeleton className="mt-1.5 h-4 w-32" />
+            </div>
+          ))}
+        </CardContent>
+      </Card>
 
       <Tabs value="overview" className="mt-5 flex min-h-0 flex-1 flex-col">
         <TabsList className="shrink-0 bg-transparent border-b rounded-none w-full justify-start gap-0 h-auto p-0 overflow-x-auto scrollbar-hide">
-          {CLIENT_TABS.map((tab) => (
+          {[...CLIENT_TABS, ...(showLogsTab ? [{ value: 'logs', label: 'Logs' }] : [])].map((tab) => (
             <TabsTrigger key={tab.value} value={tab.value} disabled className={TAB_TRIGGER_CLASS}>
               {tab.label}
             </TabsTrigger>
           ))}
         </TabsList>
-        <div className="mt-4 grid min-h-0 flex-1 grid-cols-1 items-start gap-4 overflow-y-auto pb-2 lg:grid-cols-12">
-          {LOADING_OVERVIEW_CARDS.map((card) => (
-            <Card key={card.title} className={`${card.span} h-full`}>
-              <CardHeader>
-                <CardTitle>{card.title}</CardTitle>
+        {/* The scroll area holds the grid, as the loaded Overview tab does —
+            the grid itself filling the height would stretch its rows. */}
+        <div className="mt-4 min-h-0 flex-1 overflow-y-auto scrollbar-thin pb-2">
+          <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
+            {LOADING_OVERVIEW_CARDS.map((card) => (
+              <Card key={card.title} className={`${card.span} h-full`}>
+                <CardHeader>
+                  <CardTitle>{card.title}</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {card.labels.map((label) => (
+                    <DefRow key={label} label={label} value={<Skeleton className="h-4 w-28" />} />
+                  ))}
+                </CardContent>
+              </Card>
+            ))}
+            <Card className="lg:col-span-12">
+              <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
+                <div>
+                  <CardTitle>Credits</CardTitle>
+                  <Skeleton className="mt-2 h-3 w-96 max-w-full" />
+                </div>
+                <div className="flex shrink-0 gap-6 text-right">
+                  <div>
+                    <p className="detail-label">Available</p>
+                    <Skeleton className="ml-auto mt-1 h-6 w-16" />
+                  </div>
+                  <div>
+                    <p className="detail-label">Used</p>
+                    <Skeleton className="ml-auto mt-1 h-6 w-16" />
+                  </div>
+                </div>
               </CardHeader>
               <CardContent>
-                {card.labels.map((label) => (
-                  <DefRow key={label} label={label} value={<Skeleton className="h-4 w-28" />} />
-                ))}
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Source</TableHead>
+                      <TableHead>Credited on</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Used on</TableHead>
+                      <TableHead className="text-right">Amount</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    <TableRow className="hover:bg-transparent">
+                      <TableCell colSpan={5} className="py-3">
+                        <Skeleton className="h-5 w-full" />
+                      </TableCell>
+                    </TableRow>
+                  </TableBody>
+                </Table>
               </CardContent>
             </Card>
-          ))}
+          </div>
         </div>
       </Tabs>
     </div>
@@ -284,7 +362,7 @@ export default function ClientDetailPage() {
 
   // --- Loading: the page's own frame, values as placeholders ---
   if (isLoading) {
-    return <ClientDetailLoading />;
+    return <ClientDetailLoading showLogsTab={canViewLogs} />;
   }
 
   // --- Error / not found ---

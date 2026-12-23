@@ -223,7 +223,19 @@ function GeneralSettingsCard() {
       <section className="space-y-3 rounded-md border p-4">
         <h3 className="text-sm font-semibold">Workspace defaults</h3>
         {!general ? (
-          <Skeleton className="h-28" />
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            {[
+              'Default currency',
+              'Abandoned onboarding alert (hours)',
+              'Audit log retention (years)',
+              'Usage alert threshold (%)',
+            ].map((label) => (
+              <div key={label} className="space-y-1.5">
+                <Label>{label}</Label>
+                <Input disabled />
+              </div>
+            ))}
+          </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
             <div className="space-y-1.5">

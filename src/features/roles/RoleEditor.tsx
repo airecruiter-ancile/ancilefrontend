@@ -24,6 +24,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
 import {
   Table,
   TableBody,
@@ -616,6 +617,83 @@ export function RoleEditor({ role }: RoleEditorProps) {
             <Button onClick={handleSave} disabled={readOnly || saving || !isDirty}>
               {saving ? 'Saving…' : 'Save role'}
             </Button>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+/**
+ * The role editor's frame while the roles load — title, name and
+ * description, the permissions table's header, Reset / Save — so the page
+ * keeps its layout and only the values arrive later.
+ */
+export function RoleEditorSkeleton() {
+  return (
+    <Card className="flex min-h-0 flex-1 flex-col">
+      <CardHeader className="shrink-0 pb-4">
+        <CardTitle className="flex items-center gap-2">
+          Role editor — <Skeleton className="h-5 w-40" />
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden">
+        <div className="grid shrink-0 grid-cols-1 gap-3 md:grid-cols-[2fr_3fr]">
+          <div className="space-y-1.5">
+            <Label>Role name</Label>
+            <Input disabled value="" placeholder="" />
+          </div>
+          <div className="space-y-1.5">
+            <Label>Description</Label>
+            <Input disabled value="" placeholder="" />
+          </div>
+        </div>
+
+        <div className="flex min-h-0 flex-1 flex-col">
+          <div className="mb-2 flex shrink-0 items-center justify-between gap-3">
+            <h3 className="text-sm font-semibold">Module permissions</h3>
+            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+              <Info className="h-3.5 w-3.5" aria-hidden />A dash indicates partial access
+            </span>
+          </div>
+          <div className="min-h-0 flex-1 overflow-hidden rounded-lg border">
+            <Table wrapperClassName="h-full" className="min-w-[560px] table-fixed">
+              <TableHeader className="sticky top-0 z-10 bg-muted">
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>
+                    <span className="inline-flex items-center gap-2 font-normal normal-case tracking-normal text-muted-foreground">
+                      <input type="checkbox" disabled className="h-4 w-4" aria-hidden />
+                      Select all permissions
+                    </span>
+                  </TableHead>
+                  {ACTIONS.map((a) => (
+                    <TableHead key={a} className="w-[13%] text-center capitalize">
+                      {a}
+                    </TableHead>
+                  ))}
+                  <TableHead className="w-14" aria-label="Expand" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <TableRow key={i} className="hover:bg-transparent">
+                    <TableCell colSpan={ACTIONS.length + 2} className="py-3">
+                      <Skeleton className="h-6 w-full" />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        </div>
+
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
+          <Skeleton className="h-4 w-48" />
+          <div className="flex gap-2">
+            <Button variant="outline" disabled>
+              Reset
+            </Button>
+            <Button disabled>Save role</Button>
           </div>
         </div>
       </CardContent>

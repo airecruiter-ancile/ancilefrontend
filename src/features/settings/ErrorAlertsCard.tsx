@@ -65,7 +65,9 @@ export function ErrorAlertsCard() {
       }
     >
       {q.isLoading ? (
-        <Skeleton className="h-56" />
+        <Can permission="settings:edit" fallback={<ReadOnlySkeleton />}>
+          <FormSkeleton />
+        </Can>
       ) : q.data ? (
         <Can permission="settings:edit" fallback={<ReadOnly settings={q.data} />}>
           {/* Keyed so a save (or someone else's) resets the form to what is stored. */}
@@ -75,6 +77,67 @@ export function ErrorAlertsCard() {
         <p className="text-sm text-destructive">Could not load the error alert settings.</p>
       )}
     </SettingsSectionCard>
+  );
+}
+
+/** The read-only rows' frame while the settings load. */
+function ReadOnlySkeleton() {
+  return (
+    <div>
+      {['Status', 'Which errors', 'To', 'CC'].map((label) => (
+        <SettingRow key={label} label={label}>
+          <Skeleton className="ml-auto h-4 w-28" />
+        </SettingRow>
+      ))}
+      <Skeleton className="mt-3 h-3 w-48" />
+    </div>
+  );
+}
+
+/** The form's frame while the settings load — its fields and buttons, disabled. */
+function FormSkeleton() {
+  return (
+    <div className="space-y-5">
+      <div className="flex items-start justify-between gap-4 rounded-md border p-3">
+        <div className="min-w-0 space-y-1">
+          <p className="text-sm font-medium">Send error alert emails</p>
+          <Skeleton className="h-3 w-72 max-w-full" />
+        </div>
+        <Switch disabled aria-label="Send error alert emails" />
+      </div>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label>Which errors</Label>
+          <Input disabled />
+        </div>
+        <div className="space-y-1.5">
+          <Label>To</Label>
+          <Input disabled />
+        </div>
+      </div>
+      <div className="space-y-1.5">
+        <Label>CC</Label>
+        <div className="flex max-w-md gap-2">
+          <Input disabled className="min-w-0" />
+          <Button type="button" variant="outline" disabled>
+            <Plus className="h-4 w-4" aria-hidden />
+            Add
+          </Button>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+        <Skeleton className="h-3 w-48" />
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant="outline" disabled>
+            <Send className="h-4 w-4" aria-hidden />
+            Send test email
+          </Button>
+          <Button type="button" disabled>
+            Save changes
+          </Button>
+        </div>
+      </div>
+    </div>
   );
 }
 

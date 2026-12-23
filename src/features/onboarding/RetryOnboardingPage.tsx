@@ -194,9 +194,46 @@ export default function RetryOnboardingPage() {
           ]}
         />
         <Card>
-          <CardContent className="p-6">
-            <h3 className="mb-3 text-sm font-semibold text-foreground">Company &amp; client mapping</h3>
-            <Skeleton className="h-80 w-full" />
+          <CardContent className="space-y-6 p-6">
+            <div>
+              <h3 className="mb-3 text-sm font-semibold text-foreground">Company &amp; client mapping</h3>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {['Company *', 'Existing client (optional)'].map((label) => (
+                  <div key={label} className="space-y-1.5">
+                    <Label>{label}</Label>
+                    <Skeleton className="h-10 w-full" />
+                  </div>
+                ))}
+              </div>
+            </div>
+            <Separator />
+            <div>
+              <h3 className="mb-1 text-sm font-semibold text-foreground">Contact details</h3>
+              <Skeleton className="mb-3 h-3 w-48" />
+              <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+                {[
+                  'Client name',
+                  'Client email',
+                  'Primary contact name',
+                  'Primary contact email',
+                  'Phone',
+                ].map((label) => (
+                  <div key={label} className="space-y-0.5">
+                    <dt className="text-xs text-muted-foreground">{label}</dt>
+                    <dd>
+                      <Skeleton className="h-4 w-40" />
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+            <Separator />
+            <div className="flex justify-end gap-3">
+              <Button variant="outline" disabled>
+                Cancel
+              </Button>
+              <Button disabled>Confirm</Button>
+            </div>
           </CardContent>
         </Card>
       </div>
