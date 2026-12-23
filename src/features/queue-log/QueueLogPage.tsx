@@ -156,6 +156,8 @@ export default function QueueLogPage() {
   const rows = logQ.data?.rows ?? [];
   const total = logQ.data?.total ?? 0;
   const totalPages = Math.max(logQ.data?.totalPages ?? 1, 1);
+  // The pager stays, disabled, while there's nothing to page.
+  const pagerEmpty = logQ.isLoading || logQ.isError || rows.length === 0;
   const statusOptions = direction === 'all' ? ALL_STATUSES : STATUSES_BY_DIRECTION[direction];
   const hasActiveFilters =
     Boolean(search) ||
@@ -333,37 +335,35 @@ export default function QueueLogPage() {
           </DataTable>
         </CardContent>
 
-        {!logQ.isLoading && !logQ.isError && rows.length > 0 ? (
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t px-5 py-3 text-xs text-muted-foreground">
-            <span>
-              Showing <span className="font-semibold text-foreground">{rows.length}</span> of{' '}
-              <span className="font-semibold text-foreground">{total.toLocaleString()}</span> events
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t px-5 py-3 text-xs text-muted-foreground">
+          <span>
+            Showing <span className="font-semibold text-foreground">{pagerEmpty ? 0 : rows.length}</span> of{' '}
+            <span className="font-semibold text-foreground">{(pagerEmpty ? 0 : total).toLocaleString()}</span> events
+          </span>
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={pagerEmpty || page <= 1}
+              onClick={() => setPage((p) => Math.max(p - 1, 1))}
+            >
+              <ChevronLeft className="h-4 w-4" />
+              Previous
+            </Button>
+            <span className="px-1">
+              Page {pagerEmpty ? 1 : page} of {totalPages}
             </span>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(p - 1, 1))}
-              >
-                <ChevronLeft className="h-4 w-4" />
-                Previous
-              </Button>
-              <span className="px-1">
-                Page {page} of {totalPages}
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page >= totalPages}
-                onClick={() => setPage((p) => Math.min(p + 1, totalPages))}
-              >
-                Next
-                <ChevronRight className="h-4 w-4" />
-              </Button>
-            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={pagerEmpty || page >= totalPages}
+              onClick={() => setPage((p) => Math.min(p + 1, totalPages))}
+            >
+              Next
+              <ChevronRight className="h-4 w-4" />
+            </Button>
           </div>
-        ) : null}
+        </div>
       </Card>
 
       <QueueLogDetailDialog

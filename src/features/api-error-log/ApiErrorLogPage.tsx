@@ -23,7 +23,7 @@ import type { ChangeSource } from '@/lib/changeSource';
 import { HttpStatusBadge } from '@/components/HttpStatusBadge';
 import { LOG_DETAIL_DIALOG_CLASS, LogPayloadSection } from '@/components/LogPayloadSection';
 import { PageHeader } from '@/components/PageHeader';
-import { PaginationFooter } from '@/components/PaginationFooter';
+import { DisabledPaginationFooter, PaginationFooter } from '@/components/PaginationFooter';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -277,7 +277,9 @@ export default function ApiErrorLogPage() {
             onPageSizeChange={resetToFirstPage(setPageSize)}
             pageSizeOptions={API_ERROR_LOG_PAGE_SIZE_OPTIONS}
           />
-        ) : null}
+        ) : (
+          <DisabledPaginationFooter pageSize={pageSize} />
+        )}
       </Card>
 
       <ApiErrorLogDetailDialog

@@ -13,7 +13,7 @@ import { optionChip, textChip, type AppliedFilter } from '@/lib/appliedFilters';
 import { OptionsFilterSelect } from '@/components/OptionsFilterSelect';
 import { type ListSort, NAMED_LIST_SORTS, SortSelect } from '@/components/SortSelect';
 import { PageHeader } from '@/components/PageHeader';
-import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
+import { DEFAULT_PAGE_SIZE, DisabledPaginationFooter, PaginationFooter } from '@/components/PaginationFooter';
 import {
   OnboardingStatusBadge,
   RecordSourceBadge,
@@ -749,7 +749,9 @@ export default function OnboardingRequestsListPage() {
             pageSize={pageSize}
             onPageSizeChange={resetToFirstPage(setPageSize)}
           />
-        ) : null}
+        ) : (
+          <DisabledPaginationFooter pageSize={pageSize} />
+        )}
       </Card>
 
       <Dialog open={confirmNewOnboardingOpen} onOpenChange={setConfirmNewOnboardingOpen}>

@@ -27,27 +27,46 @@ import { Textarea } from '@/components/ui/textarea';
 import { selectSession } from '@/features/auth/authSlice';
 import { useRefundInvoiceMutation } from '@/features/billing/api';
 import {
+  useRefundPaymentLinkInvoiceMutation,
+  type PaymentLinkListItem,
+} from '@/features/billing/paymentLinkApi';
+import {
   refundInvoiceSchema,
   type RefundInvoiceInput,
 } from '@/features/billing/schemas';
 import { toastPushed } from '@/features/ui/toastSlice';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrencyExact } from '@/lib/format';
 import { REFUND_REASON_LABEL, REFUND_REASONS, type Invoice } from '@/types/domain';
 
 interface RefundInvoiceDialogProps {
   invoice: Invoice | null;
+  /** Or a paid payment link's Stripe invoice (one with no BM invoice). */
+  paymentLink?: PaymentLinkListItem | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
 
 export function RefundInvoiceDialog({
   invoice,
+  paymentLink = null,
   open,
   onOpenChange,
 }: RefundInvoiceDialogProps) {
   const dispatch = useAppDispatch();
   const session = useAppSelector(selectSession);
-  const [refundInvoice, { isLoading }] = useRefundInvoiceMutation();
+  const [refundInvoice, { isLoading: refundingInvoice }] = useRefundInvoiceMutation();
+  const [refundLink, { isLoading: refundingLink }] = useRefundPaymentLinkInvoiceMutation();
+  const isLoading = refundingInvoice || refundingLink;
+  // What's refunded, as the form shows it.
+  const target = invoice
+    ? { label: invoice.id, clientName: invoice.clientName, total: invoice.amount }
+    : paymentLink
+      ? {
+          label: paymentLink.invoice?.number ?? 'Stripe invoice',
+          clientName: paymentLink.description,
+          total: (paymentLink.amountDueCents ?? 0) / 100,
+        }
+      : null;
 
   const form = useForm<RefundInvoiceInput>({
     resolver: zodResolver(refundInvoiceSchema),
@@ -63,25 +82,36 @@ export function RefundInvoiceDialog({
   } = form;
 
   useEffect(() => {
-    if (open && invoice) {
-      reset({ amount: invoice.amount, reason: 'client_request', notes: '' });
+    if (open && target) {
+      reset({ amount: target.total, reason: 'client_request', notes: '' });
     }
-  }, [open, invoice, reset]);
+    // `target` is derived from these two.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, invoice, paymentLink, reset]);
 
   const onSubmit = async (values: RefundInvoiceInput) => {
-    if (!invoice) return;
+    if (!target) return;
     try {
-      await refundInvoice({
-        invoiceId: invoice.id,
-        amount: values.amount,
-        reason: values.reason,
-        notes: values.notes,
-        actor: session?.displayName ?? 'Unknown user',
-      }).unwrap();
+      if (invoice) {
+        await refundInvoice({
+          invoiceId: invoice.id,
+          amount: values.amount,
+          reason: values.reason,
+          notes: values.notes,
+          actor: session?.displayName ?? 'Unknown user',
+        }).unwrap();
+      } else if (paymentLink) {
+        await refundLink({
+          id: paymentLink.id,
+          amount: values.amount,
+          reason: values.reason,
+          ...(values.notes ? { notes: values.notes } : {}),
+        }).unwrap();
+      }
       dispatch(
         toastPushed({
           variant: 'success',
-          message: `Refunded ${invoice.id} · ${formatCurrency(values.amount)}. Stripe refund initiated.`,
+          message: `Refunded ${target.label} · ${formatCurrencyExact(values.amount)}. Stripe refund initiated.`,
         }),
       );
       onOpenChange(false);
@@ -115,11 +145,11 @@ export function RefundInvoiceDialog({
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
           <div className="rounded-md border bg-muted/40 px-3 py-2 text-xs">
             <div className="font-medium">
-              {invoice?.id ?? <EmptyValue />} · {invoice?.clientName ?? <EmptyValue />}
+              {target?.label ?? <EmptyValue />} · {target?.clientName ?? <EmptyValue />}
             </div>
             <div className="text-muted-foreground">
               Invoice total:{' '}
-              {invoice ? formatCurrency(invoice.amount) : <EmptyValue />}
+              {target ? formatCurrencyExact(target.total) : <EmptyValue />}
             </div>
           </div>
 

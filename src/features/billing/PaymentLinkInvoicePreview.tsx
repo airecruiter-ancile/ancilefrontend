@@ -1,6 +1,11 @@
-import { FileText } from 'lucide-react';
+import { FileText, Maximize2 } from 'lucide-react';
 
-import type { Coupon, PaymentLinkClient } from '@/features/billing/paymentLinkApi';
+import { Button } from '@/components/ui/button';
+import {
+  linkExpiryLabel,
+  type Coupon,
+  type PaymentLinkClient,
+} from '@/features/billing/paymentLinkApi';
 import {
   INTERVAL_LABEL,
   describeCoupon,
@@ -10,18 +15,23 @@ import {
 
 /**
  * The invoice the client gets by email once they pay on the link — Stripe
- * numbers and sends it; this shows what will be on it.
+ * numbers and sends it; this shows what will be on it. `onPreview` adds a
+ * Preview button (the full-screen view).
  */
 export function PaymentLinkInvoicePreview({
   client,
   preview,
   coupon,
   currency,
+  expiresInMinutes,
+  onPreview,
 }: {
   client: PaymentLinkClient | null;
   preview: PaymentLinkPreview;
   coupon: Coupon | null;
   currency: string;
+  expiresInMinutes: number;
+  onPreview?: () => void;
 }) {
   const hasLines = preview.lines.length > 0;
   const money = (cents: number) => formatMoney(cents, currency);
@@ -36,9 +46,25 @@ export function PaymentLinkInvoicePreview({
           <FileText className="h-4 w-4 text-primary" aria-hidden />
           Invoice preview
         </div>
-        <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
-          Sent after payment
-        </span>
+        <div className="flex items-center gap-1.5">
+          <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+            Sent after payment
+          </span>
+          {onPreview ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 gap-1 px-2 text-xs"
+              onClick={onPreview}
+              disabled={!hasLines}
+              title={hasLines ? 'Show the invoice full screen' : 'Choose a package or add items first'}
+            >
+              <Maximize2 className="h-3.5 w-3.5" aria-hidden />
+              Preview
+            </Button>
+          ) : null}
+        </div>
       </header>
 
       <div className="space-y-4 px-4 py-3">
@@ -122,7 +148,7 @@ export function PaymentLinkInvoicePreview({
       <footer className="mt-auto space-y-1 border-t bg-muted/40 px-4 py-3 text-xs text-muted-foreground">
         <p>
           {currency.toLowerCase() === 'usd' ? 'Pay by card or bank (ACH).' : 'Pay by card.'} The link
-          works once and expires 24 hours after it's created.
+          works once and expires {linkExpiryLabel(expiresInMinutes)} after it's created.
         </p>
         <p>
           Stripe emails the paid invoice
@@ -139,7 +165,7 @@ export function PaymentLinkInvoicePreview({
   );
 }
 
-function RenewalNote({
+export function RenewalNote({
   renewal,
   money,
 }: {

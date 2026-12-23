@@ -297,6 +297,7 @@ interface BackendSubscriptionDto {
   /** Absent from an older API. */
   stripeMode?: StripeMode | null;
   paymentMethod?: Subscription['paymentMethod'];
+  paymentMethodMissing?: boolean;
   pauseReason: string | null;
   cancellation: { reason: BackendCancelReason; notes: string | null; at: string } | null;
   pendingCancellation: {
@@ -389,6 +390,7 @@ export function toFrontendSubscription(s: BackendSubscriptionDto): Subscription 
     stripeSubscriptionId: s.stripeSubscriptionId ?? undefined,
     stripeMode: s.stripeMode ?? null,
     ...(s.paymentMethod && { paymentMethod: s.paymentMethod }),
+    ...(s.paymentMethodMissing && { paymentMethodMissing: true }),
     pauseReason: s.pauseReason ?? undefined,
     ...(s.cancellation && {
       cancellation: {

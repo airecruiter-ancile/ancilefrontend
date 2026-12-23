@@ -6,7 +6,7 @@ import { DataTable } from '@/components/DataTable';
 import { FilterBar } from '@/components/FilterBar';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { PageHeader } from '@/components/PageHeader';
-import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
+import { DEFAULT_PAGE_SIZE, DisabledPaginationFooter, PaginationFooter } from '@/components/PaginationFooter';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -240,7 +240,9 @@ export default function PackagesPage() {
             pageSize={pageSize}
             onPageSizeChange={resetToFirstPage(setPageSize)}
           />
-        ) : null}
+        ) : (
+          <DisabledPaginationFooter pageSize={pageSize} />
+        )}
       </Card>
     </>
   );

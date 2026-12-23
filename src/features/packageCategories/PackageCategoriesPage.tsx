@@ -25,7 +25,7 @@ import { optionChip, textChip, type AppliedFilter } from '@/lib/appliedFilters';
 import { OptionsFilterSelect } from '@/components/OptionsFilterSelect';
 import { type ListSort, NAMED_LIST_SORTS, SortSelect } from '@/components/SortSelect';
 import { PageHeader } from '@/components/PageHeader';
-import { PaginationFooter } from '@/components/PaginationFooter';
+import { DisabledPaginationFooter, PaginationFooter } from '@/components/PaginationFooter';
 import { SortableTableRow } from '@/components/SortableTableRow';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Badge } from '@/components/ui/badge';
@@ -345,7 +345,9 @@ export default function PackageCategoriesPage() {
             pageSize={pageSize}
             onPageSizeChange={resetToFirstPage(setPageSize)}
           />
-        ) : null}
+        ) : (
+          <DisabledPaginationFooter pageSize={pageSize} />
+        )}
       </Card>
 
       <CreateEditPackageCategoryDialog

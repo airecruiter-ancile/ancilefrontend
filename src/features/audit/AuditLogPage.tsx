@@ -20,7 +20,7 @@ import { LOG_DETAIL_DIALOG_CLASS, LogPayloadSection } from '@/components/LogPayl
 import { PageHeader } from '@/components/PageHeader';
 import { SourceBadge } from '@/components/SourceBadge';
 import { SourceFilterSelect } from '@/components/SourceFilterSelect';
-import { PaginationFooter } from '@/components/PaginationFooter';
+import { DisabledPaginationFooter, PaginationFooter } from '@/components/PaginationFooter';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -367,7 +367,9 @@ export default function AuditLogPage() {
             onPageSizeChange={resetToFirstPage(setPageSize)}
             pageSizeOptions={AUDIT_LOG_PAGE_SIZE_OPTIONS}
           />
-        ) : null}
+        ) : (
+          <DisabledPaginationFooter pageSize={pageSize} />
+        )}
       </Card>
 
       <AuditLogDetailDialog entry={detailEntry} onOpenChange={(open) => !open && setDetailEntry(null)} />

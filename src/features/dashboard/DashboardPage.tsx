@@ -34,6 +34,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
+import { TableMessageRow } from '@/components/TableStates';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useGetAuditLogQuery } from '@/features/audit/api';
 import { selectPermissionSet } from '@/features/auth/authSlice';
@@ -573,30 +574,6 @@ function SubscriptionRequestsCard() {
       {/* One fixed height whatever it holds — the page doesn't jump as
           requests come and go; rows scroll under a sticky header. */}
       <div className="h-[240px]">
-      {requestsQ.isLoading ? (
-        <div className="flex h-full items-center justify-center p-5">
-          <div className="w-full max-w-md">
-            <SkeletonRows />
-          </div>
-        </div>
-      ) : requestsQ.isError ? (
-        <div className="flex h-full items-center justify-center p-5">
-          <EmptyState
-            icon={Inbox}
-            title="Requests couldn't be loaded"
-            text="Refresh the page to try again."
-          />
-        </div>
-      ) : requests.length === 0 ? (
-        <div className="flex h-full items-center justify-center p-5">
-          <EmptyState
-            icon={CircleCheck}
-            tone="success"
-            title="You're all caught up"
-            text="No subscription change requests are waiting."
-          />
-        </div>
-      ) : (
           <Table wrapperClassName="h-full">
             <TableHeader className="sticky top-0 z-10 bg-muted">
               <TableRow>
@@ -608,7 +585,32 @@ function SubscriptionRequestsCard() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {requests.map((s) => {
+              {requestsQ.isLoading || requestsQ.isError || requests.length === 0 ? (
+                // The column headers stay; the message fills the rest of the card, centred.
+                <TableMessageRow>
+                  <div className="flex h-[199px] items-center justify-center p-5">
+                    {requestsQ.isLoading ? (
+                      <div className="w-full max-w-md">
+                        <SkeletonRows />
+                      </div>
+                    ) : requestsQ.isError ? (
+                      <EmptyState
+                        icon={Inbox}
+                        title="Requests couldn't be loaded"
+                        text="Refresh the page to try again."
+                      />
+                    ) : (
+                      <EmptyState
+                        icon={CircleCheck}
+                        tone="success"
+                        title="You're all caught up"
+                        text="No subscription change requests are waiting."
+                      />
+                    )}
+                  </div>
+                </TableMessageRow>
+              ) : (
+                requests.map((s) => {
                 const kind = REQUEST_KIND.cancel;
                 const KindIcon = kind.icon;
                 return (
@@ -654,10 +656,10 @@ function SubscriptionRequestsCard() {
                     </TableCell>
                   </TableRow>
                 );
-              })}
+                })
+              )}
             </TableBody>
           </Table>
-      )}
       </div>
 
       <div className="flex items-center gap-2 border-t bg-muted/30 px-5 py-2.5 text-[11px] text-muted-foreground">

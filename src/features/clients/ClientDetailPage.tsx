@@ -4,8 +4,9 @@ import { Link, useParams, useSearchParams } from 'react-router-dom';
 
 import { DateTimeStack } from '@/components/DateTimeStack';
 import { EmptyState } from '@/components/EmptyState';
+import { TableMessageRow } from '@/components/TableStates';
 import { EmptyValue } from '@/components/EmptyValue';
-import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
+import { DEFAULT_PAGE_SIZE, DisabledPaginationFooter, PaginationFooter } from '@/components/PaginationFooter';
 import {
   ClientStatusBadge,
   ClientUserStatusBadge,
@@ -43,6 +44,7 @@ import {
 } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { selectHasPermission } from '@/features/auth/authSlice';
+import { ClientBillingTab } from '@/features/clients/ClientBillingTab';
 import { ClientLogsTab } from '@/features/clients/ClientLogsTab';
 import { AddClientUserDialog } from '@/features/clients/AddClientUserDialog';
 import { exportClientCsv } from '@/features/clients/exportClientCsv';
@@ -57,7 +59,6 @@ import { fetchFormImage, useGetFormTemplatesByProductsQuery } from '@/features/f
 import { isFormImageAnswer, toImageAnswers } from '@/features/formBuilder/formImages';
 import { optionLabelFor } from '@/features/formBuilder/optionValues';
 import { CancelSubscriptionDialog } from '@/features/subscriptions/CancelSubscriptionDialog';
-import { ClientPaymentsTab } from '@/features/clients/ClientPaymentsTab';
 import { ChangeNextBillingDateDialog } from '@/features/subscriptions/ChangeNextBillingDateDialog';
 import { useGetSubscriptionsQuery } from '@/features/subscriptions/api';
 import { NextBillingCouponDialog } from '@/features/subscriptions/NextBillingCouponDialog';
@@ -91,7 +92,7 @@ const CLIENT_TABS = [
   { value: 'subscriptions', label: 'Subscriptions' },
   { value: 'users', label: 'Users' },
   { value: 'formdata', label: 'Forms' },
-  { value: 'payments', label: 'Payments' },
+  { value: 'billing', label: 'Billing' },
 ];
 
 const TAB_TRIGGER_CLASS =
@@ -201,7 +202,13 @@ export default function ClientDetailPage() {
   // A link can open a tab (`?tab=subscriptions` — the Dashboard's change requests).
   const [searchParams] = useSearchParams();
   const linkedTab = searchParams.get('tab');
-  const initialTab = CLIENT_TABS.some((tab) => tab.value === linkedTab) ? (linkedTab as string) : 'overview';
+  // Payments and Payment Links are one Billing tab now — older links still land on it.
+  const requestedTab =
+    linkedTab === 'payments' || linkedTab === 'paymentlinks' ? 'billing' : linkedTab;
+  const initialTab = CLIENT_TABS.some((tab) => tab.value === requestedTab)
+    ? (requestedTab as string)
+    : 'overview';
+  const [activeTab, setActiveTab] = useState(initialTab);
   // Reviewing a request from the Dashboard (`?review=cancel&subscription=<id>`):
   // that subscription offers only the request's action while it's still open.
   const reviewedSubscriptionId =
@@ -597,7 +604,7 @@ export default function ClientDetailPage() {
       </Card>
 
       {/* ---- Underline Tabs ---- */}
-      <Tabs defaultValue={initialTab} className="mt-5 flex min-h-0 flex-1 flex-col">
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="mt-5 flex min-h-0 flex-1 flex-col">
         <TabsList className="shrink-0 bg-transparent border-b rounded-none w-full justify-start gap-0 h-auto p-0 overflow-x-auto scrollbar-hide">
           {[
             // The Users tab shows its count; Logs only for staff who can see the logs.
@@ -777,13 +784,7 @@ export default function ClientDetailPage() {
                 </div>
               </CardHeader>
               <CardContent>
-                {!credits || credits.credits.length === 0 ? (
-                  <p className="rounded-md border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
-                    No credits yet. A credit appears here when a subscription is cancelled with
-                    Credit and Cancel and its final renewal is paid.
-                  </p>
-                ) : (
-                  <Table>
+                <Table>
                     <TableHeader>
                       <TableRow>
                         <TableHead>Source</TableHead>
@@ -794,7 +795,15 @@ export default function ClientDetailPage() {
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {credits.credits.map((credit) => (
+                      {!credits || credits.credits.length === 0 ? (
+                        <TableMessageRow>
+                          <p className="px-4 py-6 text-center text-sm text-muted-foreground">
+                            No credits yet. A credit appears here when a subscription is cancelled
+                            with Credit and Cancel and its final renewal is paid.
+                          </p>
+                        </TableMessageRow>
+                      ) : null}
+                      {(credits?.credits ?? []).map((credit) => (
                         <TableRow key={credit.id}>
                           <TableCell>{credit.source}</TableCell>
                           <TableCell><DateTimeStack value={credit.createdAt} /></TableCell>
@@ -825,7 +834,6 @@ export default function ClientDetailPage() {
                       ))}
                     </TableBody>
                   </Table>
-                )}
               </CardContent>
             </Card>
 
@@ -995,7 +1003,9 @@ export default function ClientDetailPage() {
                   setSubscriptionsPage(1);
                 }}
               />
-            ) : null}
+            ) : (
+              <DisabledPaginationFooter pageSize={subscriptionsPageSize} />
+            )}
           </Card>
           </div>
         </TabsContent>
@@ -1153,19 +1163,26 @@ export default function ClientDetailPage() {
           )}
         </TabsContent>
 
-        {/* PAYMENTS TAB — this client's invoices, with Send and Download.
+        {/* BILLING TAB — this client's invoices and payment links in one list.
             Flex sizing on an inner div, not on TabsContent (see the
             Subscriptions tab note above). */}
-        <TabsContent value="payments" className="mt-4 min-h-0 flex-1">
+        <TabsContent value="billing" className="mt-4 min-h-0 flex-1">
           <div className="flex h-full min-h-0 flex-col">
-            <ClientPaymentsTab clientId={realClientId ?? ''} />
+            {client.clientNumericId !== undefined ? (
+              <ClientBillingTab
+                clientId={realClientId ?? ''}
+                clientNumericId={client.clientNumericId}
+              />
+            ) : null}
           </div>
         </TabsContent>
 
         {/* LOGS TAB — this client's audit, sync and error log rows */}
         {canViewLogs && client.clientNumericId !== undefined ? (
-          <TabsContent value="logs" className="mt-4 min-h-0 flex-1 overflow-y-auto scrollbar-thin pb-2">
-            <ClientLogsTab clientNumericId={client.clientNumericId} />
+          <TabsContent value="logs" className="mt-4 min-h-0 flex-1">
+            <div className="flex h-full min-h-0 flex-col">
+              <ClientLogsTab clientNumericId={client.clientNumericId} />
+            </div>
           </TabsContent>
         ) : null}
       </Tabs>

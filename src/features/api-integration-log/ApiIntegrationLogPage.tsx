@@ -23,7 +23,7 @@ import { SYNC_LOG_SOURCES, type ChangeSource } from '@/lib/changeSource';
 import { HttpStatusBadge } from '@/components/HttpStatusBadge';
 import { LOG_DETAIL_DIALOG_CLASS, LogPayloadSection } from '@/components/LogPayloadSection';
 import { PageHeader } from '@/components/PageHeader';
-import { PaginationFooter } from '@/components/PaginationFooter';
+import { DisabledPaginationFooter, PaginationFooter } from '@/components/PaginationFooter';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -249,7 +249,9 @@ export default function ApiIntegrationLogPage() {
             onPageSizeChange={resetToFirstPage(setPageSize)}
             pageSizeOptions={API_INTEGRATION_LOG_PAGE_SIZE_OPTIONS}
           />
-        ) : null}
+        ) : (
+          <DisabledPaginationFooter pageSize={pageSize} />
+        )}
       </Card>
 
       <ApiIntegrationLogDetailDialog

@@ -1,11 +1,11 @@
-import { Activity, AlertTriangle, CheckCircle2, Clock, Download, Monitor, Search } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { Download, Monitor, Search } from 'lucide-react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import { useAppDispatch } from '@/app/hooks';
 import { DataTable } from '@/components/DataTable';
 import { HttpStatusBadge } from '@/components/HttpStatusBadge';
-import { PaginationFooter } from '@/components/PaginationFooter';
+import { DisabledPaginationFooter, PaginationFooter } from '@/components/PaginationFooter';
 import { SourceWithAuthor } from '@/components/SourceWithAuthor';
 import { SourceFilterSelect } from '@/components/SourceFilterSelect';
 import { TableError } from '@/components/TableStates';
@@ -24,10 +24,10 @@ import {
   useGetApiIntegrationLogsQuery,
   type ApiIntegrationLogEntry,
 } from '@/features/api-integration-log/api';
-import { auditApi, useGetAuditLogQuery, useGetClientLogSummaryQuery } from '@/features/audit/api';
+import { auditApi, useGetAuditLogQuery } from '@/features/audit/api';
 import { toastPushed } from '@/features/ui/toastSlice';
 import { changeSourceLabel, SYNC_LOG_SOURCES, type ChangeSource } from '@/lib/changeSource';
-import { formatDate, formatRelative, formatTime, isTimeShown } from '@/lib/format';
+import { formatDate, formatTime, isTimeShown } from '@/lib/format';
 import { useDebounce } from '@/lib/useDebounce';
 import { cn } from '@/lib/utils';
 import type { AuditLogEntry } from '@/types/domain';
@@ -58,8 +58,7 @@ interface ActivityRow {
 }
 
 /**
- * A client's own logs: activity cards (last 30 days) and the audit, sync and
- * error log rows about this client — its subscriptions, its users, its
+ * A client's own logs: the audit, sync and error log rows about this client — its subscriptions, its users, its
  * onboarding, ATS Funnl / external calls and SQS messages for it — each with
  * where it came from and who made it.
  */
@@ -80,7 +79,6 @@ export function ClientLogsTab({ clientNumericId }: { clientNumericId: number }) 
   };
   // Refreshed every 20 s, like the Subscriptions list, so new entries show up on their own.
   const poll = { pollingInterval: 20000 };
-  const summaryQ = useGetClientLogSummaryQuery(clientNumericId, poll);
   const auditQ = useGetAuditLogQuery({ ...filters, page, pageSize }, { ...poll, skip: kind !== 'audit' });
   const syncQ = useGetApiIntegrationLogsQuery({ ...filters, page, pageSize }, { ...poll, skip: kind !== 'sync' });
   const errorQ = useGetApiErrorLogsQuery({ ...filters, page, pageSize }, { ...poll, skip: kind !== 'error' });
@@ -139,11 +137,9 @@ export function ClientLogsTab({ clientNumericId }: { clientNumericId: number }) 
   };
 
   return (
-    <div className="space-y-4">
-      <SummaryCards summary={summaryQ.data} isLoading={summaryQ.isLoading} />
-
-      <Card>
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b p-5">
+    <div className="flex h-full min-h-0 flex-col">
+      <Card className="flex min-h-[420px] flex-1 flex-col overflow-hidden">
+        <div className="flex shrink-0 flex-wrap items-start justify-between gap-3 border-b p-5">
           <div>
             <h3 className="text-base font-semibold">Activity logs</h3>
             <p className="mt-0.5 text-xs text-muted-foreground">
@@ -156,7 +152,7 @@ export function ClientLogsTab({ clientNumericId }: { clientNumericId: number }) 
           </Button>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b px-5 py-3">
           <div className="inline-flex rounded-md border p-0.5" role="tablist" aria-label="Log type">
             {KINDS.map((k) => (
               <button
@@ -204,7 +200,7 @@ export function ClientLogsTab({ clientNumericId }: { clientNumericId: number }) 
           </div>
         </div>
 
-        <CardContent className="p-0">
+        <CardContent className="min-h-0 flex-1 p-0">
           <DataTable
             className="table-fixed"
             header={
@@ -271,96 +267,11 @@ export function ClientLogsTab({ clientNumericId }: { clientNumericId: number }) 
               setPage(1);
             }}
           />
-        ) : null}
+        ) : (
+          <DisabledPaginationFooter pageSize={pageSize} />
+        )}
       </Card>
     </div>
-  );
-}
-
-function SummaryCards({
-  summary,
-  isLoading,
-}: {
-  summary: ReturnType<typeof useGetClientLogSummaryQuery>['data'];
-  isLoading: boolean;
-}) {
-  const days = summary?.days ?? 30;
-  const lastSource = changeSourceLabel(summary?.lastActivitySource);
-  const health = summary?.syncHealthPercent ?? null;
-  return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <SummaryCard
-        icon={<CheckCircle2 className="h-4 w-4" />}
-        tone="success"
-        label="Successful events"
-        value={isLoading ? '…' : (summary?.successfulEvents ?? 0).toLocaleString()}
-        hint={`Last ${days} days`}
-      />
-      <SummaryCard
-        icon={<AlertTriangle className="h-4 w-4" />}
-        tone={summary && summary.errors > 0 ? 'danger' : 'warning'}
-        label="Errors detected"
-        value={isLoading ? '…' : (summary?.errors ?? 0).toLocaleString()}
-        hint={summary && summary.errors > 0 ? `Last ${days} days — see the error log` : 'No action required'}
-      />
-      <SummaryCard
-        icon={<Clock className="h-4 w-4" />}
-        tone="info"
-        label="Last activity"
-        value={isLoading ? '…' : summary?.lastActivityAt ? formatRelative(summary.lastActivityAt) : 'None yet'}
-        hint={lastSource ? `${lastSource} activity` : 'No activity recorded'}
-      />
-      <SummaryCard
-        icon={<Activity className="h-4 w-4" />}
-        tone="purple"
-        label="Sync health"
-        value={isLoading ? '…' : health !== null ? `${health}%` : '—'}
-        hint={
-          health === null
-            ? `No sync calls in ${days} days`
-            : health >= 99
-              ? 'All systems healthy'
-              : `${(summary?.syncCalls ?? 0).toLocaleString()} sync calls`
-        }
-      />
-    </div>
-  );
-}
-
-const TONE: Record<'success' | 'warning' | 'danger' | 'info' | 'purple', string> = {
-  success: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950 dark:text-emerald-300',
-  warning: 'bg-amber-50 text-amber-600 dark:bg-amber-950 dark:text-amber-300',
-  danger: 'bg-destructive/10 text-destructive',
-  info: 'bg-blue-50 text-blue-600 dark:bg-blue-950 dark:text-blue-300',
-  purple: 'bg-violet-50 text-violet-600 dark:bg-violet-950 dark:text-violet-300',
-};
-
-function SummaryCard({
-  icon,
-  tone,
-  label,
-  value,
-  hint,
-}: {
-  icon: ReactNode;
-  tone: keyof typeof TONE;
-  label: string;
-  value: string;
-  hint: string;
-}) {
-  return (
-    <Card>
-      <CardContent className="flex items-center gap-3 p-4">
-        <div className={cn('flex h-9 w-9 shrink-0 items-center justify-center rounded-md', TONE[tone])}>
-          {icon}
-        </div>
-        <div className="min-w-0">
-          <div className="text-[11px] text-muted-foreground">{label}</div>
-          <div className="truncate text-xl font-semibold tabular-nums">{value}</div>
-          <div className="truncate text-[11px] text-muted-foreground">{hint}</div>
-        </div>
-      </CardContent>
-    </Card>
   );
 }
 

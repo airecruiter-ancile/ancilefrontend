@@ -30,7 +30,7 @@ import { SortableTableRow } from '@/components/SortableTableRow';
 import { SyncWithStripeButton } from '@/components/SyncWithStripeButton';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { PageHeader } from '@/components/PageHeader';
-import { PaginationFooter } from '@/components/PaginationFooter';
+import { DisabledPaginationFooter, PaginationFooter } from '@/components/PaginationFooter';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -395,7 +395,9 @@ export default function ProductsPage() {
             pageSize={pageSize}
             onPageSizeChange={resetToFirstPage(setPageSize)}
           />
-        ) : null}
+        ) : (
+          <DisabledPaginationFooter pageSize={pageSize} />
+        )}
       </Card>
 
       <CreateEditProductDialog

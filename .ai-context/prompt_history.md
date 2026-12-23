@@ -1035,3 +1035,67 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 
 - **Change:** `getSystemHealth` calls the backend's `GET /health` (Terminus; was an empty mock): a "BM API" row (Healthy / Degraded, with how long the check took) plus one row per indicator it reports (today: Database — Up, or the indicator's message when down); a 503 still shows its details; no answer → "BM API · Not responding". Re-checked every 30 s; footer "N checks · from the health API · checked <time>"; the top badge green when all healthy, red when something needs attention.
 - **Checks:** type-check, eslint; browser: real API → BM API Healthy · 76 ms, Database Up, All healthy; simulated 503 (database down) → Degraded + "Connection refused", 2 need attention; simulated no answer → Not responding; re-checked on its own 30 s later (7:14:48 → 7:15:18).
+
+
+# 2026-12-23: Subscription shows "Payment method missing"
+
+- **Change:** `Subscription.paymentMethodMissing` (api mapping, from the backend flag set when the stored Stripe payment method 404s under the current key); `SubscriptionPrice` shows an amber "Payment method missing" with a tooltip (collect the payment details again) in place of the method label.
+- **Checks:** type-check, eslint.
+
+
+# 2026-12-23: Create Payment Link — wheel scroll, full-screen preview, expiry; client Payment Links tab
+
+- **Change:** `PaymentLinkClientPicker` popover `modal` — the list is portalled outside the dialog, whose scroll lock cancelled the mouse wheel over it (only the scrollbar drag worked). Create Payment Link: "Link expires after" (30 min – 24 h, Stripe's range; default 24 h) sent as `expiresInMinutes`, the description / preview footer follow it; invoice preview header "Preview" → `PaymentLinkInvoiceFullPreview` (full-height dialog, the invoice as a document: bill to, issued / pay by / link expires, Qty · Unit price · Amount, totals, renewal); `initialClientId` prop. Client page: tabs controlled, new "Payment Links" tab (`ClientPaymentLinksTab`, `?tab=paymentlinks`) — PL-n, created / by, For (package · cycle, custom, coupon, SUB-n · status), amount, expiry (expires / expired / paid at + the lifetime), status Active / Processing / Paid / Expired (test-mode note), invoice Sent (Stripe number · Stripe link · "INV-n in Payments" → Payments tab searched for it) or Not sent; copy / open while active; Refresh, Create Payment Link (client preset), pagination. `ClientPaymentsTab.initialSearch`.
+- **Checks:** type-check, eslint, billing vitest 27 pass; browser: wheel over the client list not cancelled with `modal` (cancelled without — reproduced), 30-min link created from Billing, full preview shown, tab lists it Active "30 minutes link"; $1 link from the tab paid on Stripe test checkout → Refresh → Paid · Sent YNDOEFVQ-0003.
+
+
+# 2026-12-23: Client page — Payments + Payment Links merged into one Billing tab
+
+- **Prompt:** implement the shared "Billing activity" design — payments and payment links in one tab, with every Payments filter kept.
+- **Change:** `ClientBillingTab` (replaces `ClientPaymentsTab` and `ClientPaymentLinksTab`, both removed; tab `billing`, `?tab=payments|paymentlinks` still land on it): header (Billing activity · Create payment link, client preset), All activity / Invoices / Payment links with counts, search (invoices server-side, links by PL-n / description / invoice no. / coupon), status (all, paid, open/active, failed, ACH processing, refunded, void, expired; last paid / last failed), Dates, Export invoices (off for links / expired), Reset, invoice checkboxes + `InvoiceSelectionBar`; table Record · Description · Amount · Date · Status · View; footer note + "N records · Newest first" + pagination (client-side over up to 100 invoices + 100 links, note when more). `billingActivity.ts` — rows (a paid link shown once, as its BM invoice or its Stripe invoice with "Linked payment link · PL-n"; in All only when that invoice is listed), status mapping (active → open, settling → ACH processing), filters; 7 tests. `BillingRecordDialog` (View): invoice with Send / Download / Retry / Refund, Stripe invoice with Open in Stripe, link with copy / open. `useInvoiceActions` hook extracted from `InvoicesTable` (Billing page unchanged). `PaymentLinkStatusBadge` + `paymentLinkDisplay.ts`. `InvoiceExportButton.disabled`.
+- **Checks:** type-check, eslint, vitest 34 pass; browser (client dcsdcsdcsdc): All 3 / Invoices 2 / Payment links 2 — YNDOEFVQ-0003 Invoice · Stripe "Linked payment link · PL-0002", PL-0001 Active, INV-000032 Paid; Paid → 2, Open/active → PL-0001, search PL-0002 → its invoice, search INV-000032 → it, links view Export disabled, View dialogs (Stripe invoice, BM invoice with Refund / Download / Send); Billing page invoice menu still Send / Download / Refund.
+
+
+# 2026-12-23: Tables keep their column headers when empty
+
+- **Prompt:** an empty list should still show the table header — everywhere.
+- **Change:** `TableMessageRow` (components/TableStates) — a message as the body's only row under the headers. Applied where a table was swapped for a message: client Billing tab (empty / error), Billing → Invoice history `InvoicesTable` (empty / error), Dashboard "Subscription change requests" (loading / error / all caught up — centred in the fixed 240px card, header 40 + message 199, no overflow), client Overview Credits ("No credits yet" under Source · Credited on · Status · Used on · Amount), Notification triggers (an empty-state row when there are none). Every `DataTable` page already rendered its header with the empty / error state; the client Subscriptions / Users tabs already did; Recent notifications, Webhook deliveries, Dashboard panels and Forms are lists / charts, not tables — unchanged.
+- **Checks:** type-check, eslint, vitest; browser: Test Company 16 Billing → headers + "No billing activity yet"; its Credits headers + message; Dashboard requests headers + "You're all caught up"; Billing invoice search with no match → headers + "No invoices yet"; Products no match → headers + "No products found".
+
+
+# 2026-12-23: Billing tab — no download in the Payment links view
+
+- **Change:** `ClientBillingTab` — the Export (download) button shows for All activity and Invoices only (it exports invoices); hidden in Payment links. Empty-state copy per view: "No billing activity yet" / "No invoices yet" / "No payment links yet".
+- **Checks:** type-check, eslint; browser (E2E Airport Depot): All / Invoices show the download button, Payment links doesn't and reads "No payment links yet".
+
+
+# 2026-12-23: Billing tab — invoices downloaded from the Invoices view only
+
+- **Change:** `ClientBillingTab` — Export, the invoice checkboxes (and their Send / Download PDFs bar) and View's Download PDF (`BillingRecordDialog.allowDownload`) only in the Invoices view; All activity and Payment links have none (View there keeps Send invoice / Refund / Retry).
+- **Checks:** type-check, eslint; Playwright (dcsdcsdcsdc): All activity — no download button, no checkboxes, View INV-000032 → Refund · Send invoice; Invoices — download button, checkboxes, View → Refund · Download PDF · Send invoice; Payment links — none.
+
+
+# 2026-12-23: Billing tab — Stripe invoice actions; "View invoice" goes to the Invoices view
+
+- **Change:** `BillingRecordDialog` — a link's Stripe invoice: Refund · Download PDF (Invoices view) · Send invoice in place of "Open in Stripe"; Refunded status / refund line. A payment link's "Invoice in Stripe" → "View invoice"; outside the Invoices view, an invoice's Download PDF is "View in Invoices" — both open the Invoices view searched for that invoice number (status / dates cleared). `useInvoiceActions` + `RefundInvoiceDialog` handle a link's invoice (`sendPaymentLinkInvoice`, `refundPaymentLinkInvoice`, `downloadPaymentLinkInvoicePdf`); the refund toast and total show exact cents. `billingActivity`: a refunded Stripe invoice reads refunded (test added); its row shows "−$x refunded".
+- **Checks:** type-check, eslint, billing vitest 35; Playwright (dcsdcsdcsdc): PL-0002 → View invoice → Invoices, search YNDOEFVQ-0003, one row, download button shown; All activity INV-000032 → Refund · View in Invoices · Send invoice → Invoices filtered to INV-000032; YNDOEFVQ-0003 → Refund · Download PDF · Send invoice — PDF saved, sent to csdcsdc@yopmail.com, $0.50 refund → Refunded.
+
+
+# 2026-12-23: Billing tab — table header no longer shifted right
+
+- **Cause:** a checkbox column (40px) rendered in every view — empty in All activity / Payment links, hover-only in Invoices — so Record started ~56px in; auto layout also moved the columns between views.
+- **Change:** `ClientBillingTab` — the checkbox column only in the Invoices view, checkboxes always visible there; Record starts at the table edge elsewhere; `table-fixed` with Record 20% · Amount 12% · Date 13% · Status 12% · Details 10% (Description the rest), so columns sit at the same x in every view. `TableMessageRow.colSpan` (loading / empty rows span the real column count — 100 widened a fixed table's phantom columns).
+- **Checks:** type-check, eslint, vitest; Playwright (Pat Audit): All / Payment links Record@0 Description@310 Amount@822 Date@1008 Status@1209 Details@1395, header and row content at the same x; Invoices ☐@0 Record@40, checkboxes visible, ticking shows Send / Download PDFs; empty Payment links table full width.
+
+
+# 2026-12-23: Billing tab trimmed; empty lists keep a disabled pager and a centred message (app-wide)
+
+- **Prompt:** remove the Billing tab's download button and its "Invoices can exist… · N records · Newest first" line; checkboxes in All activity too. Then, every page: with no data the pagination stays (disabled) and the "no data" message sits in the middle.
+- **Change:** `ClientBillingTab` — no Export; footer line removed (the "newest 100" note only when a client has more); checkbox column in All activity and Invoices (BM invoices) — the selection bar offers Send there, Download PDFs only in Invoices (`InvoiceSelectionBar.allowDownload`). `PaginationFooter` — `disabled` (and automatic at 0 total): page-size select and Prev / Next disabled, "Page 1 of 1 · 0 total"; `DisabledPaginationFooter` rendered wherever a list hid its pager (loading / empty / error) — Products, Clients, Companies, Client users, Onboarding requests, Package categories, Packages, Plans, Subscriptions, Staff, Roles, Form builder, Audit, API error / integration logs, Notifications, Billing, Company detail, client Subscriptions / Logs / Billing; Queue log's own pager always shown, disabled when empty. Centred message: `DataTable` gives an empty / error table `h-full` and the message row `h-full` + `align-middle`; `TableMessageRow` the same (Billing tab, Invoice history, Notification triggers pass `h-full` on the table).
+- **Checks:** type-check, eslint; Playwright, search with no match: Products, Clients, Subscriptions, Audit, Staff, Packages, Package categories, Onboarding requests, Billing, Companies, Client users, API error log — message 0px off the table area's centre, pager "Page 1 of 1 · 0 total", Prev / Next disabled; client Billing → Payment links empty: centred, pager disabled; All activity tick → Send only, Invoices → Send · Download PDFs. Queue log / API integration log redirect this login to the Dashboard — not opened.
+
+
+# 2026-12-23: Client Logs tab — summary cards removed, card fills the height
+
+- **Change:** `ClientLogsTab` — the four cards (Successful events, Errors detected, Last activity, Sync health) and their summary query removed; the Activity logs card fills the tab (`flex-1 min-h-[420px]`, header / toolbar fixed, rows scroll inside, pager at the bottom), the Logs `TabsContent` holding a flex inner div (no display utility on TabsContent).
+- **Checks:** type-check, eslint; browser (Test Company 16): no cards; Audit / Sync / Error log all 576px tall; Audit log now lists the ATS Funnl facility entry (backend fix + backfill).

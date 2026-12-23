@@ -2,6 +2,7 @@ import { Children, isValidElement, type ReactNode } from 'react';
 
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { Skeleton } from '@/components/ui/skeleton';
+import { cn } from '@/lib/utils';
 import {
   Table,
   TableBody,
@@ -91,6 +92,10 @@ export function DataTable({
   stickyActions = false,
 }: DataTableProps) {
   const minWidth = minWidthPx ?? countColumns(header) * MIN_COLUMN_WIDTH_PX;
+  // An empty / error table fills its scroll area, so the message row takes
+  // the height left under the header and its message sits in the middle.
+  // (A table whose area has no set height just shows it under the header.)
+  const fill = !isLoading && (isError || isEmpty);
   const renderBody = () => {
     if (isLoading) {
       return (
@@ -109,8 +114,8 @@ export function DataTable({
     if (isError) {
       return (
         <TableBody>
-          <TableRow className="hover:bg-transparent">
-            <TableCell colSpan={100}>
+          <TableRow className="h-full hover:bg-transparent">
+            <TableCell colSpan={100} className="align-middle">
               {errorState ?? <TableError entity="data" />}
             </TableCell>
           </TableRow>
@@ -121,8 +126,8 @@ export function DataTable({
     if (isEmpty) {
       return (
         <TableBody>
-          <TableRow className="hover:bg-transparent">
-            <TableCell colSpan={100}>
+          <TableRow className="h-full hover:bg-transparent">
+            <TableCell colSpan={100} className="align-middle">
               {emptyState ?? <TableEmpty entity="results" />}
             </TableCell>
           </TableRow>
@@ -135,7 +140,7 @@ export function DataTable({
 
   return (
     <Table
-      className={stickyActions ? `${className ?? ''} ${STICKY_ACTIONS_CLASS}` : className}
+      className={cn(className, stickyActions && STICKY_ACTIONS_CLASS, fill && 'h-full')}
       style={minWidth > 0 ? { minWidth } : undefined}
       // The scrollbar stays hidden on touch screens (swipe is obvious there)
       // but shows from md, where a table wider than its card is otherwise

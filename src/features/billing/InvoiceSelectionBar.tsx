@@ -13,14 +13,17 @@ export const MAX_PICKED_INVOICES = 50;
 /**
  * The bar over an invoice table while invoices are ticked: Send (one email
  * per client, each with its invoice PDFs) and Download PDFs (all as one
- * PDF) — Billing's Invoice history and a client's Payments tab.
+ * PDF) — Billing's Invoice history and a client's Billing tab.
  */
 export function InvoiceSelectionBar({
   picked,
   onClear,
+  allowDownload = true,
 }: {
   picked: ReadonlySet<string>;
   onClear: () => void;
+  /** Download PDFs — off where invoices aren't downloaded (a client's All activity). */
+  allowDownload?: boolean;
 }) {
   const dispatch = useAppDispatch();
   const [busy, setBusy] = useState<'send' | 'download' | null>(null);
@@ -99,17 +102,19 @@ export function InvoiceSelectionBar({
           <Send className="h-3.5 w-3.5" />
           {busy === 'send' ? 'Sending…' : 'Send'}
         </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          className="h-8"
-          disabled={busy !== null || tooMany}
-          onClick={() => void handleDownload()}
-        >
-          <FileDown className="h-3.5 w-3.5" />
-          {busy === 'download' ? 'Downloading…' : 'Download PDFs'}
-        </Button>
+        {allowDownload ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-8"
+            disabled={busy !== null || tooMany}
+            onClick={() => void handleDownload()}
+          >
+            <FileDown className="h-3.5 w-3.5" />
+            {busy === 'download' ? 'Downloading…' : 'Download PDFs'}
+          </Button>
+        ) : null}
         <Button
           type="button"
           size="sm"

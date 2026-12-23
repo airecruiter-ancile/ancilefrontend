@@ -1,10 +1,9 @@
 import { EllipsisVertical, FileDown, Info, Repeat, Send } from 'lucide-react';
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
 
-import { useAppDispatch } from '@/app/hooks';
 import { EmptyState } from '@/components/EmptyState';
 import { InvoiceStatusBadge } from '@/components/StatusBadge';
+import { TableMessageRow } from '@/components/TableStates';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
@@ -27,21 +26,14 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import {
-  downloadInvoicePdf,
-  useRetryFailedPaymentMutation,
-  useSendInvoiceMutation,
-} from '@/features/billing/api';
-import { RefundInvoiceDialog } from '@/features/billing/RefundInvoiceDialog';
-import { toastPushed } from '@/features/ui/toastSlice';
-import { parseApiError } from '@/lib/api/apiError';
+import { useInvoiceActions } from '@/features/billing/useInvoiceActions';
 import { formatCurrency, formatDateTime } from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { Invoice } from '@/types/domain';
 
 import { formatPeriod, shortDay, shortInvoiceNumber } from './billingDisplay';
 
-function BanknoteArrowDown({ className }: { className?: string }) {
+export function BanknoteArrowDown({ className }: { className?: string }) {
   return (
     <svg
       xmlns="http://www.w3.org/2000/svg"
@@ -75,7 +67,7 @@ function BanknoteArrowDown({ className }: { className?: string }) {
  * doc comment) — every later renewal invoice has neither, so this icon
  * only renders when there's actually a breakdown behind the total.
  */
-function AmountBreakdownTooltip({ invoice }: { invoice: Invoice }) {
+export function AmountBreakdownTooltip({ invoice }: { invoice: Invoice }) {
   if (invoice.setupFee === undefined && invoice.surcharge === undefined) {
     return null;
   }
@@ -156,66 +148,15 @@ export function InvoicesTable({
     else next.delete(id);
     onSelectedIdsChange(next);
   };
-  const dispatch = useAppDispatch();
-  const [refundTarget, setRefundTarget] = useState<Invoice | null>(null);
-  const [retryFailedPayment, { isLoading: retrying }] =
-    useRetryFailedPaymentMutation();
-  const [sendInvoice] = useSendInvoiceMutation();
-  const [busy, setBusy] = useState<{ id: string; action: 'send' | 'download' } | null>(null);
-
-  const handleSend = async (invoice: Invoice) => {
-    setBusy({ id: invoice.id, action: 'send' });
-    try {
-      const { sentTo } = await sendInvoice({ invoiceId: invoice.id }).unwrap();
-      const number = shortInvoiceNumber(invoice.number) ?? 'Invoice';
-      dispatch(
-        toastPushed({ variant: 'success', message: `${number} sent to ${sentTo.join(' and ')}.` }),
-      );
-    } catch (err) {
-      const error = parseApiError(err, 'Could not send the invoice.');
-      dispatch(toastPushed({ variant: 'destructive', message: error.message }));
-    } finally {
-      setBusy(null);
-    }
-  };
-
-  const handleRetry = async (invoice: Invoice) => {
-    try {
-      await retryFailedPayment({ invoiceId: invoice.id }).unwrap();
-      dispatch(
-        toastPushed({
-          variant: 'success',
-          message: `${invoice.id} payment retry succeeded.`,
-        }),
-      );
-    } catch (err) {
-      const message =
-        err && typeof err === 'object' && 'message' in err
-          ? String((err as { message: unknown }).message)
-          : 'Payment retry failed.';
-      dispatch(toastPushed({ variant: 'destructive', message }));
-    }
-  };
-
-  const handleDownload = async (invoice: Invoice) => {
-    setBusy({ id: invoice.id, action: 'download' });
-    try {
-      const blob = await downloadInvoicePdf(invoice.id);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `${invoice.number ?? `invoice-${invoice.id}`}.pdf`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-    } catch (err) {
-      const message = err instanceof Error ? err.message : 'Could not download the invoice PDF.';
-      dispatch(toastPushed({ variant: 'destructive', message }));
-    } finally {
-      setBusy(null);
-    }
-  };
+  const {
+    busy,
+    retrying,
+    send: handleSend,
+    retry: handleRetry,
+    download: handleDownload,
+    refund: setRefundTarget,
+    refundDialog,
+  } = useInvoiceActions();
 
   const header = (
     <TableHeader className="sticky top-0 z-10 bg-muted">
@@ -265,28 +206,36 @@ export function InvoicesTable({
     );
   }
 
-  if (isError) {
+  // Error / empty: the column headers stay, the message is the body.
+  if (isError || invoices.length === 0) {
     return (
-      <EmptyState
-        title="Couldn't load invoices"
-        description="Something went wrong fetching billing data."
-        action={
-          onRetry ? (
-            <Button variant="outline" onClick={onRetry}>
-              Retry
-            </Button>
-          ) : undefined
-        }
-      />
-    );
-  }
-
-  if (invoices.length === 0) {
-    return (
-      <EmptyState
-        title="No invoices yet"
-        description="Invoices appear here once Stripe finalises the first billing cycle."
-      />
+      <Table wrapperClassName="h-full scrollbar-hide" className="h-full">
+        {header}
+        <TableBody>
+          <TableMessageRow>
+            {isError ? (
+              <EmptyState
+                variant="inline"
+                title="Couldn't load invoices"
+                description="Something went wrong fetching billing data."
+                action={
+                  onRetry ? (
+                    <Button variant="outline" onClick={onRetry}>
+                      Retry
+                    </Button>
+                  ) : undefined
+                }
+              />
+            ) : (
+              <EmptyState
+                variant="inline"
+                title="No invoices yet"
+                description="Invoices appear here once Stripe finalises the first billing cycle."
+              />
+            )}
+          </TableMessageRow>
+        </TableBody>
+      </Table>
     );
   }
 
@@ -400,13 +349,7 @@ export function InvoicesTable({
         </TableBody>
       </Table>
 
-      <RefundInvoiceDialog
-        invoice={refundTarget}
-        open={refundTarget !== null}
-        onOpenChange={(open) => {
-          if (!open) setRefundTarget(null);
-        }}
-      />
+      {refundDialog}
     </>
   );
 }

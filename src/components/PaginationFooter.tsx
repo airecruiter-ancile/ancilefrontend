@@ -23,6 +23,8 @@ interface PaginationFooterProps {
   pageSize?: number;
   onPageSizeChange?: (size: number) => void;
   pageSizeOptions?: readonly number[];
+  /** Nothing to page (loading, empty, error): shown, every control disabled. */
+  disabled?: boolean;
 }
 
 /**
@@ -40,17 +42,21 @@ export function PaginationFooter({
   pageSize,
   onPageSizeChange,
   pageSizeOptions = PAGE_SIZE_OPTIONS,
+  disabled = false,
 }: PaginationFooterProps) {
+  const off = disabled || total === 0;
+  const pages = Math.max(1, totalPages);
   return (
     <div className="flex items-center justify-between border-t px-4 py-2 text-xs text-muted-foreground">
       <div className="flex items-center gap-2">
         <span>
-          Page {page} of {totalPages} · {total.toLocaleString('en-US')} total
+          Page {Math.min(page, pages)} of {pages} · {total.toLocaleString('en-US')} total
         </span>
         {pageSize !== undefined && onPageSizeChange ? (
           <Select
             value={String(pageSize)}
             onValueChange={(v) => onPageSizeChange(Number(v))}
+            disabled={off}
           >
             <SelectTrigger className="h-7 w-[70px] text-xs" aria-label="Rows per page">
               <SelectValue />
@@ -70,7 +76,7 @@ export function PaginationFooter({
           variant="outline"
           size="sm"
           onClick={() => onPageChange(Math.max(1, page - 1))}
-          disabled={page <= 1}
+          disabled={off || page <= 1}
         >
           <ChevronLeft className="h-4 w-4" />
           Prev
@@ -79,12 +85,30 @@ export function PaginationFooter({
           variant="outline"
           size="sm"
           onClick={() => onPageChange(Math.min(totalPages, page + 1))}
-          disabled={page >= totalPages}
+          disabled={off || page >= pages}
         >
           Next
           <ChevronRight className="h-4 w-4" />
         </Button>
       </div>
     </div>
+  );
+}
+
+/**
+ * The bar a list shows while it has nothing to page — loading, no results,
+ * or an error: same place and look, every control disabled.
+ */
+export function DisabledPaginationFooter({ pageSize = DEFAULT_PAGE_SIZE }: { pageSize?: number }) {
+  return (
+    <PaginationFooter
+      page={1}
+      totalPages={1}
+      total={0}
+      onPageChange={() => undefined}
+      pageSize={pageSize}
+      onPageSizeChange={() => undefined}
+      disabled
+    />
   );
 }

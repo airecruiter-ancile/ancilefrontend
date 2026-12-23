@@ -1,6 +1,8 @@
 import { AlertCircle, Inbox } from 'lucide-react';
+import type { ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
+import { TableCell, TableRow } from '@/components/ui/table';
 
 interface TableErrorProps {
   entity: string;
@@ -54,5 +56,28 @@ export function TableEmpty({ entity, filtered = false, onRetry }: TableEmptyProp
         </Button>
       )}
     </div>
+  );
+}
+
+/**
+ * A message (empty / error state) as the only row of a table's body, so the
+ * column headers still show above it — every table keeps its header when
+ * there's nothing to list. In a table given `h-full` (its area a set height)
+ * the row takes the height left, so the message sits in the middle.
+ */
+export function TableMessageRow({
+  children,
+  colSpan = 100,
+}: {
+  children: ReactNode;
+  /** The table's column count — needed for a `table-fixed` table, where extra columns take width. */
+  colSpan?: number;
+}) {
+  return (
+    <TableRow className="h-full hover:bg-transparent">
+      <TableCell colSpan={colSpan} className="p-0 align-middle">
+        {children}
+      </TableCell>
+    </TableRow>
   );
 }

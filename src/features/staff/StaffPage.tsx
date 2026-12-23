@@ -10,7 +10,7 @@ import { ListCardHeader } from '@/components/ListCardHeader';
 import { OptionsFilterSelect } from '@/components/OptionsFilterSelect';
 import { optionChip, textChip, type AppliedFilter } from '@/lib/appliedFilters';
 import { type ListSort, NAMED_LIST_SORTS, SortSelect } from '@/components/SortSelect';
-import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
+import { DEFAULT_PAGE_SIZE, DisabledPaginationFooter, PaginationFooter } from '@/components/PaginationFooter';
 import { StaffStatusBadge } from '@/components/StatusBadge';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { PageHeader } from '@/components/PageHeader';
@@ -343,7 +343,9 @@ export default function StaffPage() {
             pageSize={pageSize}
             onPageSizeChange={resetToFirstPage(setPageSize)}
           />
-        ) : null}
+        ) : (
+          <DisabledPaginationFooter pageSize={pageSize} />
+        )}
       </Card>
 
       <StaffFormDialog

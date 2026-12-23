@@ -4,8 +4,9 @@ import { Link } from "react-router-dom";
 
 import { useAppDispatch } from "@/app/hooks";
 import { EmptyState } from "@/components/EmptyState";
+import { TableMessageRow } from "@/components/TableStates";
 import { PageHeader } from "@/components/PageHeader";
-import { DEFAULT_PAGE_SIZE, PaginationFooter } from "@/components/PaginationFooter";
+import { DEFAULT_PAGE_SIZE, DisabledPaginationFooter, PaginationFooter } from "@/components/PaginationFooter";
 import { Badge, type BadgeProps } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -274,7 +275,9 @@ export default function NotificationsPage() {
               pageSize={pageSize}
               onPageSizeChange={resetToFirstPage(setPageSize)}
             />
-          ) : null}
+          ) : (
+            <DisabledPaginationFooter pageSize={pageSize} />
+          )}
         </Card>
 
         <Card className="flex min-h-[420px] flex-col">
@@ -340,10 +343,19 @@ export default function NotificationsPage() {
                 ) : (
                 <Table
                   wrapperClassName="min-h-0 flex-1"
-                  className="table-fixed"
+                  className={triggers.length === 0 ? "h-full table-fixed" : "table-fixed"}
                 >
                   <TriggerColumns />
                   <TableBody>
+                    {triggers.length === 0 ? (
+                      <TableMessageRow>
+                        <EmptyState
+                          variant="inline"
+                          title="No notification triggers yet"
+                          description="Add a trigger to notify staff when a system event happens."
+                        />
+                      </TableMessageRow>
+                    ) : null}
                     {groupTriggers(triggers).map((group) => {
                       const collapsed = collapsedGroups.has(group.key);
                       return (

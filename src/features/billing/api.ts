@@ -163,7 +163,7 @@ const INVOICE_STATUS_TO_BACKEND: Record<InvoiceStatus, BackendInvoiceStatus> = {
 };
 
 /** Only 'duplicate' has a real backend/Stripe equivalent — the rest are business-only reasons the backend simply doesn't forward to Stripe. */
-const REFUND_REASON_TO_BACKEND: Record<RefundReason, string> = {
+export const REFUND_REASON_TO_BACKEND: Record<RefundReason, string> = {
   duplicate: 'duplicate',
   service_not_delivered: 'service_not_delivered',
   client_request: 'client_request',

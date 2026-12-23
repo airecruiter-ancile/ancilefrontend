@@ -49,8 +49,11 @@ export function PaymentLinkClientPicker({
     setQuery('');
   };
 
+  // `modal`: the list is portalled outside the Create Payment Link dialog,
+  // whose scroll lock otherwise swallows the mouse wheel over it (only
+  // dragging the scrollbar worked) — a modal popover's own lock lets it scroll.
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={setOpen} modal>
       <PopoverTrigger asChild>
         <Button
           id={id}

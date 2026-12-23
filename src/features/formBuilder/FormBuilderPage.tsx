@@ -18,7 +18,7 @@ import { auditCells, auditHeads } from '@/components/AuditColumns';
 import { DataTable } from '@/components/DataTable';
 import { EmptyValue } from '@/components/EmptyValue';
 import { PageHeader } from '@/components/PageHeader';
-import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
+import { DEFAULT_PAGE_SIZE, DisabledPaginationFooter, PaginationFooter } from '@/components/PaginationFooter';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { FormTemplateStatusBadge } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
@@ -393,7 +393,9 @@ export default function FormBuilderPage() {
               pageSize={pageSize}
               onPageSizeChange={resetToFirstPage(setPageSize)}
             />
-          ) : null}
+          ) : (
+            <DisabledPaginationFooter pageSize={pageSize} />
+          )}
         </Card>
 
         <Card>

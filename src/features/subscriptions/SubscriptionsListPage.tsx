@@ -10,7 +10,7 @@ import { CHANGE_SOURCE_LABEL } from '@/lib/changeSource';
 import { type ListSort, NAMED_LIST_SORTS, SortSelect } from '@/components/SortSelect';
 import { SourceFilterSelect } from '@/components/SourceFilterSelect';
 import { PageHeader } from '@/components/PageHeader';
-import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
+import { DEFAULT_PAGE_SIZE, DisabledPaginationFooter, PaginationFooter } from '@/components/PaginationFooter';
 import { TableEmpty, TableError } from '@/components/TableStates';
 import { StatCard } from '@/components/StatCard';
 import { SubscriptionStatusBadge } from '@/components/StatusBadge';
@@ -402,7 +402,9 @@ export default function SubscriptionsListPage() {
               pageSize={pageSize}
               onPageSizeChange={resetToFirstPage(setPageSize)}
             />
-          ) : null}
+          ) : (
+            <DisabledPaginationFooter pageSize={pageSize} />
+          )}
         </Card>
       </div>
 

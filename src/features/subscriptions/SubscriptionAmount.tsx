@@ -93,7 +93,14 @@ export function SubscriptionPrice({ subscription }: { subscription: Subscription
   return (
     <>
       <SubscriptionAmount subscription={subscription} />
-      {method && (method.type !== 'other' || method.label) ? (
+      {subscription.paymentMethodMissing ? (
+        <div
+          className="text-[10px] font-medium text-amber-700 dark:text-amber-400"
+          title="Stripe has no record of the saved payment method in the connected account — collect it again."
+        >
+          Payment method missing
+        </div>
+      ) : method && (method.type !== 'other' || method.label) ? (
         <div className="text-[10px] text-muted-foreground">
           {method.type === 'card'
             ? 'Card'

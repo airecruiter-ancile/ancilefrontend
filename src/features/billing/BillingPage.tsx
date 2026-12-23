@@ -12,7 +12,7 @@ import {
 import { useMemo, useState } from 'react';
 
 import { PageHeader } from '@/components/PageHeader';
-import { DEFAULT_PAGE_SIZE, PaginationFooter } from '@/components/PaginationFooter';
+import { DEFAULT_PAGE_SIZE, DisabledPaginationFooter, PaginationFooter } from '@/components/PaginationFooter';
 import { StatCard } from '@/components/StatCard';
 import { SyncWithStripeButton } from '@/components/SyncWithStripeButton';
 import { Button } from '@/components/ui/button';
@@ -247,7 +247,9 @@ export default function BillingPage() {
                     setPage(1);
                   }}
                 />
-              ) : null}
+              ) : (
+                <DisabledPaginationFooter pageSize={pageSize} />
+              )}
             </Card>
           </div>
 

@@ -28,12 +28,17 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { PaymentLinkClientPicker } from '@/features/billing/PaymentLinkClientPicker';
 import { PaymentLinkCouponField } from '@/features/billing/PaymentLinkCouponField';
+import { PaymentLinkInvoiceFullPreview } from '@/features/billing/PaymentLinkInvoiceFullPreview';
 import { PaymentLinkInvoicePreview } from '@/features/billing/PaymentLinkInvoicePreview';
 import {
+  DEFAULT_LINK_EXPIRY,
+  LINK_EXPIRY_OPTIONS,
+  linkExpiryLabel,
   useCreatePaymentLinkMutation,
   useGetPaymentLinkClientQuery,
   type Coupon,
   type CreatePaymentLinkArgs,
+  type LinkExpiryMinutes,
   type PackagePriceType,
   type PaymentLinkResult,
   type RecurringInterval,
@@ -104,16 +109,23 @@ const CUSTOM_FORM_ID = 'cpl-custom-form';
 interface CreatePaymentLinkDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Opens with this client already picked (the client page's Payment Links tab). */
+  initialClientId?: number;
 }
 
 /**
  * Create Payment Link: pick the client, then a package (from the client's
  * package category, at one of its cycles) or custom line items, optionally
- * a coupon — with a live preview of the invoice Stripe emails after
- * payment. The link is a Stripe checkout for that client: single use, valid
- * 24 hours.
+ * a coupon, and when the link expires (30 minutes to 24 hours — Stripe's
+ * range) — with a live preview of the invoice Stripe emails after payment,
+ * also full screen (Preview). The link is a Stripe checkout for that
+ * client, single use.
  */
-export function CreatePaymentLinkDialog({ open, onOpenChange }: CreatePaymentLinkDialogProps) {
+export function CreatePaymentLinkDialog({
+  open,
+  onOpenChange,
+  initialClientId,
+}: CreatePaymentLinkDialogProps) {
   const dispatch = useAppDispatch();
   const [createPaymentLink, { isLoading }] = useCreatePaymentLinkMutation();
   const [result, setResult] = useState<PaymentLinkResult | null>(null);
@@ -123,6 +135,8 @@ export function CreatePaymentLinkDialog({ open, onOpenChange }: CreatePaymentLin
   const [selectedPackageId, setSelectedPackageId] = useState<string | null>(null);
   const [selectedPriceType, setSelectedPriceType] = useState<PackagePriceType | null>(null);
   const [coupon, setCoupon] = useState<Coupon | null>(null);
+  const [expiresInMinutes, setExpiresInMinutes] = useState<LinkExpiryMinutes>(DEFAULT_LINK_EXPIRY);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   const { data: client, isFetching: clientLoading } = useGetPaymentLinkClientQuery(
     clientId ?? 0,
@@ -147,14 +161,16 @@ export function CreatePaymentLinkDialog({ open, onOpenChange }: CreatePaymentLin
   useEffect(() => {
     if (!open) return;
     setResult(null);
-    setClientId(null);
+    setClientId(initialClientId ?? null);
     setClientMissing(false);
     setTab('package');
     setSelectedPackageId(null);
     setSelectedPriceType(null);
     setCoupon(null);
+    setExpiresInMinutes(DEFAULT_LINK_EXPIRY);
+    setPreviewOpen(false);
     reset(CUSTOM_DEFAULTS);
-  }, [open, reset]);
+  }, [open, reset, initialClientId]);
 
   const currentClient = client && client.clientId === clientId ? client : null;
 
@@ -254,7 +270,10 @@ export function CreatePaymentLinkDialog({ open, onOpenChange }: CreatePaymentLin
     }
   };
 
-  const couponArg = coupon && !preview.couponNotApplicable ? { couponId: coupon.id } : {};
+  const couponArg = {
+    ...(coupon && !preview.couponNotApplicable && { couponId: coupon.id }),
+    expiresInMinutes,
+  };
 
   const handleCreatePackageLink = () => {
     if (clientId === null) {
@@ -320,7 +339,8 @@ export function CreatePaymentLinkDialog({ open, onOpenChange }: CreatePaymentLin
           <DialogTitle>Create Payment Link</DialogTitle>
           {!result ? (
             <DialogDescription>
-              A Stripe checkout for one client — single use, valid for 24 hours.
+              A Stripe checkout for one client — single use, valid for{' '}
+              {linkExpiryLabel(expiresInMinutes)}.
             </DialogDescription>
           ) : null}
         </DialogHeader>
@@ -620,6 +640,28 @@ export function CreatePaymentLinkDialog({ open, onOpenChange }: CreatePaymentLin
                   currency={currency}
                   recurring={interval !== null}
                 />
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="cpl-expiry">Link expires after</Label>
+                  <Select
+                    value={String(expiresInMinutes)}
+                    onValueChange={(v) => setExpiresInMinutes(Number(v) as LinkExpiryMinutes)}
+                  >
+                    <SelectTrigger id="cpl-expiry">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {LINK_EXPIRY_OPTIONS.map((o) => (
+                        <SelectItem key={o.minutes} value={String(o.minutes)}>
+                          {o.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    Stripe allows a checkout link 30 minutes to 24 hours; unpaid by then, it expires.
+                  </p>
+                </div>
               </div>
 
               <PaymentLinkInvoicePreview
@@ -627,8 +669,20 @@ export function CreatePaymentLinkDialog({ open, onOpenChange }: CreatePaymentLin
                 preview={preview}
                 coupon={coupon}
                 currency={currency}
+                expiresInMinutes={expiresInMinutes}
+                onPreview={() => setPreviewOpen(true)}
               />
             </div>
+
+            <PaymentLinkInvoiceFullPreview
+              open={previewOpen}
+              onOpenChange={setPreviewOpen}
+              client={currentClient}
+              preview={preview}
+              coupon={coupon}
+              currency={currency}
+              expiresInMinutes={expiresInMinutes}
+            />
 
             <DialogFooter className="pt-2">
               <Button

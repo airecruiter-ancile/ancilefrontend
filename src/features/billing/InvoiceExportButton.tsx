@@ -16,9 +16,16 @@ import { toastPushed } from '@/features/ui/toastSlice';
 /**
  * Export (an icon button with a tooltip): the invoices matching `filters`
  * — every page — as an Excel or PDF file. Billing's Invoice history and a
- * client's Payments tab.
+ * client's Billing tab.
  */
-export function InvoiceExportButton({ filters }: { filters: InvoiceFilters }) {
+export function InvoiceExportButton({
+  filters,
+  disabled = false,
+}: {
+  filters: InvoiceFilters;
+  /** Nothing to export (e.g. a client's Billing tab showing payment links only). */
+  disabled?: boolean;
+}) {
   const dispatch = useAppDispatch();
   const [exporting, setExporting] = useState(false);
 
@@ -42,7 +49,7 @@ export function InvoiceExportButton({ filters }: { filters: InvoiceFilters }) {
     }
   };
 
-  const label = exporting ? 'Exporting…' : 'Export';
+  const label = exporting ? 'Exporting…' : 'Export invoices';
   return (
     <DropdownMenu>
       <Tooltip>
@@ -53,7 +60,7 @@ export function InvoiceExportButton({ filters }: { filters: InvoiceFilters }) {
               size="icon"
               className="h-9 w-9"
               aria-label={label}
-              disabled={exporting}
+              disabled={exporting || disabled}
             >
               <Download className="h-4 w-4" aria-hidden />
             </Button>

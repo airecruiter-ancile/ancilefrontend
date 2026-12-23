@@ -430,6 +430,8 @@ export interface Subscription {
    * ACH (`label` is the masked bank account); `other`: manual invoice /
    * payment link, or not paid yet. Only from the Subscriptions endpoints. */
   paymentMethod?: { type: 'card' | 'ach' | 'other'; label: string | null };
+  /** The stored payment method doesn't exist in the connected Stripe account — collect it again. */
+  paymentMethodMissing?: boolean;
   pauseReason?: string;
   /** The OnboardingRequest this package was selected under (2026-09-28) —
    * a client can hold several onboardings, and one onboarding can now hold
