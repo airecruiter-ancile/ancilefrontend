@@ -1029,3 +1029,9 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 
 - **Change:** Dashboard Review links `?tab=subscriptions&review=cancel&subscription=<id>`. ClientDetailPage: that subscription — while its client cancellation request is still open (not yet scheduled) — is highlighted and its actions menu gets `onlyAction="cancel"`: `SubscriptionActionsMenu` then shows "Client asked to cancel" + Cancel Subscription only (or why Cancel can't be offered: scheduled downgrade / pause, paused, pending). Without the link, or once handled, the full menu as before.
 - **Checks:** type-check, eslint; browser: SUB-175 request → Review → row highlighted, menu = Client asked to cancel · Cancel Subscription; Cancel Subscription opens the Cancel dialog (closed without submitting); same page without `review` → the full six-item menu; request revoked afterwards.
+
+
+# 2026-12-22: Dashboard System health from the health API
+
+- **Change:** `getSystemHealth` calls the backend's `GET /health` (Terminus; was an empty mock): a "BM API" row (Healthy / Degraded, with how long the check took) plus one row per indicator it reports (today: Database — Up, or the indicator's message when down); a 503 still shows its details; no answer → "BM API · Not responding". Re-checked every 30 s; footer "N checks · from the health API · checked <time>"; the top badge green when all healthy, red when something needs attention.
+- **Checks:** type-check, eslint; browser: real API → BM API Healthy · 76 ms, Database Up, All healthy; simulated 503 (database down) → Degraded + "Connection refused", 2 need attention; simulated no answer → Not responding; re-checked on its own 30 s later (7:14:48 → 7:15:18).

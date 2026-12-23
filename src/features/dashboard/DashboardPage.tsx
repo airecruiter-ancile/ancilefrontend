@@ -46,7 +46,14 @@ import {
 import { useSubscriptionChangeRequests } from '@/features/dashboard/subscriptionChangeRequests';
 import { useGetSubscriptionStatsQuery } from '@/features/subscriptions/api';
 import { CHANGE_SOURCE_LABEL, type ChangeSource } from '@/lib/changeSource';
-import { formatCurrency, formatDate, formatDateTime, formatPercent, formatRelative } from '@/lib/format';
+import {
+  formatCurrency,
+  formatDate,
+  formatDateTime,
+  formatPercent,
+  formatRelative,
+  formatTime,
+} from '@/lib/format';
 import { cn } from '@/lib/utils';
 import type { SystemHealthStatus, UsageHighlight } from '@/types/domain';
 
@@ -93,7 +100,8 @@ export default function DashboardPage() {
     { skip: !canViewActivity, pollingInterval: 60_000 },
   );
   const subscriptionStats = subscriptionStatsQ.data;
-  const healthQ = useGetSystemHealthQuery();
+  // The health API, re-checked every 30 seconds.
+  const healthQ = useGetSystemHealthQuery(undefined, { pollingInterval: 30_000 });
   const usageQ = useGetUsageHighlightsQuery();
   const companiesQ = useGetCompaniesQuery();
   const kpis = kpisQ.data;
@@ -298,7 +306,17 @@ export default function DashboardPage() {
           <Panel
             title="System health"
             aside={
-              <Badge variant="outline" className="border-0 bg-muted font-medium text-muted-foreground">
+              <Badge
+                variant="outline"
+                className={cn(
+                  'border-0 font-medium',
+                  !healthQ.data || healthQ.data.length === 0
+                    ? 'bg-muted text-muted-foreground'
+                    : healthIssues === 0
+                      ? 'bg-emerald-50 text-emerald-700'
+                      : 'bg-red-50 text-red-700',
+                )}
+              >
                 {!healthQ.data || healthQ.data.length === 0
                   ? 'Awaiting data'
                   : healthIssues === 0
@@ -310,7 +328,7 @@ export default function DashboardPage() {
               <span>
                 {!healthQ.data || healthQ.data.length === 0
                   ? 'No health status reported'
-                  : `${healthQ.data.length} services monitored`}
+                  : `${healthQ.data.length} check${healthQ.data.length === 1 ? '' : 's'} · from the health API${healthQ.fulfilledTimeStamp ? ` · checked ${formatTime(new Date(healthQ.fulfilledTimeStamp), { seconds: true })}` : ''}`}
               </span>
             }
           >
