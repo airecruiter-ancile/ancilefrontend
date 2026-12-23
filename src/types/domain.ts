@@ -9,6 +9,7 @@ import type { AuditStamp } from '@/lib/auditStamp';
 
 export type ClientStatus =
   | 'active'
+  | 'inactive'
   | 'paused'
   | 'payment_failed'
   | 'pending_activation'

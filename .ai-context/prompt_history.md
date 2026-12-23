@@ -1113,3 +1113,11 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
   - Resolve subscription conflict / Retry onboarding — the detail labels, the choice / mapping fields and Cancel / Confirm instead of one block.
   - Left as is: the client resume link page and the facility payment step (which screen shows depends on the loaded status / saved cards — a spinner is correct), log detail dialogs.
 - **Checks:** type-check, eslint; Playwright re-run: Settings, Products same loading vs loaded; Roles editor frame present; client page differs only by its name and the Users count.
+
+
+# 2026-12-23: Client page status follows the client's Active / Inactive (as the Clients list)
+
+- **Prompt:** clients listed Inactive showed Active on their own page.
+- **Cause:** the Clients list shows `Client.isActive` (staff Deactivate), the client page's status (header badge, Tenant · Status) the onboarding request's status — ACTIVE once onboarding finished, whatever the client's own switch.
+- **Change:** `ClientStatus` gains `inactive` (badge "Inactive", destructive — as the list's); `toFrontendClient` — a detail response whose `client.isActive` is false reads `inactive`, else the onboarding mapping as before (the list's rule). `BackendCustomerDetail.client.isActive` typed (the backend's `include` already returns it).
+- **Checks:** type-check, eslint. Not opened in the browser — the backend's node_modules were found removed (no `nest`, no dist) and not reinstalled here.

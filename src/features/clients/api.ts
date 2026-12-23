@@ -65,6 +65,8 @@ interface BackendClientRow {
   phone: string | null;
   email: string | null;
   stripeCustomerId: string | null;
+  /** Staff deactivated the client (Clients → Deactivate) when false. */
+  isActive: boolean;
   company: {
     id: string;
     companyId: number;
@@ -327,7 +329,12 @@ function toFrontendClient(c: BackendCustomer | BackendCustomerDetail, subs: Back
     contactName: contact?.clientUser.name ?? '',
     contactEmail: contact?.clientUser.email ?? '',
     contactPhone: contact?.clientUser.phone ?? undefined,
-    status: ONBOARDING_STATUS_TO_CLIENT_STATUS[c.status] ?? 'draft',
+    // A deactivated client is Inactive whatever its onboarding reached — the
+    // same rule as the Clients list (Client.isActive, then the onboarding).
+    status:
+      hasDetail && c.client.isActive === false
+        ? 'inactive'
+        : (ONBOARDING_STATUS_TO_CLIENT_STATUS[c.status] ?? 'draft'),
     onboardingStatus: c.status,
     registrationSource: c.registrationSource,
     ...(hasDetail && { realClientId: c.client.id }),

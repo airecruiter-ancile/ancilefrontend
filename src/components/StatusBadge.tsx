@@ -27,6 +27,8 @@ type StatusVariant = NonNullable<BadgeProps['variant']>;
 
 const CLIENT_STATUS: Record<ClientStatus, { label: string; variant: StatusVariant }> = {
   active: { label: 'Active', variant: 'success' },
+  // Deactivated by staff (Client.isActive false) — as the Clients list shows it.
+  inactive: { label: 'Inactive', variant: 'destructive' },
   paused: { label: 'Paused', variant: 'purple' },
   payment_failed: { label: 'Payment failed', variant: 'destructive' },
   pending_activation: { label: 'Pending activation', variant: 'warning' },
