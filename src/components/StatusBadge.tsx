@@ -322,9 +322,9 @@ const COMPANY_STATUS: Record<CompanyStatus, { label: string; variant: StatusVari
 };
 
 /**
- * A client in the Clients / Company directory: an enabled client whose
- * onboarding isn't finished shows where it stands (e.g. "Pending
- * activation") rather than Active; otherwise Active / Inactive.
+ * A client in the Clients / Company directory: a client whose onboarding
+ * isn't finished shows where it stands (e.g. "Pending activation");
+ * otherwise Active / Inactive. The client page shows the same.
  */
 export function DirectoryClientStatusBadge({
   status,
@@ -333,7 +333,10 @@ export function DirectoryClientStatusBadge({
   status: CompanyStatus;
   onboardingStatus: OnboardingStatus | null;
 }) {
-  if (status === 'active' && onboardingStatus && onboardingStatus !== 'ACTIVE') {
+  // Still onboarding: its stage — a self-registered client is switched off
+  // until it pays, so "off" there isn't "deactivated". Onboarding done (or
+  // none): Active / Inactive by the client's own switch.
+  if (onboardingStatus && onboardingStatus !== 'ACTIVE') {
     return <OnboardingStatusBadge status={onboardingStatus} />;
   }
   return <CompanyStatusBadge status={status} />;

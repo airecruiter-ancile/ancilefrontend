@@ -329,10 +329,10 @@ function toFrontendClient(c: BackendCustomer | BackendCustomerDetail, subs: Back
     contactName: contact?.clientUser.name ?? '',
     contactEmail: contact?.clientUser.email ?? '',
     contactPhone: contact?.clientUser.phone ?? undefined,
-    // A deactivated client is Inactive whatever its onboarding reached — the
-    // same rule as the Clients list (Client.isActive, then the onboarding).
+    // The Clients list's rule: still onboarding → its stage; onboarding done
+    // → Active, or Inactive when the client is switched off (Deactivate).
     status:
-      hasDetail && c.client.isActive === false
+      c.status === 'ACTIVE' && hasDetail && c.client.isActive === false
         ? 'inactive'
         : (ONBOARDING_STATUS_TO_CLIENT_STATUS[c.status] ?? 'draft'),
     onboardingStatus: c.status,

@@ -1121,3 +1121,12 @@ User's own follow-up didn't re-supply the image — instead asked to drop the wh
 - **Cause:** the Clients list shows `Client.isActive` (staff Deactivate), the client page's status (header badge, Tenant · Status) the onboarding request's status — ACTIVE once onboarding finished, whatever the client's own switch.
 - **Change:** `ClientStatus` gains `inactive` (badge "Inactive", destructive — as the list's); `toFrontendClient` — a detail response whose `client.isActive` is false reads `inactive`, else the onboarding mapping as before (the list's rule). `BackendCustomerDetail.client.isActive` typed (the backend's `include` already returns it).
 - **Checks:** type-check, eslint. Not opened in the browser — the backend's node_modules were found removed (no `nest`, no dist) and not reinstalled here.
+
+
+# 2026-12-23: One client status rule for the Clients list and the client page
+
+- **Prompt:** a client listed Inactive showed Draft on its page (Lakeside Delivery Co.); before that, Inactive vs Active (Test NewDecember).
+- **Cause:** `Client.isActive` false means two things — staff deactivated it, or a self-registered client not paid yet (created switched off until its first payment, `OnboardingRepository.activateClientRecord`). The list put the switch first (an unpaid Draft read Inactive); the page showed only the onboarding stage (a deactivated client read Active).
+- **Rule (both):** still onboarding → its stage (Draft / Pending payment / …); onboarding done → Active, or Inactive when switched off; no onboarding request → by the switch.
+- **Change:** `DirectoryClientStatusBadge` stage first whenever onboarding isn't ACTIVE; `toFrontendClient` Inactive only for an ACTIVE request whose client is switched off (replaces the earlier isActive-first fix). New `DirectoryClientStatusBadge.test.tsx` (3). Backend list filter changed to match (see backend log).
+- **Checks:** type-check, eslint, the new test. Not opened in the browser (backend node_modules missing locally). Needs deploying to UAT, frontend and backend.
